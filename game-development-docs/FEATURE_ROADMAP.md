@@ -1,11 +1,12 @@
 # Feature roadmap — v0.2
 
-Single authoritative execution queue. All entries are pending; no code has been verified. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
+Single authoritative execution queue. F001/F002/F065 are verified; remaining entries are pending. See PROGRESS.md for actual evidence and limitations. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
 
 | Status | ID | Phase | Feature | Requirements | Acceptance check |
 |---|---|---|---|---|---|
-| [ ] | F001 | 0 | Repository and dependency bootstrap | R027,R028,R032,R034,R056,R060,R061 | Validate and pin TypeScript/Three.js/Rapier package choices, compatibility and security advisories; local startup, typecheck and production build pass. |
-| [ ] | F002 | 0 | Module boundaries and conventions | R032 | Document ownership and typed contracts; check dependency direction. |
+| [x] | F001 | 0 | Repository and dependency bootstrap | R027,R028,R032,R034,R056,R060,R061 | Validate and pin TypeScript/Three.js/Rapier package choices, compatibility and security advisories; local startup, typecheck and production build pass. |
+| [x] | F002 | 0 | Module boundaries and conventions | R032 | Document ownership and typed contracts; check dependency direction. |
+| [x] | F065 | 0 | Model folder organization | R002,R020,R026 | Owner-approved categories; all 58 GLBs moved unchanged; file inventory and shipping credits recorded. |
 | [ ] | F003 | 0 | CI and main-world smoke test | R024,R032,R060,R061 | Automated checks use main world; record Firefox/Chrome WebGPU availability and forced WebGL 2 fallback smoke results or blockers. |
 | [ ] | F004 | 0 | Asset registry and license inventory | R002,R020 | Register asset metadata and block unverified redistribution. |
 | [ ] | F005 | 1 | Main scene and render loop | R001,R003,R010,R060,R061 | Main world starts/tears down cleanly with WebGPURenderer automatic WebGL 2 fallback; test both backends in Firefox/Chrome and record compatibility blockers. |
@@ -70,3 +71,9 @@ Single authoritative execution queue. All entries are pending; no code has been 
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
 
 Issue #1 planning integration (D-023–D-030, R055–R061) refines existing features in place: F001/F003/F005/F006 establish selected backends and checks before dependent world, camera and handling work. Queue order and all pending statuses are preserved. No new feature is introduced; larger urban expansion remains deferred without a scheduled feature. This documentation update does not approve F001 implementation.
+
+F001 verification (2026-12-06): clean install, typecheck, two dependency integration tests, production build, zero known npm advisories, and Chrome development/production bootstrap startup passed; see PROGRESS.md. This verifies package/bootstrap compatibility only, not GPU rendering. F002 was subsequently approved and verified; F003 now awaits separate owner approval.
+
+F002 verification (2026-12-06; R032): typed startup ports and module ownership documented; imports reviewed with no cycles; typecheck, six tests, production build and Chrome main-page startup/reload passed. See PROGRESS.md and D-032. F003 is next.
+
+F065 (owner-approved insertion, 2026-12-06): the owner explicitly requested organizing supplied models before continuing the feature queue, then checking Git ignore safety, crediting Polyfork, committing and pushing. Placed after F002 and before F003 because this file-only preparation depends on existing project conventions and supplied files, not CI or runtime loading. Scope: categories, inventory, license evidence and docs; no runtime registry, new gameplay or F004 completion. F003 remains the next implementation feature; F004 still owns runtime registry and automated redistribution enforcement.

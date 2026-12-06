@@ -21,7 +21,7 @@ TypeScript, Three.js, desktop web first, no required hosted game server. Long-te
 Keep gameplay state independent of Three.js scene objects where practical. Define typed contracts at boundaries. Avoid circular dependencies, global mutable state and premature abstraction. Composition root wires systems together. Modules own resource cleanup. Introduce interfaces only where they enable meaningful separation or substitution.
 
 ## Approved technical direction
-Owner issue #1 (D-023–D-030) selects Rapier 3D via official Dimforge JavaScript/WebAssembly bindings and Three.js WebGPURenderer with automatic WebGL 2 fallback. Exact package variants, versions and compatibility remain to be validated during F001; pin dependencies and check security advisories. Prefer TSL for custom shaders compatible with both rendering backends. Keep backend ownership inside the existing physics and rendering boundaries.
+Owner issue #1 (D-023–D-030) selects Rapier 3D via official Dimforge JavaScript/WebAssembly bindings and Three.js WebGPURenderer with automatic WebGL 2 fallback. F001 pins Three.js 0.187.0 and @dimforge/rapier3d-compat 0.21.0, with package integration and advisory checks recorded in D-031/PROGRESS.md. Browser GPU backend compatibility remains to be validated during F003/F005. Prefer TSL for custom shaders compatible with both rendering backends. Keep backend ownership inside the existing physics and rendering boundaries.
 
 Use deliberately designed roads and major landmarks with fixed-seed, rule-based residential houses, gardens, vegetation and smaller decoration. Target the initial dense Florida Keys island at approximately 800 m length; 300 m width remains an unconfirmed assumption. Larger urban expansion is deferred.
 
@@ -55,3 +55,33 @@ Develop and integrate in the real main world. Use deterministic spawn points, re
 
 ## Verification additions
 Test repeated travel and return for entity/physics/GPU cleanup and prop reset; assert no spawn overlaps or visible removal within protected range. Compare car handling on asphalt/dirt and at 30/60 render FPS; verify oversteer/understeer and boat coast-down. Verify entry/exit and camera/minimap orientation, damage acceleration scaling and disabled state. Measure frame-time percentiles and resource counts on the main island benchmark route. Exact thresholds are to be agreed after baseline measurements.
+
+## F002 implemented boundaries (R032)
+
+The current bootstrap has four small modules. `src/main.ts` is the browser composition root: it finds the HTML mount, constructs the view, injects adapter functions, catches startup failures and logs diagnostics. It contains no engine implementation. Moving composition here preserves the proposed core ownership of application sequencing without making core import every adapter.
+
+| Module entry | Owns now | Outbound source dependencies | Public contract |
+|---|---|---|---|
+| `src/core/index.ts` | Dependency initialization order | None | `StartupDependencies`, `DependencyVersions`, `initializeApplication` |
+| `src/rendering/index.ts` | Three.js package/API check | None; imports `three/webgpu` | `checkRenderingDependency(): string` |
+| `src/physics/index.ts` | Rapier WASM initialization | None; imports official Rapier | `initializePhysicsDependency(): Promise<string>` |
+| `src/ui/index.ts` | Status text and state attributes | Core data types only | `StartupView`, `createStartupView(HTMLElement)` |
+
+Current graph, including type-only edges: `main -> core, rendering, physics, ui`; `ui -> core`. Core, physics and rendering have no outbound source edges. This is acyclic. UI's core import uses `import type` and disappears at runtime. Review every source import/export (including dynamic imports) when changing boundaries; F002 checks this small graph by direct source review. Automated import enforcement is not implemented by this feature.
+
+`StartupDependencies` injects a synchronous rendering check and asynchronous physics initialization. `initializeApplication` checks rendering first, awaits physics and returns readonly version fields; any failure rejects with the original error. Core never accesses the DOM, Three.js objects or Rapier objects. The view borrows the existing status element and formats versions; it exposes no engine state. Package integration tests may directly import engine libraries to verify their behavior, but application callers use module entry points.
+
+### Conventions and ownership
+
+- Use explicit types at module boundaries, `import type` for data-only dependencies, named exports and relative module imports. Import another module through its `index.ts` public entry, not its internal files. Keep implementation details private until there is an actual caller.
+- The root wires concrete adapters into core ports. Adapters may depend on core's plain contracts; core must not import adapters or browser/engine APIs. Rendering and physics must not import each other or the composition root. UI must not initialize engines. Cross-module dependencies beyond this graph need an architecture update and a cycle review before adding them.
+- Startup versions are strings, not engine handles. Future physics/rendering features define their actual typed ports when needed; do not prebuild world, vehicle, input or mission frameworks. Future gameplay modules consume data and approved ports rather than engine internals or scene objects.
+- A creator owns cleanup unless transfer is explicitly documented. Currently no GPU context, scene, physics world, timer or listener is created by application startup. Rapier initializes shared WASM; F006 will own explicit world cleanup. The UI borrows its element and creates no listeners, so no artificial disposal API is introduced. Test-created geometry/materials and physics worlds are disposed by their fixtures.
+- Keep TypeScript source erasable (interfaces and type annotations rather than enums or parameter properties). Tests import pure modules using Node's built-in `--experimental-strip-types` flag, available within the existing Node >=22.12 requirement; `tsc --noEmit` remains the type checker. Browser builds continue through Vite. Add `.ts` extensions in Node test imports and extensionless imports in application source; source runtime cross-imports may require a test loader when introduced, to be addressed before using them in Node tests.
+- Public contracts are additive only within approved feature scope. Record consequential changes and affected requirements in DECISIONS.md. Run `npm run check` and the main application startup check after changing these boundaries. No new runtime or test framework dependency is required.
+
+## Model storage (F065; R002,R020,R026)
+
+Owner-approved model storage is `public/models/`, categorized into buildings, characters, vegetation, vehicles (land/water/air), props (street/garden/beach/marina/small) and wildlife. Original filenames remain unchanged. Vite serves these at `/models/` and copies them into production output. The small wildlife extension accommodates the supplied crab; no wildlife behavior is implemented.
+
+`public/models/manifest.json` is a static file inventory with checksums, provenance and licensing; it is not a runtime registry. `public/models/ATTRIBUTION.txt` ships with models. `asset-licenses/README.md` documents evidence and its limits. `src/assets/` owns future runtime registry/loading/cache code (F004); its README does not prebuild that system. Physical behavior remains a separate future prop/physics responsibility.

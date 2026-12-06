@@ -1,6 +1,6 @@
 # Development plan — v0.2
 
-Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. No implementation is verified yet. Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
+Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries and owner-inserted F065 model organization are verified; all later gates remain pending (see PROGRESS.md). Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
 
 | Phase | Deliverables | Acceptance gate |
 |---|---|---|
@@ -17,4 +17,4 @@ Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered
 | 10 — Release/mobile | Contributor readiness, license clearance, desktop release and mobile support | Verified release checks and agreed mobile benchmarks |
 
 ## Task contract
-Each feature states requirements, owned paths, prerequisites, non-goals, implementation steps, acceptance criteria, tests, rollback/compatibility concerns. Agent requests owner approval before beginning next feature. Parallelize only approved independent tasks; integrate small changes and rerun main-world smoke test. Never claim completion based on code generation alone. Public release readiness can be checked throughout; mobile remains later. F001 is next, pending approval.
+Each feature states requirements, owned paths, prerequisites, non-goals, implementation steps, acceptance criteria, tests, rollback/compatibility concerns. Agent requests owner approval before beginning next feature. Parallelize only approved independent tasks; integrate small changes and rerun main-world smoke test. Never claim completion based on code generation alone. Public release readiness can be checked throughout; mobile remains later. F001/F002 are verified; F003 is next, pending separate owner approval.

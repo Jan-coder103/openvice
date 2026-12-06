@@ -1,6 +1,6 @@
 # Requirements traceability
 
-All rows are planned, not implemented. N01–N18 refer to the 18 original note lines in order; D refers to confirmed discussion decisions in DECISIONS.md. D-023–D-030 derive from [owner issue #1](https://github.com/Jan-coder103/openvice/issues/1). Coverage means represented in planning, not verified in code.
+Rows describe planned coverage; partial implementation evidence is recorded below. A feature contribution does not imply the complete requirement is satisfied. N01–N18 refer to the 18 original note lines in order; D refers to confirmed discussion decisions in DECISIONS.md. D-023–D-030 derive from [owner issue #1](https://github.com/Jan-coder103/openvice/issues/1). Coverage means represented in planning, not verified in code.
 
 | ID | Source | Requirement | Planned coverage |
 |---|---|---|---|
@@ -69,3 +69,9 @@ All rows are planned, not implemented. N01–N18 refer to the 18 original note l
 R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.
 
 When implementing a requirement, add linked task/commit and verification evidence. Do not delete requirements without owner approval; mark deferred or superseded with rationale. Original notes remain preserved separately.
+
+F001 evidence (2026-12-06; R027,R028,R032,R034,R056,R060,R061): exact package pins and lockfile, English TypeScript startup, no required hosted game server, clean install, two dependency integration fixtures, typecheck/build and zero known npm advisories verified. Chrome bootstrap startup passed. See PROGRESS.md and D-031. Firefox/backend rendering, production physics ownership, mobile and hardware performance remain pending in their scheduled features.
+
+F002 evidence (2026-12-06; R032): core startup ports, engine adapter ownership, UI view and main composition are implemented and documented. Dependency direction manually reviewed without cycles. Strict typecheck, six tests, production build and Chrome main-page startup/reload passed; see PROGRESS.md, ARCHITECTURE.md and D-032. Later gameplay contracts remain in their scheduled features.
+
+F065 evidence (2026-12-06; R002,R020,R026): 58 owner-supplied Polyfork GLBs categorized under public/models, original bytes and filenames retained, SHA-256 inventory and shipping attribution added. License evidence distinguishes 50 embedded declarations and eight provider-policy cases. This prepares R002/R020 without completing F004's runtime registration and enforcement. FILE_MAP.md indexes the bulk files through their manifest.

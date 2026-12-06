@@ -1,0 +1,184 @@
+Polyfork model credits
+
+Creator: Polyfork — https://polyfork.dev/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Provider licensing: https://polyfork.dev/licensing
+
+Files were supplied by the project owner and moved without modification.
+Original embedded notices are retained. The project code MIT license does not replace these model licenses.
+Polyfork does not endorse this project.
+
+models/vehicles/land/ambulance-van-29919a.glb
+Ambulance Van by Polyfork (https://polyfork.dev/asset/ambulance-van-29919a), CC BY 4.0
+
+models/props/small/baguette-4eb3a2.glb
+Baguette by Polyfork (https://polyfork.dev/asset/baguette-4eb3a2), CC BY 4.0
+
+models/props/marina/boardwalk-deck-run-c1f678.glb
+Boardwalk Deck Run by Polyfork (https://polyfork.dev/asset/boardwalk-deck-run-c1f678), CC BY 4.0
+
+models/props/small/bottle-ca0f79.glb
+Bottle by Polyfork (https://polyfork.dev/asset/bottle-ca0f79), CC BY 4.0
+
+models/vehicles/land/boxy-delivery-van-a3ceae.glb
+Boxy Delivery Van by Polyfork (https://polyfork.dev/asset/boxy-delivery-van-a3ceae), CC BY 4.0
+
+models/vegetation/bush-8bb596.glb
+Bush by Polyfork (https://polyfork.dev/asset/bush-8bb596), CC BY 4.0
+
+models/props/street/cafe-table-set-1868d1.glb
+Cafe Table Set by Polyfork (https://polyfork.dev/asset/cafe-table-set-1868d1), CC BY 4.0
+
+models/props/garden/campground-rail-fence-run-524013.glb
+Campground Rail Fence Run by Polyfork (https://polyfork.dev/asset/campground-rail-fence-run-524013), CC BY 4.0
+
+models/props/street/campus-bike-rack-386d4d.glb
+Campus Bike Rack by Polyfork (https://polyfork.dev/asset/campus-bike-rack-386d4d), CC BY 4.0
+
+models/props/street/cantina-table-ef03e3.glb
+Cantina Table by Polyfork (https://polyfork.dev/asset/cantina-table-ef03e3), CC BY 4.0
+
+models/props/street/chain-link-fence-run-6c3d68.glb
+Chain-Link Fence Run by Polyfork (https://polyfork.dev/asset/chain-link-fence-run-6c3d68), CC BY 4.0
+
+models/vehicles/land/city-bicycle-5b67d1.glb
+City Bicycle by Polyfork (https://polyfork.dev/asset/city-bicycle-5b67d1), CC BY 4.0
+
+models/vehicles/land/city-bus-49fd97.glb
+City Bus by Polyfork (https://polyfork.dev/asset/city-bus-49fd97), CC BY 4.0
+
+models/props/street/cobra-head-street-light-3e25b8.glb
+Cobra-Head Street Light by Polyfork (https://polyfork.dev/asset/cobra-head-street-light-3e25b8), CC BY 4.0
+
+models/props/small/coffee-cup-90be67.glb
+Coffee Cup by Polyfork (https://polyfork.dev/asset/coffee-cup-90be67), CC BY 4.0
+
+models/buildings/colonial-house-d6f8fd.glb
+Colonial House by Polyfork (https://polyfork.dev/asset/colonial-house-d6f8fd), CC BY 4.0
+
+models/buildings/convenience-store-c30e1d.glb
+Convenience Store by Polyfork (https://polyfork.dev/asset/convenience-store-c30e1d), CC BY 4.0
+
+models/buildings/corner-shop-5aec8c.glb
+Corner Shop by Polyfork (https://polyfork.dev/asset/corner-shop-5aec8c), CC BY 4.0
+
+models/vehicles/land/family-minivan-924de0.glb
+Family Minivan by Polyfork (https://polyfork.dev/asset/family-minivan-924de0), CC BY 4.0
+
+models/props/street/fire-hydrant-b68b17.glb
+Fire Hydrant by Polyfork (https://polyfork.dev/asset/fire-hydrant-b68b17), CC BY 4.0
+
+models/props/marina/fish-crate-3c3f7b.glb
+Fish Crate by Polyfork (https://polyfork.dev/asset/fish-crate-3c3f7b), CC BY 4.0
+
+models/vehicles/land/food-truck-3c4e0e.glb
+Food Truck by Polyfork (https://polyfork.dev/asset/food-truck-3c4e0e), CC BY 4.0
+
+models/vehicles/land/garbage-truck-a7ffbf.glb
+Garbage Truck by Polyfork (https://polyfork.dev/asset/garbage-truck-a7ffbf), CC BY 4.0
+
+models/props/street/globe-gas-pump-b8e80d.glb
+Globe Gas Pump by Polyfork (https://polyfork.dev/asset/globe-gas-pump-b8e80d), CC BY 4.0
+
+models/props/small/hamburger-060fd6.glb
+Hamburger by Polyfork (https://polyfork.dev/asset/hamburger-060fd6), CC BY 4.0
+
+models/props/garden/heavy-timber-picnic-table-1ac060.glb
+Heavy Timber Picnic Table by Polyfork (https://polyfork.dev/asset/heavy-timber-picnic-table-1ac060), CC BY 4.0
+
+models/props/small/hotdog-4e86d3.glb
+Hotdog by Polyfork (https://polyfork.dev/asset/hotdog-4e86d3), CC BY 4.0
+
+models/vegetation/mahute-shrub-8df9e6.glb
+Mahute Shrub by Polyfork (https://polyfork.dev/asset/mahute-shrub-8df9e6), CC BY 4.0
+
+models/vegetation/marram-grass-tuft-8c7a99.glb
+Marram Grass Tuft by Polyfork (https://polyfork.dev/asset/marram-grass-tuft-8c7a99), CC BY 4.0
+
+models/buildings/modern-cube-house-453bc4.glb
+Modern Cube House by Polyfork (https://polyfork.dev/asset/modern-cube-house-453bc4), CC BY 4.0
+
+models/buildings/motel-room-run-089f71.glb
+Motel Room Run by Polyfork (https://polyfork.dev/asset/motel-room-run-089f71), CC BY 4.0
+
+models/props/small/muffin-e3bd16.glb
+Muffin by Polyfork (https://polyfork.dev/asset/muffin-e3bd16), CC BY 4.0
+
+models/buildings/one-storey-shop-row-83c958.glb
+One-Storey Shop Row by Polyfork (https://polyfork.dev/asset/one-storey-shop-row-83c958), CC BY 4.0
+
+models/props/street/open-front-picking-bin-3d82ed.glb
+Open Front Picking Bin by Polyfork (https://polyfork.dev/asset/open-front-picking-bin-3d82ed), CC BY 4.0
+
+models/vegetation/palm-tree-a307da.glb
+Palm Tree by Polyfork (https://polyfork.dev/asset/palm-tree-a307da), CC BY 4.0
+
+models/props/street/park-bench-dc8b62.glb
+Park Bench by Polyfork (https://polyfork.dev/asset/park-bench-dc8b62), CC BY 4.0
+
+models/props/marina/pier-head-platform-63662b.glb
+Pier Head Platform by Polyfork (https://polyfork.dev/asset/pier-head-platform-63662b), CC BY 4.0
+
+models/vegetation/pine-tree-3ea075.glb
+Pine Tree by Polyfork (https://polyfork.dev/asset/pine-tree-3ea075), CC BY 4.0
+
+models/vehicles/land/police-cruiser-a2d25e.glb
+Police Cruiser by Polyfork (https://polyfork.dev/asset/police-cruiser-a2d25e), CC BY 4.0
+
+models/buildings/pump-island-canopy-c3aa62.glb
+Pump Island Canopy by Polyfork (https://polyfork.dev/asset/pump-island-canopy-c3aa62), CC BY 4.0
+
+models/props/street/railway-telegraph-pole-run-bb9354.glb
+Railway Telegraph Pole Run by Polyfork (https://polyfork.dev/asset/railway-telegraph-pole-run-bb9354), CC BY 4.0
+
+models/props/street/roll-out-wheelie-bin-3b540e.glb
+Roll-Out Wheelie Bin by Polyfork (https://polyfork.dev/asset/roll-out-wheelie-bin-3b540e), CC BY 4.0
+
+models/buildings/seafront-toilet-block-c3f643.glb
+Seafront Toilet Block by Polyfork (https://polyfork.dev/asset/seafront-toilet-block-c3f643), CC BY 4.0
+
+models/buildings/shopfront-house-43d94d.glb
+Shopfront House by Polyfork (https://polyfork.dev/asset/shopfront-house-43d94d), CC BY 4.0
+
+models/wildlife/shore-crab-6889f5.glb
+Shore Crab by Polyfork (https://polyfork.dev/asset/shore-crab-6889f5), CC BY 4.0
+
+models/props/garden/shovel-997c4d.glb
+Shovel by Polyfork (https://polyfork.dev/asset/shovel-997c4d), CC BY 4.0
+
+models/buildings/single-storey-ranch-house-3880ea.glb
+Single-Storey Ranch House by Polyfork (https://polyfork.dev/asset/single-storey-ranch-house-3880ea), CC BY 4.0
+
+models/props/marina/slipway-ramp-1e595f.glb
+Slipway Ramp by Polyfork (https://polyfork.dev/asset/slipway-ramp-1e595f), CC BY 4.0
+
+models/vehicles/water/small-fishing-boat-4ac0e3.glb
+Small Fishing Boat by Polyfork (https://polyfork.dev/asset/small-fishing-boat-4ac0e3), CC BY 4.0
+
+models/props/street/street-sign-post-c621b4.glb
+Street Sign Post by Polyfork (https://polyfork.dev/asset/street-sign-post-c621b4), CC BY 4.0
+
+models/props/beach/striped-deck-chair-70b506.glb
+Striped Deck Chair by Polyfork (https://polyfork.dev/asset/striped-deck-chair-70b506), CC BY 4.0
+
+models/vehicles/land/suburban-pickup-truck-d15ea2.glb
+Suburban Pickup Truck by Polyfork (https://polyfork.dev/asset/suburban-pickup-truck-d15ea2), CC BY 4.0
+
+models/characters/suburban-resident-a9db9c.glb
+Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0
+
+models/props/marina/tide-post-11a866.glb
+Tide Post by Polyfork (https://polyfork.dev/asset/tide-post-11a866), CC BY 4.0
+
+models/props/street/traffic-light-5e5ae6.glb
+Traffic-light by Polyfork (https://polyfork.dev/asset/traffic-light-5e5ae6), CC BY 4.0
+
+models/vegetation/tropical-fern-bush-c70147.glb
+Tropical Fern Bush by Polyfork (https://polyfork.dev/asset/tropical-fern-bush-c70147), CC BY 4.0
+
+models/props/street/wastepaper-bin-8f76b5.glb
+Wastepaper Bin by Polyfork (https://polyfork.dev/asset/wastepaper-bin-8f76b5), CC BY 4.0
+
+models/props/garden/wooden-bench-661da4.glb
+Wooden Bench by Polyfork (https://polyfork.dev/asset/wooden-bench-661da4), CC BY 4.0

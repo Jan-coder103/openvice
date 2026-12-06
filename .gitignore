@@ -16,6 +16,15 @@ coverage/
 .agents/
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.ssh/
+.netrc
+.npmrc.local
+id_rsa
+id_ed25519
 
 # Logs and temporary files
 *.log

@@ -21,5 +21,44 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | game-development-docs/DECISIONS.md | Records decisions and questions |
 | game-development-docs/FILE_MAP.md | Indexes repository file responsibilities |
 
+## Foundation configuration
+
+| Path | Four-word purpose |
+|---|---|
+| .npmrc | Enforces exact compatible dependencies |
+| package.json | Defines dependencies and commands |
+| package-lock.json | Locks reproducible dependency tree |
+| tsconfig.json | Configures strict TypeScript checks |
+| index.html | Hosts main application entry |
+
 ## Source code
-No source files exist in this planning package. Add actual entries after implementation. Proposed subsystem directories are described in ARCHITECTURE.md.
+
+| Path | Four-word purpose |
+|---|---|
+| src/main.ts | Wires application startup modules |
+| src/core/index.ts | Coordinates typed startup dependencies |
+| src/rendering/index.ts | Checks graphics dependency availability |
+| src/physics/index.ts | Initializes shared physics dependency |
+| src/ui/index.ts | Presents application startup status |
+| src/style.css | Styles foundation startup screen |
+| src/assets/README.md | Documents future asset ownership |
+
+## Automated checks
+
+| Path | Four-word purpose |
+|---|---|
+| tests/dependencies.test.mjs | Verifies graphics physics dependencies |
+| tests/startup.test.mjs | Verifies startup boundary behavior |
+
+Future subsystem directories are described in ARCHITECTURE.md; add them only when implemented.
+
+## Model files and evidence
+
+| Path | Four-word purpose |
+|---|---|
+| public/models/manifest.json | Inventories categorized model files |
+| public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
+| asset-licenses/README.md | Records model licensing evidence |
+| public/models/vehicles/air/.gitkeep | Preserves future aircraft directory |
+
+Bulk GLBs are indexed by the model manifest rather than individual file rows.

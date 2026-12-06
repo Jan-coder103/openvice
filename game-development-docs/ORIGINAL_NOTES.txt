@@ -1,0 +1,18 @@
+- GTA 6 but top down
+- still everything 3d but top down
+- models mainly from polyfork
+- top down view is more far away than first person thus quality of models don't need to be that good to look good
+- the game should use all that three js has to offer. Like all lighting things and so on
+- game map should look like Florida too. Water, beaches, colorful, boats, alligators, etc
+- the map should be in tiles, so it's easier to load and unload = easier to run with high fps
+- types of transport: on foot, swimming, car/motorcycle, boat, helicopter/plane, taxi (as passanger)
+- first the "engine" (map basics, player control, etc). Then the mostly empty map (only streets, buildings). Then the procedural greens (bushes, trees, etc)(buildings and streets stay the same, the greens can be randomly generated to save on disk space). Then the cars (including their own traffic logic). The the NPCs (walking around, standing on phone, jogging, sitting on benches, etc). Then more details and so on. The last step will be the story
+- fps should target 60 fps. But for optimization I'm okay with going down to 30 fps if that means a more stable fps
+- physics should be mostly decoupled from fps if that makes it faster and easier to get higher fps
+- first the base then the small details later, like animations for entering the car, NPCs reacting to the player, random events, etc
+- because it's top down its easier on the hardware than a full fledged first person game, thus I want good quality
+- textures can be added later on to the surfaces right? So I can use polyfork models first and then modify them later to look a tad bit better
+- is it possible to add some kind of fps safety net, so let's say, if the fps drops too much in certain scenes/situations the game financially adapts and momentarily stops rendering the smaller details like grass, smaller stuff like trash on the ground and so on. Also when driving fast or so, such small details don't need be rendered/loaded at all and only be loaded in lazily when the player stops or goes really slow. Like lazy loading or so
+- a debug menu on f3 that shows stuff like hotboxes / collision boxes, fps, triangles on screen, a toggle to turn a simple profiler on/off, and much more useful stuff
+- while developing, develop directly in the main game/world. Don't create endlessly many test worlds
+- so coding agents have it easier I want multiple docs. First the game development plant with phases, then a short progress one that keeps track of the last thing done, then a problems to fix one that keeps track of not yet fixed problems and a overview one that describe what files a for what feature - but in 4 words each, this way agents don't need to read every file but can easily gather info on what feature is in what file - suggest a good structure for this document

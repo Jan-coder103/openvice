@@ -10,16 +10,16 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | LICENSE | Defines project redistribution terms |
 | README.md | Introduces project and documentation |
 | AGENTS.md | Defines coding agent rules |
-| ORIGINAL_NOTES.txt | Preserves original owner notes |
-| GAME_DESIGN.md | Describes gameplay and vision |
-| ARCHITECTURE.md | Defines proposed technical boundaries |
-| GAME_DEVELOPMENT_PLAN.md | Orders implementation milestone gates |
-| FEATURE_ROADMAP.md | Queues ordered implementation features |
-| REQUIREMENTS.md | Tracks original requirement coverage |
-| PROGRESS.md | Records latest development progress |
-| PROBLEMS.md | Tracks unresolved project issues |
-| DECISIONS.md | Records decisions and questions |
-| FILE_MAP.md | Indexes repository file responsibilities |
+| game-development-docs/ORIGINAL_NOTES.txt | Preserves original owner notes |
+| game-development-docs/GAME_DESIGN.md | Describes gameplay and vision |
+| game-development-docs/ARCHITECTURE.md | Defines proposed technical boundaries |
+| game-development-docs/GAME_DEVELOPMENT_PLAN.md | Orders implementation milestone gates |
+| game-development-docs/FEATURE_ROADMAP.md | Queues ordered implementation features |
+| game-development-docs/REQUIREMENTS.md | Tracks original requirement coverage |
+| game-development-docs/PROGRESS.md | Records latest development progress |
+| game-development-docs/PROBLEMS.md | Tracks unresolved project issues |
+| game-development-docs/DECISIONS.md | Records decisions and questions |
+| game-development-docs/FILE_MAP.md | Indexes repository file responsibilities |
 
 ## Source code
 No source files exist in this planning package. Add actual entries after implementation. Proposed subsystem directories are described in ARCHITECTURE.md.

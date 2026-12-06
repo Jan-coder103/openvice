@@ -4,47 +4,47 @@ Single authoritative execution queue. All entries are pending; no code has been 
 
 | Status | ID | Phase | Feature | Requirements | Acceptance check |
 |---|---|---|---|---|---|
-| [ ] | F001 | 0 | Repository and dependency bootstrap | R027,R028,R032,R034 | Local startup, typecheck and production build pass; record dependency choices. |
+| [ ] | F001 | 0 | Repository and dependency bootstrap | R027,R028,R032,R034,R056,R060,R061 | Validate and pin TypeScript/Three.js/Rapier package choices, compatibility and security advisories; local startup, typecheck and production build pass. |
 | [ ] | F002 | 0 | Module boundaries and conventions | R032 | Document ownership and typed contracts; check dependency direction. |
-| [ ] | F003 | 0 | CI and main-world smoke test | R024,R032 | Automated checks run without separate playable test worlds. |
+| [ ] | F003 | 0 | CI and main-world smoke test | R024,R032,R060,R061 | Automated checks use main world; record Firefox/Chrome WebGPU availability and forced WebGL 2 fallback smoke results or blockers. |
 | [ ] | F004 | 0 | Asset registry and license inventory | R002,R020 | Register asset metadata and block unverified redistribution. |
-| [ ] | F005 | 1 | Main scene and render loop | R001,R003,R010 | Main world renders with clean startup and teardown. |
-| [ ] | F006 | 1 | Fixed-step physics adapter | R017 | Equivalent test motion at 30 and 60 rendered FPS. |
+| [ ] | F005 | 1 | Main scene and render loop | R001,R003,R010,R060,R061 | Main world starts/tears down cleanly with WebGPURenderer automatic WebGL 2 fallback; test both backends in Firefox/Chrome and record compatibility blockers. |
+| [ ] | F006 | 1 | Fixed-step physics adapter | R017,R056 | Rapier adapter owns bodies/colliders and cleanup; equivalent motion at 30 and 60 rendered FPS. |
 | [ ] | F007 | 1 | Input action mapping | R027,R035 | Keyboard actions are independent of device and simulation. |
 | [ ] | F008 | 1 | Walking controller and collisions | R006,R010,R035,R037 | WASD moves on land; obstacles block motion. |
-| [ ] | F009 | 1 | Fixed walking camera | R035 | North-up view remains fixed while walking. |
+| [ ] | F009 | 1 | Fixed walking camera | R035,R055 | Elevated downward perspective with narrow configurable FOV; north-up view remains fixed while walking. |
 | [ ] | F010 | 1 | World context and tile identity | R005,R048 | Stable IDs; future context separation documented. |
 | [ ] | F011 | 1 | Tile streaming lifecycle | R005,R042 | Tiles load/unload with bounded resources and safe collision. |
 | [ ] | F012 | 1 | F3 diagnostic overlay | R023 | FPS, triangles, draw calls, tile/actor counts and collision toggles work. |
-| [ ] | F013 | 1 | Opt-in profiling and benchmark route | R016,R023 | Profiler toggles and frame-time baseline recorded. |
-| [ ] | F014 | 2 | Island layout and bridges | R004,R011,R033,R036 | Main and side roads connect; both bridge approaches exist safely. |
+| [ ] | F013 | 1 | Opt-in profiling and benchmark route | R016,R023,R059,R061 | Opt-in profiler toggles work; early owner integrated-GPU laptop profile: record hardware, resolution, Firefox/Chrome backend availability, forced fallback comparisons and frame-time baseline; exact budgets remain open. |
+| [ ] | F014 | 2 | Island layout and bridges | R004,R011,R033,R036,R057,R058 | Designed roads connect across tiles on approximately 800 m Florida Keys island; both bridge approaches safe; confirm width/coastline before final layout. |
 | [ ] | F015 | 2 | Roads sidewalks and surface types | R036,R040 | Asphalt and dirt identified consistently across tiles. |
-| [ ] | F016 | 2 | Buildings and recognizable landmarks | R011,R036 | Supermarket, gas station, homes and marina recur consistently. |
-| [ ] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041 | Coast and usable dock exist; walking-only boundary safe. |
+| [ ] | F016 | 2 | Buildings and recognizable landmarks | R011,R036,R057,R058 | Designed gas station, supermarket and marina recur; fixed-seed placement yields at least 20 residential houses and several small shops without overlaps. |
+| [ ] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041,R057 | Florida Keys coast, beaches and usable dock exist; walking-only boundary safe. |
 | [ ] | F018 | 2 | Fixed warm directional lighting | R003,R019,R043 | Colorful low-angle lighting stable across reload. |
 | [ ] | F019 | 2 | Bottom-left minimap | R044 | Position and north-up map agree with world coordinates. |
-| [ ] | F020 | 3 | Seeded trees and bushes | R012,R033 | Same seed gives same placements across reloads. |
-| [ ] | F021 | 3 | Instancing culling and resource cache | R005,R016 | Repeated route shows bounded resource counts. |
-| [ ] | F022 | 3 | Adaptive quality controller | R021 | Under load optional quality drops and recovers without oscillation. |
-| [ ] | F023 | 3 | Local ambient litter and lazy loading | R022,R045 | Trash appears locally, defers at speed, unloads offscreen. |
+| [ ] | F020 | 3 | Seeded trees and bushes | R012,R033,R057,R058 | Fixed-seed gardens, palms, trees and bushes follow placement rules and reproduce across reloads. |
+| [ ] | F021 | 3 | Instancing culling and resource cache | R005,R016,R059 | Repeated route shows bounded resource counts. |
+| [ ] | F022 | 3 | Adaptive quality controller | R021,R059 | Under load optional quality drops and recovers without oscillation. |
+| [ ] | F023 | 3 | Local ambient litter and lazy loading | R022,R045,R058 | Trash appears locally, defers at speed, unloads offscreen. |
 | [ ] | F024 | 4 | Shared vehicle data and lifecycle | R007,R008,R041 | Vehicle strategies share occupancy and lifecycle contracts. |
 | [ ] | F025 | 4 | Local parked car spawning | R039 | Cars spawn in valid nearby sites and unload safely. |
 | [ ] | F026 | 4 | Vacant vehicle entry and exit | R037,R047 | Only empty vehicles enterable; safe exit positions. |
-| [ ] | F027 | 4 | Semi-realistic car dynamics | R040 | Mass, inertia, understeer and oversteer demonstrated. |
+| [ ] | F027 | 4 | Semi-realistic car dynamics | R040,R056 | Accessible arcade handling over Rapier demonstrates mass/inertia, speed/braking understeer and throttle oversteer where appropriate. |
 | [ ] | F028 | 4 | Surface-dependent traction | R040 | Dirt has measurably lower grip than asphalt. |
-| [ ] | F029 | 4 | Driving camera and minimap | R035,R044 | Heading-follow rotation while driving; north-up restored on foot. |
+| [ ] | F029 | 4 | Driving camera and minimap | R035,R044,R055 | Heading-follow rotation while driving; north-up restored on foot. |
 | [ ] | F030 | 4 | Vehicle damage state and smoke | R046 | Damage reduces acceleration and eventually disables driving. |
-| [ ] | F031 | 4 | Boat physics and docking | R041 | Boat can be accessed from dock, turns, drifts and coasts. |
+| [ ] | F031 | 4 | Boat physics and docking | R041,R056 | Boat can be accessed from dock, turns, drifts and coasts. |
 | [ ] | F032 | 4 | Interactive prop registry | R049 | New model can be registered via data with collider and physical attributes. |
-| [ ] | F033 | 4 | Knockable lights fences and bins | R049 | Vehicle impacts activate suitable physics props. |
+| [ ] | F033 | 4 | Knockable lights fences and bins | R049,R056 | Vehicle impacts activate suitable physics props. |
 | [ ] | F034 | 4 | Transient prop reset and cleanup | R042,R050 | Offscreen unload and return restores ordinary props without pop-in. |
 | [ ] | F035 | 5 | Traffic lane graph | R013 | Routes connect across tile boundaries. |
 | [ ] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes and despawns beyond relevance. |
 | [ ] | F037 | 5 | Traffic intersection behavior | R013 | Benchmark route avoids routine deadlocks. |
 | [ ] | F038 | 5 | NPC navigation and population | R014,R051 | Pedestrians spawn locally and navigate sidewalks; owner confirms scope. |
 | [ ] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approves activity scope before implementation; retain phone/jog/bench candidates. |
-| [ ] | F040 | 6 | Material and texture upgrades | R020 | Models accept improved materials without gameplay changes. |
-| [ ] | F041 | 6 | Lighting shadows and visual polish | R003,R019 | Visual upgrade passes measured performance budget. |
+| [ ] | F040 | 6 | Material and texture upgrades | R020,R061 | Models accept improved materials without gameplay changes. |
+| [ ] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
 | [ ] | F042 | 6 | Swimming locomotion | R006,R037 | Enter/exit water safely using new locomotion state. |
 | [ ] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. |
 | [ ] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
@@ -59,12 +59,14 @@ Single authoritative execution queue. All entries are pending; no code has been 
 | [ ] | F053 | 7 | Health HUD | R044,R052 | Health reflects combat state; no initial HUD regression. |
 | [ ] | F054 | 7 | Police and wanted system | R052 | Owner-approved escalation and reset behavior works. |
 | [ ] | F055 | 7 | Audio integration | R053 | Licensed owner-supplied sounds play and release resources. |
-| [ ] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053 | Living world is playable without missions; agreed benchmarks pass. |
+| [ ] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053,R059 | Living world is playable without missions; agreed benchmarks pass. |
 | [ ] | F057 | 8 | Economy and money rewards | R030,R054 | Reward transactions work; owner approves money uses. |
 | [ ] | F058 | 8 | Reusable mission framework | R030,R054 | Data-driven mission lifecycle and cleanup verified. |
 | [ ] | F059 | 8 | Repeatable theft delivery missions | R030 | Vehicle acquisition/delivery rewards correctly; free roam stays optional. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |
 | [ ] | F061 | 9 | Interior world context transitions | R048 | Exterior unloads safely and restores stable world on exit. |
 | [ ] | F062 | 9 | First enterable building interiors | R048 | Interior access works after missions; owner approves content. |
-| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032 | License clearance, setup docs, tests and benchmark evidence complete. |
+| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+
+Issue #1 planning integration (D-023–D-030, R055–R061) refines existing features in place: F001/F003/F005/F006 establish selected backends and checks before dependent world, camera and handling work. Queue order and all pending statuses are preserved. No new feature is introduced; larger urban expansion remains deferred without a scheduled feature. This documentation update does not approve F001 implementation.

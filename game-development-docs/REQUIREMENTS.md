@@ -1,6 +1,6 @@
 # Requirements traceability
 
-All rows are planned, not implemented. N01–N18 refer to the 18 original note lines in order; D refers to confirmed discussion decisions in DECISIONS.md. Coverage means represented in planning, not verified in code.
+All rows are planned, not implemented. N01–N18 refer to the 18 original note lines in order; D refers to confirmed discussion decisions in DECISIONS.md. D-023–D-030 derive from [owner issue #1](https://github.com/Jan-coder103/openvice/issues/1). Coverage means represented in planning, not verified in code.
 
 | ID | Source | Requirement | Planned coverage |
 |---|---|---|---|
@@ -43,7 +43,7 @@ All rows are planned, not implemented. N01–N18 refer to the 18 original note l
 | R037 | D009 | Early land walking and cars; swimming and other transport deferred except boats | F008, F026, F042 |
 | R038 | D012 | Persistent ordered feature queue with owner approval, tests and completion tracking | AGENTS.md, FEATURE_ROADMAP.md |
 | R039 | D010 | Nearby parked cars first; later local traffic; distant actors despawn | F025, F036 |
-| R040 | D013 | Mass, inertia, oversteer, understeer and surface-specific grip | F015, F027, F028 |
+| R040 | D013 | Accessible semi-realistic arcade handling: mass, inertia, throttle oversteer where appropriate, speed/braking understeer and less grip on dirt | F015, F027, F028 |
 | R041 | D015 | Early boats with shared lifecycle and distinct drift/coasting/propulsion | F017, F024, F031 |
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
 | R043 | D011 | Fixed colorful morning/evening light; day/night later | F018, F049 |
@@ -58,5 +58,14 @@ All rows are planned, not implemented. N01–N18 refer to the 18 original note l
 | R052 | D009,D017 | Weapons and police later, not initial sandbox | F052, F053, F054 |
 | R053 | D018 | Initially silent; audio later using owner-sourced assets | F055, F056 |
 | R054 | D009,D018 | No initial economy or missions; add after living sandbox | F057, F058 |
+| R055 | D023 | Elevated downward-angled perspective camera with narrow configurable FOV; preserve walking/driving orientation | F009, F029 |
+| R056 | D024 | Official Rapier 3D JS/WASM bindings for bodies, collisions, forces and props; game-specific vehicle/boat handling above adapter; pin dependencies and check advisories | F001, F006, F027, F031, F033 |
+| R057 | D025 | Dense Florida Keys island, approximately 800 m long; at least 20 houses, several shops, gas station, supermarket, marina, beaches and greenery; larger urban area deferred | F014, F016, F017, F020 |
+| R058 | D026 | Designed roads/major landmarks; fixed-seed rule-based houses, gardens, vegetation and smaller decoration | F014, F016, F020, F023 |
+| R059 | D027 | Integrated-GPU laptop target without dedicated GPU or CPU-only rendering; early owner-laptop profiling; retain 60/30 FPS goals | F013, F021, F022, F056 |
+| R060 | D028 | Firefox primary and Chrome officially targeted from start; Safari deferred until testing possible | F001, F003, F005, F063 |
+| R061 | D029 | Three.js WebGPURenderer with automatic WebGL 2 fallback; prefer cross-backend TSL shaders; early forced fallback and backend performance comparisons | F001, F003, F005, F013, F040, F041 |
+
+R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.
 
 When implementing a requirement, add linked task/commit and verification evidence. Do not delete requirements without owner approval; mark deferred or superseded with rationale. Original notes remain preserved separately.

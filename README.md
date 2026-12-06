@@ -1,4 +1,4 @@
-# Open-world crime sandbox — planning package v0.2
+# Open-world sandbox game
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 

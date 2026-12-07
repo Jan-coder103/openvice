@@ -5,7 +5,7 @@ import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from
 import { createStartupView } from './ui/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
-import { createWorldDefinition, createWorldContext } from './world/index';
+import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -19,9 +19,9 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  // F010 identity scaffolding reuses the existing foundation scale, not a streaming budget.
-  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 1,
-    seed: 'foundation-v1', tileSize: 80 });
+  // F011 subdivides the existing foundation; final island/streaming tuning remains open.
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 2,
+    seed: 'foundation-v1', tileSize: 10 });
   const playerSpawn = { x: -4, y: 0.92, z: 5 };
   const obstacles = [
     { position: { x: -4, y: 1.5, z: 0 }, halfExtents: { x: 2, y: 1.5, z: 0.5 } },
@@ -33,7 +33,7 @@ async function start(): Promise<void> {
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
-      onError: failScene, obstacles,
+      onError: failScene, obstacles, streamGround: true,
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -43,23 +43,83 @@ async function start(): Promise<void> {
     let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
     try {
-      physics.createCuboid({ kind: 'fixed', position: { x: 0, y: -0.5, z: 0 },
-        halfExtents: { x: 40, y: 0.5, z: 40 } });
       marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: 0 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
       for (const box of obstacles) physics.createCuboid({ kind: 'fixed', ...box });
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
+    const catalogue = Array.from({ length: 64 }, (_, i) => world.getTile({ x: i % 8 - 4, z: Math.floor(i / 8) - 4 }));
+    const streaming = createTileStreamer(world, { maxResident: 64, maxConcurrentLoads: 4, workPerUpdate: 4,
+      onError: failScene,
+      load: tile => ({
+        activate() {
+          const box = { position: { x: (tile.bounds.min.x + tile.bounds.max.x) / 2, y: -0.5,
+            z: (tile.bounds.min.z + tile.bounds.max.z) / 2 }, halfExtents: { x: 5, y: 0.5, z: 5 } };
+          const body = physics.createCuboid({ kind: 'fixed', ...box });
+          let visual: ReturnType<typeof scene.addGroundTile>;
+          try { visual = scene.addGroundTile(box); }
+          catch (error: unknown) { physics.removeBody(body); throw error; }
+          let removed = false;
+          return { dispose() {
+            if (removed) return;
+            removed = true;
+            try { physics.removeBody(body); } finally { visual.dispose(); }
+          } };
+        },
+        dispose() { /* Primitive preparation owns no resources before activation. */ },
+      }),
+    });
+    type Bounds = { min: { x: number; z: number }; max: { x: number; z: number } };
+    const around = (position: { x: number; z: number }, radius: number): Bounds => ({
+      min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
+    const intersects = (a: Bounds, b: Bounds): boolean => a.min.x <= b.max.x && a.max.x >= b.min.x
+      && a.min.z <= b.max.z && a.max.z >= b.min.z;
+    const criticalTiles = (radius: number) => {
+      const walking = around(player.getPose().position, radius);
+      // The marker can rotate: cover its 2.6 m half-diagonal plus motion/contact margin.
+      const falling = around(physics.getPose(marker).position, 5);
+      return catalogue.filter(tile => intersects(tile.bounds, walking) || intersects(tile.bounds, falling));
+    };
+    const relevance = () => {
+      const viewBounds = scene.getGroundViewBounds();
+      const expand = (padding: number): Bounds => ({ min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
+        max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
+      // 1.1 m covers capsule radius + eight 4 m/s catch-up steps + contact margin.
+      const protectedTiles = criticalTiles(1.1);
+      const ids = new Set(protectedTiles.map(tile => tile.id));
+      return { protected: protectedTiles,
+        wanted: catalogue.filter(tile => ids.has(tile.id) || intersects(tile.bounds, expand(2))),
+        retained: catalogue.filter(tile => ids.has(tile.id) || intersects(tile.bounds, expand(4))) };
+    };
+    try {
+      // Startup completes visible/essential terrain before enabling simulation or keyboard input.
+      let initial = relevance();
+      while (!streaming.isReady(initial.wanted)) {
+        streaming.update(initial);
+        await streaming.waitForLoads();
+        initial = relevance();
+      }
+    } catch (error: unknown) {
+      try { await streaming.dispose(); } finally {
+        player.dispose(); physics.dispose(); world.dispose(); await scene.dispose();
+      }
+      throw error;
+    }
     const input = createKeyboardInput(window, document);
     let playerTile = world.getTileAt(playerSpawn);
+    let waitingForCollision = false;
     const clock = createFixedStepClock(() => {
+      waitingForCollision = !streaming.isReady(criticalTiles(0.5));
+      if (waitingForCollision) return false;
       player.step(input.getSnapshot());
       physics.step();
       playerTile = world.getTileAt(player.getPose().position);
+      return true;
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
+        streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         player: { ...player.getSnapshot(), pose: player.getSnapshot().disposed ? null : player.getPose(),
           renderedPose: player.getSnapshot().disposed ? null : player.getPose(timing.alpha) },
@@ -70,6 +130,7 @@ async function start(): Promise<void> {
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
+        streaming.update(relevance());
         timing = clock.advance(time);
         scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha));
         publish();
@@ -81,7 +142,7 @@ async function start(): Promise<void> {
       async dispose() {
         loop.stop();
         input.dispose();
-        try { try { player.dispose(); } finally { physics.dispose(); } }
+        try { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }
       },
     };

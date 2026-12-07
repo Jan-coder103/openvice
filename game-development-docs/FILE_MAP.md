@@ -37,7 +37,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | src/main.ts | Wires main application lifecycle |
-| src/world/index.ts | Defines world tile identities |
+| src/world/index.ts | Manages world tile residency |
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/physics/index.ts | Owns physics simulation resources |
@@ -52,6 +52,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 
 | Path | Four-word purpose |
 |---|---|
+| tests/streaming.test.mjs | Verifies streaming collision ownership |
 | tests/world.test.mjs | Verifies world identity boundaries |
 | tests/camera.test.mjs | Verifies walking camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |

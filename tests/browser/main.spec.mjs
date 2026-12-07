@@ -160,11 +160,11 @@ for (const backend of ['auto', 'webgl2']) {
     if (backend === 'webgl2') await expect(status).toHaveAttribute('data-backend', 'webgl2');
     const first = await snapshot();
     expect(first.gpuBytes).toBeGreaterThan(0);
-    expect(first.physics.bodies).toBe(8);
+    expect(first.physics.bodies).toBe(7 + first.terrainTiles);
     expect(first.physics.characters).toBe(1);
-    expect(first.physics.colliders).toBe(8);
-    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 1, disposed: false,
-      playerTile: { id: 'main-exterior@1:-1,0' } });
+    expect(first.physics.colliders).toBe(7 + first.terrainTiles);
+    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 2, disposed: false,
+      playerTile: { id: 'main-exterior@2:-1,0' } });
     await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
     await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
@@ -185,8 +185,10 @@ for (const backend of ['auto', 'webgl2']) {
       expect(stopped.disposed).toBe(true);
       expect(stopped.player.disposed).toBe(true);
       expect(stopped.player.pose).toBeNull();
-      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
+      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
       expect(stopped.gpuBytes).toBe(0);
+      expect(stopped.terrainTiles).toBe(0);
+      expect(stopped.streaming).toMatchObject({ disposed: true, resident: 0, pendingLoads: 0, requested: 0 });
       expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
       expect(Object.values(stopped.input).every(value => value === false)).toBe(true);
       // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
@@ -225,7 +227,7 @@ test('context loss stops rendering and allows a clean restart', async ({ page },
   const disposed = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(disposed.disposed).toBe(true);
   expect(disposed.gpuBytes).toBe(0);
-  expect(disposed.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
+  expect(disposed.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
   expect(disposed.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
   await page.getByRole('button', { name: 'Start scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
@@ -248,7 +250,7 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
-  expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
+  expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
   expect(snapshot.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
 });
 
@@ -300,7 +302,7 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
       expect(sample.camera.position.y - sample.camera.target.y).toBeCloseTo(50 * Math.sin(55 * Math.PI / 180), 10);
       expect(sample.camera.position.z - sample.camera.target.z).toBeCloseTo(50 * Math.cos(55 * Math.PI / 180), 10);
       expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
-      expect(sample.physics).toMatchObject({ bodies: 8, colliders: 8, characters: 1, disposed: false });
+      expect(sample.physics).toMatchObject({ bodies: 7 + sample.terrainTiles, colliders: 7 + sample.terrainTiles, characters: 1, disposed: false });
     }
     trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, world: sample.world, steps: sample.physics.steps })));
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
@@ -427,11 +429,11 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
     expect(samples.at(-1).position.z).toBeCloseTo(5, 2);
     expect(samples[4].position.x).toBeCloseTo(4, 2);
     const ids = new Set(samples.map(sample => sample.world.playerTile.id));
-    expect([...ids].sort()).toEqual(['main-exterior@1:-1,0', 'main-exterior@1:0,0']);
+    expect([...ids].sort()).toEqual(['main-exterior@2:-1,0', 'main-exterior@2:0,0']);
     for (const sample of samples) {
-      expect(sample.world).toMatchObject({ worldId: 'main-exterior', revision: 1, disposed: false });
+      expect(sample.world).toMatchObject({ worldId: 'main-exterior', revision: 2, disposed: false });
       const tile = sample.world.playerTile;
-      expect(tile.coordinates).toEqual({ x: Math.floor(sample.position.x / 80), z: Math.floor(sample.position.z / 80) });
+      expect(tile.coordinates).toEqual({ x: Math.floor(sample.position.x / 10), z: Math.floor(sample.position.z / 10) });
       expect(sample.position.x).toBeGreaterThanOrEqual(tile.bounds.min.x);
       expect(sample.position.x).toBeLessThan(tile.bounds.max.x);
       expect(sample.position.z).toBeGreaterThanOrEqual(tile.bounds.min.z);
@@ -442,7 +444,7 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
     await page.getByRole('button', { name: 'Stop scene' }).click();
     await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
     const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
-    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
+    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
     await page.getByRole('button', { name: 'Start scene' }).click();
     await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
     await page.evaluate(() => window.advanceMainFrame(0));
@@ -451,4 +453,67 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
   }
   expect(trajectories[0]).toEqual(trajectories[1]);
   await testInfo.attach('world-identity-evidence', { body: JSON.stringify(trajectories, null, 2), contentType: 'application/json' });
+});
+
+// R005/R042: actual main-world ground residency changes during repeated protected travel.
+test('main-world terrain streams through repeated travel with bounded collision and cleanup', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.addInitScript(() => {
+    let id = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.advanceMainFrame = time => {
+      const callbacks = [...pending.values()]; pending.clear();
+      for (const callback of callbacks) callback(time);
+    };
+  });
+  await page.goto('/?inspect=1&backend=webgl2');
+  await requireMainScene(page, testInfo);
+  const samples = await page.evaluate(() => {
+    const samples = [];
+    let frame = 0;
+    const sample = () => samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
+    window.advanceMainFrame(0); sample();
+    // 30 rendered FPS and four east/west legs cross x=0 and x=10/-10 terrain seams.
+    for (const [leg, code] of ['KeyD', 'KeyA', 'KeyD', 'KeyA'].entries()) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      const frames = leg === 0 ? 105 : 150;
+      for (let i = 0; i < frames; i++) {
+        window.advanceMainFrame(++frame * 1000 / 30);
+        if (i % 15 === 0) sample();
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+      sample();
+    }
+    return samples;
+  });
+  for (const state of samples) {
+    expect(state.streaming.resident).toBeLessThanOrEqual(64);
+    expect(state.streaming.loading).toBeLessThanOrEqual(4);
+    expect(state.streaming.requested).toBeLessThanOrEqual(64);
+    expect(state.terrainTiles).toBe(state.streaming.active + state.streaming.inactive);
+    expect(state.physics.bodies).toBe(7 + state.terrainTiles);
+    expect(state.physics.colliders).toBe(7 + state.terrainTiles);
+    expect(state.streaming.waitingForCollision).toBe(false);
+    expect(state.streaming.tiles.filter(tile => tile.protected).every(tile => tile.ready)).toBe(true);
+    expect(state.player.pose.position.y).toBeGreaterThan(0.88);
+    expect(state.player.pose.position.y).toBeLessThan(0.94);
+  }
+  expect(Math.max(...samples.map(state => state.player.pose.position.x))).toBeGreaterThan(9.9);
+  expect(Math.min(...samples.map(state => state.player.pose.position.x))).toBeLessThan(-9.9);
+  expect(samples.at(-1).streaming.loaded).toBeGreaterThan(samples[0].streaming.loaded);
+  expect(samples.at(-1).streaming.unloaded).toBeGreaterThan(0);
+  expect(samples.at(-1).streaming.peakResident).toBeLessThanOrEqual(64);
+  await page.locator('#world-view').screenshot({ path: testInfo.outputPath('streamed-ground.png') });
+  await testInfo.attach('streamed-ground', { path: testInfo.outputPath('streamed-ground.png'), contentType: 'image/png' });
+  await testInfo.attach('streaming-route-evidence', { body: JSON.stringify(samples, null, 2), contentType: 'application/json' });
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  expect(stopped.streaming).toMatchObject({ disposed: true, resident: 0, pendingLoads: 0, requested: 0, loading: 0 });
+  expect(stopped.terrainTiles).toBe(0);
+  expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0 });
+  expect(stopped.gpuBytes).toBe(0);
 });

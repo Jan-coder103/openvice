@@ -99,3 +99,181 @@ export function createWorldContext(source: WorldDefinition): WorldContext {
     dispose() { disposed = true; },
   });
 }
+
+export interface TileResource { dispose(): void }
+/** Preparation cannot attach scene objects/bodies. Activation transfers runtime ownership. */
+export interface PreparedTile extends TileResource { activate(): TileResource }
+export interface TileRelevance {
+  readonly wanted: readonly TileIdentity[];
+  readonly retained: readonly TileIdentity[];
+  readonly protected: readonly TileIdentity[];
+}
+export interface TileStreamingOptions {
+  readonly maxResident: number;
+  readonly maxConcurrentLoads: number;
+  readonly workPerUpdate: number;
+  readonly load: (tile: TileIdentity, signal: AbortSignal) => PreparedTile | Promise<PreparedTile>;
+  readonly onError: (error: unknown) => void;
+}
+
+/** R005/R042: bounded residency with transactional activation and stale-load cancellation. */
+export function createTileStreamer(context: WorldContext, options: TileStreamingOptions) {
+  const { maxResident, maxConcurrentLoads, workPerUpdate } = options;
+  if (![maxResident, maxConcurrentLoads, workPerUpdate].every(value => Number.isSafeInteger(value) && value > 0)
+    || maxConcurrentLoads > maxResident) throw new Error('Invalid streaming budget.');
+  type Entry = { tile: TileIdentity; state: 'requested' | 'loading' | 'active' | 'inactive';
+    controller?: AbortController; prepared?: PreparedTile; resource?: TileResource };
+  const entries = new Map<string, Entry>();
+  const tasks = new Set<Promise<void>>();
+  let disposed = false;
+  let disposal: Promise<void> | undefined;
+  let failure: unknown;
+  const cleanupErrors: unknown[] = [];
+  let loaded = 0;
+  let unloaded = 0;
+  let cancelled = 0;
+  let peakResident = 0;
+  let wanted = new Set<string>();
+  let retained = new Set<string>();
+  let protectedIds = new Set<string>();
+  const report = (error: unknown): void => {
+    failure ??= error;
+    if (!disposed) options.onError(error);
+  };
+  const clean = (resource: TileResource): void => {
+    try { resource.dispose(); }
+    catch (error: unknown) { cleanupErrors.push(error); report(error); }
+  };
+  const assertActive = (): void => {
+    if (disposed || context.getSnapshot().disposed) throw new Error('Tile streamer disposed.');
+    if (failure !== undefined) throw failure;
+  };
+  const canonical = (tile: TileIdentity): TileIdentity => {
+    const result = context.getTile(tile.coordinates);
+    if (tile.id !== result.id || tile.worldId !== result.worldId || tile.worldRevision !== result.worldRevision) {
+      throw new Error('Foreign tile identity.');
+    }
+    return result;
+  };
+  const resident = (): number => [...entries.values()].filter(entry => entry.state !== 'requested').length;
+  const release = (entry: Entry): void => {
+    if (entry.resource) { clean(entry.resource); delete entry.resource; unloaded++; }
+    if (entry.prepared) { clean(entry.prepared); delete entry.prepared; }
+    entries.delete(entry.tile.id);
+  };
+  const receive = (entry: Entry, prepared: PreparedTile): void => {
+    if (disposed || entry.controller?.signal.aborted || entries.get(entry.tile.id) !== entry) {
+      clean(prepared);
+      if (entries.get(entry.tile.id) === entry) entries.delete(entry.tile.id);
+    } else entry.prepared = prepared;
+  };
+  return {
+    update(relevance: TileRelevance): void {
+      assertActive();
+      // Validate complete input before changing residency. Requested and retained sets are bounded too.
+      if ([relevance.wanted, relevance.retained, relevance.protected].some(tiles => tiles.length > maxResident)) {
+        throw new Error('Relevance exceeds streaming budget.');
+      }
+      const desired = new Map<string, TileIdentity>();
+      for (const tile of [...relevance.protected, ...relevance.wanted]) {
+        const valid = canonical(tile);
+        desired.set(valid.id, valid);
+      }
+      if (desired.size > maxResident) throw new Error('Relevance exceeds streaming budget.');
+      const keep = new Set(relevance.retained.map(tile => canonical(tile).id));
+      protectedIds = new Set(relevance.protected.map(tile => canonical(tile).id));
+      wanted = new Set(desired.keys());
+      retained = keep;
+      let removals = 0;
+      for (const entry of entries.values()) {
+        const needed = wanted.has(entry.tile.id);
+        if (entry.state === 'requested') {
+          if (!needed) entries.delete(entry.tile.id);
+        } else if (entry.state === 'loading') {
+          if (!needed && !entry.controller?.signal.aborted) {
+            entry.controller?.abort();
+            cancelled++;
+            if (entry.prepared) release(entry);
+          }
+        } else {
+          entry.state = needed ? 'active' : 'inactive';
+          if (!needed && !retained.has(entry.tile.id) && removals < workPerUpdate) { release(entry); removals++; }
+        }
+      }
+      for (const tile of desired.values()) {
+        if (!entries.has(tile.id)) entries.set(tile.id, { tile, state: 'requested' });
+      }
+      let activations = 0;
+      // Protected work is always considered before visible/prefetch work.
+      const ordered = [...entries.values()].sort((a, b) => Number(protectedIds.has(b.tile.id)) - Number(protectedIds.has(a.tile.id)));
+      for (const entry of ordered) {
+        if (entry.state !== 'loading' || !entry.prepared || entry.controller?.signal.aborted || activations >= workPerUpdate) continue;
+        const prepared = entry.prepared;
+        delete entry.prepared;
+        try {
+          entry.resource = prepared.activate();
+          entry.state = wanted.has(entry.tile.id) ? 'active' : 'inactive';
+          loaded++;
+          activations++;
+        } catch (error: unknown) { entries.delete(entry.tile.id); report(error); }
+        finally { clean(prepared); }
+      }
+      let starts = 0;
+      for (const entry of ordered) {
+        if (entry.state !== 'requested' || !wanted.has(entry.tile.id) || starts >= workPerUpdate) continue;
+        if (resident() >= maxResident) {
+          const victim = [...entries.values()].find(candidate => candidate.state === 'inactive' && !wanted.has(candidate.tile.id));
+          if (!victim || removals >= workPerUpdate) break;
+          release(victim); removals++;
+        }
+        const loading = [...entries.values()].filter(candidate => candidate.state === 'loading').length;
+        if (loading >= maxConcurrentLoads) break;
+        entry.state = 'loading';
+        entry.controller = new AbortController();
+        starts++;
+        peakResident = Math.max(peakResident, resident());
+        try {
+          const result = options.load(entry.tile, entry.controller.signal);
+          if ('then' in result) {
+            const task = Promise.resolve(result).then(prepared => receive(entry, prepared), (error: unknown) => {
+              if (!entry.controller?.signal.aborted && !disposed) report(error);
+              if (entries.get(entry.tile.id) === entry) entries.delete(entry.tile.id);
+            });
+            tasks.add(task);
+            void task.finally(() => tasks.delete(task));
+          } else receive(entry, result);
+        } catch (error: unknown) { entries.delete(entry.tile.id); report(error); }
+      }
+      if (failure !== undefined) throw failure;
+    },
+    isReady(tiles: readonly TileIdentity[]): boolean {
+      assertActive();
+      return tiles.every(tile => Boolean(entries.get(canonical(tile).id)?.resource));
+    },
+    async waitForLoads(): Promise<void> { await Promise.all([...tasks]); },
+    getSnapshot() {
+      const tiles = [...entries.values()].map(entry => ({ id: entry.tile.id, state: entry.state,
+        protected: protectedIds.has(entry.tile.id), ready: Boolean(entry.resource) })).sort((a, b) => a.id.localeCompare(b.id));
+      return { disposed, resident: resident(), pendingLoads: tasks.size, loaded, unloaded, cancelled, peakResident,
+        requested: tiles.filter(tile => tile.state === 'requested').length,
+        active: tiles.filter(tile => tile.state === 'active').length,
+        inactive: tiles.filter(tile => tile.state === 'inactive').length,
+        loading: tiles.filter(tile => tile.state === 'loading').length, tiles };
+    },
+    dispose(): Promise<void> {
+      if (disposal) return disposal;
+      disposed = true;
+      for (const entry of entries.values()) {
+        entry.controller?.abort();
+        if (entry.state !== 'loading' || entry.prepared) release(entry);
+      }
+      wanted.clear(); retained.clear(); protectedIds.clear();
+      disposal = (async () => {
+        await Promise.all([...tasks]);
+        for (const entry of entries.values()) release(entry);
+        if (cleanupErrors.length) throw new AggregateError(cleanupErrors, 'Tile cleanup failed.');
+      })();
+      return disposal;
+    },
+  };
+}

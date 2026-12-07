@@ -2,7 +2,7 @@ import type { PhysicsPose, GroundDirections, SceneBox } from '../core/index';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
-  UnsignedByteType, CapsuleGeometry,
+  UnsignedByteType, CapsuleGeometry, Vector3,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
 } from 'three/webgpu';
 
@@ -44,6 +44,7 @@ export interface MainSceneSnapshot {
   readonly pixelRatio: number;
   readonly gpuBytes: number;
   readonly disposed: boolean;
+  readonly terrainTiles: number;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
 }
@@ -52,6 +53,8 @@ export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose): void;
   getGroundDirections(): GroundDirections;
+  getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
+  addGroundTile(box: SceneBox): { dispose(): void };
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -62,7 +65,8 @@ export async function createMainScene(
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
     readonly player?: SceneBox;
-    readonly walkingCamera?: WalkingCameraConfig },
+    readonly walkingCamera?: WalkingCameraConfig;
+    readonly streamGround?: boolean },
 ): Promise<MainScene> {
   const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
@@ -87,7 +91,8 @@ export async function createMainScene(
   marker.position.y = 8;
   const sun = new DirectionalLight(0xffffff, 2);
   sun.position.set(15, 30, 10);
-  scene.add(ground, marker, sun, new HemisphereLight(0xe4f6ff, 0x51684d, 2));
+  if (!options.streamGround) scene.add(ground);
+  scene.add(marker, sun, new HemisphereLight(0xe4f6ff, 0x51684d, 2));
   const obstacleGeometry = new BoxGeometry(1, 1, 1);
   const obstacleMaterial = new MeshStandardMaterial({ color: '#b5a58b', roughness: 1 });
   for (const box of options.obstacles ?? []) {
@@ -104,6 +109,7 @@ export async function createMainScene(
     scene.add(player);
   }
   const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
+  const terrain = new Set<Mesh>();
   let initialized = false;
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -132,6 +138,7 @@ export async function createMainScene(
     observer?.disconnect();
     window.removeEventListener('resize', resize);
     scene.clear();
+    terrain.clear();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
     playerGeometry?.dispose();
@@ -181,9 +188,29 @@ export async function createMainScene(
     renderFrame();
     return {
       backend, renderFrame, dispose,
+      addGroundTile(box) {
+        if (disposed) throw new Error('Main scene disposed.');
+        const mesh = new Mesh(groundGeometry, groundMaterial);
+        mesh.position.set(box.position.x, box.position.y + box.halfExtents.y, box.position.z);
+        mesh.rotation.x = -Math.PI / 2;
+        // One millimeter beyond each visual edge covers subpixel cracks; colliders remain exact.
+        mesh.scale.set((box.halfExtents.x * 2 + 0.002) / 80, (box.halfExtents.z * 2 + 0.002) / 80, 1);
+        scene.add(mesh); terrain.add(mesh);
+        return { dispose() { scene.remove(mesh); terrain.delete(mesh); } };
+      },
+      getGroundViewBounds() {
+        camera.updateMatrixWorld();
+        const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
+          const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
+          if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
+          return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+        }));
+        return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
+          max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
+      },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
-        gpuBytes: renderer.info.memory.total, disposed,
+        gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray() } }),
     };

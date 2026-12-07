@@ -58,7 +58,7 @@ export interface PhysicsPose {
 export const PHYSICS_STEP_SECONDS = 1 / 60;
 
 /** R017: bound work per frame while retaining all simulation debt, never skipping collisions. */
-export function createFixedStepClock(step: () => void): {
+export function createFixedStepClock(step: () => void | boolean): {
   advance(timeMs: number): { readonly steps: number; readonly alpha: number; readonly backlogSeconds: number };
 } {
   let previous: number | undefined;
@@ -71,7 +71,7 @@ export function createFixedStepClock(step: () => void): {
       previous = timeMs;
       let steps = 0;
       while (accumulator + 1e-10 >= PHYSICS_STEP_SECONDS && steps < 8) {
-        step();
+        if (step() === false) break;
         accumulator = Math.max(0, accumulator - PHYSICS_STEP_SECONDS);
         if (accumulator < 1e-10) accumulator = 0;
         steps += 1;

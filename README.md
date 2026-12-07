@@ -46,7 +46,7 @@ The HTML report in ignored `playwright-report/` includes JSON attachments with b
 
 The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
 
-Use `/?backend=webgl2` to force the main scene's fallback backend, and `/?inspect=1` for opt-in lifecycle evidence (frame count, dimensions, pixel ratio and renderer-tracked bytes). The default page has no continuous diagnostic output. These controls are lifecycle checks, not the later F3 menu or profiler. The existing `?smoke=auto`/`?smoke=webgl2` parameters still run an additional disposable pixel probe on the same page; `backend` selects the persistent scene backend independently.
+Use `/?backend=webgl2` to force the main scene's fallback backend, and `/?inspect=1` for opt-in lifecycle evidence (frame count, dimensions, pixel ratio and renderer-tracked bytes). The default page has no continuous diagnostic output. These lifecycle checks are separate from the F3 menu and profiler. The existing `?smoke=auto`/`?smoke=webgl2` parameters still run an additional disposable pixel probe on the same page; `backend` selects the persistent scene backend independently.
 
 Browser reports include main-view screenshots and lifecycle snapshots. The headless host currently proves fallback behavior only. GPU memory counters are engine tracking, not driver memory measurements; hardware performance, actual browser back/forward-cache behavior and Safari remain unverified. A host without the requested graphics backend produces an explicit blocker attachment/skip instead of a rendering pass.
 
@@ -132,3 +132,16 @@ The main world loads its original flat ground in 10 m cells, within the same 80 
 At most 64 cells are resident, four preparations run concurrently, and each frame starts, activates or unloads at most four cells of each kind. Asynchronous preparations stay detached until activation; cancelled/stale results are released. Stopping waits for pending work and removes tile bodies/visual instances before their adapters. The primitive provider currently prepares synchronously; controlled deferred providers exercise async ownership in Node integration tests.
 
 `?inspect=1` includes streaming counts, protected/ready cells, load/unload/cancellation totals, peak residency, collision waits and the renderer's terrain-instance count. The renderer shares ground geometry/material; seven permanent bodies plus streamed floor bodies are expected while running. This foundation check does not choose final island dimensions, prove hardware performance or implement model loading, traffic or terrain generation. Those remain later features.
+
+
+## Diagnostics and benchmarking (F012/F013)
+
+Press **F3** or click **Diagnostics (F3)** beside the scene controls if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them.
+
+- `/?profile=1` opens the manual profiler. Start recording, move around, and stop to download JSON.
+- `/?profile=benchmark` warms up and walks a fixed four-leg route in the main world. The result appears automatically.
+- `/?profile=benchmark&backend=webgl2` repeats the same scene using the forced fallback.
+
+For an integrated-GPU baseline, run both benchmark URLs in Firefox and Chrome at the same viewport and zoom. Keep the tab visible and keep diagnostics closed. Use **Hardware / OS notes** to record the laptop model, CPU, GPU and OS. Save all four reports locally, including blocked/unavailable backend outcomes. A report that selected WebGL 2 automatically is not a native WebGPU result. Software-rendered reports are smoke evidence only.
+
+The JSON records the requested and actual backend, WebGPU availability, available renderer information, CSS size and drawing buffer, frame-time percentiles, counts of frames over the 60/30 FPS budgets, and CPU work for streaming, simulation and render submission. Render submission is not GPU execution time. Nothing uploads these reports automatically.

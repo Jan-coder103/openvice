@@ -3,6 +3,8 @@ import { loadAssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
 import { createStartupView } from './ui/index';
+import { createDebugOverlay } from './debug/index';
+import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
@@ -106,17 +108,31 @@ async function start(): Promise<void> {
       throw error;
     }
     const input = createKeyboardInput(window, document);
+    const debug = createDebugOverlay(host, scene.setDebugVisibility);
     let playerTile = world.getTileAt(playerSpawn);
     let waitingForCollision = false;
     const clock = createFixedStepClock(() => {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
-      player.step(input.getSnapshot());
+      player.step(profiler?.getMovement() ?? input.getSnapshot());
       physics.step();
       playerTile = world.getTileAt(player.getPose().position);
       return true;
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
+    const profileMode = query.get('profile');
+    const profiler = profileMode === '1' || profileMode === 'benchmark'
+      ? createProfilingView({ host, mode: profileMode, requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
+        getMeasurements: () => {
+          const s = scene.getSnapshot();
+          return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio,
+            steps: timing.steps, backlogSeconds: timing.backlogSeconds };
+        },
+      }) : null;
+    const smokeMode = query.get('smoke');
+    if (query.get('inspect') === '1' || smokeMode === 'auto' || smokeMode === 'webgl2') {
+      profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
+    }
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
@@ -130,9 +146,31 @@ async function start(): Promise<void> {
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
-        streaming.update(relevance());
-        timing = clock.advance(time);
-        scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha));
+        const debugActive = debug.active();
+        if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
+        profiler?.startFrame();
+        let physicsMs = 0;
+        if (profiler?.isRecording()) {
+          profiler.measure('streaming', () => streaming.update(relevance()));
+          const sampled = debugActive ? performance.now() : undefined;
+          timing = profiler.measure('simulation', () => clock.advance(time));
+          if (sampled !== undefined) physicsMs = performance.now() - sampled;
+          profiler.measure('render', () => scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha)));
+        } else {
+          streaming.update(relevance());
+          const sampled = debugActive ? performance.now() : undefined;
+          timing = clock.advance(time);
+          if (sampled !== undefined) physicsMs = performance.now() - sampled;
+          scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha));
+        }
+        profiler?.endFrame();
+        if (debugActive) debug.update(time, () => {
+          const rendering = scene.getSnapshot();
+          const tiles = streaming.getSnapshot();
+          return { backend: rendering.backend, triangles: rendering.triangles, drawCalls: rendering.drawCalls,
+            activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters + 1,
+            physicsMs };
+        });
         publish();
       },
       onError: failScene,
@@ -141,6 +179,8 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        profiler?.dispose();
+        debug.dispose();
         input.dispose();
         try { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }

@@ -35,7 +35,7 @@ export const ISLAND_SECTIONS: readonly Section[] = [
 
 const palette = {
   land: '#93b177', beach: '#e8cea0', shallows: '#5dc2be', road: '#525c62',
-  local: '#727b78', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
+  local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
 type Shade = keyof typeof palette;
@@ -47,6 +47,8 @@ export interface IslandMesh {
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
 }
 
+const QUAY_WIDTH = 3.8;
+export const SIDEWALK_WIDTH = 1.65;
 const p = (x: number, z: number): Point => ({ x, z });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ordered = (a: Point, b: Point, c: Point, d: Point) => [a,b,c,d];
@@ -121,7 +123,7 @@ strip(-400,400,ocean,offset(ocean,16),'shallows',-0.13);
 strip(-210,269,offset(bay,2),(x)=>lerp(bay(x),spine(x),0.18),'bay',0.011);
 strip(HARBOR.mouthWest,HARBOR.mouthEast,
   x => sampleIsland(x).uncutBay - 3, bay,'harborWater',-0.09);
-strip(HARBOR.mouthWest,HARBOR.mouthEast,bay,offset(bay,3.8),'quay',0.035);
+strip(HARBOR.mouthWest,HARBOR.mouthEast,bay,offset(bay,QUAY_WIDTH),'quay',0.035);
 for (let i=1;i<sectionEdges.length;i++) {
   const a=sectionEdges[i-1]!, b=sectionEdges[i]!;
   for (const coast of [bay,ocean]) barriers.push([p(a,coast(a)),p(b,coast(b))]);
@@ -190,7 +192,7 @@ function cubic(a: Point, b: Point, c: Point, d: Point, count = 14): Point[] {
 }
 
 /** A continuous stroke sampled from one centerline, then clipped by the common tile builder. */
-function localRibbon(points: readonly Point[], halfWidth: number, y: number): void {
+function localRibbon(points: readonly Point[], halfWidth: number, y: number, shade: Shade = 'local'): void {
   const corners = points.map((center, i) => {
     const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
     const length = Math.hypot(front.x - back.x, front.z - back.z);
@@ -199,13 +201,15 @@ function localRibbon(points: readonly Point[], halfWidth: number, y: number): vo
   });
   for (let i = 1; i < corners.length; i++) {
     const a = corners[i - 1]!, b = corners[i]!;
-    surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade: 'local', y });
+    surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade, y });
   }
 }
 function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
   const a = endPoint(from), d = endPoint(to);
-  localRibbon(cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
-    p(d.x - bend * .45, lerp(a.z, d.z, .68)), d), 2.45, .029);
+  const path = cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
+    p(d.x - bend * .45, lerp(a.z, d.z, .68)), d);
+  localRibbon(path, 2.45 + SIDEWALK_WIDTH, .020, 'sidewalk');
+  localRibbon(path, 2.45, .029);
 }
 const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
   [[175,outerNorth],[165,northRoad],4],
@@ -219,20 +223,45 @@ const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
 function court(from: StreetEnd, end: Point, bend: number): void {
   const a = endPoint(from);
   localRibbon(cubic(a, p(a.x + bend, lerp(a.z, end.z, .20)),
-    p(end.x - bend, lerp(a.z, end.z, .72)), end), 2.1, .028);
+    p(end.x - bend, lerp(a.z, end.z, .72)), end), 2.1, .023, 'dirt');
   const polygon = Array.from({ length: 14 }, (_, i) => {
     const angle = i * 2 * Math.PI / 14;
     return p(end.x + Math.cos(angle) * 3.9, end.z + Math.sin(angle) * 3.9);
   });
-  surfaces.push({ polygon, shade: 'local', y: .030 });
+  surfaces.push({ polygon, shade: 'dirt', y: .0235 });
+}
+
+// Paved crossings mask the flush walkways where they meet. No decorative curb
+// creates an invisible ledge or changes the walking collision height.
+function streetWalks(lo: number, hi: number, center: (x: number) => number, halfWidth: number): void {
+  for (const side of [-1, 1]) {
+    const edge = offset(center, side * halfWidth);
+    const outer = offset(edge, side * SIDEWALK_WIDTH);
+    if (center === outerNorth && side === -1) {
+      // Share the concrete at the inlet: the north sidewalk ends at the quay,
+      // not beyond the shoreline. The quay itself supplies the missing width.
+      const quayEdge = offset(bay, QUAY_WIDTH);
+      const join = (x: number) => {
+        if (x < HARBOR.mouthWest || x > HARBOR.mouthEast) return outer(x);
+        const blend = Math.max(0, Math.min(1, (x - 311) / 5, (328 - x) / 6));
+        return Math.min(edge(x), Math.max(quayEdge(x), lerp(outer(x), quayEdge(x), blend)));
+      };
+      strip(lo, hi, join, edge, 'sidewalk', .021, undefined, true);
+    } else {
+      strip(lo, hi, side < 0 ? outer : edge, side < 0 ? edge : outer, 'sidewalk', .021, undefined, true);
+    }
+  }
 }
 
 for (const center of [northRoad,southRoad]) {
+  streetWalks(-350,368,center,3.2);
   strip(-350,368,offset(center,-3.2),offset(center,3.2),'local',0.024,undefined,true);
 }
 for (const center of [outerNorth,outerSouth]) {
+  streetWalks(TOWN.west,TOWN.east,center,2.7);
   strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024,undefined,true);
 }
+streetWalks(-385,385,spine,11);
 strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',0.032,undefined,true);
 strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
 for (const { x, skew, north, south } of crossings) {
@@ -241,7 +270,9 @@ for (const { x, skew, north, south } of crossings) {
     p(x - skew*19, center.z - 19), center);
   const southPart = cubic(center, p(x + skew*19, center.z + 19),
     p(d.x - 3, lerp(center.z,d.z,.69)), d);
-  localRibbon([...northPart, ...southPart.slice(1)], 3.05, .044);
+  const path = [...northPart, ...southPart.slice(1)];
+  localRibbon(path, 3.05 + SIDEWALK_WIDTH, .020, 'sidewalk');
+  localRibbon(path, 3.05, .044);
 }
 for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
 court([-201,northRoad],p(-181,-9),-5);
@@ -341,6 +372,46 @@ function clipSegment(a: Point,b: Point,bounds: Bounds): Barrier | null {
   return Math.hypot(a.x-b.x,a.z-b.z)>0.0001?[a,b]:null;
 }
 const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
+
+export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'water';
+
+function surfaceKind(shade: Shade): IslandSurface | undefined {
+  switch (shade) {
+    case 'road': case 'local': case 'shoulder': return 'asphalt';
+    case 'dirt': return 'dirt';
+    case 'bridge': case 'sidewalk': case 'quay': return 'concrete';
+    case 'land': case 'bay': case 'median': return 'grass';
+    case 'beach': return 'sand';
+  }
+}
+
+function contains(polygon: readonly Point[], point: Point): boolean {
+  // Authored features are convex tile-independent quads (or convex court caps).
+  // Treat the boundary as belonging to both surfaces; height resolves priority.
+  let left = false, right = false;
+  for (let i = 0; i < polygon.length; i++) {
+    const cross = area(polygon[i]!, polygon[(i + 1) % polygon.length]!, point);
+    left ||= cross > 1e-8;
+    right ||= cross < -1e-8;
+    if (left && right) return false;
+  }
+  return true;
+}
+
+/** Query the same authored ground layers that render, independent of tile residency. */
+export function surfaceAt(point: Point): IslandSurface {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return 'water';
+  let result: IslandSurface = 'water', top = -Infinity;
+  for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
+    const kind = surfaceKind(feature.shade);
+    if (!kind || typeof feature.y !== 'number' || feature.y <= top
+      || !overlaps(feature.range, { min: point, max: point }) || !contains(feature.polygon, point)) continue;
+    result = kind;
+    top = feature.y;
+  }
+  return result;
+}
+
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile'): IslandMesh {

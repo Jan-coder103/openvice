@@ -19,7 +19,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F012 | 1 | F3 diagnostic overlay | R023 | FPS, triangles, draw calls, tile/actor counts and collision toggles work. |
 | [x] | F013 | 1 | Opt-in profiling and benchmark route | R016,R023,R059,R061 | Opt-in profiler toggles work; owner integrated-GPU Firefox baseline records hardware, resolution, backend availability, forced fallback comparison and frame times. Chrome comparison is deferred by owner for now (D-045/P-002); no Chrome or native WebGPU result is claimed; exact budgets remain open. |
 | [x] | F014 | 2 | Island layout and bridges | R004,R011,R033,R036,R057,R058 | Designed roads connect across tiles on approximately 800 m Florida Keys island; both bridge approaches and harbor quay safe; owner-reviewed layout feedback applied. |
-| [ ] | F015 | 2 | Roads sidewalks and surface types | R036,R040 | Asphalt and dirt identified consistently across tiles. |
+| [x] | F015 | 2 | Roads sidewalks and surface types | R036,R040 | Asphalt and dirt identified consistently across tiles. |
 | [ ] | F016 | 2 | Buildings and recognizable landmarks | R011,R036,R057,R058 | Designed gas station, supermarket and marina recur; fixed-seed placement yields at least 20 residential houses and several small shops without overlaps. |
 | [ ] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041,R057 | Florida Keys coast, beaches and usable dock exist; walking-only boundary safe. |
 | [ ] | F018 | 2 | Fixed warm directional lighting | R003,R019,R043 | Colorful low-angle lighting stable across reload. |

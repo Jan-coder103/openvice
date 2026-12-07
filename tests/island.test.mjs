@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, LANDMARKS, buildIslandMesh, sampleIsland, sampleLocalRoads } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, LANDMARKS, buildIslandMesh, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 
 const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
@@ -108,5 +108,37 @@ test('Rapier walks across both bridge approaches and blocks the deck edge', asyn
       assert.ok(sim.getPose(actor).position.z>to.z+11);
       assert.ok(sim.getPose(actor).position.y>0.86);
     } finally { sim.dispose(); }
+  }
+});
+
+test('F015 surface queries use the same material on both sides of world tile seams', () => {
+  for (const x of [-20.001, -20, -19.999, 19.999, 20, 20.001]) {
+    const { spine } = sampleIsland(x);
+    assert.equal(surfaceAt({ x, z: spine + 5 }), 'asphalt');
+    assert.equal(surfaceAt({ x, z: spine + 11.8 }), 'concrete');
+    assert.equal(surfaceAt({ x, z: spine + 14 }), 'grass');
+  }
+  assert.equal(surfaceAt({ x: -181, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: -180, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: -179, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: 310, z: -235 }), 'water');
+  assert.equal(surfaceAt({ x: -422, z: 116.5 }), 'asphalt');
+});
+
+test('the harbor-side sidewalk joins the quay without an offshore strip or a grass gap', () => {
+  for (let x = 317; x <= 321; x += 0.125) {
+    const { bay } = sampleIsland(x);
+    const roadEdge = sampleLocalRoads(x)[0] - 2.7;
+    for (let z = bay + 0.02; z < roadEdge - 0.02; z += 0.1) {
+      assert.equal(surfaceAt({ x, z }), 'concrete', `walkway gap at ${x},${z}`);
+    }
+    assert.equal(surfaceAt({ x, z: bay - 0.02 }), 'water');
+  }
+  const mesh = buildIslandMesh(ISLAND_BOUNDS, 'overview');
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const [x, y, z] = mesh.positions.subarray(i, i + 3);
+    if (Math.abs(y - .020) > 1e-5 && Math.abs(y - .021) > 1e-5) continue;
+    const { bay, ocean } = sampleIsland(x);
+    assert.ok(z >= bay - 0.02 && z <= ocean + 0.02, `sidewalk at ${x},${z} needs land`);
   }
 });

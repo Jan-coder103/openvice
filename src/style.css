@@ -14,9 +14,9 @@ body {
   background: radial-gradient(ellipse at top right, #225b60, transparent 65%);
 }
 
-main { max-width: 46rem; padding: 3rem 1.5rem; }
+main { width: min(72rem, calc(100% - 3rem)); padding: 1.5rem; }
 .eyebrow { color: #ffce9d; letter-spacing: 0.15em; text-transform: uppercase; }
-h1 { font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1.1; font-weight: 650; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; font-weight: 650; margin: 0.5rem 0; }
 .intro { font-size: 1.2rem; color: #c8dcd7; }
 section { margin-top: 2.5rem; padding: 1rem 1.5rem; border: 1px solid #6c9895; border-radius: 0.75rem; }
 h2 { font-size: 1rem; margin: 0; }
@@ -24,3 +24,12 @@ h2 { font-size: 1rem; margin: 0; }
 #status[data-state='ready'] { color: #b6edcf; }
 #status[data-state='error'] { color: #ffb4a9; }
 .note { max-width: 36rem; color: #afc8c4; font-size: 0.9rem; margin-top: 1.5rem; }
+#world-view { height: clamp(18rem, 50vh, 36rem); overflow: hidden; border-radius: 0.75rem; background: #193e43; }
+#world-view canvas { display: block; width: 100%; height: 100%; }
+.scene-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+.scene-controls p { flex: 1; min-width: 12rem; }
+button { font: inherit; color: inherit; background: #225b60; border: 1px solid #6c9895; border-radius: 0.4rem; padding: 0.4rem 0.8rem; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
+#scene-status[data-state='failed'] { color: #ffb4a9; }
+#scene-diagnostics, #backend-smoke { display: block; overflow-wrap: anywhere; font: 0.8rem monospace; }

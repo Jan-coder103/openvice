@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 has started: F001/F002 provide a runnable dependency bootstrap with typed module boundaries, not yet a playable game. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. WebGPU/WebGL 2 rendering and Firefox compatibility remain unverified until F003/F005. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
+Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. Walking and physics simulation follow in later features. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
 
 ## Local development
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The page reports Three.js and Rapier initialization. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported by design; only Chrome bootstrap startup has been checked so far.
+Open the local URL printed by Vite. The page initializes the asset registry, Three.js and Rapier, then displays the main scene. Stop scene releases its graphics resources; Start scene creates a fresh session. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported. F003 checks production startup/reload in Playwright Firefox and branded Google Chrome; exact browser versions and backend limitations are recorded in PROGRESS.md.
 
 ```sh
 npm run check       # typecheck, dependency/startup tests, production build
@@ -23,7 +23,32 @@ npm run preview     # serve the production build locally after building
 
 Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
 
-The bootstrap imports the selected renderer API without creating a GPU context; this does not establish backend availability or rendering performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and a provisional elevated perspective camera. The render loop has no physics or movement yet. Final camera tuning belongs to F009 and the designed island to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+
+## CI and browser smoke checks (F003)
+
+```sh
+npm ci
+npx playwright install --with-deps firefox chrome
+npm run check
+npm run test:browser
+```
+
+`test:browser` requires a current production build from `check` or `build`. Playwright owns a preview server on port 4173 and refuses to reuse an existing server. It uses its matching Firefox build and installed branded Chrome (`channel: chrome`); installing Chrome can require system permissions. To inspect a supported local GPU interactively, use `npm run test:browser -- --headed`. Do not enable unsafe GPU flags just to obtain a pass.
+
+The suite opens the real main page, verifies dependency startup and reload, checks automatic backend selection and forced WebGL 2, reads back a red pixel from a small noninteractive fixture, and verifies a simulated unavailable-GPU failure. F004 checks registry startup failures and all 58 shipped model hashes and credits in both browser projects. F005 checks advancing frames, resize, three stop/start cycles, page lifecycle events, delayed initialization cancellation and context loss/restart. No second playable world or render loop is introduced. Manual equivalents are `/?smoke=auto` and `/?smoke=webgl2` on the same application. Normal startup runs the main scene without running that extra probe.
+
+The HTML report in ignored `playwright-report/` includes JSON attachments with browser versions, API/adapter availability, WebGL renderer strings, selected backend and pixel results. Actual rendering failures fail the suite. If independent capability checks find neither usable backend, that combination is explicitly skipped with blocker evidence rather than claimed as rendered. An automatic WebGL fallback pass does not imply a WebGPU pass. Software-rendered smoke results do not satisfy integrated-GPU performance requirements.
+
+`.github/workflows/check.yml` runs clean install, typecheck, unit/integration tests, build and both browser projects on pushes and pull requests using Node 22.12.0. Reports/traces are retained as CI artifacts for 14 days. The hosted workflow must run after publication; local checks do not prove a hosted run succeeded. F004 also enforces reviewed public assets during every production build.
+
+## Main scene lifecycle (F005)
+
+The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
+
+Use `/?backend=webgl2` to force the main scene's fallback backend, and `/?inspect=1` for opt-in lifecycle evidence (frame count, dimensions, pixel ratio and renderer-tracked bytes). The default page has no continuous diagnostic output. These controls are lifecycle checks, not the later F3 menu or profiler. The existing `?smoke=auto`/`?smoke=webgl2` parameters still run an additional disposable pixel probe on the same page; `backend` selects the persistent scene backend independently.
+
+Browser reports include main-view screenshots and lifecycle snapshots. The headless host currently proves fallback behavior only. GPU memory counters are engine tracking, not driver memory measurements; hardware performance, actual browser back/forward-cache behavior and Safari remain unverified. A host without the requested graphics backend produces an explicit blocker attachment/skip instead of a rendering pass.
 
 ## Models and credits
 
@@ -39,11 +64,17 @@ public/models/
   wildlife/
   manifest.json
   ATTRIBUTION.txt
-src/assets/       # Future registry, loading and caching
+src/assets/       # Reviewed metadata registry and URL lookup
 asset-licenses/   # License evidence and instructions
 ```
 
-The [model inventory](public/models/manifest.json) records all paths, source URLs, sizes and checksums. Model filenames are preserved. These assets are organized for later integration; the current startup does not load or render them. Vite copies the public files and credits into production output.
+The schema-2 [model inventory](public/models/manifest.json) records stable IDs, paths, source URLs, sizes, checksums and hash-bound redistribution approvals. Main startup loads and validates the metadata; it does not fetch/decode the model files or render them. Future consumers use `getModel(id)` and `getModelUrl(id)` from `src/assets/index.ts` so visual replacements can preserve gameplay identity.
+
+```sh
+npm run check:assets  # validate all managed public assets and shipping evidence
+```
+
+The Vite build plugin runs this check before public files are copied, so both `npm run build` and direct `vite build` reject unregistered files, changed hashes, unapproved metadata, missing model files, credits/evidence and public symlinks. `npm run check` and CI include it through the build. New files need individual review and registration; instructions are in [asset-licenses/README.md](asset-licenses/README.md). Existing D-033 approval retains its evidence limitations, including the eight models without embedded notices. Automated validation checks approval records and file identity; it does not establish new legal permission.
 
 ## Source boundaries
 

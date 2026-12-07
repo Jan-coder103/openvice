@@ -5,6 +5,8 @@ build/
 coverage/
 .vite/
 *.tsbuildinfo
+test-results/
+playwright-report/
 
 # Local configuration and credentials
 .env
@@ -23,7 +25,14 @@ coverage/
 .ssh/
 .netrc
 .npmrc.local
+.envrc
+.git-credentials
+credentials.json
+service-account*.json
+*.credentials.json
 id_rsa
+id_dsa
+id_ecdsa
 id_ed25519
 
 # Logs and temporary files

@@ -1,5 +1,17 @@
 # Asset ownership
 
-This module is reserved for the runtime model/material registry, loading and caching (F004). No runtime loader is implemented yet.
+F004 implements a metadata registry in `index.ts`. It owns schema validation, immutable reviewed metadata, stable-ID lookup and model URL resolution. It imports no engine or application module and creates no GPU resources, timers, listeners or global cache.
 
-The current file inventory is [public/models/manifest.json](../../public/models/manifest.json). Model URLs start at `/models/`; use stable inventory IDs rather than copying filenames into gameplay code when the runtime registry is implemented. License evidence and update instructions are in [asset-licenses/README.md](../../asset-licenses/README.md).
+```ts
+const registry = await loadAssetRegistry();
+const model = registry.getModel('palm-tree-a307da');
+const url = registry.getModelUrl(model.id);
+```
+
+`loadAssetRegistry(): Promise<AssetRegistry>` fetches `/models/manifest.json`, rejects unsuccessful HTTP responses and validates the data. `createAssetRegistry(unknown): AssetRegistry` provides the same validation for local tooling and fixtures. `getModel` and `getModelUrl` throw for unknown IDs; callers cannot mutate the registry's model list or nested approval records. There is no fallback to an arbitrary URL.
+
+The main composition root loads this registry before initializing engine dependencies and reports its count through UI. The public file inventory is the single metadata source; no duplicate model list is bundled. Only metadata is fetched during startup. Model decoding, scene instances, textures/material replacement and caching are deferred to their actual consumers; retain stable IDs when changing visual files later (R020). Physical behavior remains outside this module.
+
+Schema 2 requires IDs, safe categorized GLB paths, sizes, SHA-256, source/creator/credit, CC BY 4.0, evidence basis and a hash-bound redistribution approval. Current approval records preserve D-033; eight owner/provider-policy cases remain distinct from 50 embedded-notice cases. Validation checks recorded approval, not the legal truth of a claim.
+
+`npm run check:assets` verifies public-file coverage, actual hashes, shipping credits and referenced review evidence. A Vite build plugin calls the same checker before copying public files, including direct `vite build` invocations. See [license evidence and review workflow](../../asset-licenses/README.md). New models must be individually reviewed before they can be distributed.

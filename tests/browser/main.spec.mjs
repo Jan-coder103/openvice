@@ -1,0 +1,234 @@
+import { test, expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
+
+async function requireMainScene(page, testInfo) {
+  const status = page.locator('#scene-status');
+  await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
+  if (await status.getAttribute('data-state') === 'failed') {
+    const unavailable = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2');
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      if (gl) return false;
+      if (new URLSearchParams(location.search).get('backend') === 'webgl2') return true;
+      try { return !await navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' }); }
+      catch { return true; }
+    });
+    if (unavailable) {
+      await testInfo.attach('main-scene-blocker', { body: 'No usable requested graphics backend on this host.', contentType: 'text/plain' });
+      test.skip(true, 'Graphics backend unavailable; see main-scene-blocker.');
+    }
+  }
+  await expect(status).toHaveAttribute('data-state', 'running');
+}
+
+// R024/R032/R060/R061: always use the production main entry, never another world.
+test('main application initializes and reloads without uncaught errors', async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt === 0) await page.goto('/');
+    else await page.reload();
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('#status')).toContainText('Three.js r187 · Rapier 0.21.0');
+    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 58 reviewed models');
+    await expect(page.locator('#backend-smoke')).toHaveCount(0);
+    await requireMainScene(page, testInfo);
+    await expect(page.locator('#world-view canvas')).toHaveCount(1);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('registered model bytes and shipping credits survive the production build', async ({ request }) => {
+  const response = await request.get('/models/manifest.json');
+  expect(response.ok()).toBe(true);
+  const manifest = await response.json();
+  expect(manifest.models).toHaveLength(58);
+  const credits = await request.get('/models/ATTRIBUTION.txt');
+  expect(credits.ok()).toBe(true);
+  const attribution = await credits.text();
+  for (const model of manifest.models) {
+    const response = await request.get(`/${model.path}`);
+    expect(response.ok(), model.path).toBe(true);
+    const bytes = await response.body();
+    expect(bytes.length).toBe(model.bytes);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(model.sha256);
+    expect(attribution).toContain(`${model.path}\n${model.attribution}\n`);
+  }
+});
+
+for (const failure of ['http', 'unapproved']) {
+  test(`main startup fails safely for ${failure} asset metadata`, async ({ page }) => {
+    await page.route('**/models/manifest.json', async route => {
+      if (failure === 'http') await route.fulfill({ status: 503, body: 'Unavailable' });
+      else {
+        const response = await route.fetch();
+        const manifest = await response.json();
+        manifest.models[0].redistribution.status = 'pending';
+        await route.fulfill({ json: manifest });
+      }
+    });
+    await page.goto('/');
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'error');
+    await expect(page.locator('#asset-status')).toHaveCount(0);
+    await expect(page.locator('#status')).toContainText('Startup failed.');
+  });
+}
+
+test('unavailable GPU reports probe failure while startup remains ready', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: undefined });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type === 'webgl2' ? null : getContext.call(this, type, ...args);
+    };
+  });
+  await page.goto('/?smoke=auto');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
+  await expect(page.locator('#backend-smoke')).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('#backend-smoke')).not.toBeEmpty();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const mode of ['auto', 'webgl2']) {
+  test(`main page backend smoke: ${mode}`, async ({ page, browser }, testInfo) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    // Independent capability evidence distinguishes host limitations from render regressions.
+    await page.goto('/');
+    const capabilities = await page.evaluate(async () => {
+      let adapter = null;
+      let adapterError = null;
+      try { adapter = await navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' }); }
+      catch (error) { adapterError = String(error); }
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2');
+      const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+      const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      return {
+        webgpuAPI: Boolean(navigator.gpu), webgpuAdapter: Boolean(adapter), adapterError,
+        adapterInfo: adapter ? { vendor: adapter.info.vendor, device: adapter.info.device,
+          description: adapter.info.description, architecture: adapter.info.architecture } : null,
+        webgl2: Boolean(gl), webglRenderer: renderer, userAgent: navigator.userAgent,
+      };
+    });
+    await page.goto(`/?smoke=${mode}`);
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
+    const output = page.locator('#backend-smoke');
+    await expect(output).toHaveAttribute('data-state', /^(passed|failed)$/);
+    const state = await output.getAttribute('data-state');
+    const detail = await output.textContent();
+    const unavailable = !capabilities.webgl2 && (mode === 'webgl2' || !capabilities.webgpuAdapter);
+    const evidence = { browser: testInfo.project.name, version: browser.version(), mode,
+      capabilities, state, detail, blocked: unavailable };
+    console.log(JSON.stringify(evidence));
+    await testInfo.attach('backend-evidence', {
+      body: JSON.stringify(evidence, null, 2), contentType: 'application/json',
+    });
+    expect(errors).toEqual([]);
+    if (unavailable) {
+      expect(state).toBe('failed');
+      test.skip(true, 'Host exposes no usable backend; see backend-evidence attachment.');
+    }
+    expect(state, detail).toBe('passed');
+    const result = JSON.parse(detail);
+    expect(result.backend).toBe(mode === 'webgl2' || !capabilities.webgpuAdapter ? 'webgl2' : 'webgpu');
+    expect(result.drawCalls).toBeGreaterThan(0);
+    expect(result.pixel).toHaveLength(4);
+    expect(result.pixel[0]).toBeGreaterThan(240);
+    expect(result.pixel[1]).toBeLessThan(10);
+    expect(result.pixel[2]).toBeLessThan(10);
+    expect(result.pixel[3]).toBe(255);
+    await expect(page.locator('#world-view canvas')).toHaveCount(1);
+  });
+}
+
+for (const backend of ['auto', 'webgl2']) {
+  test(`main scene lifecycle, resize and cleanup: ${backend}`, async ({ page }, testInfo) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`/?inspect=1&backend=${backend}`);
+    const status = page.locator('#scene-status');
+    const snapshot = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+    await requireMainScene(page, testInfo);
+    await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
+    if (backend === 'webgl2') await expect(status).toHaveAttribute('data-backend', 'webgl2');
+    const first = await snapshot();
+    expect(first.gpuBytes).toBeGreaterThan(0);
+    await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
+    await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
+    await page.setViewportSize({ width: 800, height: 650 });
+    await expect.poll(async () => (await snapshot()).width).not.toBe(first.width);
+    const resized = await snapshot();
+    const canvas = await page.locator('#world-view canvas').evaluate(element => ({ width: element.width, height: element.height }));
+    expect(canvas.width).toBe(Math.floor(resized.width * resized.pixelRatio));
+    expect(canvas.height).toBe(Math.floor(resized.height * resized.pixelRatio));
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await page.getByRole('button', { name: 'Stop scene' }).click();
+      await expect(status).toHaveAttribute('data-state', 'stopped');
+      await expect(page.locator('canvas')).toHaveCount(0);
+      const stopped = await snapshot();
+      expect(stopped.disposed).toBe(true);
+      expect(stopped.gpuBytes).toBe(0);
+      // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await snapshot()).toEqual(stopped);
+      await page.getByRole('button', { name: 'Start scene' }).click();
+      await expect(status).toHaveAttribute('data-state', 'running');
+      await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
+      await expect(page.locator('canvas')).toHaveCount(1);
+    }
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await expect(status).toHaveAttribute('data-state', 'stopped');
+    await expect(page.locator('canvas')).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(status).toHaveAttribute('data-state', 'running');
+    await expect(page.locator('canvas')).toHaveCount(1);
+    expect(errors).toEqual([]);
+    await testInfo.attach('main-scene-evidence', { body: JSON.stringify({ first, resized, final: await snapshot() }, null, 2), contentType: 'application/json' });
+  });
+}
+
+test('context loss stops rendering and allows a clean restart', async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?backend=webgl2&inspect=1');
+  await requireMainScene(page, testInfo);
+  const supported = await page.locator('canvas').evaluate(canvas => {
+    const extension = canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+    extension?.loseContext();
+    return Boolean(extension);
+  });
+  test.skip(!supported, 'Context-loss extension unavailable on this host.');
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  const disposed = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  expect(disposed.disposed).toBe(true);
+  expect(disposed.gpuBytes).toBe(0);
+  await page.getByRole('button', { name: 'Start scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+  await expect(page.locator('canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('stop during delayed backend initialization cannot publish a stale scene', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: {
+      requestAdapter: () => new Promise(resolve => { window.releaseAdapter = () => resolve(null); }),
+    } });
+  });
+  await page.goto('/?inspect=1');
+  await expect.poll(() => page.evaluate(() => typeof window.releaseAdapter)).toBe('function');
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await page.evaluate(() => window.releaseAdapter());
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  expect(snapshot.disposed).toBe(true);
+  expect(snapshot.gpuBytes).toBe(0);
+});

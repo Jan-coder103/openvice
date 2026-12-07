@@ -29,26 +29,33 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | package.json | Defines dependencies and commands |
 | package-lock.json | Locks reproducible dependency tree |
 | tsconfig.json | Configures strict TypeScript checks |
+| vite.config.mjs | Enforces reviewed public assets |
 | index.html | Hosts main application entry |
 
 ## Source code
 
 | Path | Four-word purpose |
 |---|---|
-| src/main.ts | Wires application startup modules |
-| src/core/index.ts | Coordinates typed startup dependencies |
-| src/rendering/index.ts | Checks graphics dependency availability |
+| src/main.ts | Wires main application lifecycle |
+| src/core/index.ts | Coordinates frame session lifecycles |
+| src/rendering/index.ts | Owns main graphics lifecycle |
 | src/physics/index.ts | Initializes shared physics dependency |
-| src/ui/index.ts | Presents application startup status |
-| src/style.css | Styles foundation startup screen |
-| src/assets/README.md | Documents future asset ownership |
+| src/ui/index.ts | Presents scene lifecycle controls |
+| src/style.css | Styles main world viewport |
+| src/assets/README.md | Documents reviewed asset ownership |
+| src/assets/index.ts | Validates reviewed model metadata |
 
 ## Automated checks
 
 | Path | Four-word purpose |
 |---|---|
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
-| tests/startup.test.mjs | Verifies startup boundary behavior |
+| tests/startup.test.mjs | Verifies startup lifecycle behavior |
+| tests/assets.test.mjs | Verifies asset redistribution enforcement |
+| scripts/check-assets.mjs | Checks asset redistribution evidence |
+| tests/browser/main.spec.mjs | Verifies main scene lifecycle |
+| playwright.config.mjs | Configures production browser checks |
+| .github/workflows/check.yml | Runs automated foundation checks |
 
 Future subsystem directories are described in ARCHITECTURE.md; add them only when implemented.
 
@@ -56,7 +63,7 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 
 | Path | Four-word purpose |
 |---|---|
-| public/models/manifest.json | Inventories categorized model files |
+| public/models/manifest.json | Inventories reviewed model metadata |
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
 | asset-licenses/README.md | Records model licensing evidence |
 | public/models/vehicles/air/.gitkeep | Preserves future aircraft directory |

@@ -2,7 +2,7 @@ import type { PhysicsPose, GroundDirections, SceneBox } from '../core/index';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
-  UnsignedByteType, Vector3, CapsuleGeometry,
+  UnsignedByteType, CapsuleGeometry,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
 } from 'three/webgpu';
 
@@ -14,6 +14,28 @@ export function checkRenderingDependency(): string {
   return REVISION;
 }
 
+/** R035/R055: provisional walking tuning; north is world -Z, east is +X. */
+export const DEFAULT_WALKING_CAMERA = Object.freeze({ fov: 30, pitchDegrees: 55, distance: 50 });
+export interface WalkingCameraConfig {
+  readonly fov: number;
+  readonly pitchDegrees: number;
+  readonly distance: number;
+}
+
+/** Plain camera placement keeps engine handles inside rendering. */
+export function getWalkingCameraPlacement(
+  target: PhysicsPose['position'],
+  config: WalkingCameraConfig = DEFAULT_WALKING_CAMERA,
+): { readonly position: PhysicsPose['position']; readonly target: PhysicsPose['position'] } {
+  if (![target.x, target.y, target.z, config.fov, config.pitchDegrees, config.distance].every(Number.isFinite)
+    || config.fov < 10 || config.fov > 60 || config.pitchDegrees < 10 || config.pitchDegrees > 85
+    || config.distance < 5 || config.distance > 150) throw new Error('Invalid walking camera configuration.');
+  const pitch = config.pitchDegrees * Math.PI / 180;
+  return { target: { ...target }, position: { x: target.x,
+    y: target.y + Math.sin(pitch) * config.distance,
+    z: target.z + Math.cos(pitch) * config.distance } };
+}
+
 export interface MainSceneSnapshot {
   readonly backend: 'webgpu' | 'webgl2';
   readonly frames: number;
@@ -22,6 +44,8 @@ export interface MainSceneSnapshot {
   readonly pixelRatio: number;
   readonly gpuBytes: number;
   readonly disposed: boolean;
+  readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
+    readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
 }
 
 export interface MainScene {
@@ -37,15 +61,22 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
-    readonly player?: SceneBox },
+    readonly player?: SceneBox;
+    readonly walkingCamera?: WalkingCameraConfig },
 ): Promise<MainScene> {
+  const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
+  let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   scene.background = new Color('#b5dce2');
-  // Temporary composition, not the F014 island or final F009 walking-camera tuning.
-  const camera = new PerspectiveCamera(35, 1, 0.1, 300);
-  camera.position.set(28, 38, 28);
-  camera.lookAt(0, 0, 0);
+  const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
+  const follow = (target: PhysicsPose['position']): void => {
+    cameraPlacement = getWalkingCameraPlacement(target, cameraConfig);
+    camera.position.set(cameraPlacement.position.x, cameraPlacement.position.y, cameraPlacement.position.z);
+    // Translation only: yaw and pitch remain fixed regardless of movement or frame rate.
+    camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, 0, 0);
+  };
+  follow(cameraPlacement.target);
   const groundGeometry = new PlaneGeometry(80, 80);
   const markerGeometry = new BoxGeometry(3, 3, 3);
   const groundMaterial = new MeshStandardMaterial({ color: '#78a981', roughness: 1 });
@@ -72,10 +103,7 @@ export async function createMainScene(
     player.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
     scene.add(player);
   }
-  const forward = camera.getWorldDirection(new Vector3());
-  const length = Math.hypot(forward.x, forward.z);
-  const groundDirections: GroundDirections = { right: { x: -forward.z / length, z: forward.x / length },
-    up: { x: forward.x / length, z: forward.z / length } };
+  const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
   let initialized = false;
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -143,7 +171,10 @@ export async function createMainScene(
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
-      if (player && playerPose) player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+      if (player && playerPose) {
+        player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+        follow(playerPose.position);
+      }
       renderer.render(scene, camera);
       frames += 1;
     };
@@ -152,7 +183,9 @@ export async function createMainScene(
       backend, renderFrame, dispose,
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
-        gpuBytes: renderer.info.memory.total, disposed }),
+        gpuBytes: renderer.info.memory.total, disposed,
+        camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
+          target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray() } }),
     };
   } catch (error: unknown) { await dispose(); throw error; }
 }

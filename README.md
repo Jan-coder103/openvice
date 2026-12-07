@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; F008 makes a capsule player walk and collide in the main scene. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
+Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; F008 makes a capsule player walk and collide in the main scene. F009 adds a configurable north-up walking camera that follows the player. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
 
 ## Local development
 
@@ -23,7 +23,7 @@ npm run preview     # serve the production build locally after building
 
 Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
 
-Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and a provisional elevated perspective camera. The existing marker falls onto a matching physical floor using a provisional 60 Hz simulation independent of rendered FPS. Final camera tuning belongs to F009 and the designed island to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and an elevated north-up walking perspective camera. The existing marker falls onto a matching physical floor using a provisional 60 Hz simulation independent of rendered FPS. Walking camera values remain adjustable and the designed island belongs to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
 
 ## CI and browser smoke checks (F003)
 
@@ -111,4 +111,10 @@ Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving f
 
 Hold physical W/A/S/D positions to walk the blue capsule up/left/down/right relative to the current view. Diagonals have the same intended speed as cardinal movement (provisional 4 m/s); opposite directions cancel and release stops horizontal motion. Rapier supplies gravity, floor/obstacle contacts and wall sliding. The visible central barrier and boundary walls block movement and retain the player on land. Stop/start resets the scene and player spawn.
 
-The original marker still drops near the origin. No models or external artwork are loaded for this foundation geometry. The camera remains the provisional F005 view, so north-up/follow behavior and camera tuning are still F009. `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.
+The original marker still drops near the origin. No models or external artwork are loaded for this foundation geometry. The F009 camera follows the interpolated capsule position with fixed north-up orientation (world north is -Z, east is +X). `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.
+
+## Walking camera (F009)
+
+The view translates with the rendered player while keeping its orientation fixed. W moves north/up, D east/right; turning or moving backward does not rotate the view. Perspective defaults are a 30° vertical FOV, 55° downward pitch and 50 m target distance. These are provisional tuning values, configurable through `createMainScene`'s optional `walkingCamera: { fov, pitchDegrees, distance }`; accepted ranges are 10–60°, 10–85° and 5–150 m. There is no runtime zoom UI.
+
+Follow uses the same interpolated position as the capsule with no extra smoothing or frame-dependent lag. Resize changes aspect ratio while preserving vertical FOV and orientation. `?inspect=1` includes copied camera position, target, quaternion, FOV and aspect. Driving camera transitions remain F029; minimap remains F019.

@@ -169,6 +169,9 @@ for (const backend of ['auto', 'webgl2']) {
     await page.setViewportSize({ width: 800, height: 650 });
     await expect.poll(async () => (await snapshot()).width).not.toBe(first.width);
     const resized = await snapshot();
+    expect(resized.camera.aspect).toBe(resized.width / resized.height);
+    expect(resized.camera.fov).toBe(first.camera.fov);
+    expect(resized.camera.rotation).toEqual(first.camera.rotation);
     const canvas = await page.locator('#world-view canvas').evaluate(element => ({ width: element.width, height: element.height }));
     expect(canvas.width).toBe(Math.floor(resized.width * resized.pixelRatio));
     expect(canvas.height).toBe(Math.floor(resized.height * resized.pixelRatio));
@@ -264,7 +267,6 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
     const samples = await page.evaluate(fps => {
       const samples = [];
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true }));
       for (let frame = 0; frame <= fps * 3; frame += 1) {
         window.advanceMainFrame(frame * 1000 / fps);
         if (frame % (fps / 2) === 0) samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
@@ -278,16 +280,23 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
     expect(samples[0].player.pose.position.x).toBe(-4);
     expect(samples[0].player.pose.position.z).toBe(5);
     expect(samples[1].player.pose.position.z).toBeLessThan(3.1);
+    expect(samples[0].groundDirections).toEqual({ right: { x: 1, z: 0 }, up: { x: 0, z: -1 } });
     expect(samples.at(-1).player.pose.position.x).toBeCloseTo(-4, 2);
     expect(samples.at(-1).player.pose.position.z).toBeGreaterThan(0.82);
     expect(samples.at(-1).player.pose.position.z).toBeLessThan(0.9);
     expect(samples.at(-1).player.pose.position.y).toBeCloseTo(0.9, 2);
     expect(samples.at(-1).player.pose.position.z).toBeCloseTo(samples.at(-2).player.pose.position.z, 3);
     for (const sample of samples) {
+      expect(sample.camera.target).toEqual(sample.player.renderedPose.position);
+      expect(sample.camera.fov).toBe(30);
+      expect(sample.camera.rotation).toEqual(samples[0].camera.rotation);
+      expect(sample.camera.position.x).toBe(sample.camera.target.x);
+      expect(sample.camera.position.y - sample.camera.target.y).toBeCloseTo(50 * Math.sin(55 * Math.PI / 180), 10);
+      expect(sample.camera.position.z - sample.camera.target.z).toBeCloseTo(50 * Math.cos(55 * Math.PI / 180), 10);
       expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
       expect(sample.physics).toMatchObject({ bodies: 8, colliders: 8, characters: 1, disposed: false });
     }
-    trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, steps: sample.physics.steps })));
+    trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, steps: sample.physics.steps })));
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
     await testInfo.attach(`physics-${fps}`, { path: testInfo.outputPath(`physics-${fps}.png`), contentType: 'image/png' });
     await page.getByRole('button', { name: 'Stop scene' }).click();

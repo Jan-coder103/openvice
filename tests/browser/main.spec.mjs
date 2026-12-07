@@ -160,11 +160,11 @@ for (const backend of ['auto', 'webgl2']) {
     if (backend === 'webgl2') await expect(status).toHaveAttribute('data-backend', 'webgl2');
     const first = await snapshot();
     expect(first.gpuBytes).toBeGreaterThan(0);
-    expect(first.physics.bodies).toBe(7 + first.terrainTiles);
+    expect(first.physics.bodies).toBe(2 + first.terrainTiles);
     expect(first.physics.characters).toBe(1);
-    expect(first.physics.colliders).toBe(7 + first.terrainTiles);
-    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 2, disposed: false,
-      playerTile: { id: 'main-exterior@2:-1,0' } });
+    expect(first.physics.colliders).toBe(2 + first.terrainTiles);
+    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 3, disposed: false,
+      playerTile: { id: 'main-exterior@3:-1,0' } });
     await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
     await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
@@ -185,7 +185,7 @@ for (const backend of ['auto', 'webgl2']) {
       expect(stopped.disposed).toBe(true);
       expect(stopped.player.disposed).toBe(true);
       expect(stopped.player.pose).toBeNull();
-      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
+      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 3, disposed: true, playerTile: null });
       expect(stopped.gpuBytes).toBe(0);
       expect(stopped.terrainTiles).toBe(0);
       expect(stopped.streaming).toMatchObject({ disposed: true, resident: 0, pendingLoads: 0, requested: 0 });
@@ -227,7 +227,7 @@ test('context loss stops rendering and allows a clean restart', async ({ page },
   const disposed = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(disposed.disposed).toBe(true);
   expect(disposed.gpuBytes).toBe(0);
-  expect(disposed.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
+  expect(disposed.world).toEqual({ worldId: 'main-exterior', revision: 3, disposed: true, playerTile: null });
   expect(disposed.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
   await page.getByRole('button', { name: 'Start scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
@@ -250,7 +250,7 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
-  expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
+  expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 3, disposed: true, playerTile: null });
   expect(snapshot.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
 });
 
@@ -290,10 +290,9 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
     expect(samples[1].player.pose.position.z).toBeLessThan(3.1);
     expect(samples[0].groundDirections).toEqual({ right: { x: 1, z: 0 }, up: { x: 0, z: -1 } });
     expect(samples.at(-1).player.pose.position.x).toBeCloseTo(-4, 2);
-    expect(samples.at(-1).player.pose.position.z).toBeGreaterThan(0.82);
-    expect(samples.at(-1).player.pose.position.z).toBeLessThan(0.9);
+    expect(samples.at(-1).player.pose.position.z).toBeCloseTo(-7, 2);
     expect(samples.at(-1).player.pose.position.y).toBeCloseTo(0.9, 2);
-    expect(samples.at(-1).player.pose.position.z).toBeCloseTo(samples.at(-2).player.pose.position.z, 3);
+    expect(samples.at(-1).player.pose.position.z).toBeLessThan(samples.at(-2).player.pose.position.z);
     for (const sample of samples) {
       expect(sample.camera.target).toEqual(sample.player.renderedPose.position);
       expect(sample.camera.fov).toBe(30);
@@ -302,7 +301,7 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
       expect(sample.camera.position.y - sample.camera.target.y).toBeCloseTo(50 * Math.sin(55 * Math.PI / 180), 10);
       expect(sample.camera.position.z - sample.camera.target.z).toBeCloseTo(50 * Math.cos(55 * Math.PI / 180), 10);
       expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
-      expect(sample.physics).toMatchObject({ bodies: 7 + sample.terrainTiles, colliders: 7 + sample.terrainTiles, characters: 1, disposed: false });
+      expect(sample.physics).toMatchObject({ bodies: 2 + sample.terrainTiles, colliders: 2 + sample.terrainTiles, characters: 1, disposed: false });
     }
     trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, world: sample.world, steps: sample.physics.steps })));
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
@@ -429,11 +428,11 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
     expect(samples.at(-1).position.z).toBeCloseTo(5, 2);
     expect(samples[4].position.x).toBeCloseTo(4, 2);
     const ids = new Set(samples.map(sample => sample.world.playerTile.id));
-    expect([...ids].sort()).toEqual(['main-exterior@2:-1,0', 'main-exterior@2:0,0']);
+    expect([...ids].sort()).toEqual(['main-exterior@3:-1,0', 'main-exterior@3:0,0']);
     for (const sample of samples) {
-      expect(sample.world).toMatchObject({ worldId: 'main-exterior', revision: 2, disposed: false });
+      expect(sample.world).toMatchObject({ worldId: 'main-exterior', revision: 3, disposed: false });
       const tile = sample.world.playerTile;
-      expect(tile.coordinates).toEqual({ x: Math.floor(sample.position.x / 10), z: Math.floor(sample.position.z / 10) });
+      expect(tile.coordinates).toEqual({ x: Math.floor(sample.position.x / 20), z: Math.floor(sample.position.z / 20) });
       expect(sample.position.x).toBeGreaterThanOrEqual(tile.bounds.min.x);
       expect(sample.position.x).toBeLessThan(tile.bounds.max.x);
       expect(sample.position.z).toBeGreaterThanOrEqual(tile.bounds.min.z);
@@ -444,7 +443,7 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
     await page.getByRole('button', { name: 'Stop scene' }).click();
     await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
     const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
-    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 2, disposed: true, playerTile: null });
+    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 3, disposed: true, playerTile: null });
     await page.getByRole('button', { name: 'Start scene' }).click();
     await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
     await page.evaluate(() => window.advanceMainFrame(0));
@@ -476,10 +475,10 @@ test('main-world terrain streams through repeated travel with bounded collision 
     let frame = 0;
     const sample = () => samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
     window.advanceMainFrame(0); sample();
-    // 30 rendered FPS and four east/west legs cross x=0 and x=10/-10 terrain seams.
+    // 30 rendered FPS and four east/west legs cross x=0 and x=20/-20 terrain seams.
     for (const [leg, code] of ['KeyD', 'KeyA', 'KeyD', 'KeyA'].entries()) {
       window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
-      const frames = leg === 0 ? 105 : 150;
+      const frames = leg === 0 ? 195 : 360;
       for (let i = 0; i < frames; i++) {
         window.advanceMainFrame(++frame * 1000 / 30);
         if (i % 15 === 0) sample();
@@ -494,15 +493,15 @@ test('main-world terrain streams through repeated travel with bounded collision 
     expect(state.streaming.loading).toBeLessThanOrEqual(4);
     expect(state.streaming.requested).toBeLessThanOrEqual(64);
     expect(state.terrainTiles).toBe(state.streaming.active + state.streaming.inactive);
-    expect(state.physics.bodies).toBe(7 + state.terrainTiles);
-    expect(state.physics.colliders).toBe(7 + state.terrainTiles);
+    expect(state.physics.bodies).toBe(2 + state.terrainTiles);
+    expect(state.physics.colliders).toBe(2 + state.terrainTiles);
     expect(state.streaming.waitingForCollision).toBe(false);
     expect(state.streaming.tiles.filter(tile => tile.protected).every(tile => tile.ready)).toBe(true);
     expect(state.player.pose.position.y).toBeGreaterThan(0.88);
     expect(state.player.pose.position.y).toBeLessThan(0.94);
   }
-  expect(Math.max(...samples.map(state => state.player.pose.position.x))).toBeGreaterThan(9.9);
-  expect(Math.min(...samples.map(state => state.player.pose.position.x))).toBeLessThan(-9.9);
+  expect(Math.max(...samples.map(state => state.player.pose.position.x))).toBeGreaterThan(20);
+  expect(Math.min(...samples.map(state => state.player.pose.position.x))).toBeLessThan(-20);
   expect(samples.at(-1).streaming.loaded).toBeGreaterThan(samples[0].streaming.loaded);
   expect(samples.at(-1).streaming.unloaded).toBeGreaterThan(0);
   expect(samples.at(-1).streaming.peakResident).toBeLessThanOrEqual(64);
@@ -516,4 +515,103 @@ test('main-world terrain streams through repeated travel with bounded collision 
   expect(stopped.terrainTiles).toBe(0);
   expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0 });
   expect(stopped.gpuBytes).toBe(0);
+});
+
+// Same island renderer and geometry, with an opt-in framing for map review.
+test('F014 overview and walking view render the island for design review', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 1050 });
+  for (const [view, query] of [['overview','&overview=1'],['street',''],['harbor','&start=harbor']]) {
+    await page.goto('/?backend=webgl2&inspect=1' + query);
+    await requireMainScene(page, testInfo);
+    await expect.poll(async () => page.locator('#scene-diagnostics').evaluate(el => JSON.parse(el.textContent).frames)).toBeGreaterThan(3);
+    const png = testInfo.outputPath(`openvice-${view}.png`);
+    await page.locator('#world-view canvas').screenshot({ path: png });
+    await testInfo.attach(`island-${view}`, { path: png, contentType: 'image/png' });
+  }
+});
+
+for (const [side, key, direction] of [['west','KeyA',-1],['east','KeyD',1]]) {
+  test(`F014 ${side} bridge is walkable across streamed seams`, async ({ page }, testInfo) => {
+    test.setTimeout(75_000);
+    await page.setViewportSize({ width: 720, height: 580 });
+    await page.addInitScript(() => {
+      let id = 0;
+      const pending = new Map();
+      window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+      window.cancelAnimationFrame = key => pending.delete(key);
+      window.advanceMainFrame = time => {
+        const callbacks = [...pending.values()];
+        pending.clear();
+        for (const callback of callbacks) callback(time);
+      };
+    });
+    await page.goto(`/?inspect=1&backend=webgl2&start=${side}`);
+    await requireMainScene(page, testInfo);
+    const samples = await page.evaluate(key => {
+      const state = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+      window.advanceMainFrame(0);
+      const data = [state()];
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true }));
+      // Drive four fixed steps per rendered frame. No teleport, forced physics pose or sleeps.
+      for (let frame=1; frame<=243; frame++) {
+        window.advanceMainFrame(frame * 1000 / 15);
+        if (frame % 27 === 0) data.push(state());
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: key, bubbles: true }));
+      return data;
+    }, key);
+    expect(samples[0].player.pose.position.x * direction).toBe(392);
+    expect(samples.at(-1).player.pose.position.x * direction).toBeGreaterThan(455);
+    expect(samples.at(-1).player.pose.position.x * direction).toBeLessThan(458);
+    expect(new Set(samples.map(state => state.world.playerTile.id)).size).toBeGreaterThanOrEqual(4);
+    for (const state of samples) {
+      expect(state.player.pose.position.y).toBeGreaterThan(0.86);
+      expect(state.player.pose.position.y).toBeLessThan(0.98);
+      expect(state.streaming.resident).toBeLessThanOrEqual(64);
+      expect(state.streaming.waitingForCollision).toBe(false);
+    }
+    await testInfo.attach(`${side}-bridge-walking`, { body: JSON.stringify(samples.map(s=>({
+      player: s.player.pose.position, world: s.world.playerTile.id, resident: s.streaming.resident,
+      loaded: s.streaming.loaded, unloaded: s.streaming.unloaded,
+    }))), contentType: 'application/json' });
+  });
+}
+
+test('F014 harbor quay stops the walking capsule at the inlet rather than falling through', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 720, height: 580 });
+  await page.addInitScript(() => {
+    let id = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.advanceMainFrame = time => {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const callback of callbacks) callback(time);
+    };
+  });
+  await page.goto('/?inspect=1&backend=webgl2&start=harbor');
+  await requireMainScene(page, testInfo);
+  const samples = await page.evaluate(() => {
+    const data = [];
+    const read = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+    window.advanceMainFrame(0);
+    data.push(read());
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    for (let frame=1; frame<=120; frame++) {
+      window.advanceMainFrame(frame * 1000 / 15);
+      if (frame % 20 === 0) data.push(read());
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
+    return data;
+  });
+  expect(samples[0].player.pose.position.z).toBe(-198);
+  const final = samples.at(-1).player.pose.position;
+  expect(final.z).toBeLessThan(-217);
+  expect(final.z).toBeGreaterThan(-219);
+  for (const state of samples) {
+    expect(state.player.pose.position.y).toBeGreaterThan(0.86);
+    expect(state.player.pose.position.y).toBeLessThan(0.98);
+    expect(state.streaming.waitingForCollision).toBe(false);
+  }
 });

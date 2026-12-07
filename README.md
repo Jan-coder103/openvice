@@ -95,7 +95,7 @@ GTA is a design reference, not a license to copy its maps, names, characters or 
 
 ## Fixed-step physics (F006)
 
-The main marker starts 8 m above the ground and settles with its center near 1.5 m. Each scene session owns one Rapier world and dynamic marker body/collider; F011 now streams the matching fixed floor cells. Rendering receives interpolated plain poses; Rapier handles stay inside physics. Stopping, context loss and cancelled startup release that session's world; restarting creates a fresh drop.
+The main marker starts 8 m above the ground and settles with its center near 1.5 m. Each scene session owns one Rapier world and dynamic marker body/collider; F014 streams matching island collision meshes. Rendering receives interpolated plain poses; Rapier handles stay inside physics. Stopping, context loss and cancelled startup release that session's world; restarting creates a fresh drop.
 
 Core uses the first frame timestamp as its time origin, accumulates elapsed seconds and advances physics at 1/60 s per step. Each frame runs at most eight steps and retains excess time debt; it never skips physics steps to catch up. Sustained overload or a long suspended frame can therefore leave simulation behind wall time until debt drains. `?inspect=1` includes body/collider counts, step count, timing debt, current marker pose and interpolated pose. The initial Firefox F013 run measures the flat foundation only; it does not establish a full-game performance budget. Pagehide/stop/restart starts a fresh clock; ordinary background throttling retains debt.
 
@@ -109,9 +109,9 @@ Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving f
 
 ## Walking and collisions (F008)
 
-Hold physical W/A/S/D positions to walk the blue capsule up/left/down/right relative to the current view. Diagonals have the same intended speed as cardinal movement (provisional 4 m/s); opposite directions cancel and release stops horizontal motion. Rapier supplies gravity, floor/obstacle contacts and wall sliding. The visible central barrier and boundary walls block movement and retain the player on land. Stop/start resets the scene and player spawn.
+Hold physical W/A/S/D positions to walk the blue capsule up/left/down/right relative to the current view. Diagonals have the same intended speed as cardinal movement (provisional 4 m/s); opposite directions cancel and release stops horizontal motion. Rapier supplies gravity, floor/obstacle contacts and wall sliding. The original F008 test enclosure was replaced in F014 by island shoreline and bridge limits. Stop/start resets the scene and player spawn.
 
-The original marker still drops near the origin. No models or external artwork are loaded for this foundation geometry. The F009 camera follows the interpolated capsule position with fixed north-up orientation (world north is -Z, east is +X). `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.
+The original marker still drops on the island, away from the boulevard. No models or external artwork are loaded for this geometry. The F009 camera follows the interpolated capsule position with fixed north-up orientation (world north is -Z, east is +X). `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.
 
 ## Walking camera (F009)
 
@@ -121,17 +121,17 @@ Follow uses the same interpolated position as the capsule with no extra smoothin
 
 ## World identity (F010)
 
-Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 2, seed `foundation-v1`). Tiles have stable keys such as `main-exterior@2:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
+Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 3, seed `island-v1`). Tiles have stable keys such as `main-exterior@3:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
 
-F011 subdivides the existing 80 m foundation into provisional 10 m cells; final island grid/seed and hardware budgets remain open. Increment the definition revision when changing seed, cell size or coordinate convention. `?inspect=1` includes the player's tile from the current fixed-step pose, world namespace/revision and context disposal state. Stopping clears that tile; restarting the same definition recreates the same IDs. Context validity and world definitions live in `src/world/index.ts`; adapter resources remain owned by the main session. Foundation streaming is described below; interior transitions remain F061.
+F011 used 10 m foundation cells. F014 streams 20 m cells for the authored island; final hardware budgets remain open. Increment the definition revision when changing seed, cell size or coordinate convention. `?inspect=1` includes the player's tile from the current fixed-step pose, world namespace/revision and context disposal state. Stopping clears that tile; restarting the same definition recreates the same IDs. Context validity and world definitions live in `src/world/index.ts`; adapter resources remain owned by the main session. Foundation streaming is described below; interior transitions remain F061.
 
-## Foundation streaming (F011)
+## Streaming policy (F011, updated in F014)
 
-The main world loads its original flat ground in 10 m cells, within the same 80 m foundation and enclosing walking walls. The camera view plus a 2 m buffer requests cells; a 4 m retention buffer reduces churn. Player and marker collision footprints are protected independently of visibility. If required collision is late, physics waits while preserving its full elapsed-time debt. Initial visible/collision ground is ready before walking starts.
+The original 80 m foundation used 10 m cells. The island uses the same streamer with 20 m cells and clipped meshes instead of uniform floor boxes. The camera view plus a 2 m buffer requests cells; a 4 m retention buffer reduces churn. Player and marker collision footprints are protected independently of visibility. If required collision is late, physics waits while preserving its full elapsed-time debt. Initial visible/collision ground is ready before walking starts.
 
 At most 64 cells are resident, four preparations run concurrently, and each frame starts, activates or unloads at most four cells of each kind. Asynchronous preparations stay detached until activation; cancelled/stale results are released. Stopping waits for pending work and removes tile bodies/visual instances before their adapters. The primitive provider currently prepares synchronously; controlled deferred providers exercise async ownership in Node integration tests.
 
-`?inspect=1` includes streaming counts, protected/ready cells, load/unload/cancellation totals, peak residency, collision waits and the renderer's terrain-instance count. The renderer shares ground geometry/material; seven permanent bodies plus streamed floor bodies are expected while running. This foundation check does not choose final island dimensions, prove hardware performance or implement model loading, traffic or terrain generation. Those remain later features.
+`?inspect=1` includes streaming counts, protected/ready cells, load/unload/cancellation totals, peak residency, collision waits and the renderer's terrain-tile count. The renderer shares one vertex-color material; the player and marker are permanent, and streamed tiles only allocate physics bodies where collision exists. Tile limits are walking-speed bounds; model loading, traffic and hardware performance budgets remain later work.
 
 
 ## Diagnostics and benchmarking (F012/F013)
@@ -147,3 +147,9 @@ For an integrated-GPU baseline, run both benchmark URLs in Firefox and Chrome at
 The JSON records the requested and actual backend, WebGPU availability, available renderer information, CSS size and drawing buffer, frame-time percentiles, counts of frames over the 60/30 FPS budgets, and CPU work for streaming, simulation and render submission. Render submission is not GPU execution time. Nothing uploads these reports automatically.
 
 The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome comparison is deferred by the owner (D-045/P-002). See PROGRESS.md for measured values and the renderer-string limitation.
+
+## First island layout (F014)
+
+The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor, reserved landmark sites and bridges at both ends. The bridges lead to short protected landings; swimming, final bridge destinations, building models, sidewalks and traffic are not part of this layout.
+
+Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.

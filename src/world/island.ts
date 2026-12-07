@@ -1,4 +1,8 @@
-/** F014: authored OpenVice geography, not a tracing of the reference map. */
+import { buildingSolids, emitBuilding } from './building-art.ts';
+import type { Vertex } from './building-art.ts';
+import { createDistrict } from './district.ts';
+
+/** Authored OpenVice geography, not a tracing of the reference map. */
 export type Point = { readonly x: number; readonly z: number };
 export type Bounds = { readonly min: Point; readonly max: Point };
 export const ISLAND_TILE_SIZE = 20;
@@ -14,13 +18,6 @@ export const HARBOR = {
 } as const;
 export const TOWN = { west: 175, east: 347 } as const;
 
-export const LANDMARKS = [
-  { id: 'fuel-station', x: -299, z: 68 },
-  { id: 'supermarket', x: 209, z: -114 },
-  { id: 'shops', x: 274, z: -149 },
-  { id: 'marina', x: 307, z: -216 },
-] as const;
-
 type Section = readonly [x: number, spine: number, bay: number, ocean: number, beach: number];
 // Bay edge and ocean edge are world Z, not offsets. The south-west tail tapers;
 // the north-east town opens out. The harbor is cut into its north-facing shore below.
@@ -35,7 +32,7 @@ export const ISLAND_SECTIONS: readonly Section[] = [
 
 const palette = {
   land: '#93b177', beach: '#e8cea0', shallows: '#5dc2be', road: '#525c62',
-  local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
+  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
 type Shade = keyof typeof palette;
@@ -311,31 +308,13 @@ for (let x=-381;x<386;x+=11) {
   }
 }
 
-const media = surfaces.map(s => ({ ...s, range: {
-  min: p(Math.min(...s.polygon.map(v=>v.x)),Math.min(...s.polygon.map(v=>v.z))),
-  max: p(Math.max(...s.polygon.map(v=>v.x)),Math.max(...s.polygon.map(v=>v.z))),
-} }));
-// More curve segments need not increase the scan cost for an unrelated tile.
-type IslandFeature = typeof media[number];
-const featureBands = new Map<number, IslandFeature[]>();
-const bandAt = (x: number) => Math.floor(x / ISLAND_TILE_SIZE);
-for (const feature of media) {
-  for (let band = bandAt(feature.range.min.x); band <= bandAt(feature.range.max.x); band++) {
-    const list = featureBands.get(band);
-    if (list) list.push(feature); else featureBands.set(band, [feature]);
-  }
+function linearColor(hex: string): number[] {
+  return [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  });
 }
-function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
-  const min = bandAt(bounds.min.x), max = bandAt(bounds.max.x);
-  const items = new Set<IslandFeature>();
-  for (let band = min; band <= max; band++) for (const feature of featureBands.get(band) ?? []) items.add(feature);
-  return items;
-}
-const colors = Object.fromEntries(Object.entries(palette).map(([id,hex])=>[id,[1,3,5].map(i=>{
-  const c=parseInt(hex.slice(i,i+2),16)/255;
-  return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
-})])) as Record<Shade, number[]>;
-const overlaps = (a: Bounds,b: Bounds) => a.min.x<=b.max.x && a.max.x>=b.min.x && a.min.z<=b.max.z && a.max.z>=b.min.z;
+const colors = Object.fromEntries(Object.entries(palette).map(([id, hex]) => [id, linearColor(hex)])) as Record<Shade, number[]>;
 type Axis = 'x' | 'z';
 const edges = (b: Bounds): readonly [Axis,number,number][] =>
   [['x',b.min.x,1],['x',b.max.x,-1],['z',b.min.z,1],['z',b.max.z,-1]];
@@ -371,6 +350,63 @@ function clipSegment(a: Point,b: Point,bounds: Bounds): Barrier | null {
   }
   return Math.hypot(a.x-b.x,a.z-b.z)>0.0001?[a,b]:null;
 }
+function rangeOf(polygon: readonly Point[]): Bounds {
+  return {
+    min: p(Math.min(...polygon.map(v => v.x)), Math.min(...polygon.map(v => v.z))),
+    max: p(Math.max(...polygon.map(v => v.x)), Math.max(...polygon.map(v => v.z))),
+  };
+}
+const streetBounds = surfaces.filter(surface => ['road', 'shoulder', 'local', 'dirt', 'sidewalk', 'quay'].includes(surface.shade))
+  .map(feature => ({ polygon: feature.polygon, range: rangeOf(feature.polygon) }));
+function plotClear({ min, max }: Bounds): boolean {
+  const margin = 0.6;
+  const bound = { min: p(min.x - margin, min.z - margin), max: p(max.x + margin, max.z + margin) };
+  if (bound.min.x < -400 || bound.max.x > 400) return false;
+  for (const x of breaks(bound.min.x, bound.max.x)) {
+    const { bay, ocean, beach } = sampleIsland(x);
+    if (bound.min.z < bay || bound.max.z > ocean - beach) return false;
+  }
+  return !streetBounds.some(feature => intersects(feature.range, bound) && clip(feature.polygon, bound).length >= 3);
+}
+function intersects(a: Bounds, b: Bounds): boolean {
+  return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.z <= b.max.z && a.max.z >= b.min.z;
+}
+
+export const DISTRICT_BUILDINGS = createDistrict((street, x, side) => {
+  const [center, width] = ({
+    boulevard: [spine, 11], north: [northRoad, 3.2], south: [southRoad, 3.2],
+    harbor: [outerNorth, 2.7], ocean: [outerSouth, 2.7],
+  } as const)[street];
+  return center(x) + side * (width + SIDEWALK_WIDTH);
+}, plotClear);
+for (const building of DISTRICT_BUILDINGS) {
+  surfaces.push({ polygon: building.approach, shade: 'approach', y: .022 });
+  if (building.id === 'marina') {
+    // At the office entrance, a marked crossing links the inland walk to the quay.
+    for (let d = -2; d <= 2; d += 0.8) {
+      strip(building.center.x - 1.5, building.center.x + 1.5,
+        offset(outerNorth, d - .19), offset(outerNorth, d + .19), 'line', .034, undefined, true);
+    }
+  }
+}
+
+const media = surfaces.map(s => ({ ...s, range: rangeOf(s.polygon) }));
+// More curve segments need not increase the scan cost for an unrelated tile.
+type IslandFeature = typeof media[number];
+const featureBands = new Map<number, IslandFeature[]>();
+const bandAt = (x: number) => Math.floor(x / ISLAND_TILE_SIZE);
+for (const feature of media) {
+  for (let band = bandAt(feature.range.min.x); band <= bandAt(feature.range.max.x); band++) {
+    const list = featureBands.get(band);
+    if (list) list.push(feature); else featureBands.set(band, [feature]);
+  }
+}
+function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
+  const min = bandAt(bounds.min.x), max = bandAt(bounds.max.x);
+  const items = new Set<IslandFeature>();
+  for (let band = min; band <= max; band++) for (const feature of featureBands.get(band) ?? []) items.add(feature);
+  return items;
+}
 const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
 
 export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'water';
@@ -379,7 +415,7 @@ function surfaceKind(shade: Shade): IslandSurface | undefined {
   switch (shade) {
     case 'road': case 'local': case 'shoulder': return 'asphalt';
     case 'dirt': return 'dirt';
-    case 'bridge': case 'sidewalk': case 'quay': return 'concrete';
+    case 'bridge': case 'approach': case 'sidewalk': case 'quay': return 'concrete';
     case 'land': case 'bay': case 'median': return 'grass';
     case 'beach': return 'sand';
   }
@@ -405,13 +441,59 @@ export function surfaceAt(point: Point): IslandSurface {
   for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
     const kind = surfaceKind(feature.shade);
     if (!kind || typeof feature.y !== 'number' || feature.y <= top
-      || !overlaps(feature.range, { min: point, max: point }) || !contains(feature.polygon, point)) continue;
+      || !intersects(feature.range, { min: point, max: point }) || !contains(feature.polygon, point)) continue;
     result = kind;
     top = feature.y;
   }
   return result;
 }
 
+
+type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[] };
+const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
+  const { center, side, kind, style, width, depth } = building;
+  const transform = ([x, y, z]: Vertex): Vertex => [center.x + side * x, y, center.z + side * z];
+  const triangles: BuildingTriangle[] = [];
+  const colors = new Map<string, number[]>();
+  emitBuilding(kind, width, depth, style, (a, b, c, hex) => {
+    let color = colors.get(hex);
+    if (!color) { color = linearColor(hex); colors.set(hex, color); }
+    triangles.push({ verts: [transform(a), transform(b), transform(c)], color });
+  });
+  const solids = buildingSolids(kind, style).map(({ left, right, front, back, height }) => ({
+    corners: [[left, front], [right, front], [right, back], [left, back]]
+      .map(([x, z]) => p(center.x + side * x! * width, center.z + side * z! * depth)),
+    height,
+  }));
+  return { bounds: building.bounds, triangles, solids };
+});
+
+function clipTriangle(input: readonly Vertex[], bounds: Bounds): Vertex[] {
+  let poly = [...input];
+  for (const [axis, limit, sign] of edges(bounds)) {
+    const index = axis === 'x' ? 0 : 2;
+    const next: Vertex[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const ia = (a[index] - limit) * sign >= 0, ib = (b[index] - limit) * sign >= 0;
+      if (ia) next.push(a);
+      if (ia !== ib) {
+        const [u, v] = a[index] < b[index] ? [a, b] : [b, a];
+        const t = (limit - u[index]) / (v[index] - u[index]);
+        next.push([index === 0 ? limit : lerp(u[0], v[0], t), lerp(u[1], v[1], t),
+          index === 2 ? limit : lerp(u[2], v[2], t)]);
+      }
+    }
+    poly = next;
+  }
+  return poly;
+}
+
+function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
+  const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2];
+  const u = c[0] - a[0], v = c[1] - a[1], w = c[2] - a[2];
+  return Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) > 1e-7;
+}
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile'): IslandMesh {
@@ -425,7 +507,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     return id;
   };
   for (const feature of mode === 'tile' ? featuresIn(bounds) : media) {
-    if (!overlaps(bounds, feature.range)
+    if (!intersects(bounds, feature.range)
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const poly=clip(feature.polygon,bounds);
     for(let i=2;i<poly.length;i++){
@@ -442,6 +524,31 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     if(!segment) continue;
     const [u,v]=segment, a0=vertex(u,-0.35), b0=vertex(v,-0.35), a1=vertex(u,1.25), b1=vertex(v,1.25);
     indices.push(a0,b0,a1,b0,b1,a1);
+  }
+  for (const building of buildingMeshes) {
+    if (!intersects(bounds, building.bounds)) continue;
+    for (const { verts, color } of building.triangles) {
+      const poly = physics ? clipTriangle(verts, bounds) : verts;
+      for (let i = 2; i < poly.length; i++) {
+        const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
+        if (!visibleTriangle(a, b, c)) continue;
+        positions.push(...a, ...b, ...c);
+        rgb.push(...color, ...color, ...color);
+      }
+    }
+    if (physics) for (const { corners, height } of building.solids) {
+      for (let i = 0; i < corners.length; i++) {
+        const segment = clipSegment(corners[i]!, corners[(i + 1) % corners.length]!, bounds);
+        if (!segment) continue;
+        const [u, v] = segment, a0 = vertex(u, 0), b0 = vertex(v, 0), a1 = vertex(u, height), b1 = vertex(v, height);
+        indices.push(a0, b0, a1, b0, b1, a1);
+      }
+      const top = clip(corners, bounds);
+      for (let i = 2; i < top.length; i++) {
+        const a = top[0]!, b = top[i - 1]!, c = top[i]!;
+        if (area(a, b, c) > 1e-7) indices.push(vertex(a, height), vertex(c, height), vertex(b, height));
+      }
+    }
   }
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };

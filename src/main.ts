@@ -8,7 +8,7 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, buildIslandMesh, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE } from './world/island';
+import { BRIDGES, buildIslandMesh, DISTRICT_BUILDINGS, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
 import './style.css';
 
@@ -23,12 +23,27 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 3,
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 4,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
-  const playerSpawn = inspectionBridge ? { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
-    y: ISLAND_SPAWN.y, z: inspectionBridge.from.z } : inspectionStart === 'harbor' ? HARBOR.inspectionSpawn : ISLAND_SPAWN;
+  const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
+  let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
+  if (inspectionBridge) {
+    playerSpawn = { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
+      y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
+  } else if (inspectionStart === 'harbor') {
+    playerSpawn = HARBOR.inspectionSpawn;
+  } else if (inspectionStart === 'quay') {
+    const x = HARBOR.innerEast;
+    playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
+  } else if (inspectionStart === 'crossing') {
+    const x = 218;
+    playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
+  } else if (inspectionBuilding) {
+    const [left, right] = inspectionBuilding.approach;
+    if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
+  }
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
@@ -138,7 +153,7 @@ async function start(): Promise<void> {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
-        player: { ...player.getSnapshot(), pose: player.getSnapshot().disposed ? null : player.getPose(),
+        player: { ...player.getSnapshot(), groundSurface: player.getSnapshot().disposed ? null : surfaceAt(player.getPose().position), pose: player.getSnapshot().disposed ? null : player.getPose(),
           renderedPose: player.getSnapshot().disposed ? null : player.getPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));

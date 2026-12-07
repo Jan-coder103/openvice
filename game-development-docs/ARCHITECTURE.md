@@ -212,4 +212,8 @@ The two bridge decks are level grayboxes over water, with solid edge limits and 
 
 The layout revision uses shape-preserving profiles for the boulevard and independently varied local roads. Separate authored ribbon paths handle curved cross streets and short courts. The same tile clipper handles all ribbons and paint; an x-band index limits tile preparation to nearby features. The harbor, coast, collision, bridge approaches and grid identity are unchanged. Vehicle navigation and road surface rules remain outside F014.
 
+## F015 surfaces and F016 district exteriors
+
 F015 layers asphalt, compacted dirt and flush concrete on the same batched world geometry. Use `surfaceAt` for residency-independent ground material queries; visual paint is not a physics material. The quay and adjacent sidewalk share a continuous pedestrian surface without altering collision height or the coast.
+
+F016 adds fixed-ID landmark lots and a fixed-seed neighborhood. Layout rejects parcels intersecting shoreline, beach, road, sidewalk or an occupied lot. Building art and solid bounds share dimensions and are authored once; the common tile preparation clips visuals and solid walls before publishing them with the essential geometry. Porches and the fuel canopy are open; exterior walls block entry. No interior state or navigation ownership is introduced.

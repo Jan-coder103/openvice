@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createActionState, createKeyboardInput } from '../src/input/index.ts';
+
+const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false };
+class TrackedTarget extends EventTarget {
+  listeners = new Map();
+  addEventListener(type, callback, options) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type).add(callback);
+    super.addEventListener(type, callback, options);
+  }
+  removeEventListener(type, callback, options) {
+    this.listeners.get(type)?.delete(callback);
+    if (this.listeners.get(type)?.size === 0) this.listeners.delete(type);
+    super.removeEventListener(type, callback, options);
+  }
+}
+function fixture(bindings) {
+  const target = new TrackedTarget();
+  const page = new TrackedTarget();
+  page.hidden = false;
+  const input = createKeyboardInput(target, page, bindings);
+  const key = (type, code, extra = {}) => {
+    const event = new Event(type, { cancelable: true });
+    const { defaultPrevented, ...properties } = extra;
+    Object.assign(event, { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, isComposing: false }, properties);
+    if (defaultPrevented) event.preventDefault();
+    target.dispatchEvent(event);
+    return event;
+  };
+  return { target, page, input, key };
+}
+
+test('logical actions are device independent, immutable snapshots and non-consuming reads', () => {
+  const state = createActionState();
+  const initial = state.getSnapshot();
+  state.setPressed('moveUp', true);
+  state.setPressed('moveRight', true);
+  const snapshot = state.getSnapshot();
+  assert.deepEqual(snapshot, { ...neutral, moveUp: true, moveRight: true });
+  for (let poll = 0; poll < 120; poll += 1) assert.deepEqual(state.getSnapshot(), snapshot);
+  assert.deepEqual(initial, neutral);
+  assert.throws(() => { snapshot.moveUp = false; }, TypeError);
+  state.setPressed('moveUp', false);
+  assert.deepEqual(state.getSnapshot(), { ...neutral, moveRight: true });
+  state.reset();
+  assert.deepEqual(state.getSnapshot(), neutral);
+});
+
+test('WASD uses physical codes and supports simultaneous/opposing holds and repeats', () => {
+  const { input, key } = fixture();
+  try {
+    assert.equal(key('keydown', 'KeyW', { key: 'z' }).defaultPrevented, true);
+    key('keydown', 'KeyD');
+    key('keydown', 'KeyS');
+    key('keydown', 'KeyW', { repeat: true });
+    assert.deepEqual(input.getSnapshot(), { ...neutral, moveUp: true, moveRight: true, moveDown: true });
+    assert.equal(key('keyup', 'KeyW').defaultPrevented, true);
+    assert.deepEqual(input.getSnapshot(), { ...neutral, moveRight: true, moveDown: true });
+    assert.equal(key('keydown', 'Space').defaultPrevented, false);
+    key('keyup', 'KeyD');
+    key('keyup', 'KeyS');
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { input.dispose(); }
+});
+
+test('configurable aliases retain the action until every bound key releases', () => {
+  const bindings = { KeyW: 'moveUp', ArrowUp: 'moveUp' };
+  const { input, key } = fixture(bindings);
+  try {
+    bindings.KeyW = 'moveDown';
+    key('keydown', 'KeyW');
+    key('keydown', 'ArrowUp');
+    key('keyup', 'KeyW');
+    assert.equal(input.getSnapshot().moveUp, true);
+    assert.equal(input.getSnapshot().moveDown, false);
+    key('keyup', 'ArrowUp');
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { input.dispose(); }
+});
+
+test('browser shortcuts, composition and pre-handled events clear actions without cancellation', () => {
+  const { input, key } = fixture();
+  try {
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
+      key('keydown', 'KeyW');
+      assert.equal(key('keydown', 'KeyD', extra).defaultPrevented, false);
+      assert.deepEqual(input.getSnapshot(), neutral);
+      key('keydown', 'KeyW', { repeat: true });
+      assert.deepEqual(input.getSnapshot(), neutral);
+    }
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyD', { defaultPrevented: true });
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { input.dispose(); }
+});
+
+test('editable event paths clear held actions and keyup still releases outside gameplay', () => {
+  const { target, page, input, key } = fixture();
+  const editor = { closest: () => ({}) };
+  try {
+    key('keydown', 'KeyW');
+    const focus = new Event('focusin');
+    focus.composedPath = () => [editor, page];
+    page.dispatchEvent(focus);
+    assert.deepEqual(input.getSnapshot(), neutral);
+    assert.equal(key('keydown', 'KeyD', { composedPath: () => [editor, target] }).defaultPrevented, false);
+    assert.deepEqual(input.getSnapshot(), neutral);
+    key('keydown', 'KeyW');
+    assert.equal(key('keyup', 'KeyW', { composedPath: () => [editor] }).defaultPrevented, false);
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { input.dispose(); }
+});
+
+test('blur, pagehide, hidden visibility and composition reset without repeat reactivation', () => {
+  const { target, page, input, key } = fixture();
+  try {
+    for (const [source, type] of [[target, 'blur'], [target, 'pagehide'], [page, 'compositionstart']]) {
+      key('keydown', 'KeyW');
+      source.dispatchEvent(new Event(type));
+      assert.deepEqual(input.getSnapshot(), neutral);
+      key('keydown', 'KeyW', { repeat: true });
+      assert.deepEqual(input.getSnapshot(), neutral);
+    }
+    key('keydown', 'KeyW');
+    page.hidden = true;
+    page.dispatchEvent(new Event('visibilitychange'));
+    assert.deepEqual(input.getSnapshot(), neutral);
+    assert.equal(key('keydown', 'KeyD').defaultPrevented, false);
+    page.hidden = false;
+    page.dispatchEvent(new Event('visibilitychange'));
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { input.dispose(); }
+});
+
+test('disposal removes listeners, clears holds and allows a clean replacement', () => {
+  const { target, page, input, key } = fixture();
+  assert.equal(target.listeners.size, 4);
+  assert.equal(page.listeners.size, 3);
+  key('keydown', 'KeyW');
+  input.dispose();
+  input.dispose();
+  assert.equal(target.listeners.size, 0);
+  assert.equal(page.listeners.size, 0);
+  assert.deepEqual(input.getSnapshot(), neutral);
+  assert.equal(key('keydown', 'KeyD').defaultPrevented, false);
+  const replacement = createKeyboardInput(target, page);
+  try {
+    assert.deepEqual(replacement.getSnapshot(), neutral);
+    key('keydown', 'KeyD');
+    assert.equal(replacement.getSnapshot().moveRight, true);
+    assert.deepEqual(input.getSnapshot(), neutral);
+  } finally { replacement.dispose(); }
+  assert.equal(target.listeners.size, 0);
+  assert.equal(page.listeners.size, 0);
+});

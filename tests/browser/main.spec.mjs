@@ -179,6 +179,7 @@ for (const backend of ['auto', 'webgl2']) {
       expect(stopped.disposed).toBe(true);
       expect(stopped.gpuBytes).toBe(0);
       expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, disposed: true });
+      expect(Object.values(stopped.input).every(value => value === false)).toBe(true);
       // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       expect(await snapshot()).toEqual(stopped);
@@ -283,4 +284,74 @@ test('main-world physics agrees at 30 and 60 rendered FPS', async ({ page }, tes
   }
   expect(trajectories[0]).toEqual(trajectories[1]);
   await testInfo.attach('physics-fps-evidence', { body: JSON.stringify(trajectories, null, 2), contentType: 'application/json' });
+});
+
+// R027/R035: logical input on the production page; walking remains F008.
+test('main-world input maps held actions and cleans keyboard ownership', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/?inspect=1&backend=webgl2');
+  await requireMainScene(page, testInfo);
+  const snapshot = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent).input);
+  const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false };
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyD');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveUp: true, moveRight: true });
+  const diagonal = await snapshot();
+  await page.keyboard.down('KeyS');
+  await expect.poll(snapshot).toEqual({ ...diagonal, moveDown: true });
+  await page.keyboard.up('KeyW');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveDown: true, moveRight: true });
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('KeyD');
+  await expect.poll(snapshot).toEqual(neutral);
+
+  await page.keyboard.down('KeyW');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveUp: true });
+  await page.evaluate(() => {
+    const editor = document.createElement('textarea');
+    editor.id = 'input-test-editor';
+    document.body.append(editor);
+    editor.focus();
+  });
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.type('wasd');
+  await expect(page.locator('#input-test-editor')).toHaveValue('wasd');
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.locator('#input-test-editor').evaluate(editor => editor.remove());
+
+  const shortcut = await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', { code: 'KeyW', ctrlKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(shortcut).toBe(false);
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.keyboard.down('KeyA');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveLeft: true });
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.keyboard.up('KeyA');
+
+  await page.keyboard.down('KeyD');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveRight: true });
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  expect(await snapshot()).toEqual(neutral);
+  const cancelledAfterStop = await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(cancelledAfterStop).toBe(false);
+  await page.keyboard.up('KeyD');
+  await page.getByRole('button', { name: 'Start scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+  await expect.poll(snapshot).toEqual(neutral);
+  await page.keyboard.down('KeyW');
+  await expect.poll(snapshot).toEqual({ ...neutral, moveUp: true });
+  await page.keyboard.up('KeyW');
+  await expect.poll(snapshot).toEqual(neutral);
+  await testInfo.attach('input-evidence', { body: JSON.stringify({ diagonal, stopped: neutral, restarted: await snapshot(), shortcutCancelled: shortcut, cancelledAfterStop }), contentType: 'application/json' });
 });

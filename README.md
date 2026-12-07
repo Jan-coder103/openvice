@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation; walking follows in later features. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
+Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; walking follows in F008. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
 
 ## Local development
 
@@ -100,3 +100,9 @@ The main marker starts 8 m above the ground and settles with its center near 1.5
 Core uses the first frame timestamp as its time origin, accumulates elapsed seconds and advances physics at 1/60 s per step. Each frame runs at most eight steps and retains excess time debt; it never skips physics steps to catch up. Sustained overload or a long suspended frame can therefore leave simulation behind wall time until debt drains. `?inspect=1` includes body/collider counts, step count, timing debt, current marker pose and interpolated pose. This provisional policy needs hardware profiling in F013; it is not a measured performance budget. Pagehide/stop/restart starts a fresh clock; ordinary background throttling retains debt.
 
 Node integration tests cover equal 30/60 FPS trajectories, contact settling, interpolation, bounded catch-up, invalid input and stale/foreign body identities. Browser evidence uses controlled frame timestamps to verify the real main-world composition; it does not measure browser throughput. Input, walking, vehicles and streaming remain queued.
+
+## Input actions (F007)
+
+While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Hold multiple directions together; release clears each action independently. These actions prepare F008 walking and currently do not move the marker. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
+
+Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving focus into an editor, losing window focus, hiding the page or stopping the scene clears held actions; press again after returning. Each scene owns and removes its keyboard listeners. The pure action state and copied snapshot contract allow later devices to supply actions without exposing keyboard events or simulation timing. Touch/gamepad controls and a rebinding interface remain future work.

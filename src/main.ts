@@ -3,6 +3,7 @@ import { loadAssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
 import { createStartupView } from './ui/index';
+import { createKeyboardInput } from './input/index';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -31,11 +32,12 @@ async function start(): Promise<void> {
       marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: 0 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
     } catch (error: unknown) { physics.dispose(); await scene.dispose(); throw error; }
+    const input = createKeyboardInput(window, document);
     const clock = createFixedStepClock(() => physics.step());
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
-        timing, marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
+        timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
     const loop = startFrameLoop({
@@ -52,6 +54,7 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        input.dispose();
         try { physics.dispose(); }
         finally { try { await scene.dispose(); } finally { publish(); } }
       },

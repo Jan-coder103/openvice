@@ -5,6 +5,7 @@ import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from
 import { createStartupView } from './ui/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
+import { createWorldDefinition, createWorldContext } from './world/index';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -18,6 +19,9 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
+  // F010 identity scaffolding reuses the existing foundation scale, not a streaming budget.
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 1,
+    seed: 'foundation-v1', tileSize: 80 });
   const playerSpawn = { x: -4, y: 0.92, z: 5 };
   const obstacles = [
     { position: { x: -4, y: 1.5, z: 0 }, halfExtents: { x: 2, y: 1.5, z: 0.5 } },
@@ -32,9 +36,10 @@ async function start(): Promise<void> {
       onError: failScene, obstacles,
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
+    const world = createWorldContext(worldDefinition);
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
-    catch (error: unknown) { await scene.dispose(); throw error; }
+    catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
     let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
     try {
@@ -44,12 +49,18 @@ async function start(): Promise<void> {
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
       for (const box of obstacles) physics.createCuboid({ kind: 'fixed', ...box });
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
-    } catch (error: unknown) { physics.dispose(); await scene.dispose(); throw error; }
+    } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
     const input = createKeyboardInput(window, document);
-    const clock = createFixedStepClock(() => { player.step(input.getSnapshot()); physics.step(); });
+    let playerTile = world.getTileAt(playerSpawn);
+    const clock = createFixedStepClock(() => {
+      player.step(input.getSnapshot());
+      physics.step();
+      playerTile = world.getTileAt(player.getPose().position);
+    });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
+        world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         player: { ...player.getSnapshot(), pose: player.getSnapshot().disposed ? null : player.getPose(),
           renderedPose: player.getSnapshot().disposed ? null : player.getPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
@@ -71,7 +82,7 @@ async function start(): Promise<void> {
         loop.stop();
         input.dispose();
         try { try { player.dispose(); } finally { physics.dispose(); } }
-        finally { try { await scene.dispose(); } finally { publish(); } }
+        finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }
       },
     };
   });

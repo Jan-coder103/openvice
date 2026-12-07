@@ -163,6 +163,8 @@ for (const backend of ['auto', 'webgl2']) {
     expect(first.physics.bodies).toBe(8);
     expect(first.physics.characters).toBe(1);
     expect(first.physics.colliders).toBe(8);
+    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 1, disposed: false,
+      playerTile: { id: 'main-exterior@1:-1,0' } });
     await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
     await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
@@ -183,6 +185,7 @@ for (const backend of ['auto', 'webgl2']) {
       expect(stopped.disposed).toBe(true);
       expect(stopped.player.disposed).toBe(true);
       expect(stopped.player.pose).toBeNull();
+      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
       expect(stopped.gpuBytes).toBe(0);
       expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
       expect(Object.values(stopped.input).every(value => value === false)).toBe(true);
@@ -193,6 +196,7 @@ for (const backend of ['auto', 'webgl2']) {
       await expect(status).toHaveAttribute('data-state', 'running');
       await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
       await expect(page.locator('canvas')).toHaveCount(1);
+      expect((await snapshot()).world).toEqual(first.world);
     }
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
     await expect(status).toHaveAttribute('data-state', 'stopped');
@@ -221,6 +225,7 @@ test('context loss stops rendering and allows a clean restart', async ({ page },
   const disposed = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(disposed.disposed).toBe(true);
   expect(disposed.gpuBytes).toBe(0);
+  expect(disposed.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
   expect(disposed.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
   await page.getByRole('button', { name: 'Start scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
@@ -243,6 +248,7 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
+  expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
   expect(snapshot.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
 });
 
@@ -296,7 +302,7 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
       expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
       expect(sample.physics).toMatchObject({ bodies: 8, colliders: 8, characters: 1, disposed: false });
     }
-    trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, steps: sample.physics.steps })));
+    trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, world: sample.world, steps: sample.physics.steps })));
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
     await testInfo.attach(`physics-${fps}`, { path: testInfo.outputPath(`physics-${fps}.png`), contentType: 'image/png' });
     await page.getByRole('button', { name: 'Stop scene' }).click();
@@ -376,4 +382,73 @@ test('main-world input maps held actions and cleans keyboard ownership', async (
   await page.keyboard.up('KeyW');
   await expect.poll(snapshot).toEqual(neutral);
   await testInfo.attach('input-evidence', { body: JSON.stringify({ diagonal, stopped: neutral, restarted: await snapshot(), shortcutCancelled: shortcut, cancelledAfterStop }), contentType: 'application/json' });
+});
+
+// R005/R048: cross the real main world's x=0 seam and return without changing geometry.
+test('main-world tile identity agrees across crossings, frame rates and restart', async ({ page }, testInfo) => {
+  // Four production sessions and 360 controlled draws can be slow on software fallback.
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 640, height: 480 });
+  const trajectories = [];
+  for (const fps of [30, 60]) {
+    await page.addInitScript(() => {
+      let id = 0;
+      const pending = new Map();
+      window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+      window.cancelAnimationFrame = key => pending.delete(key);
+      window.advanceMainFrame = time => {
+        const callbacks = [...pending.values()];
+        pending.clear();
+        for (const callback of callbacks) callback(time);
+      };
+    });
+    await page.goto('/?inspect=1&backend=webgl2');
+    await requireMainScene(page, testInfo);
+    const samples = await page.evaluate(fps => {
+      const samples = [];
+      const sample = () => {
+        const state = JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+        samples.push({ world: state.world, position: state.player.pose.position, steps: state.physics.steps });
+      };
+      window.advanceMainFrame(0);
+      sample();
+      for (const [segment, code] of ['KeyD', 'KeyA'].entries()) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+        for (let frame = 1; frame <= fps * 2; frame++) {
+          window.advanceMainFrame((segment * fps * 2 + frame) * 1000 / fps);
+          if (frame % (fps / 2) === 0) sample();
+        }
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+      }
+      return samples;
+    }, fps);
+    expect(samples.at(-1).steps).toBe(240);
+    expect(samples.at(-1).position.x).toBeCloseTo(-4, 2);
+    expect(samples.at(-1).position.z).toBeCloseTo(5, 2);
+    expect(samples[4].position.x).toBeCloseTo(4, 2);
+    const ids = new Set(samples.map(sample => sample.world.playerTile.id));
+    expect([...ids].sort()).toEqual(['main-exterior@1:-1,0', 'main-exterior@1:0,0']);
+    for (const sample of samples) {
+      expect(sample.world).toMatchObject({ worldId: 'main-exterior', revision: 1, disposed: false });
+      const tile = sample.world.playerTile;
+      expect(tile.coordinates).toEqual({ x: Math.floor(sample.position.x / 80), z: Math.floor(sample.position.z / 80) });
+      expect(sample.position.x).toBeGreaterThanOrEqual(tile.bounds.min.x);
+      expect(sample.position.x).toBeLessThan(tile.bounds.max.x);
+      expect(sample.position.z).toBeGreaterThanOrEqual(tile.bounds.min.z);
+      expect(sample.position.z).toBeLessThan(tile.bounds.max.z);
+    }
+    expect(samples.at(-1).world).toEqual(samples[0].world);
+    trajectories.push(samples);
+    await page.getByRole('button', { name: 'Stop scene' }).click();
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+    const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 1, disposed: true, playerTile: null });
+    await page.getByRole('button', { name: 'Start scene' }).click();
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+    await page.evaluate(() => window.advanceMainFrame(0));
+    const restarted = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+    expect(restarted.world).toEqual(samples[0].world);
+  }
+  expect(trajectories[0]).toEqual(trajectories[1]);
+  await testInfo.attach('world-identity-evidence', { body: JSON.stringify(trajectories, null, 2), contentType: 'application/json' });
 });

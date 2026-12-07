@@ -160,6 +160,9 @@ for (const backend of ['auto', 'webgl2']) {
     if (backend === 'webgl2') await expect(status).toHaveAttribute('data-backend', 'webgl2');
     const first = await snapshot();
     expect(first.gpuBytes).toBeGreaterThan(0);
+    expect(first.physics.bodies).toBe(2);
+    expect(first.physics.colliders).toBe(2);
+    await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
     await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
     await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
     await page.setViewportSize({ width: 800, height: 650 });
@@ -175,6 +178,7 @@ for (const backend of ['auto', 'webgl2']) {
       const stopped = await snapshot();
       expect(stopped.disposed).toBe(true);
       expect(stopped.gpuBytes).toBe(0);
+      expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, disposed: true });
       // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       expect(await snapshot()).toEqual(stopped);
@@ -210,6 +214,7 @@ test('context loss stops rendering and allows a clean restart', async ({ page },
   const disposed = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(disposed.disposed).toBe(true);
   expect(disposed.gpuBytes).toBe(0);
+  expect(disposed.physics).toMatchObject({ bodies: 0, colliders: 0, disposed: true });
   await page.getByRole('button', { name: 'Start scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
   await expect(page.locator('canvas')).toHaveCount(1);
@@ -231,4 +236,51 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
+  expect(snapshot.physics).toMatchObject({ bodies: 0, colliders: 0, disposed: true });
+});
+
+// Controlled timestamps exercise the real composition root, adapter and rendered marker.
+test('main-world physics agrees at 30 and 60 rendered FPS', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  const trajectories = [];
+  for (const fps of [30, 60]) {
+    await page.addInitScript(() => {
+      let id = 0;
+      const pending = new Map();
+      window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+      window.cancelAnimationFrame = key => pending.delete(key);
+      window.advanceMainFrame = time => {
+        const callbacks = [...pending.values()];
+        pending.clear();
+        for (const callback of callbacks) callback(time);
+      };
+    });
+    await page.goto('/?inspect=1&backend=webgl2');
+    await requireMainScene(page, testInfo);
+    const samples = await page.evaluate(fps => {
+      const samples = [];
+      for (let frame = 0; frame <= fps * 3; frame += 1) {
+        window.advanceMainFrame(frame * 1000 / fps);
+        if (frame % (fps / 2) === 0) samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
+      }
+      return samples;
+    }, fps);
+    expect(samples.at(-1).physics.steps).toBe(180);
+    expect(samples[0].marker.position.y).toBe(8);
+    expect(samples[1].marker.position.y).toBeLessThan(7);
+    expect(samples.at(-1).marker.position.y).toBeCloseTo(1.5, 1);
+    for (const sample of samples) {
+      expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
+      expect(sample.physics).toMatchObject({ bodies: 2, colliders: 2, disposed: false });
+    }
+    trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, steps: sample.physics.steps })));
+    await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
+    await testInfo.attach(`physics-${fps}`, { path: testInfo.outputPath(`physics-${fps}.png`), contentType: 'image/png' });
+    await page.getByRole('button', { name: 'Stop scene' }).click();
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+    const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+    expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, disposed: true });
+  }
+  expect(trajectories[0]).toEqual(trajectories[1]);
+  await testInfo.attach('physics-fps-evidence', { body: JSON.stringify(trajectories, null, 2), contentType: 'application/json' });
 });

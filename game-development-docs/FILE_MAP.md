@@ -37,9 +37,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | src/main.ts | Wires main application lifecycle |
-| src/core/index.ts | Coordinates frame session lifecycles |
+| src/core/index.ts | Coordinates simulation session lifecycles |
 | src/rendering/index.ts | Owns main graphics lifecycle |
-| src/physics/index.ts | Initializes shared physics dependency |
+| src/physics/index.ts | Owns physics simulation resources |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
@@ -50,6 +50,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
+| tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |

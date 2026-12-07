@@ -1,6 +1,6 @@
-import { initializeApplication, startFrameLoop, createSessionLifecycle } from './core/index';
+import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import { loadAssetRegistry } from './assets/index';
-import { initializePhysicsDependency } from './physics/index';
+import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
 import { createStartupView } from './ui/index';
 import './style.css';
@@ -21,18 +21,40 @@ async function start(): Promise<void> {
       forceWebGL: query.get('backend') === 'webgl2',
       onError: failScene,
     });
+    let physics: ReturnType<typeof createPhysicsSimulation>;
+    try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
+    catch (error: unknown) { await scene.dispose(); throw error; }
+    let marker: ReturnType<typeof physics.createCuboid>;
+    try {
+      physics.createCuboid({ kind: 'fixed', position: { x: 0, y: -0.5, z: 0 },
+        halfExtents: { x: 40, y: 0.5, z: 40 } });
+      marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: 0 },
+        halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
+    } catch (error: unknown) { physics.dispose(); await scene.dispose(); throw error; }
+    const clock = createFixedStepClock(() => physics.step());
+    let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
     const publish = (): void => {
-      if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify(scene.getSnapshot()));
+      if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
+        timing, marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
+        renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
-      render: () => { scene.renderFrame(); publish(); },
+      render: time => {
+        timing = clock.advance(time);
+        scene.renderFrame(physics.getPose(marker, timing.alpha));
+        publish();
+      },
       onError: failScene,
     });
     return {
       backend: scene.backend,
-      async dispose() { loop.stop(); await scene.dispose(); publish(); },
+      async dispose() {
+        loop.stop();
+        try { physics.dispose(); }
+        finally { try { await scene.dispose(); } finally { publish(); } }
+      },
     };
   });
   async function startScene(): Promise<void> {

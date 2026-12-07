@@ -49,6 +49,39 @@ export interface DisposableSession {
   dispose(): Promise<void>;
 }
 
+/** Plain simulation pose shared by adapters; no engine objects cross this port. */
+export interface PhysicsPose {
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+}
+
+export const PHYSICS_STEP_SECONDS = 1 / 60;
+
+/** R017: bound work per frame while retaining all simulation debt, never skipping collisions. */
+export function createFixedStepClock(step: () => void): {
+  advance(timeMs: number): { readonly steps: number; readonly alpha: number; readonly backlogSeconds: number };
+} {
+  let previous: number | undefined;
+  let accumulator = 0;
+  return {
+    advance(timeMs) {
+      if (!Number.isFinite(timeMs)) throw new Error('Frame time must be finite.');
+      if (previous !== undefined && timeMs < previous) throw new Error('Frame time must be monotonic.');
+      if (previous !== undefined) accumulator += (timeMs - previous) / 1000;
+      previous = timeMs;
+      let steps = 0;
+      while (accumulator + 1e-10 >= PHYSICS_STEP_SECONDS && steps < 8) {
+        step();
+        accumulator = Math.max(0, accumulator - PHYSICS_STEP_SECONDS);
+        if (accumulator < 1e-10) accumulator = 0;
+        steps += 1;
+      }
+      return { steps, alpha: Math.min(1, accumulator / PHYSICS_STEP_SECONDS),
+        backlogSeconds: accumulator };
+    },
+  };
+}
+
 /** Serializes ownership transfers; stop invalidates even an unfinished asynchronous start. */
 export function createSessionLifecycle<T extends DisposableSession>(create: () => Promise<T>): {
   start(): Promise<T | undefined>;

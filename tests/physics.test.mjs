@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createFixedStepClock, PHYSICS_STEP_SECONDS } from '../src/core/index.ts';
+import { initializePhysicsDependency, createPhysicsSimulation } from '../src/physics/index.ts';
+
+await initializePhysicsDependency();
+const box = (y = 8) => ({ kind: 'dynamic', position: { x: 0, y, z: 0 }, halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
+const floor = { kind: 'fixed', position: { x: 0, y: -0.5, z: 0 }, halfExtents: { x: 40, y: 0.5, z: 40 } };
+
+test('30/60 rendered FPS produce identical falling, moving and colliding body trajectories', () => {
+  const run = fps => {
+    const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+    try {
+      simulation.createCuboid(floor);
+      const body = simulation.createCuboid({ ...box(), velocity: { x: 2, y: 0, z: 1 } });
+      const clock = createFixedStepClock(() => simulation.step());
+      const poses = [];
+      clock.advance(0);
+      for (let frame = 1; frame <= fps * 3; frame += 1) {
+        clock.advance(frame * 1000 / fps);
+        if (frame % (fps / 2) === 0) poses.push(simulation.getPose(body));
+      }
+      assert.equal(simulation.getSnapshot().steps, 180);
+      assert.ok(Math.abs(simulation.getPose(body).position.y - 1.5) < 0.03);
+      assert.ok(poses[0].position.x > 0.9);
+      assert.ok(poses[0].position.y < 7);
+      return poses;
+    } finally { simulation.dispose(); }
+  };
+  assert.deepEqual(run(30), run(60));
+});
+
+test('fixed clock bounds hitch work, retains debt and drains it without changing steps', () => {
+  let count = 0;
+  const clock = createFixedStepClock(() => { count += 1; });
+  assert.deepEqual(clock.advance(400), { steps: 0, alpha: 0, backlogSeconds: 0 });
+  let result = clock.advance(1400);
+  assert.equal(result.steps, 8);
+  assert.ok(result.backlogSeconds > 0.8);
+  assert.equal(result.alpha, 1);
+  while (result.backlogSeconds > 1e-10) result = clock.advance(1400);
+  assert.equal(count, 60);
+  assert.throws(() => clock.advance(NaN), /finite/);
+  assert.throws(() => clock.advance(1300), /monotonic/);
+  assert.equal(clock.advance(1400).steps, 0);
+});
+
+test('interpolation uses previous/current poses and does not mutate simulation', () => {
+  const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    const body = simulation.createCuboid(box());
+    const initial = simulation.getPose(body);
+    simulation.step();
+    const current = simulation.getPose(body);
+    assert.deepEqual(simulation.getPose(body, 0), initial);
+    assert.ok(current.position.y < initial.position.y);
+    assert.equal(simulation.getPose(body, 0.5).position.y, (initial.position.y + current.position.y) / 2);
+    const pose = simulation.getPose(body);
+    pose.position.y = -999;
+    assert.deepEqual(simulation.getPose(body), current);
+    assert.throws(() => simulation.getPose(body, 2), /fraction/);
+    assert.throws(() => simulation.getPose(body, NaN), /fraction/);
+  } finally { simulation.dispose(); }
+});
+
+test('body removal releases attached colliders and rejects stale or foreign identities', () => {
+  const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  const other = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    const id = simulation.createCuboid(box());
+    const foreign = other.createCuboid(box());
+    assert.throws(() => simulation.getPose(foreign), /Unknown/);
+    assert.throws(() => simulation.removeBody({ id: id.id }), /Unknown/);
+    simulation.removeBody(id);
+    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, steps: 0, disposed: false });
+    simulation.createCuboid(box());
+    assert.throws(() => simulation.getPose(id), /Unknown/);
+    assert.throws(() => simulation.removeBody(id), /Unknown/);
+    simulation.dispose();
+    simulation.dispose();
+    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, steps: 0, disposed: true });
+    assert.throws(() => simulation.step(), /disposed/);
+    assert.throws(() => simulation.createCuboid(box()), /disposed/);
+    assert.throws(() => simulation.getPose(id), /disposed/);
+    assert.equal(other.getSnapshot().bodies, 1);
+  } finally { simulation.dispose(); other.dispose(); }
+});
+
+test('invalid physics configuration does not allocate bodies or colliders', () => {
+  for (const timestep of [0, -1, NaN, Infinity]) assert.throws(() => createPhysicsSimulation(timestep), /timestep/);
+  const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    assert.throws(() => simulation.createCuboid({ ...box(), halfExtents: { x: 0, y: 1, z: 1 } }), /positive/);
+    assert.throws(() => simulation.createCuboid({ ...box(), position: { x: 0, y: NaN, z: 0 } }), /vector/);
+    assert.throws(() => simulation.createCuboid({ ...box(), kind: 'unknown' }), /kind/);
+    assert.equal(simulation.getSnapshot().bodies, 0);
+    assert.equal(simulation.getSnapshot().colliders, 0);
+  } finally { simulation.dispose(); }
+});

@@ -1,3 +1,4 @@
+import type { PhysicsPose } from '../core/index';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
@@ -25,7 +26,7 @@ export interface MainSceneSnapshot {
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(): void;
+  renderFrame(markerPose?: PhysicsPose): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -49,7 +50,7 @@ export async function createMainScene(
   const ground = new Mesh(groundGeometry, groundMaterial);
   ground.rotation.x = -Math.PI / 2;
   const marker = new Mesh(markerGeometry, markerMaterial);
-  marker.position.y = 1.5;
+  marker.position.y = 8;
   const sun = new DirectionalLight(0xffffff, 2);
   sun.position.set(15, 30, 10);
   scene.add(ground, marker, sun, new HemisphereLight(0xe4f6ff, 0x51684d, 2));
@@ -110,8 +111,12 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const renderFrame = (): void => {
+    const renderFrame = (markerPose?: PhysicsPose): void => {
       if (disposed) return;
+      if (markerPose) {
+        marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
+        marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
+      }
       renderer.render(scene, camera);
       frames += 1;
     };

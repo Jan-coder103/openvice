@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. Walking and physics simulation follow in later features. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
+Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation; walking follows in later features. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
 
 ## Local development
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The page initializes the asset registry, Three.js and Rapier, then displays the main scene. Stop scene releases its graphics resources; Start scene creates a fresh session. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported. F003 checks production startup/reload in Playwright Firefox and branded Google Chrome; exact browser versions and backend limitations are recorded in PROGRESS.md.
+Open the local URL printed by Vite. The page initializes the asset registry, Three.js and Rapier, then displays the main scene. Stop scene releases its graphics and physics resources; Start scene creates a fresh session. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported. F003 checks production startup/reload in Playwright Firefox and branded Google Chrome; exact browser versions and backend limitations are recorded in PROGRESS.md.
 
 ```sh
 npm run check       # typecheck, dependency/startup tests, production build
@@ -23,7 +23,7 @@ npm run preview     # serve the production build locally after building
 
 Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
 
-Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and a provisional elevated perspective camera. The render loop has no physics or movement yet. Final camera tuning belongs to F009 and the designed island to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and a provisional elevated perspective camera. The existing marker falls onto a matching physical floor using a provisional 60 Hz simulation independent of rendered FPS. Final camera tuning belongs to F009 and the designed island to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
 
 ## CI and browser smoke checks (F003)
 
@@ -36,7 +36,7 @@ npm run test:browser
 
 `test:browser` requires a current production build from `check` or `build`. Playwright owns a preview server on port 4173 and refuses to reuse an existing server. It uses its matching Firefox build and installed branded Chrome (`channel: chrome`); installing Chrome can require system permissions. To inspect a supported local GPU interactively, use `npm run test:browser -- --headed`. Do not enable unsafe GPU flags just to obtain a pass.
 
-The suite opens the real main page, verifies dependency startup and reload, checks automatic backend selection and forced WebGL 2, reads back a red pixel from a small noninteractive fixture, and verifies a simulated unavailable-GPU failure. F004 checks registry startup failures and all 58 shipped model hashes and credits in both browser projects. F005 checks advancing frames, resize, three stop/start cycles, page lifecycle events, delayed initialization cancellation and context loss/restart. No second playable world or render loop is introduced. Manual equivalents are `/?smoke=auto` and `/?smoke=webgl2` on the same application. Normal startup runs the main scene without running that extra probe.
+The suite opens the real main page, verifies dependency startup and reload, checks automatic backend selection and forced WebGL 2, reads back a red pixel from a small noninteractive fixture, and verifies a simulated unavailable-GPU failure. F004 checks registry startup failures and all 58 shipped model hashes and credits in both browser projects. F005 checks advancing frames, resize, three stop/start cycles, page lifecycle events, delayed initialization cancellation and context loss/restart. F006 additionally drives the real main scene at controlled 30/60 FPS timestamps and verifies equal marker motion and physics cleanup. No second playable world or render loop is introduced. Manual equivalents are `/?smoke=auto` and `/?smoke=webgl2` on the same application. Normal startup runs the main scene without running that extra probe.
 
 The HTML report in ignored `playwright-report/` includes JSON attachments with browser versions, API/adapter availability, WebGL renderer strings, selected backend and pixel results. Actual rendering failures fail the suite. If independent capability checks find neither usable backend, that combination is explicitly skipped with blocker evidence rather than claimed as rendered. An automatic WebGL fallback pass does not imply a WebGPU pass. Software-rendered smoke results do not satisfy integrated-GPU performance requirements.
 
@@ -92,3 +92,11 @@ The Vite build plugin runs this check before public files are copied, so both `n
 9. [`ORIGINAL_NOTES.txt`](game-development-docs/ORIGINAL_NOTES.txt) — original English notes, preserving wording and typos.
 
 GTA is a design reference, not a license to copy its maps, names, characters or assets. Third-party asset rights must be verified before redistribution; project code uses the existing MIT license.
+
+## Fixed-step physics (F006)
+
+The main marker starts 8 m above the ground and settles with its center near 1.5 m. Each scene session owns one Rapier world, a fixed floor body/collider and a dynamic marker body/collider. Rendering receives interpolated plain poses; Rapier handles stay inside physics. Stopping, context loss and cancelled startup release that session's world; restarting creates a fresh drop.
+
+Core uses the first frame timestamp as its time origin, accumulates elapsed seconds and advances physics at 1/60 s per step. Each frame runs at most eight steps and retains excess time debt; it never skips physics steps to catch up. Sustained overload or a long suspended frame can therefore leave simulation behind wall time until debt drains. `?inspect=1` includes body/collider counts, step count, timing debt, current marker pose and interpolated pose. This provisional policy needs hardware profiling in F013; it is not a measured performance budget. Pagehide/stop/restart starts a fresh clock; ordinary background throttling retains debt.
+
+Node integration tests cover equal 30/60 FPS trajectories, contact settling, interpolation, bounded catch-up, invalid input and stale/foreign body identities. Browser evidence uses controlled frame timestamps to verify the real main-world composition; it does not measure browser throughput. Input, walking, vehicles and streaming remain queued.

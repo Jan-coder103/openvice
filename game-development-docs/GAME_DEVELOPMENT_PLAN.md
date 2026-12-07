@@ -1,6 +1,6 @@
 # Development plan — v0.2
 
-Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries, F003 CI/browser smoke, F004 asset registration/enforcement and owner-inserted F065 model organization are verified; Phase 0 queue is complete; F005/F006/F007/F008/F009/F010/F011/F012 advance Phase 1. F013 profiling is implemented; the owner hardware baseline remains pending (see PROGRESS.md). Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
+Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries, F003 CI/browser smoke, F004 asset registration/enforcement and owner-inserted F065 model organization are verified; Phase 0 queue is complete. F005/F006/F007/F008/F009/F010/F011/F012/F013 advance Phase 1. F013's current owner-approved Firefox baseline is recorded; Chrome is deferred per D-045/P-002 (see PROGRESS.md). Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
 
 | Phase | Deliverables | Acceptance gate |
 |---|---|---|

@@ -150,6 +150,6 @@ The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome 
 
 ## First island layout (F014)
 
-The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight main crossings, a beach, a small cut-in harbor, reserved landmark sites and bridges at both ends. The bridges lead to short protected landings; swimming, final bridge destinations, building models, sidewalks and traffic are not part of this layout.
+The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor, reserved landmark sites and bridges at both ends. The bridges lead to short protected landings; swimming, final bridge destinations, building models, sidewalks and traffic are not part of this layout.
 
 Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.

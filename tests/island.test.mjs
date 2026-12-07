@@ -44,6 +44,29 @@ test('the northeast has two tiers of local roads and the harbor does not consume
   assert.equal(water.collider, null, 'harbor water has no walkable floor');
 });
 
+test('the authored network has different block lengths and no road pavement over the coast', () => {
+  const gaps = JUNCTIONS.slice(1).map((x, i) => x - JUNCTIONS[i]);
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) > 40);
+  const deviations = [0, 0];
+  for (let x = -280; x <= 100; x += 20) {
+    const start = sampleLocalRoads(x - 30), center = sampleLocalRoads(x), end = sampleLocalRoads(x + 30);
+    for (let i = 0; i < 2; i++) deviations[i] = Math.max(deviations[i], Math.abs(center[i] - (start[i] + end[i]) / 2));
+  }
+  assert.ok(deviations.every(value => value > 4), 'both local roads depart from straight chords');
+
+  const mesh = buildIslandMesh(ISLAND_BOUNDS, 'overview');
+  let roadVertices = 0;
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const [x,y,z] = mesh.positions.subarray(i,i+3);
+    if (x <= -400 || x >= 400 || y < .023 || y > .045
+      || Math.abs(y - .035) < .0001 /* quay */) continue;
+    const { bay, ocean } = sampleIsland(x);
+    assert.ok(z >= bay - .02 && z <= ocean + .02, `street at ${x},${z} needs land`);
+    roadVertices++;
+  }
+  assert.ok(roadVertices > 4000);
+});
+
 test('island tiles deterministically clip the same visual surface at a road seam', () => {
   const tile=cell(-20,0);
   const a=buildIslandMesh(tile), b=buildIslandMesh(cell(0,0));

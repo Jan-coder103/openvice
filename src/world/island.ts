@@ -12,7 +12,7 @@ export const HARBOR = {
   mouthWest: 286, innerWest: 296, innerEast: 319, mouthEast: 333,
   depth: 32, inspectionSpawn: { x: 307, y: 0.92, z: -198 },
 } as const;
-export const TOWN = { west: 178, east: 346, localCrossings: [178, 257, 346] } as const;
+export const TOWN = { west: 175, east: 347 } as const;
 
 export const LANDMARKS = [
   { id: 'fuel-station', x: -299, z: 68 },
@@ -50,6 +50,27 @@ export interface IslandMesh {
 const p = (x: number, z: number): Point => ({ x, z });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ordered = (a: Point, b: Point, c: Point, d: Point) => [a,b,c,d];
+type Knot = readonly [x: number, value: number];
+/** Shape-preserving Hermite interpolation: flat endpoint tangents and no overshoot. */
+function smoothProfile(knots: readonly Knot[]): (x: number) => number {
+  const slopes = knots.slice(1).map(([x, value], i) => (value - knots[i]![1]) / (x - knots[i]![0]));
+  const tangents = knots.map((_, i) => {
+    const before = slopes[i - 1] ?? 0, after = slopes[i] ?? 0;
+    return before * after > 0 ? 2 * before * after / (before + after) : 0;
+  });
+  return x => {
+    if (x <= knots[0]![0]) return knots[0]![1];
+    if (x >= knots.at(-1)![0]) return knots.at(-1)![1];
+    const i = knots.findIndex(knot => knot[0] >= x) - 1;
+    const [xa, a] = knots[i]!, [xb, b] = knots[i + 1]!;
+    const span = xb - xa, t = (x - xa) / span;
+    const blend = t * t * (3 - 2 * t);
+    return lerp(a, b, blend) + span * t * (1 - t) *
+      ((1 - t) * tangents[i]! - t * tangents[i + 1]!);
+  };
+}
+const boulevardCenter = smoothProfile(ISLAND_SECTIONS.map(([x, z]) => [x, z]));
+
 function harborInset(x: number): number {
   const { mouthWest, innerWest, innerEast, mouthEast, depth } = HARBOR;
   if (x <= mouthWest || x >= mouthEast) return 0;
@@ -64,7 +85,7 @@ export function sampleIsland(x: number) {
   const a = ISLAND_SECTIONS[i - 1]!, b = ISLAND_SECTIONS[i]!;
   const t = (x1 - a[0]) / (b[0] - a[0]);
   const uncutBay = lerp(a[2],b[2],t);
-  return { spine: lerp(a[1],b[1],t), bay: uncutBay + harborInset(x1), uncutBay,
+  return { spine: boulevardCenter(x1), bay: uncutBay + harborInset(x1), uncutBay,
     ocean: lerp(a[3],b[3],t), beach: lerp(a[4],b[4],t) };
 }
 const sectionEdges = [...ISLAND_SECTIONS.map(s => s[0]), HARBOR.mouthWest, HARBOR.innerWest,
@@ -73,8 +94,14 @@ const breaks = (lo: number, hi: number) => [lo, ...sectionEdges.filter(x => x > 
 const surfaces: Surface[] = [];
 const barriers: Barrier[] = [];
 function strip(lo: number, hi: number, start: (x: number) => number, end: (x: number) => number,
-  shade: Shade, y: number, ground?: true): void {
+  shade: Shade, y: number, ground?: true, curved = false): void {
+  if (hi <= lo) return;
   const xs = breaks(lo,hi);
+  if (curved) {
+    // All road paint samples share a fixed 2 m world lattice before tile clipping.
+    for (let x = (Math.floor(lo / 2) + 1) * 2; x < hi; x += 2) if (!xs.includes(x)) xs.push(x);
+    xs.sort((a, b) => a - b);
+  }
   for (let i=1;i<xs.length;i++) {
     const a=xs[i-1]!, b=xs[i]!;
     surfaces.push({ polygon: ordered(p(a,start(a)),p(b,start(b)),p(b,end(b)),p(a,end(a))), shade,y, ...(ground ? {ground} : {}) });
@@ -119,47 +146,120 @@ for (const bridge of BRIDGES) {
   rect(cap-0.24,cap+0.24,to.z-12,to.z+12,'bridge',0.16);
 }
 
-export const JUNCTIONS = [-328,-229,-114,17,109,212,303,354] as const;
-// Set roads from the underlying coast, not the harbor cut, so they don't kink into the basin.
-const northRoad = (x: number) => lerp(spine(x),sampleIsland(x).uncutBay,0.51);
-const southRoad = (x: number) => lerp(spine(x),ocean(x),0.55);
-const outerNorth = (x: number) => lerp(spine(x),sampleIsland(x).uncutBay,0.70);
-const outerSouth = (x: number) => lerp(spine(x),ocean(x),0.78);
+// Different, authored station spacings keep the side roads from cloning the boulevard.
+const northFraction = smoothProfile([[-350,.55],[-302,.48],[-249,.60],[-179,.50],[-113,.43],
+  [-54,.56],[19,.49],[75,.57],[133,.47],[195,.49],[242,.46],[284,.53],[332,.47],[368,.54]]);
+const southFraction = smoothProfile([[-350,.54],[-299,.63],[-220,.49],[-154,.57],[-82,.48],
+  [-16,.58],[46,.50],[127,.59],[181,.48],[242,.47],[286,.55],[335,.50],[368,.58]]);
+const outerNorthFraction = smoothProfile([[175,.76],[215,.72],[261,.77],[302,.67],[320,.68],[347,.77]]);
+const outerSouthFraction = smoothProfile([[175,.73],[207,.79],[242,.72],[288,.81],[347,.79]]);
+// Use the underlying coast, not the harbor cut, to keep a continuous inland approach.
+const northRoad = (x: number) => lerp(spine(x), sampleIsland(x).uncutBay, northFraction(x));
+const southRoad = (x: number) => lerp(spine(x), ocean(x), southFraction(x));
+const outerNorth = (x: number) => lerp(spine(x), sampleIsland(x).uncutBay, outerNorthFraction(x));
+const outerSouth = (x: number) => lerp(spine(x), ocean(x), outerSouthFraction(x));
 export function sampleLocalRoads(x: number): readonly number[] {
   return x >= TOWN.west && x <= TOWN.east
     ? [outerNorth(x), northRoad(x), southRoad(x), outerSouth(x)]
     : [northRoad(x), southRoad(x)];
 }
+
+type StreetEnd = readonly [x: number, road: (x: number) => number];
+const endPoint = ([x, road]: StreetEnd) => p(x, road(x));
+interface Junction { readonly x: number; readonly skew: number; readonly north: StreetEnd; readonly south: StreetEnd }
+const crossings: readonly Junction[] = [
+  { x:-334, skew: .13, north:[-343,northRoad], south:[-321,southRoad] },
+  { x:-261, skew:-.16, north:[-251,northRoad], south:[-273,southRoad] },
+  { x:-136, skew: .23, north:[-157,northRoad], south:[-115,southRoad] },
+  { x:-63,  skew:-.19, north:[-51,northRoad],  south:[-84,southRoad] },
+  { x: 27,  skew: .17, north:[5,northRoad],    south:[45,southRoad] },
+  { x: 123, skew:-.17, north:[139,northRoad],  south:[108,southRoad] },
+  { x: 218, skew: .14, north:[203,outerNorth], south:[232,southRoad] },
+  { x: 301, skew:-.19, north:[307,northRoad],  south:[280,outerSouth] },
+];
+export const JUNCTIONS = crossings.map(junction => junction.x);
+const opening = 6;
+const isJunction = (x: number, tolerance = 0) => JUNCTIONS.some(at => Math.abs(at-x)<opening+tolerance);
+
+function cubic(a: Point, b: Point, c: Point, d: Point, count = 14): Point[] {
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const t = i / count, u = 1 - t;
+    const component = (axis: keyof Point) => u*u*u*a[axis] + 3*u*u*t*b[axis] + 3*u*t*t*c[axis] + t*t*t*d[axis];
+    return p(component('x'), component('z'));
+  });
+}
+
+/** A continuous stroke sampled from one centerline, then clipped by the common tile builder. */
+function localRibbon(points: readonly Point[], halfWidth: number, y: number): void {
+  const corners = points.map((center, i) => {
+    const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
+    const length = Math.hypot(front.x - back.x, front.z - back.z);
+    const dx = (front.z - back.z) * halfWidth / length, dz = (back.x - front.x) * halfWidth / length;
+    return [p(center.x + dx, center.z + dz), p(center.x - dx, center.z - dz)] as const;
+  });
+  for (let i = 1; i < corners.length; i++) {
+    const a = corners[i - 1]!, b = corners[i]!;
+    surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade: 'local', y });
+  }
+}
+function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
+  const a = endPoint(from), d = endPoint(to);
+  localRibbon(cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
+    p(d.x - bend * .45, lerp(a.z, d.z, .68)), d), 2.45, .029);
+}
+const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
+  [[175,outerNorth],[165,northRoad],4],
+  [[184,outerSouth],[193,southRoad],-3],
+  [[244,outerNorth],[253,northRoad],-5],
+  [[258,outerSouth],[241,southRoad],4],
+  [[288,outerNorth],[300,northRoad],6],
+  [[347,outerNorth],[358,northRoad],2],
+  [[347,outerSouth],[356,southRoad],3],
+];
+function court(from: StreetEnd, end: Point, bend: number): void {
+  const a = endPoint(from);
+  localRibbon(cubic(a, p(a.x + bend, lerp(a.z, end.z, .20)),
+    p(end.x - bend, lerp(a.z, end.z, .72)), end), 2.1, .028);
+  const polygon = Array.from({ length: 14 }, (_, i) => {
+    const angle = i * 2 * Math.PI / 14;
+    return p(end.x + Math.cos(angle) * 3.9, end.z + Math.sin(angle) * 3.9);
+  });
+  surfaces.push({ polygon, shade: 'local', y: .030 });
+}
+
 for (const center of [northRoad,southRoad]) {
-  strip(-350,368,offset(center,-3.2),offset(center,3.2),'local',0.024);
+  strip(-350,368,offset(center,-3.2),offset(center,3.2),'local',0.024,undefined,true);
 }
 for (const center of [outerNorth,outerSouth]) {
-  strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024);
+  strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024,undefined,true);
 }
-strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',0.032);
-strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039);
-const isJunction = (x: number, tolerance = 0) => JUNCTIONS.some(at => Math.abs(at-x)<4.25+tolerance);
-for (const x of JUNCTIONS) {
-  const local = sampleLocalRoads(x);
-  strip(x-3.25,x+3.25, offset(local.length === 4 ? outerNorth : northRoad,-1.7),
-    offset(local.length === 4 ? outerSouth : southRoad,1.7),'local',0.044);
+strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',0.032,undefined,true);
+strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
+for (const { x, skew, north, south } of crossings) {
+  const center = p(x, spine(x)), a = endPoint(north), d = endPoint(south);
+  const northPart = cubic(a, p(a.x + 3, lerp(a.z,center.z,.35)),
+    p(x - skew*19, center.z - 19), center);
+  const southPart = cubic(center, p(x + skew*19, center.z + 19),
+    p(d.x - 3, lerp(center.z,d.z,.69)), d);
+  localRibbon([...northPart, ...southPart.slice(1)], 3.05, .044);
 }
-for (const x of TOWN.localCrossings) {
-  const start = x === TOWN.west ? x : x - 2.7, end = x === TOWN.east ? x : x + 2.7;
-  strip(start,end,offset(outerNorth,-2.7),offset(northRoad,2),'local',0.030);
-  strip(start,end,offset(southRoad,-2),offset(outerSouth,2.7),'local',0.030);
-}
+for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
+court([-201,northRoad],p(-181,-9),-5);
+court([-188,southRoad],p(-169,131),7);
+court([-19,northRoad],p(-12,-79),-10);
+court([69,southRoad],p(90,37),6);
+court([267,northRoad],p(254,-154),8);
 let cursor = -400;
-for (const end of [...JUNCTIONS, 404.25]) {
-  if (cursor < end-4.25) {
-    strip(Math.max(-394,cursor),Math.min(394,end-4.25),offset(spine,-2.4),offset(spine,2.4),'median',0.049);
-    for (const d of [-8.9,8.9]) strip(cursor,end-4.25,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053);
+for (const end of [...JUNCTIONS, 400 + opening]) {
+  if (cursor < end-opening) {
+    strip(Math.max(-394,cursor),Math.min(394,end-opening),offset(spine,-2.4),offset(spine,2.4),'median',0.049,undefined,true);
+    for (const d of [-8.9,8.9]) strip(cursor,end-opening,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053,undefined,true);
   }
-  cursor=end+4.25;
+  cursor=end+opening;
 }
 for (let x=-396;x<396;x+=8) {
   if (isJunction(x,3)) continue;
-  for (const d of [-5.65,5.65]) strip(x,x+3,offset(spine,d-0.08),offset(spine,d+0.08),'line',0.053);
+  for (const d of [-5.65,5.65]) strip(x,x+3,offset(spine,d-0.08),offset(spine,d+0.08),'line',0.053,undefined,true);
 }
 for (let x=-381;x<386;x+=11) {
   if (isJunction(x,3)) continue;
@@ -184,6 +284,22 @@ const media = surfaces.map(s => ({ ...s, range: {
   min: p(Math.min(...s.polygon.map(v=>v.x)),Math.min(...s.polygon.map(v=>v.z))),
   max: p(Math.max(...s.polygon.map(v=>v.x)),Math.max(...s.polygon.map(v=>v.z))),
 } }));
+// More curve segments need not increase the scan cost for an unrelated tile.
+type IslandFeature = typeof media[number];
+const featureBands = new Map<number, IslandFeature[]>();
+const bandAt = (x: number) => Math.floor(x / ISLAND_TILE_SIZE);
+for (const feature of media) {
+  for (let band = bandAt(feature.range.min.x); band <= bandAt(feature.range.max.x); band++) {
+    const list = featureBands.get(band);
+    if (list) list.push(feature); else featureBands.set(band, [feature]);
+  }
+}
+function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
+  const min = bandAt(bounds.min.x), max = bandAt(bounds.max.x);
+  const items = new Set<IslandFeature>();
+  for (let band = min; band <= max; band++) for (const feature of featureBands.get(band) ?? []) items.add(feature);
+  return items;
+}
 const colors = Object.fromEntries(Object.entries(palette).map(([id,hex])=>[id,[1,3,5].map(i=>{
   const c=parseInt(hex.slice(i,i+2),16)/255;
   return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
@@ -237,7 +353,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     if(id===undefined){id=vertices.length/3; vertexIds.set(key,id); vertices.push(...xyz);}
     return id;
   };
-  for (const feature of media) {
+  for (const feature of mode === 'tile' ? featuresIn(bounds) : media) {
     if (!overlaps(bounds, feature.range)
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const poly=clip(feature.polygon,bounds);

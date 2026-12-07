@@ -39,6 +39,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/main.ts | Wires main application lifecycle |
 | src/world/index.ts | Manages world tile residency |
 | src/core/index.ts | Coordinates simulation session lifecycles |
+| src/debug/index.ts | Presents opt-in scene diagnostics |
+| src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
@@ -63,6 +65,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
 | tests/browser/main.spec.mjs | Verifies main scene lifecycle |
+| tests/debug.test.mjs | Verifies diagnostic cadence sampling |
+| tests/profiling.test.mjs | Verifies bounded profiling samples |
+| tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
+| tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
 | playwright.config.mjs | Configures production browser checks |
 | .github/workflows/check.yml | Runs automated foundation checks |
 

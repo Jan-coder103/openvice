@@ -33,3 +33,34 @@ button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
 #scene-status[data-state='failed'] { color: #ffb4a9; }
 #scene-diagnostics, #backend-smoke { display: block; overflow-wrap: anywhere; font: 0.8rem monospace; }
+#world-view { position: relative; }
+.game-diagnostics {
+  position: absolute;
+  inset: 0.6rem auto auto 0.6rem;
+  z-index: 1;
+  max-width: calc(100% - 2.8rem);
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #6c9895;
+  border-radius: 0.45rem;
+  color: #eef6ee;
+  background: #102e35ee;
+  font: 0.8rem/1.5 monospace;
+}
+.game-diagnostics p { margin: 0 0 0.35rem; white-space: pre-line; }
+.game-diagnostics label { display: block; }
+.game-diagnostics input { margin-inline: 0 0.55rem; }
+#scene-profiling { margin-top: 1rem; }
+#scene-profiling a { color: #b6edcf; margin-inline-end: 0.65rem; }
+#scene-profiling a:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
+#scene-profiling input {
+  box-sizing: border-box;
+  max-width: 100%;
+  border: 1px solid #6c9895;
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  color: inherit;
+  background: #193e43;
+  font: inherit;
+}
+#scene-profiling input::placeholder { color: #afc8c4; }
+#scene-profiling output { font: 0.9rem monospace; }

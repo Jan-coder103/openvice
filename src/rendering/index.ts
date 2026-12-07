@@ -4,6 +4,7 @@ import {
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
   UnsignedByteType, CapsuleGeometry, Vector3,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
+  EdgesGeometry, WireframeGeometry, LineBasicMaterial, LineSegments, Group,
 } from 'three/webgpu';
 
 /** Default startup checks the package API; persistent scene ownership arrives in F005. */
@@ -45,6 +46,10 @@ export interface MainSceneSnapshot {
   readonly gpuBytes: number;
   readonly disposed: boolean;
   readonly terrainTiles: number;
+  readonly triangles: number;
+  readonly drawCalls: number;
+  readonly collisionVisuals: number;
+  readonly hitboxVisuals: number;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
 }
@@ -55,6 +60,7 @@ export interface MainScene {
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addGroundTile(box: SceneBox): { dispose(): void };
+  setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -109,7 +115,76 @@ export async function createMainScene(
     scene.add(player);
   }
   const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
-  const terrain = new Set<Mesh>();
+  const terrain = new Map<Mesh, SceneBox>();
+  let collisionLayer: {
+    group: Group;
+    geometry: EdgesGeometry;
+    material: LineBasicMaterial;
+    tiles: Map<Mesh, LineSegments>;
+  } | undefined;
+  let hitboxLayer: {
+    lines: readonly LineSegments[];
+    geometries: readonly (EdgesGeometry | WireframeGeometry)[];
+    material: LineBasicMaterial;
+  } | undefined;
+  const boxOutline = (box: SceneBox, geometry: EdgesGeometry, material: LineBasicMaterial): LineSegments => {
+    const lines = new LineSegments(geometry, material);
+    lines.position.set(box.position.x, box.position.y, box.position.z);
+    lines.scale.set(box.halfExtents.x * 2, box.halfExtents.y * 2, box.halfExtents.z * 2);
+    return lines;
+  };
+  const disposeCollisions = (): void => {
+    if (!collisionLayer) return;
+    collisionLayer.group.removeFromParent().clear();
+    collisionLayer.tiles.clear();
+    collisionLayer.geometry.dispose();
+    collisionLayer.material.dispose();
+    collisionLayer = undefined;
+  };
+  const disposeHitboxes = (): void => {
+    if (!hitboxLayer) return;
+    hitboxLayer.lines.forEach(line => line.removeFromParent());
+    hitboxLayer.geometries.forEach(geometry => geometry.dispose());
+    hitboxLayer.material.dispose();
+    hitboxLayer = undefined;
+  };
+  const setDebugVisibility: MainScene['setDebugVisibility'] = visibility => {
+    if (!visibility.collisions) disposeCollisions();
+    if (!visibility.hitboxes) disposeHitboxes();
+    if (disposed) return;
+    if (visibility.collisions && !collisionLayer) {
+      const group = new Group();
+      group.renderOrder = 1;
+      const geometry = new EdgesGeometry(obstacleGeometry);
+      const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false });
+      const tiles = new Map<Mesh, LineSegments>();
+      for (const box of options.obstacles ?? []) group.add(boxOutline(box, geometry, material));
+      for (const [tile, box] of terrain) {
+        const line = boxOutline(box, geometry, material);
+        tiles.set(tile, line);
+        group.add(line);
+      }
+      collisionLayer = { group, geometry, material, tiles };
+      scene.add(group);
+    }
+    if (visibility.hitboxes && !hitboxLayer) {
+      const material = new LineBasicMaterial({ color: '#ffcb73', depthTest: false, depthWrite: false });
+      const markerEdges = new EdgesGeometry(markerGeometry);
+      const geometries: (EdgesGeometry | WireframeGeometry)[] = [markerEdges];
+      const markerOutline = new LineSegments(markerEdges, material);
+      marker.add(markerOutline);
+      const lines: LineSegments[] = [markerOutline];
+      if (player && playerGeometry) {
+        const capsule = new WireframeGeometry(playerGeometry);
+        const playerOutline = new LineSegments(capsule, material);
+        player.add(playerOutline);
+        geometries.push(capsule);
+        lines.push(playerOutline);
+      }
+      for (const line of lines) line.renderOrder = 2;
+      hitboxLayer = { lines, geometries, material };
+    }
+  };
   let initialized = false;
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -137,6 +212,8 @@ export async function createMainScene(
     disposed = true;
     observer?.disconnect();
     window.removeEventListener('resize', resize);
+    disposeCollisions();
+    disposeHitboxes();
     scene.clear();
     terrain.clear();
     obstacleGeometry.dispose();
@@ -187,7 +264,7 @@ export async function createMainScene(
     };
     renderFrame();
     return {
-      backend, renderFrame, dispose,
+      backend, renderFrame, dispose, setDebugVisibility,
       addGroundTile(box) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = new Mesh(groundGeometry, groundMaterial);
@@ -195,8 +272,18 @@ export async function createMainScene(
         mesh.rotation.x = -Math.PI / 2;
         // One millimeter beyond each visual edge covers subpixel cracks; colliders remain exact.
         mesh.scale.set((box.halfExtents.x * 2 + 0.002) / 80, (box.halfExtents.z * 2 + 0.002) / 80, 1);
-        scene.add(mesh); terrain.add(mesh);
-        return { dispose() { scene.remove(mesh); terrain.delete(mesh); } };
+        scene.add(mesh); terrain.set(mesh, box);
+        if (collisionLayer) {
+          const line = boxOutline(box, collisionLayer.geometry, collisionLayer.material);
+          collisionLayer.tiles.set(mesh, line);
+          collisionLayer.group.add(line);
+        }
+        return { dispose() {
+          collisionLayer?.tiles.get(mesh)?.removeFromParent();
+          collisionLayer?.tiles.delete(mesh);
+          scene.remove(mesh);
+          terrain.delete(mesh);
+        } };
       },
       getGroundViewBounds() {
         camera.updateMatrixWorld();
@@ -211,6 +298,10 @@ export async function createMainScene(
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
+        triangles: disposed ? 0 : renderer.info.render.triangles,
+        drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
+        collisionVisuals: collisionLayer?.group.children.length ?? 0,
+        hitboxVisuals: hitboxLayer?.lines.length ?? 0,
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray() } }),
     };

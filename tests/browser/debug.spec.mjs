@@ -44,7 +44,7 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
   await panel.getByLabel('World collision shapes').check();
   await expect.poll(async () => {
     const s = await sceneSnapshot();
-    return s.collisionVisuals === s.terrainTiles + 5 && s.hitboxVisuals === 0;
+    return s.collisionVisuals === s.terrainTiles && s.hitboxVisuals === 0;
   }).toBe(true);
   await panel.getByLabel('Actor hitboxes').check();
   await expect.poll(async () => (await sceneSnapshot()).hitboxVisuals).toBe(2);

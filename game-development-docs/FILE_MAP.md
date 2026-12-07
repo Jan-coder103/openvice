@@ -38,6 +38,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 |---|---|
 | src/main.ts | Wires main application lifecycle |
 | src/world/index.ts | Manages world tile residency |
+| src/world/island.ts | Defines authored island geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/debug/index.ts | Presents opt-in scene diagnostics |
 | src/profiling/index.ts | Profiles main world performance |
@@ -56,6 +57,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 |---|---|
 | tests/streaming.test.mjs | Verifies streaming collision ownership |
 | tests/world.test.mjs | Verifies world identity boundaries |
+| tests/island.test.mjs | Verifies island geometry collision |
 | tests/camera.test.mjs | Verifies walking camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
@@ -64,7 +66,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
-| tests/browser/main.spec.mjs | Verifies main scene lifecycle |
+| tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |

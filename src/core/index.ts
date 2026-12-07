@@ -131,3 +131,9 @@ export interface SceneBox {
   readonly position: PhysicsPose['position'];
   readonly halfExtents: PhysicsPose['position'];
 }
+
+/** Plain indexed triangle geometry shared at the rendering/physics boundary. */
+export interface StaticTriangleMesh {
+  readonly vertices: Float32Array;
+  readonly indices: Uint32Array;
+}

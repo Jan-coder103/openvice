@@ -8,6 +8,8 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
+import { BRIDGES, buildIslandMesh, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE } from './world/island';
+import type { Bounds } from './world/island';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -21,21 +23,17 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  // F011 subdivides the existing foundation; final island/streaming tuning remains open.
-  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 2,
-    seed: 'foundation-v1', tileSize: 10 });
-  const playerSpawn = { x: -4, y: 0.92, z: 5 };
-  const obstacles = [
-    { position: { x: -4, y: 1.5, z: 0 }, halfExtents: { x: 2, y: 1.5, z: 0.5 } },
-    { position: { x: -12, y: 1.5, z: 0 }, halfExtents: { x: 0.5, y: 1.5, z: 12.5 } },
-    { position: { x: 12, y: 1.5, z: 0 }, halfExtents: { x: 0.5, y: 1.5, z: 12.5 } },
-    { position: { x: 0, y: 1.5, z: -12 }, halfExtents: { x: 11.5, y: 1.5, z: 0.5 } },
-    { position: { x: 0, y: 1.5, z: 12 }, halfExtents: { x: 11.5, y: 1.5, z: 0.5 } },
-  ];
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 3,
+    seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
+  const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
+  const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
+  const playerSpawn = inspectionBridge ? { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
+    y: ISLAND_SPAWN.y, z: inspectionBridge.from.z } : inspectionStart === 'harbor' ? HARBOR.inspectionSpawn : ISLAND_SPAWN;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
-      onError: failScene, obstacles, streamGround: true,
+      onError: failScene, ...(overview ? { overview } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -45,53 +43,56 @@ async function start(): Promise<void> {
     let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
     try {
-      marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: 0 },
+      marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: -35 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
-      for (const box of obstacles) physics.createCuboid({ kind: 'fixed', ...box });
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
-    const catalogue = Array.from({ length: 64 }, (_, i) => world.getTile({ x: i % 8 - 4, z: Math.floor(i / 8) - 4 }));
+
+    // Generate stable identities near the view/actors, never scan the whole island per frame.
+    const tilesIn = (bounds: Bounds) => {
+      const min = world.getTileAt(bounds.min).coordinates, max = world.getTileAt(bounds.max).coordinates;
+      const result: ReturnType<typeof world.getTile>[] = [];
+      for (let z = min.z; z <= max.z; z++) for (let x = min.x; x <= max.x; x++) {
+        result.push(world.getTile({ x, z }));
+      }
+      return result;
+    };
+    const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
+      [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
     const streaming = createTileStreamer(world, { maxResident: 64, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
-      load: tile => ({
-        activate() {
-          const box = { position: { x: (tile.bounds.min.x + tile.bounds.max.x) / 2, y: -0.5,
-            z: (tile.bounds.min.z + tile.bounds.max.z) / 2 }, halfExtents: { x: 5, y: 0.5, z: 5 } };
-          const body = physics.createCuboid({ kind: 'fixed', ...box });
-          let visual: ReturnType<typeof scene.addGroundTile>;
-          try { visual = scene.addGroundTile(box); }
-          catch (error: unknown) { physics.removeBody(body); throw error; }
-          let removed = false;
-          return { dispose() {
-            if (removed) return;
-            removed = true;
-            try { physics.removeBody(body); } finally { visual.dispose(); }
-          } };
-        },
-        dispose() { /* Primitive preparation owns no resources before activation. */ },
-      }),
+      load: tile => {
+        const data = buildIslandMesh(tile.bounds);
+        return {
+          activate() {
+            const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
+            let visual: ReturnType<typeof scene.addIslandTile>;
+            try { visual = scene.addIslandTile(data); }
+            catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
+            let removed = false;
+            return { dispose() {
+              if (removed) return;
+              removed = true;
+              try { if (body) physics.removeBody(body); } finally { visual.dispose(); }
+            } };
+          },
+          dispose() { /* Detached mesh data is collected after tile release. */ },
+        };
+      },
     });
-    type Bounds = { min: { x: number; z: number }; max: { x: number; z: number } };
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
-    const intersects = (a: Bounds, b: Bounds): boolean => a.min.x <= b.max.x && a.max.x >= b.min.x
-      && a.min.z <= b.max.z && a.max.z >= b.min.z;
-    const criticalTiles = (radius: number) => {
-      const walking = around(player.getPose().position, radius);
-      // The marker can rotate: cover its 2.6 m half-diagonal plus motion/contact margin.
-      const falling = around(physics.getPose(marker).position, 5);
-      return catalogue.filter(tile => intersects(tile.bounds, walking) || intersects(tile.bounds, falling));
-    };
+    const criticalTiles = (radius: number) => combined(
+      tilesIn(around(player.getPose().position, radius)),
+      tilesIn(around(physics.getPose(marker).position, 5)));
     const relevance = () => {
       const viewBounds = scene.getGroundViewBounds();
-      const expand = (padding: number): Bounds => ({ min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
+      const expand = (padding: number): Bounds => ({
+        min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
         max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
-      // 1.1 m covers capsule radius + eight 4 m/s catch-up steps + contact margin.
       const protectedTiles = criticalTiles(1.1);
-      const ids = new Set(protectedTiles.map(tile => tile.id));
-      return { protected: protectedTiles,
-        wanted: catalogue.filter(tile => ids.has(tile.id) || intersects(tile.bounds, expand(2))),
-        retained: catalogue.filter(tile => ids.has(tile.id) || intersects(tile.bounds, expand(4))) };
+      return { protected: protectedTiles, wanted: combined(protectedTiles, tilesIn(expand(2))),
+        retained: combined(protectedTiles, tilesIn(expand(4))) };
     };
     try {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.
@@ -120,7 +121,7 @@ async function start(): Promise<void> {
       return true;
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
-    const profileMode = query.get('profile');
+    const profileMode = overview ? null : query.get('profile');
     const profiler = profileMode === '1' || profileMode === 'benchmark'
       ? createProfilingView({ host, mode: profileMode, requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
         getMeasurements: () => {

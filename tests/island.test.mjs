@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, LANDMARKS, buildIslandMesh, sampleIsland, sampleLocalRoads } from '../src/world/island.ts';
+import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
+
+const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
+const triangles = mesh => Array.from({ length: mesh.positions.length / 9 }, (_, i) =>
+  mesh.positions.slice(i * 9, i * 9 + 9));
+
+test('F014 defines an original island, eight crossings, and four reserved destinations', () => {
+  assert.equal(ISLAND_SECTIONS.at(-1)[0] - ISLAND_SECTIONS[0][0], 800);
+  const widths = ISLAND_SECTIONS.map(([, ,bay,ocean]) => ocean-bay);
+  assert.ok(Math.max(...widths)>=245 && Math.max(...widths)<=300);
+  assert.ok(widths[0]<50 && widths.at(-1)<50);
+  assert.equal(JUNCTIONS.length,8);
+  assert.deepEqual(LANDMARKS.map(item=>item.id),['fuel-station','supermarket','shops','marina']);
+  for (const { x,z } of LANDMARKS) {
+    const { bay,ocean }=sampleIsland(x);
+    assert.ok(z>bay && z<ocean);
+  }
+  for(const x of JUNCTIONS) {
+    const { bay,spine,ocean }=sampleIsland(x);
+    assert.ok(spine-11>bay && spine+11<ocean);
+  }
+});
+
+test('the northeast has two tiers of local roads and the harbor does not consume them', () => {
+  for (let x = TOWN.west; x <= TOWN.east; x += 0.5) {
+    const { bay, ocean, spine } = sampleIsland(x);
+    const [outerNorth, innerNorth, innerSouth, outerSouth] = sampleLocalRoads(x);
+    assert.ok(outerNorth - 2.7 > bay, `north local road needs land at x=${x}`);
+    assert.ok(innerNorth - outerNorth > 16 && outerSouth - innerSouth > 13);
+    assert.ok(innerNorth < spine - 11 && innerSouth > spine + 11);
+    assert.ok(outerSouth + 2.7 < ocean);
+  }
+  assert.equal(sampleLocalRoads(TOWN.west - 1).length, 2);
+  assert.equal(sampleLocalRoads(TOWN.east + 1).length, 2);
+  const reach = sampleIsland(HARBOR.inspectionSpawn.x);
+  assert.equal(reach.bay - reach.uncutBay, HARBOR.depth);
+  assert.equal(sampleIsland(HARBOR.mouthWest).bay, sampleIsland(HARBOR.mouthWest).uncutBay);
+  assert.equal(sampleIsland(HARBOR.mouthEast).bay, sampleIsland(HARBOR.mouthEast).uncutBay);
+  const water = buildIslandMesh(cell(300, -240));
+  assert.ok(water.positions.length > 0, 'harbor water is visible');
+  assert.equal(water.collider, null, 'harbor water has no walkable floor');
+});
+
+test('island tiles deterministically clip the same visual surface at a road seam', () => {
+  const tile=cell(-20,0);
+  const a=buildIslandMesh(tile), b=buildIslandMesh(cell(0,0));
+  assert.deepEqual(a,buildIslandMesh(tile));
+  const edge=(m)=>new Set(triangles(m).flatMap(t=>[0,3,6].filter(i=>t[i]===0).map(i=>[t[i+1],t[i+2]].join(','))));
+  assert.deepEqual(edge(a),edge(b));
+  const overview=buildIslandMesh(ISLAND_BOUNDS,'overview');
+  assert.equal(overview.collider,null);
+  assert.ok(overview.positions.length>2500);
+  assert.equal(overview.positions.length,overview.colors.length);
+  const water=buildIslandMesh(cell(-400,-180));
+  assert.equal(water.positions.length,0);
+  assert.equal(water.collider,null);
+});
+
+test('Rapier walks across both bridge approaches and blocks the deck edge', async () => {
+  await initializePhysicsDependency();
+  for(const { from,to } of BRIDGES) {
+    const sim=createPhysicsSimulation(1/60);
+    try {
+      const dir=Math.sign(to.x-from.x);
+      for(let x=Math.floor((Math.min(from.x,to.x)-18)/20)*20;x<Math.max(from.x,to.x)+18;x+=20){
+        for(let z=Math.floor((from.z-28)/20)*20;z<from.z+28;z+=20){
+          const mesh=buildIslandMesh(cell(x,z));
+          if(mesh.collider) sim.createStaticTriangleMesh(mesh.collider);
+        }
+      }
+      const actor=sim.createCharacter({x:from.x-dir*8,y:0.92,z:from.z},{x:0.35,y:0.9,z:0.35});
+      for(let i=0;i<960;i++){
+        sim.setCharacterVelocity(actor,{x:dir*4,z:0});sim.step();
+        const {y}=sim.getPose(actor).position;
+        assert.ok(y>0.86 && y<0.98,`bridge step ${i} must stay grounded (y=${y})`);
+      }
+      assert.ok(Math.abs(sim.getPose(actor).position.x-(to.x+dir))<0.12);
+      for(let i=0;i<240;i++){sim.setCharacterVelocity(actor,{x:-dir*4,z:0});sim.step();}
+      assert.ok(Math.abs(sim.getPose(actor).position.x-(to.x-dir*15))<0.15);
+      for(let i=0;i<270;i++){sim.setCharacterVelocity(actor,{x:0,z:4});sim.step();}
+      assert.ok(sim.getPose(actor).position.z<to.z+12, JSON.stringify({from,to,pose:sim.getPose(actor)}));
+      assert.ok(sim.getPose(actor).position.z>to.z+11);
+      assert.ok(sim.getPose(actor).position.y>0.86);
+    } finally { sim.dispose(); }
+  }
+});

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { PhysicsPose } from '../core/index';
+import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
 
 let initialization: Promise<void> | undefined;
 
@@ -21,6 +21,7 @@ export interface CuboidBodyOptions {
 
 export interface PhysicsSimulation {
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
+  createStaticTriangleMesh(mesh: StaticTriangleMesh): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
   removeBody(body: PhysicsBody): void;
@@ -66,6 +67,20 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       try {
         const half = options.halfExtents;
         world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
+        const id = Object.freeze({ id: ++nextId });
+        entries.set(id, { body, previous: readPose(body) });
+        return id;
+      } catch (error: unknown) { world.removeRigidBody(body); throw error; }
+    },
+    createStaticTriangleMesh({ vertices, indices }) {
+      assertActive();
+      if (vertices.length < 9 || vertices.length % 3 || indices.length < 3 || indices.length % 3
+        || !vertices.every(Number.isFinite) || !indices.every(index => index < vertices.length / 3)) {
+        throw new Error('Invalid static triangle mesh.');
+      }
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      try {
+        world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED), body);
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body) });
         return id;

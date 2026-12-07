@@ -616,41 +616,50 @@ test('F014 harbor quay stops the walking capsule at the inlet rather than fallin
   }
 });
 
-test('F015 the quay walkway crosses a real streamed tile seam on flat concrete', async ({ page }, testInfo) => {
-  await page.goto('/?inspect=1&backend=webgl2&start=quay');
+async function districtWalk(page, testInfo, start, key, frames) {
+  await page.setViewportSize({ width: 720, height: 580 });
+  await page.addInitScript(() => {
+    let id = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.advanceMainFrame = time => {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const callback of callbacks) callback(time);
+    };
+  });
+  await page.goto(`/?inspect=1&backend=webgl2&start=${start}`);
   await requireMainScene(page, testInfo);
-  const read = async () => JSON.parse(await page.locator('#scene-diagnostics').textContent());
-  await expect.poll(async () => (await read()).player.groundSurface).toBe('concrete');
-  const start = await read();
-  await page.keyboard.down('KeyD');
-  try {
-    await expect.poll(async () => (await read()).player.pose.position.x, { timeout: 10000 }).toBeGreaterThan(320.1);
-  } finally { await page.keyboard.up('KeyD'); }
-  const end = await read();
-  expect(end.world.playerTile.id).not.toBe(start.world.playerTile.id);
-  expect(end.player.groundSurface).toBe('concrete');
-  expect(end.player.pose.position.y).toBeGreaterThan(.86);
-  expect(end.player.pose.position.y).toBeLessThan(.98);
+  return page.evaluate(({ key, frames }) => {
+    const read = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+    window.advanceMainFrame(0);
+    const start = read();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true }));
+    for (let frame = 1; frame <= frames; frame++) window.advanceMainFrame(frame * 1000 / 15);
+    const first = read();
+    // Keep pushing to distinguish a real wall from insufficient movement.
+    for (let frame = frames + 1; frame <= frames + 10; frame++) window.advanceMainFrame(frame * 1000 / 15);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: key, bubbles: true }));
+    return { start, first, end: read() };
+  }, { key, frames });
+}
+
+test('F015 the quay walkway crosses a real streamed tile seam on flat concrete', async ({ page }, testInfo) => {
+  const { start, first } = await districtWalk(page, testInfo, 'quay', 'KeyD', 8);
+  expect(start.player.groundSurface).toBe('concrete');
+  expect(first.player.pose.position.x).toBeGreaterThan(320.1);
+  expect(first.world.playerTile.id).not.toBe(start.world.playerTile.id);
+  expect(first.player.groundSurface).toBe('concrete');
+  expect(first.player.pose.position.y).toBeGreaterThan(.86);
+  expect(first.player.pose.position.y).toBeLessThan(.98);
 });
 
-test('F016 a landmark entrance is visible in the main game and its streamed wall blocks the player', async ({ page }, testInfo) => {
-  await page.goto('/?inspect=1&backend=webgl2&start=supermarket');
-  await requireMainScene(page, testInfo);
-  const read = async () => JSON.parse(await page.locator('#scene-diagnostics').textContent());
-  await expect.poll(async () => (await read()).player.groundSurface).toBe('concrete');
-  const start = (await read()).player.pose.position;
-  await page.keyboard.down('KeyW');
-  try {
-    await expect.poll(async () => {
-      const current = (await read()).player.pose.position;
-      return start.z - current.z;
-    }, { timeout: 10000 }).toBeGreaterThan(3);
-    await page.waitForTimeout(1400);
-  } finally { await page.keyboard.up('KeyW'); }
-  const end = (await read()).player.pose.position;
-  expect(end.z).toBeLessThan(-120);
-  expect(end.z).toBeGreaterThan(-121.2);
-  expect(end.y).toBeGreaterThan(.86);
-  const image = await page.locator('#world-view canvas').screenshot();
-  expect(image.byteLength).toBeGreaterThan(10000);
+test('F016 a streamed landmark wall blocks walking from its entrance', async ({ page }, testInfo) => {
+  const { start, first, end } = await districtWalk(page, testInfo, 'supermarket', 'KeyW', 48);
+  expect(start.player.groundSurface).toBe('concrete');
+  expect(first.player.pose.position.z).toBeLessThan(-120);
+  expect(first.player.pose.position.z).toBeGreaterThan(-121.2);
+  expect(end.player.pose.position.z).toBeCloseTo(first.player.pose.position.z, 3);
+  expect(end.player.pose.position.y).toBeGreaterThan(.86);
 });

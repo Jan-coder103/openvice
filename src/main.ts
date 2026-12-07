@@ -4,6 +4,7 @@ import { initializePhysicsDependency, createPhysicsSimulation } from './physics/
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
 import { createStartupView } from './ui/index';
 import { createKeyboardInput } from './input/index';
+import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -17,27 +18,41 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
+  const playerSpawn = { x: -4, y: 0.92, z: 5 };
+  const obstacles = [
+    { position: { x: -4, y: 1.5, z: 0 }, halfExtents: { x: 2, y: 1.5, z: 0.5 } },
+    { position: { x: -12, y: 1.5, z: 0 }, halfExtents: { x: 0.5, y: 1.5, z: 12.5 } },
+    { position: { x: 12, y: 1.5, z: 0 }, halfExtents: { x: 0.5, y: 1.5, z: 12.5 } },
+    { position: { x: 0, y: 1.5, z: -12 }, halfExtents: { x: 11.5, y: 1.5, z: 0.5 } },
+    { position: { x: 0, y: 1.5, z: 12 }, halfExtents: { x: 11.5, y: 1.5, z: 0.5 } },
+  ];
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
-      onError: failScene,
+      onError: failScene, obstacles,
+      player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
     catch (error: unknown) { await scene.dispose(); throw error; }
     let marker: ReturnType<typeof physics.createCuboid>;
+    let player: ReturnType<typeof createWalkingController>;
     try {
       physics.createCuboid({ kind: 'fixed', position: { x: 0, y: -0.5, z: 0 },
         halfExtents: { x: 40, y: 0.5, z: 40 } });
       marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: 0 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
+      for (const box of obstacles) physics.createCuboid({ kind: 'fixed', ...box });
+      player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); await scene.dispose(); throw error; }
     const input = createKeyboardInput(window, document);
-    const clock = createFixedStepClock(() => physics.step());
+    const clock = createFixedStepClock(() => { player.step(input.getSnapshot()); physics.step(); });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
-        timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
+        player: { ...player.getSnapshot(), pose: player.getSnapshot().disposed ? null : player.getPose(),
+          renderedPose: player.getSnapshot().disposed ? null : player.getPose(timing.alpha) },
+        groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
     const loop = startFrameLoop({
@@ -45,7 +60,7 @@ async function start(): Promise<void> {
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
         timing = clock.advance(time);
-        scene.renderFrame(physics.getPose(marker, timing.alpha));
+        scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha));
         publish();
       },
       onError: failScene,
@@ -55,7 +70,7 @@ async function start(): Promise<void> {
       async dispose() {
         loop.stop();
         input.dispose();
-        try { physics.dispose(); }
+        try { try { player.dispose(); } finally { physics.dispose(); } }
         finally { try { await scene.dispose(); } finally { publish(); } }
       },
     };

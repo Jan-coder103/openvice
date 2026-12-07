@@ -21,10 +21,12 @@ export interface CuboidBodyOptions {
 
 export interface PhysicsSimulation {
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
+  createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
+  setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
   removeBody(body: PhysicsBody): void;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
-  getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly steps: number; readonly disposed: boolean };
+  getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
   dispose(): void;
 }
 
@@ -33,13 +35,14 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new Error('Invalid physics timestep.');
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
-  const entries = new Map<PhysicsBody, { body: RAPIER.RigidBody; previous: PhysicsPose }>();
+  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean };
+  const entries = new Map<PhysicsBody, Entry>();
   let nextId = 0;
   let steps = 0;
   let disposed = false;
   const assertActive = (): void => { if (disposed) throw new Error('Physics simulation disposed.'); };
   const readPose = (body: RAPIER.RigidBody): PhysicsPose => ({ position: { ...body.translation() }, rotation: { ...body.rotation() } });
-  const entryFor = (id: PhysicsBody): { body: RAPIER.RigidBody; previous: PhysicsPose } => {
+  const entryFor = (id: PhysicsBody): Entry => {
     assertActive();
     const entry = entries.get(id);
     if (!entry) throw new Error('Unknown physics body.');
@@ -67,6 +70,28 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         entries.set(id, { body, previous: readPose(body) });
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
+    },
+    createCharacter(position, halfExtents) {
+      assertActive();
+      if (![position.x, position.y, position.z, halfExtents.x, halfExtents.y, halfExtents.z].every(Number.isFinite)
+        || ![halfExtents.x, halfExtents.y, halfExtents.z].every(value => value > 0)) throw new Error('Invalid character dimensions or position.');
+      if (halfExtents.x !== halfExtents.z || halfExtents.y <= halfExtents.x) throw new Error('Invalid capsule dimensions.');
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setCcdEnabled(true)
+        .setTranslation(position.x, position.y, position.z));
+      try {
+        world.createCollider(RAPIER.ColliderDesc.capsule(halfExtents.y - halfExtents.x, halfExtents.x)
+          .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0), body);
+        const id = Object.freeze({ id: ++nextId });
+        entries.set(id, { body, previous: readPose(body), character: true });
+        return id;
+      } catch (error: unknown) { world.removeRigidBody(body); throw error; }
+    },
+    setCharacterVelocity(id, velocity) {
+      const entry = entryFor(id);
+      if (!entry.character) throw new Error('Body is not a character.');
+      if (![velocity.x, velocity.z].every(Number.isFinite)) throw new Error('Invalid character velocity.');
+      const current = entry.body.linvel();
+      entry.body.setLinvel({ x: velocity.x, y: current.y, z: velocity.z }, true);
     },
     removeBody(id) {
       const entry = entryFor(id);
@@ -96,7 +121,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         y: blend(previous.position.y, current.position.y), z: blend(previous.position.z, current.position.z) },
       rotation: { x: rotation.x / norm, y: rotation.y / norm, z: rotation.z / norm, w: rotation.w / norm } };
     },
-    getSnapshot: () => ({ bodies: disposed ? 0 : world.bodies.len(), colliders: disposed ? 0 : world.colliders.len(), steps, disposed }),
+    getSnapshot: () => ({ bodies: disposed ? 0 : world.bodies.len(), colliders: disposed ? 0 : world.colliders.len(), characters: disposed ? 0 : [...entries.values()].filter(entry => entry.character).length, steps, disposed }),
     dispose() {
       if (disposed) return;
       disposed = true;

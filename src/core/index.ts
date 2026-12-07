@@ -121,3 +121,13 @@ export function createSessionLifecycle<T extends DisposableSession>(create: () =
     dispose() { closed = true; return stop(); },
   };
 }
+
+/** Horizontal screen directions supplied by rendering, independent of engine objects. */
+export interface GroundDirections {
+  readonly right: { readonly x: number; readonly z: number };
+  readonly up: { readonly x: number; readonly z: number };
+}
+export interface SceneBox {
+  readonly position: PhysicsPose['position'];
+  readonly halfExtents: PhysicsPose['position'];
+}

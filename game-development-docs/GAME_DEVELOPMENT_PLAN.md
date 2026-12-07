@@ -1,6 +1,6 @@
 # Development plan — v0.2
 
-Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries, F003 CI/browser smoke, F004 asset registration/enforcement and owner-inserted F065 model organization are verified; Phase 0 queue is complete; F005/F006/F007 advance Phase 1, whose full gate remains pending (see PROGRESS.md). Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
+Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries, F003 CI/browser smoke, F004 asset registration/enforcement and owner-inserted F065 model organization are verified; Phase 0 queue is complete; F005/F006/F007/F008 advance Phase 1, whose full gate remains pending (see PROGRESS.md). Story is late, interiors after missions; detailed ordering of story vs interiors is provisional. No schedule promised.
 
 | Phase | Deliverables | Acceptance gate |
 |---|---|---|
@@ -17,4 +17,4 @@ Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered
 | 10 — Release/mobile | Contributor readiness, license clearance, desktop release and mobile support | Verified release checks and agreed mobile benchmarks |
 
 ## Task contract
-Each feature states requirements, owned paths, prerequisites, non-goals, implementation steps, acceptance criteria, tests, rollback/compatibility concerns. Agent requests owner approval before beginning next feature. Parallelize only approved independent tasks; integrate small changes and rerun main-world smoke test. Never claim completion based on code generation alone. Public release readiness can be checked throughout; mobile remains later. F001/F002/F003/F004/F005/F006/F007/F065 are verified; F008 is next, pending separate owner approval.
+Each feature states requirements, owned paths, prerequisites, non-goals, implementation steps, acceptance criteria, tests, rollback/compatibility concerns. Agent requests owner approval before beginning next feature. Parallelize only approved independent tasks; integrate small changes and rerun main-world smoke test. Never claim completion based on code generation alone. Public release readiness can be checked throughout; mobile remains later. F001/F002/F003/F004/F005/F006/F007/F008/F065 are verified; F009 is next, pending separate owner approval.

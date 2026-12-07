@@ -1,8 +1,8 @@
-import type { PhysicsPose } from '../core/index';
+import type { PhysicsPose, GroundDirections, SceneBox } from '../core/index';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
-  UnsignedByteType,
+  UnsignedByteType, Vector3, CapsuleGeometry,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
 } from 'three/webgpu';
 
@@ -26,7 +26,8 @@ export interface MainSceneSnapshot {
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose): void;
+  getGroundDirections(): GroundDirections;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -34,7 +35,9 @@ export interface MainScene {
 /** R001/R003/R010/R061: the persistent main scene; owns all its graphics resources. */
 export async function createMainScene(
   host: HTMLElement,
-  options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void },
+  options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
+    readonly obstacles?: readonly SceneBox[];
+    readonly player?: SceneBox },
 ): Promise<MainScene> {
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
@@ -54,6 +57,25 @@ export async function createMainScene(
   const sun = new DirectionalLight(0xffffff, 2);
   sun.position.set(15, 30, 10);
   scene.add(ground, marker, sun, new HemisphereLight(0xe4f6ff, 0x51684d, 2));
+  const obstacleGeometry = new BoxGeometry(1, 1, 1);
+  const obstacleMaterial = new MeshStandardMaterial({ color: '#b5a58b', roughness: 1 });
+  for (const box of options.obstacles ?? []) {
+    const mesh = new Mesh(obstacleGeometry, obstacleMaterial);
+    mesh.position.set(box.position.x, box.position.y, box.position.z);
+    mesh.scale.set(box.halfExtents.x * 2, box.halfExtents.y * 2, box.halfExtents.z * 2);
+    scene.add(mesh);
+  }
+  const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
+  const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
+  const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
+  if (player && options.player) {
+    player.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
+    scene.add(player);
+  }
+  const forward = camera.getWorldDirection(new Vector3());
+  const length = Math.hypot(forward.x, forward.z);
+  const groundDirections: GroundDirections = { right: { x: -forward.z / length, z: forward.x / length },
+    up: { x: forward.x / length, z: forward.z / length } };
   let initialized = false;
   let disposed = false;
   let disposal: Promise<void> | undefined;
@@ -82,6 +104,10 @@ export async function createMainScene(
     observer?.disconnect();
     window.removeEventListener('resize', resize);
     scene.clear();
+    obstacleGeometry.dispose();
+    obstacleMaterial.dispose();
+    playerGeometry?.dispose();
+    playerMaterial.dispose();
     groundGeometry.dispose();
     markerGeometry.dispose();
     groundMaterial.dispose();
@@ -111,18 +137,20 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const renderFrame = (markerPose?: PhysicsPose): void => {
+    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
+      if (player && playerPose) player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
       renderer.render(scene, camera);
       frames += 1;
     };
     renderFrame();
     return {
       backend, renderFrame, dispose,
+      getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
         gpuBytes: renderer.info.memory.total, disposed }),
     };

@@ -72,13 +72,13 @@ test('body removal releases attached colliders and rejects stale or foreign iden
     assert.throws(() => simulation.getPose(foreign), /Unknown/);
     assert.throws(() => simulation.removeBody({ id: id.id }), /Unknown/);
     simulation.removeBody(id);
-    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, steps: 0, disposed: false });
+    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, characters: 0, steps: 0, disposed: false });
     simulation.createCuboid(box());
     assert.throws(() => simulation.getPose(id), /Unknown/);
     assert.throws(() => simulation.removeBody(id), /Unknown/);
     simulation.dispose();
     simulation.dispose();
-    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, steps: 0, disposed: true });
+    assert.deepEqual(simulation.getSnapshot(), { bodies: 0, colliders: 0, characters: 0, steps: 0, disposed: true });
     assert.throws(() => simulation.step(), /disposed/);
     assert.throws(() => simulation.createCuboid(box()), /disposed/);
     assert.throws(() => simulation.getPose(id), /disposed/);

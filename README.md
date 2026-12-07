@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; walking follows in F008. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
+Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; F008 makes a capsule player walk and collide in the main scene. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked; WebGPU remains unavailable on this test host and needs hardware validation. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log. Integrated-GPU laptop performance remains a later measurement gate.
 
 ## Local development
 
@@ -103,6 +103,12 @@ Node integration tests cover equal 30/60 FPS trajectories, contact settling, int
 
 ## Input actions (F007)
 
-While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Hold multiple directions together; release clears each action independently. These actions prepare F008 walking and currently do not move the marker. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
+While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Hold multiple directions together; release clears each action independently. These actions control the blue capsule player. The original orange marker remains a separate falling physics object. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
 
 Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving focus into an editor, losing window focus, hiding the page or stopping the scene clears held actions; press again after returning. Each scene owns and removes its keyboard listeners. The pure action state and copied snapshot contract allow later devices to supply actions without exposing keyboard events or simulation timing. Touch/gamepad controls and a rebinding interface remain future work.
+
+## Walking and collisions (F008)
+
+Hold physical W/A/S/D positions to walk the blue capsule up/left/down/right relative to the current view. Diagonals have the same intended speed as cardinal movement (provisional 4 m/s); opposite directions cancel and release stops horizontal motion. Rapier supplies gravity, floor/obstacle contacts and wall sliding. The visible central barrier and boundary walls block movement and retain the player on land. Stop/start resets the scene and player spawn.
+
+The original marker still drops near the origin. No models or external artwork are loaded for this foundation geometry. The camera remains the provisional F005 view, so north-up/follow behavior and camera tuning are still F009. `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.

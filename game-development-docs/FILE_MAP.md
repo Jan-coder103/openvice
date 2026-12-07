@@ -40,6 +40,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/physics/index.ts | Owns physics simulation resources |
+| src/player/index.ts | Controls fixed step walking |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/style.css | Styles main world viewport |
@@ -51,6 +52,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
+| tests/player.test.mjs | Verifies walking collision behavior |
 | tests/input.test.mjs | Verifies action keyboard ownership |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |

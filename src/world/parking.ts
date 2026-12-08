@@ -1,0 +1,94 @@
+import { ISLAND_TILE_SIZE, isVegetationFootprintClear, sampleLocalRoads, surfaceAt } from './island.ts';
+import { createSceneryPlan } from './scenery.ts';
+import { createVegetationPlanner } from './vegetation.ts';
+import type { Bounds } from './island.ts';
+import type { VehicleDefinition, VehiclePose } from '../vehicles/index.ts';
+
+const seats = [{ id: 'driver', role: 'driver' }, { id: 'passenger', role: 'passenger' }] as const;
+const cars = [
+  { id: 'minivan', medium: 'land', model: 'family-minivan-924de0', size: [2.415, 1.84, 5], seats },
+  { id: 'pickup', medium: 'land', model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6], seats },
+  { id: 'delivery-van', medium: 'land', model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6], seats },
+] as const satisfies readonly VehicleDefinition<'land'>[];
+type Car = typeof cars[number];
+export type ParkingModel = Car['model'];
+type Point = { readonly x: number; readonly z: number };
+export interface ParkingSite {
+  readonly id: string;
+  readonly definition: Car;
+  readonly pose: VehiclePose;
+  readonly scale: number;
+  readonly pad: readonly Point[];
+  readonly body: readonly Point[];
+  readonly bounds: Bounds;
+  readonly approach: Point;
+}
+const scale = .84;
+const bodyY = .027;
+const overlaps = (a: Bounds,b: Bounds): boolean => a.min.x < b.max.x && a.max.x > b.min.x
+  && a.min.z < b.max.z && a.max.z > b.min.z;
+const extent = (corners: readonly Point[]): Bounds => ({ min: {
+  x: Math.min(...corners.map(p => p.x)), z: Math.min(...corners.map(p => p.z)),
+}, max: { x: Math.max(...corners.map(p => p.x)), z: Math.max(...corners.map(p => p.z)) } });
+function rectangle(x: number, z: number, yaw: number, width: number, length: number): readonly Point[] {
+  return [[-width,-length],[width,-length],[width,length],[-width,length]].map(([u,v]) => ({
+    x: x + u! * Math.cos(yaw) + v! * Math.sin(yaw), z: z - u! * Math.sin(yaw) + v! * Math.cos(yaw),
+  }));
+}
+function singleOwner(b: Bounds): boolean {
+  const size = ISLAND_TILE_SIZE;
+  const x = Math.floor(b.min.x / size), z = Math.floor(b.min.z / size);
+  return b.max.x <= (x + 1) * size - .12 && b.max.z <= (z + 1) * size - .12
+    && b.min.x >= x * size + .12 && b.min.z >= z * size + .12;
+}
+
+/** One bounded set of paved roadside bays. Nothing is placed on lanes, sidewalks,
+ * approaches, other scenery, plants, or within multi-owner tile seams. */
+export function createParkingPlan(seed: string) {
+  const plants = createVegetationPlanner(seed);
+  const scenery = createSceneryPlan(seed);
+  const sites: ParkingSite[] = [];
+  for (const [region, anchor] of [-333,-294,-79,83,195,216,240,266,300,326].entries()) {
+    const definition = cars[region % cars.length]!;
+    const [width, , length] = definition.size.map(d => d * scale);
+    const halfWidth = width! / 2, halfLength = length! / 2;
+    search: for (const offset of [0,-2,2,-4,4,-6,6,-8,8,10,-10]) {
+      const x = anchor + offset;
+      const roads = sampleLocalRoads(x);
+      for (let lane = 0; lane < roads.length; lane++) {
+        const road = roads[lane]!;
+        if (surfaceAt({ x, z: road }) !== 'asphalt') continue;
+        const forward = sampleLocalRoads(x + .25)[lane];
+        const back = sampleLocalRoads(x - .25)[lane];
+        if (forward === undefined || back === undefined) continue;
+        const yaw = Math.atan2(1, (forward - back) / .5);
+        for (const side of [-1, 1]) {
+          // Follow the outward verge across asphalt then sidewalk to grass.
+          let edge = 2;
+          for (; edge <= 12; edge += .25) {
+            if (surfaceAt({ x, z: road + side * edge }) === 'grass') break;
+          }
+          if (edge > 10) continue;
+          for (const setback of [2.1, 2.6, 3.1, 3.6]) {
+            const z = road + side * (edge + setback);
+            const pad = rectangle(x,z,yaw,halfWidth + .55,halfLength + .7);
+            const bounds = extent(pad);
+            const buffer = { min: { x:bounds.min.x-.3,z:bounds.min.z-.3 }, max: { x:bounds.max.x+.3,z:bounds.max.z+.3 } };
+            const sample = { min:{ x:x-8,z:z-8 }, max:{ x:x+8,z:z+8 } };
+            const approach = { x, z: road + side * Math.max(0,edge-.5) };
+            if (!singleOwner(bounds) || !isVegetationFootprintClear(buffer)
+              || surfaceAt(approach) !== 'concrete'
+              || sites.some(site => overlaps(site.bounds, buffer))
+              || plants(sample).some(plant => overlaps(plant.clearance, buffer))
+              || scenery.inTile(sample).some(item => overlaps(item.bounds, buffer))) continue;
+            const pose: VehiclePose = { position: [x, bodyY, z], yaw: side < 0 ? yaw + Math.PI : yaw };
+            sites.push({ id: `parked:${region + 1}`, definition, pose, scale, pad,
+              body: rectangle(x,z,yaw,halfWidth,halfLength), bounds, approach });
+            break search;
+          }
+        }
+      }
+    }
+  }
+  return { sites, inTile: (tile: Bounds) => sites.filter(site => overlaps(tile, site.bounds)) };
+}

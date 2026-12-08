@@ -42,6 +42,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/vegetation.ts | Plans deterministic plant placement |
 | src/world/scenery.ts | Fits registered island scenery |
 | src/world/ambient.ts | Selects nearby ambient detail |
+| src/world/parking.ts | Fits deterministic parking bays |
 | src/world/district.ts | Places stable neighborhood lots |
 | src/world/building-art.ts | Emits original exterior geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
@@ -73,6 +74,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
+| tests/parking.test.mjs | Verifies clear parking footprints |
+| tests/browser/parking.spec.mjs | Verifies parked vehicle residency |
 | tests/input.test.mjs | Verifies action keyboard ownership |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |

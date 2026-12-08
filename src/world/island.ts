@@ -1,3 +1,4 @@
+import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { createDistrict } from './district.ts';
@@ -584,7 +585,7 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile',
-  replace?: ReadonlySet<string>): IslandMesh {
+  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = []): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const fallbacks = new Map<string, { positions: number[]; colors: number[] }>();
@@ -648,6 +649,31 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
         if (area(a, b, c) > 1e-7) indices.push(vertex(a, height), vertex(c, height), vertex(b, height));
       }
     }
+  }
+  // The bay and the closed standing collider live in the same terrain body.
+  // Vehicle art is asynchronous, so reserve a visible shell until the GLB arrives.
+  if (physics) for (const site of parking) {
+    const [a,b,c,d] = site.pad as readonly [Point,Point,Point,Point];
+    for (const q of [a,c,b,a,d,c]) {
+      positions.push(q.x,.025,q.z);
+      rgb.push(...colors.road);
+    }
+    const fallbackPositions: number[] = [], fallbackColors: number[] = [];
+    const lower = site.pose.position[1], upper = lower + site.scale * site.definition.size[1];
+    const triangle = (a: Point, ay: number, b: Point, by: number, c: Point, cy: number) => {
+      fallbackPositions.push(a.x,ay,a.z,b.x,by,b.z,c.x,cy,c.z);
+      for (let n=0;n<3;n++) fallbackColors.push(...colors.approach);
+      indices.push(vertex(a,ay),vertex(b,by),vertex(c,cy));
+    };
+    for (let j=0;j<4;j++) {
+      const a=site.body[j]!, b=site.body[(j+1)%4]!;
+      triangle(a,lower,a,upper,b,lower);
+      triangle(b,lower,a,upper,b,upper);
+    }
+    const [v,w,x,y] = site.body as readonly [Point,Point,Point,Point];
+    triangle(v,upper,x,upper,w,upper);
+    triangle(v,upper,y,upper,x,upper);
+    fallbacks.set(site.id, { positions: fallbackPositions, colors: fallbackColors });
   }
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,

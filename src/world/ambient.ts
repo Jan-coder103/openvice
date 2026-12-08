@@ -26,7 +26,7 @@ function seeded(key: string) {
 }
 
 /** Sparse stable addresses near developed ground, marinas and beaches. Never creates colliders. */
-export function createAmbientSites(seed: string, existing: readonly SceneryPlacement[],
+export function createAmbientSites(seed: string, existing: readonly Pick<SceneryPlacement, 'bounds'>[],
   vegetation: (bounds: Bounds) => readonly Planting[]): readonly SceneryPlacement[] {
   const sites: SceneryPlacement[] = [];
   function add(name: string, x: number, z: number, ground: 'grass' | 'concrete' | 'sand', model?: number): boolean {

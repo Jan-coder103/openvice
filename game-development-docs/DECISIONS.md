@@ -100,3 +100,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-054 (F023; R002,R022,R045,R058): use a small deterministic and cosmetic bottle/cup population, gated by camera relevance, speed and the active quality tier. Keep asset use within the approved registry and never create litter bodies.
 
 - D-055 (F024; R007,R008,R041): share engine-independent configuration, seat occupancy and lifecycle between future land, water and air strategies. No entry or actual movement strategy is introduced.
+
+- D-056 (F025; R002,R039): park the three approved car variants on deterministic off-lane bays owned by existing 20 m tiles. Preserve clear walking routes and show a fallback wherever stationary collision is present. Use the existing tile residency budget; vehicle entry, active physics and traffic remain later work.

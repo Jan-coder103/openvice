@@ -259,3 +259,7 @@ Select deterministic bottle and cup sites near shore and developed land, excludi
 ## F024 common vehicle state (R007,R008,R041)
 
 Vehicle definitions specify medium, registered model ID, metre dimensions and seats. Resident state owns a plain pose and seat occupants without holding Three.js or Rapier objects. Unknown or double assignments are rejected, ordinary release refuses an occupied vehicle, and final disposal may clear it. Consumers must protect occupied vehicles from streaming eviction before enabling entry; F025 contains only unoccupied static vehicles.
+
+## F025 parked vehicle residency (R002,R039)
+
+Use a finite deterministic set of roadside pull-offs that clear travel lanes, walking surfaces, lot approaches, plants and existing scenery. Each bay fits wholly inside a single terrain cell. The tile owns the pavement, visible provisional car, stationary collider and empty vehicle state; swap only the art when its approved model is ready. Low graphics quality never removes collidable cars. Ordinary distant tiles release instances/collision; no traffic or vehicle physics step is added.

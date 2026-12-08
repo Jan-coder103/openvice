@@ -50,6 +50,10 @@ Use WASD to walk. The bottom-left minimap is fixed north-up and the yellow dot m
 
 **Auto** is the normal gameplay default. Sustained load first hides small cosmetic props (Balanced), then lowers the 3D drawing resolution (Low). It restores quality when frames remain fast. Roads, buildings, dock rails, walking and collision do not change. Choose a fixed preset under **Graphics quality** to override it, or add `?quality=high`, `?quality=balanced` or `?quality=low` to compare. F3 shows the current tier. Inspection and profiling default to High for comparability; explicitly use `?inspect=1&quality=auto` to observe changes.
 
+## Street detail and parked vehicles (F023–F025)
+
+The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan. Parked cars have collision, but entry and driving are future features.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

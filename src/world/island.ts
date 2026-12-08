@@ -49,6 +49,7 @@ export interface IslandMesh {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array }[];
+  readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
 }
 
@@ -585,7 +586,7 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile',
-  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = []): IslandMesh {
+  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const fallbacks = new Map<string, { positions: number[]; colors: number[] }>();
@@ -650,7 +651,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
       }
     }
   }
-  // The bay and the closed standing collider live in the same terrain body.
+  const parkedColliders: NonNullable<IslandMesh['parkedColliders']>[number][] = [];
+  // Render the same fallback with optional independently owned physics.
   // Vehicle art is asynchronous, so reserve a visible shell until the GLB arrives.
   if (physics) for (const site of parking) {
     const [a,b,c,d] = site.pad as readonly [Point,Point,Point,Point];
@@ -663,7 +665,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     const triangle = (a: Point, ay: number, b: Point, by: number, c: Point, cy: number) => {
       fallbackPositions.push(a.x,ay,a.z,b.x,by,b.z,c.x,cy,c.z);
       for (let n=0;n<3;n++) fallbackColors.push(...colors.approach);
-      indices.push(vertex(a,ay),vertex(b,by),vertex(c,cy));
+      if (!splitParking) indices.push(vertex(a,ay),vertex(b,by),vertex(c,cy));
     };
     for (let j=0;j<4;j++) {
       const a=site.body[j]!, b=site.body[(j+1)%4]!;
@@ -674,10 +676,13 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     triangle(v,upper,x,upper,w,upper);
     triangle(v,upper,y,upper,x,upper);
     fallbacks.set(site.id, { positions: fallbackPositions, colors: fallbackColors });
+    if (splitParking) parkedColliders.push({ id: site.id, shape: { vertices: new Float32Array(fallbackPositions),
+      indices: Uint32Array.from({ length: fallbackPositions.length / 3 }, (_, i) => i) } });
   }
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors) })) } : {}),
+    ...(parkedColliders.length ? { parkedColliders } : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
 }
 

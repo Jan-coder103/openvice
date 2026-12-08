@@ -102,3 +102,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-055 (F024; R007,R008,R041): share engine-independent configuration, seat occupancy and lifecycle between future land, water and air strategies. No entry or actual movement strategy is introduced.
 
 - D-056 (F025; R002,R039): park the three approved car variants on deterministic off-lane bays owned by existing 20 m tiles. Preserve clear walking routes and show a fallback wherever stationary collision is present. Use the existing tile residency budget; vehicle entry, active physics and traffic remain later work.
+
+- D-057 (F026; R037,R047): add an E action for vacant reachable driver seats only. Protect occupied ownership, take the walker out of the physics/render scene while seated, and require valid support and exact capsule clearance before exit. No driving, NPC takeover or camera rotation.

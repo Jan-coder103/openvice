@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test';
+
+test('F026 enters a nearby vacant car, pins it, and exits to a safe walking pose', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.addInitScript(() => {
+    let time = 0, next = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.entryFrames = (n, key, repeat = false, release = true) => {
+      if (key) window.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true, repeat }));
+      for (let i=0; i<n; i++) {
+        const callbacks = [...pending.values()];
+        pending.clear();
+        time += 1000 / 30;
+        for (const callback of callbacks) callback(time);
+      }
+      if (key && release) window.dispatchEvent(new KeyboardEvent('keyup', { code: key, bubbles: true }));
+    };
+  });
+  const scene = page.locator('#scene-status');
+  const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
+  // Explicit array destructuring keeps all frame control inside the page context.
+  const advance = (n, key = null, repeat = false, release = true) =>
+    page.evaluate(args => window.entryFrames(...args), [n, key, repeat, release]);
+  await page.goto('/?inspect=1&start=parking&backend=webgl2');
+  await expect(scene).toHaveAttribute('data-state', /^(running|failed)$/);
+  if (await scene.getAttribute('data-state') === 'failed') {
+    test.skip(!await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))),
+      'No WebGL 2 graphics context on this host.');
+  }
+  await expect(scene).toHaveAttribute('data-state', 'running');
+  await advance(4);
+  await expect(page.locator('#vehicle-hint')).toContainText('Enter vehicle');
+  const before = await read();
+  await advance(4, 'KeyE', false, false);
+  const mounted = await read();
+  expect(mounted.interaction.mounted).toBe('parked:6');
+  expect(mounted.parked.find(v => v.id === 'parked:6').occupants).toEqual({ driver: 'player' });
+  expect(mounted.physics.characters).toBe(0);
+  expect(mounted.physics.colliders).toBe(before.physics.colliders - 1);
+  await advance(3, 'KeyE', true);
+  await advance(12, 'KeyW');
+  expect((await read()).player.pose).toEqual(mounted.player.pose);
+  await expect(page.locator('#vehicle-hint')).toContainText('Exit vehicle');
+  await advance(5, 'KeyE');
+  const exited = await read();
+  expect(exited.interaction.mounted).toBeNull();
+  expect(exited.physics.characters).toBe(1);
+  expect(exited.player.groundSurface).not.toBe('water');
+  expect(exited.parked.find(v => v.id === 'parked:6').occupants).toEqual({});
+  await advance(6, 'KeyE');
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(scene).toHaveAttribute('data-state', 'stopped');
+  expect((await read()).physics.colliders).toBe(0);
+  expect((await read()).parked).toEqual([]);
+  expect(errors).toEqual([]);
+});

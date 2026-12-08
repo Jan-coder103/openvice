@@ -13,7 +13,7 @@ export interface DrivingVelocity {
   readonly yawRate: number;
 }
 
-/** Rapier owns contacts and CCD. The driving policy owns tire/engine forces. */
+/** Rapier owns contacts and CCD. Vehicle policies own propulsion and medium resistance. */
 export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw, mass }: DrivingBodyOptions): RAPIER.RigidBody {
   if (![position.x, position.y, position.z, yaw].every(Number.isFinite)
     || ![halfExtents.x, halfExtents.y, halfExtents.z, mass].every(n => Number.isFinite(n) && n > 0)) {

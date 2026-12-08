@@ -138,6 +138,7 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  addVehicle(placement: SceneryPlacement, size: readonly [number, number, number]): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
@@ -182,6 +183,7 @@ export async function createMainScene(
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
+  const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
   const surfaceMaterial = new MeshBasicMaterial({ vertexColors: true });
@@ -347,6 +349,7 @@ export async function createMainScene(
     disposeCollisions();
     disposeHitboxes();
     vegetation?.dispose();
+    for (const handle of vehicleHandles) handle.dispose();
     scenery?.dispose();
     vehicleDamage.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
@@ -412,6 +415,29 @@ export async function createMainScene(
         qualityTier = tier;
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         resize();
+      },
+      addVehicle(placement, size) {
+        if (disposed || !scenery) throw new Error('Vehicle scenery unavailable.');
+        const geometry = new BoxGeometry(size[0], size[1], size[2]);
+        geometry.translate(0, size[1] / 2, 0);
+        geometry.rotateY(placement.yaw);
+        geometry.translate(...placement.position);
+        const material = new MeshStandardMaterial({ color: '#f0d7b2', roughness: .9 });
+        const fallback = new Mesh(geometry, material);
+        terrainGroup.add(fallback);
+        const art = scenery.addTile([placement], new Map([[placement.id, fallback]]));
+        let removed = false;
+        const handle = { dispose() {
+          if (removed) return;
+          removed = true;
+          art.dispose();
+          fallback.removeFromParent();
+          geometry.dispose();
+          material.dispose();
+          vehicleHandles.delete(handle);
+        } };
+        vehicleHandles.add(handle);
+        return handle;
       },
       moveVehicle(id, position, yaw) {
         if (!disposed) scenery?.moveVehicle(id, { position, yaw });

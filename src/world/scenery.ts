@@ -11,7 +11,7 @@ const models = {
   chair: 'striped-deck-chair-70b506', tide: 'tide-post-11a866',
   crate: 'fish-crate-3c3f7b', bench: 'wooden-bench-661da4', sign: 'street-sign-post-c621b4',
 } as const;
-export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'bottle-ca0f79' | 'coffee-cup-90be67';
+export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67';
 type Trim = 'roof' | 'deck';
 export interface SceneryPlacement {
   readonly id: string;

@@ -54,6 +54,12 @@ Use WASD to walk. The bottom-left minimap is north-up on foot and the yellow dot
 
 The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan, or add `&car=parked:8` to inspect the pickup approach. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting. Hard crashes leave visible wear; serious damage produces smoke and reduces engine power until the car cannot accelerate. Braking and safe exit still work. Damage stays with a resident car across entry/exit and resets when an ordinary distant car respawns.
 
+## Fishing boat (F031)
+
+Walk to the west side of the T-dock's wide end, or inspect with `/?inspect=1&start=boat`. Press E when **Board boat** appears. W applies forward thrust, S applies reverse thrust to slow or back up, and A/D steer the rudder. The boat keeps drifting and coasting when controls are released. Camera and minimap follow its heading.
+
+Return alongside the same boarding point, parallel to the dock, and nearly stop before pressing E to exit. Open-water exit is refused while swimming is unavailable. Shore, dock and outer water limits block the hull. The unoccupied boat is moored; walking far away unloads it, and returning restores a fresh boat. Missing art uses a visible fallback. Stop/start resets the boat with the rest of the world.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
@@ -162,7 +168,7 @@ The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome 
 
 ## First island layout (F014–F018)
 
-The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. Swimming, boat access, transport and traffic are later work.
+The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. The fishing boat is accessible from the west side of the pier head; swimming and traffic remain later work.
 
 Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.
 

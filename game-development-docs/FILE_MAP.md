@@ -42,6 +42,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/vegetation.ts | Plans deterministic plant placement |
 | src/world/scenery.ts | Fits registered island scenery |
 | src/world/ambient.ts | Selects nearby ambient detail |
+| src/world/boating.ts | Defines boat berth boundaries |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/district.ts | Places stable neighborhood lots |
 | src/world/building-art.ts | Emits original exterior geometry |
@@ -57,6 +58,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/player/index.ts | Controls fixed step walking |
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
+| src/vehicles/boating.ts | Models separate water dynamics |
 | src/vehicles/driving.ts | Models arcade driving motion |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
@@ -82,6 +84,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
 | tests/vehicle-entry.test.mjs | Verifies safe vehicle exits |
+| tests/boating.test.mjs | Verifies boating and docking |
+| tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |

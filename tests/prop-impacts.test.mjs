@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createAssetRegistry} from '../src/assets/index.ts';
 import {createPropRegistry} from '../src/props/index.ts';
 import {createPhysicsSimulation,initializePhysicsDependency} from '../src/physics/index.ts';
-import {createPropSites} from '../src/world/props.ts';
+import {canEvictProp,createPropSites,isPropInView,wantsProp} from '../src/world/props.ts';
 const registry=createPropRegistry(createAssetRegistry(JSON.parse(await readFile('public/models/manifest.json'))));
 await initializePhysicsDependency();
 function impact(id,speed,fps=60) {
@@ -31,4 +31,34 @@ test('subthreshold pressure stays fixed and 30/60 render batching agrees',()=>{
 test('prop sites have stable identities and valid island clearances',()=>{
  const a=createPropSites('island-v1',registry.get);assert.equal(a.length,3);
  assert.deepEqual(a,createPropSites('island-v1',registry.get));
+});
+
+test('prop residency has distance and view hysteresis and protects displaced art', () => {
+ const p=x=>({x,z:0});
+ const bounds=x=>({min:{x,z:-10},max:{x:x+10,z:10}});
+ assert(wantsProp(p(60),p(0),bounds(90)));
+ assert(!wantsProp(p(61),p(0),bounds(90)));
+ assert(wantsProp(p(100),p(0),bounds(20)));
+ assert(isPropInView(p(0),bounds(12)));
+ assert(!isPropInView(p(0),bounds(13)));
+ assert(!canEvictProp(p(76),p(0),p(0),p(0),bounds(90)));
+ assert(!canEvictProp(p(100),p(0),p(0),p(0),bounds(26)));
+ assert(!canEvictProp(p(100),p(0),p(80),p(0),bounds(100)));
+ assert(!canEvictProp(p(100),p(0),p(0),p(75),bounds(100)));
+ assert(canEvictProp(p(100),p(0),p(-10),p(-8),bounds(100)));
+});
+
+test('removed prop releases its collider and a new body starts at the same fixed pose',()=>{
+ const sim=createPhysicsSimulation(1/60);
+ try {
+  const definition=registry.get('wheelie-bin'), position={x:1,y:.03,z:4};
+  const first=sim.createImpactProp(definition,position,.25), original=sim.getPose(first);
+  sim.removeBody(first);
+  assert.equal(sim.getSnapshot().bodies,0);
+  assert.equal(sim.getSnapshot().colliders,0);
+  const next=sim.createImpactProp(definition,position,.25);
+  assert.notEqual(first,next);
+  assert.equal(sim.isPropActive(next),false);
+  assert.deepEqual(sim.getPose(next),original);
+ } finally {sim.dispose();}
 });

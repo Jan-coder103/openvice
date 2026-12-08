@@ -421,9 +421,13 @@ export async function createMainScene(
       },
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
-        const visual=createPropVisual(scene,options.vegetationAssets,definition);
-        vehicleHandles.add(visual);
-        return visual;
+        const visual = createPropVisual(scene, options.vegetationAssets, definition);
+        const handle = { ...visual, dispose() {
+          vehicleHandles.delete(handle);
+          visual.dispose();
+        } };
+        vehicleHandles.add(handle);
+        return handle;
       },
       addVehicle(placement, size) {
         if (disposed || !scenery) throw new Error('Vehicle scenery unavailable.');

@@ -65,9 +65,11 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
   const entries = new Map<string, Entry>();
   const fallbacks = new Map<string, Set<Mesh>>();
   const abort = new AbortController();
+  let optionalVisible = true;
   function attach(entry: Entry, parts: readonly Part[]): void {
     const { placement } = entry;
     const instance = new Group();
+    instance.visible = !placement.optional || optionalVisible;
     instance.position.set(...placement.position);
     instance.rotation.y = placement.yaw;
     instance.scale.set(...placement.scale);
@@ -156,9 +158,15 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
         }
       } };
     },
+    setOptionalVisible(visible: boolean): void {
+      optionalVisible = visible;
+      for (const { placement, instance } of entries.values()) {
+        if (placement.optional && instance) instance.visible = visible;
+      }
+    },
     snapshot(): ScenerySnapshot {
       return { models: Object.fromEntries([...assets].map(([id, asset]) => [id, asset.state])),
-        placed: [...entries].filter(([, entry]) => entry.instance).map(([id]) => id).sort(),
+        placed: [...entries].filter(([, entry]) => entry.instance?.visible).map(([id]) => id).sort(),
         fallbackPieces: [...fallbacks.values()].reduce((sum, pieces) =>
           sum + [...pieces].filter(piece => piece.visible).length, 0) };
     },

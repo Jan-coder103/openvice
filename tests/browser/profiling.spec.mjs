@@ -71,6 +71,7 @@ for (const backend of ['auto', 'webgl2']) {
     expect(profile.format).toBe('openvice-scene-profile-v1');
     expect(profile.mode).toBe('main-foundation-route-v1');
     expect(profile.routeSteps).toBe(360);
+    expect(profile.qualityTier).toBe('high');
     expect(profile.requestedBackend).toBe(backend);
     expect(profile.backend).toMatch(backend === 'webgl2' ? /^webgl2$/ : /^(webgl2|webgpu)$/);
     expect(profile.elapsedMs).toBeGreaterThanOrEqual(5000);

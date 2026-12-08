@@ -13,6 +13,8 @@ import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapL
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
 import { createSceneryPlan } from './world/scenery';
+import { createQualityController, parseQualityMode } from './quality/index';
+import { createQualityView, qualityLabel } from './ui/quality';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -58,6 +60,13 @@ async function start(): Promise<void> {
   const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
   const scenery = overview || (query.get('inspect') === '1' && query.get('scenery') === 'original')
     ? null : createSceneryPlan(worldDefinition.seed);
+  const profileMode = overview ? null : query.get('profile');
+  const requestedQuality = parseQualityMode(query.get('quality'));
+  let qualityMode = overview ? 'high'
+    : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
+      ? 'high' : 'auto');
+  // Benchmarks use a fixed preset; quality changes invalidate them.
+  if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
@@ -152,12 +161,12 @@ async function start(): Promise<void> {
       return true;
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
-    const profileMode = overview ? null : query.get('profile');
+
     const profiler = profileMode === '1' || profileMode === 'benchmark'
       ? createProfilingView({ host, mode: profileMode, requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
         getMeasurements: () => {
           const s = scene.getSnapshot();
-          return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio,
+          return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio, qualityTier: s.qualityTier,
             steps: timing.steps, backlogSeconds: timing.backlogSeconds };
         },
       }) : null;
@@ -165,6 +174,20 @@ async function start(): Promise<void> {
     if (query.get('inspect') === '1' || smokeMode === 'auto' || smokeMode === 'webgl2') {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
+    const quality = createQualityController(qualityMode);
+    const qualityView = overview ? null : createQualityView(host, qualityMode, next => {
+      if (qualityMode === next) return;
+      if (profileMode === 'benchmark') profiler?.cancelBenchmark('Graphics quality changed; reload for a fixed-quality benchmark.');
+      qualityMode = next;
+      applyQuality(quality.setMode(next));
+    });
+    function applyQuality(tier: ReturnType<typeof quality.getTier>): void {
+      scene.setQualityTier(tier);
+      qualityView?.update(tier);
+    }
+    const resetQuality = () => quality.reset();
+    document.addEventListener('visibilitychange', resetQuality);
+    applyQuality(quality.getTier());
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
@@ -185,6 +208,10 @@ async function start(): Promise<void> {
       render: time => {
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
+        if (!document.hidden) {
+          const next = quality.sample(time);
+          if (next) applyQuality(next);
+        }
         profiler?.startFrame();
         let physicsMs = 0;
         if (profiler?.isRecording()) {
@@ -206,7 +233,7 @@ async function start(): Promise<void> {
           const tiles = streaming.getSnapshot();
           return { backend: rendering.backend, triangles: rendering.triangles, drawCalls: rendering.drawCalls,
             activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters + 1,
-            physicsMs };
+            physicsMs, quality: qualityLabel(rendering.qualityTier) };
         });
         publish();
       },
@@ -216,6 +243,8 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        document.removeEventListener('visibilitychange', resetQuality);
+        qualityView?.dispose();
         profiler?.dispose();
         debug.dispose();
         minimap?.dispose();

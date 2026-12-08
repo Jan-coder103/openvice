@@ -54,6 +54,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/ui/minimap.ts | Projects island and player |
+| src/ui/quality.ts | Shows graphics quality controls |
+| src/quality/index.ts | Selects adaptive graphics tiers |
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
 | src/assets/index.ts | Validates reviewed model metadata |
@@ -78,6 +80,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/scenery.test.mjs | Verifies scenery fallback ownership |
+| tests/quality.test.mjs | Verifies quality cadence hysteresis |
 | tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |

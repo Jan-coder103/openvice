@@ -1,5 +1,6 @@
 import type { DependencyVersions } from '../core/index';
 
+export { buildMinimapImage, createMinimap } from './minimap.ts';
 export interface StartupView {
   showReady(versions: DependencyVersions): void;
   showFailure(): void;

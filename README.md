@@ -42,6 +42,10 @@ The HTML report in ignored `playwright-report/` includes JSON attachments with b
 
 `.github/workflows/check.yml` runs clean install, typecheck, unit/integration tests, build and both browser projects on pushes and pull requests using Node 22.12.0. Reports/traces are retained as CI artifacts for 14 days. The hosted workflow must run after publication; local checks do not prove a hosted run succeeded. F004 also enforces reviewed public assets during every production build.
 
+## Walking and minimap (F019)
+
+Use WASD to walk. The bottom-left minimap is fixed north-up and the yellow dot marks the player’s position.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

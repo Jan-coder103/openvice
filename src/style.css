@@ -64,3 +64,41 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
 }
 #scene-profiling input::placeholder { color: #afc8c4; }
 #scene-profiling output { font: 0.9rem monospace; }
+
+.game-minimap {
+  position: absolute;
+  inset: auto auto 0.6rem 0.6rem;
+  z-index: 1;
+  width: min(12rem, 42%);
+  overflow: hidden;
+  border: 1px solid #9ab7ac;
+  border-radius: 0.55rem;
+  background: #1b4e60;
+  box-shadow: 0 2px 8px #101e2a99;
+  pointer-events: none;
+}
+.game-minimap img { display: block; width: 100%; height: auto; }
+.game-minimap__north {
+  position: absolute;
+  inset: 0.28rem auto auto 0.35rem;
+  color: #eef6ee;
+  font: 700 0.65rem/1 system-ui, sans-serif;
+  letter-spacing: 0.05em;
+}
+.game-minimap__player {
+  position: absolute;
+  inset: 0;
+  will-change: translate;
+}
+.game-minimap__player::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 0.42rem;
+  height: 0.42rem;
+  translate: -50% -50%;
+  border: 1px solid #151c21;
+  border-radius: 50%;
+  background: #fff3a7;
+  box-shadow: 0 0 0.25rem #fff5b9aa;
+}

@@ -49,6 +49,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/player/index.ts | Controls fixed step walking |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
+| src/ui/minimap.ts | Projects island and player |
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
 | src/assets/index.ts | Validates reviewed model metadata |
@@ -69,6 +70,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
+| tests/minimap.test.mjs | Verifies northward map projection |
+| tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |

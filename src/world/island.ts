@@ -623,3 +623,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
 }
+
+/** Tile-independent ground outlines for a small north-up map; omit paint and deck seams. */
+export function getIslandMapLayers(): readonly { readonly kind: IslandSurface | 'shallows'; readonly polygon: readonly Point[] }[] {
+  return surfaces.flatMap((surface, index) => {
+    const { shade, polygon, y } = surface;
+    if (typeof y !== 'number' || shade === 'timberSeam') return [];
+    const kind: IslandSurface | 'shallows' | undefined = shade === 'shelf' || shade === 'shallows' ? 'shallows' : surfaceKind(shade);
+    return kind ? [{ kind, polygon, y, index }] : [];
+  }).sort((a, b) => a.y - b.y || b.index - a.index)
+    .map(({ kind, polygon }) => ({ kind, polygon }));
+}

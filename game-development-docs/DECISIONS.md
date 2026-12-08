@@ -104,3 +104,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-056 (F025; R002,R039): park the three approved car variants on deterministic off-lane bays owned by existing 20 m tiles. Preserve clear walking routes and show a fallback wherever stationary collision is present. Use the existing tile residency budget; vehicle entry, active physics and traffic remain later work.
 
 - D-057 (F026; R037,R047): add an E action for vacant reachable driver seats only. Protect occupied ownership, take the walker out of the physics/render scene while seated, and require valid support and exact capsule clearance before exit. No driving, NPC takeover or camera rotation.
+
+- D-058 (F027; R040,R056): use provisional planar arcade handling with contact-corrected Rapier velocities at 60 Hz. Transfer visual and collider ownership on seat entry; preserve the relocated car while nearby and brake before safe exit. Do not start F029 vehicle-heading camera, suspension, damage or traffic work.

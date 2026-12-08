@@ -17,6 +17,8 @@ import { createParkingPlan } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
+import { initialDrivingState, stepDriving } from './vehicles/driving';
+import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
@@ -92,6 +94,9 @@ async function start(): Promise<void> {
     const residentParking = new Map<string, ParkingSite>();
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
+    type Driven = { site: ParkingSite; body: ReturnType<typeof physics.createDrivingBody>;
+      motor: DrivingState; tuning: DrivingTuning; halfHeight: number };
+    const driven = new Map<string, Driven>();
     let mounted: { site: ParkingSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
@@ -104,7 +109,44 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
-    const getPlayerPose = (alpha?: number) => mounted?.pose ?? player.getPose(alpha);
+    const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
+    function drivenPose(car: Driven, alpha?: number): PhysicsPose {
+      const pose = physics.getPose(car.body, alpha);
+      return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
+    }
+    function mountedPose(car: Driven, alpha?: number): PhysicsPose {
+      const pose = drivenPose(car, alpha);
+      return { position: { ...pose.position, y: pose.position.y + PLAYER_HALF_EXTENTS.y }, rotation: pose.rotation };
+    }
+    const getPlayerPose = (alpha?: number) => {
+      if (!mounted) return player.getPose(alpha);
+      const car = driven.get(mounted.site.id);
+      return car ? mountedPose(car, alpha) : mounted.pose;
+    };
+    function startDriving(site: ParkingSite): Driven {
+      const existing = driven.get(site.id);
+      if (existing) {
+        physics.setDrivingActive(existing.body, true);
+        existing.motor = initialDrivingState(yawOf(drivenPose(existing)));
+        return existing;
+      }
+      const [x, y, z] = site.pose.position;
+      const [width, height, length] = site.definition.size;
+      const halfHeight = height * site.scale / 2;
+      const mass = { minivan: 1750, pickup: 1950, 'delivery-van': 2350 }[site.definition.id];
+      const tuning = { massKg: mass, wheelbase: length * site.scale * .58 };
+      removeParkedHull(site.id);
+      try {
+        const body = physics.createDrivingBody({ position: { x, y: y + halfHeight, z }, yaw: site.pose.yaw,
+          halfExtents: { x: width * site.scale / 2, y: halfHeight, z: length * site.scale / 2 }, mass });
+        const car = { site, body, halfHeight, tuning, motor: initialDrivingState(site.pose.yaw) };
+        driven.set(site.id, car);
+        return car;
+      } catch (error) {
+        restoreParkedHull(site.id);
+        throw error;
+      }
+    }
     const removeParkedHull = (id: string): void => {
       const body = parkedHulls.get(id);
       if (!body) return;
@@ -162,6 +204,8 @@ async function start(): Promise<void> {
                 if (parked.get(id)?.tryRelease() === false) throw new Error('An occupied car cannot unload.');
                 parked.delete(id);
                 residentParking.delete(id);
+                const car = driven.get(id);
+                if (car) { physics.removeBody(car.body); driven.delete(id); }
                 removeParkedHull(id);
                 parkedHullShapes.delete(id);
               }
@@ -174,10 +218,21 @@ async function start(): Promise<void> {
     });
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
-    const criticalTiles = (radius: number) => combined(
-      tilesIn(around(getPlayerPose().position, radius)),
-      mounted ? [world.getTileAt({ x: mounted.site.pose.position[0], z: mounted.site.pose.position[2] })] : [],
-      tilesIn(around(physics.getPose(marker).position, 5)));
+    const criticalTiles = (radius: number) => {
+      const position = getPlayerPose().position;
+      const car = mounted ? driven.get(mounted.site.id) : undefined;
+      const origins = [];
+      for (const actor of driven.values()) {
+        const { position: p } = drivenPose(actor);
+        // Keep the original visual/identity owner while the car is occupied
+        // or still near the camera. Ordinary distant cars reset only on eviction.
+        if (actor === car || Math.hypot(p.x - position.x, p.z - position.z) < 52) {
+          origins.push(world.getTileAt({ x: actor.site.pose.position[0], z: actor.site.pose.position[2] }));
+        }
+      }
+      return combined(tilesIn(around(position, car ? Math.max(radius, 5.2) : radius)), origins,
+        tilesIn(around(physics.getPose(marker).position, 5)));
+    };
     const relevance = () => {
       const viewBounds = scene.getGroundViewBounds();
       const expand = (padding: number): Bounds => ({
@@ -218,9 +273,11 @@ async function start(): Promise<void> {
         const { id } = site;
         const status = parked.get(id)?.snapshot();
         if (!status || Object.keys(status.occupants).length) continue;
-        const [x, , z] = site.pose.position;
+        const car = driven.get(id);
+        const center = car ? drivenPose(car).position : { x: site.pose.position[0], z: site.pose.position[2] };
+        const { x, z } = center;
         const d = Math.hypot(x - position.x, z - position.z);
-        const hull = parkedHulls.get(id);
+        const hull = car?.body ?? parkedHulls.get(id);
         if (d >= distance || !hull || !physics.canReachBody(position, { x, y: position.y, z }, hull)) continue;
         nearest = site;
         distance = d;
@@ -229,7 +286,12 @@ async function start(): Promise<void> {
     }
     function interactWithVehicle(): void {
       if (mounted) {
-        const { site, pose, vehicle } = mounted;
+        const { site, vehicle } = mounted;
+        const car = driven.get(site.id);
+        if (!car) return;
+        const { vx, vz, yawRate } = physics.getDrivingVelocity(car.body);
+        if (Math.hypot(vx, vz) > .85 || Math.abs(yawRate) > .35) return;
+        const pose = mountedPose(car);
         // Current mounted pose, rather than the original parking bay. F027
         // can update it without changing access or exit-footprint policy.
         const yaw = 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
@@ -244,6 +306,7 @@ async function start(): Promise<void> {
           if (!position) continue;
           const walker = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position);
           if (!vehicle.vacate('driver', VEHICLE_DRIVER)) { walker.dispose(); continue; }
+          physics.setDrivingActive(car.body, false);
           player = walker;
           mounted = null;
           noSafeExit = false;
@@ -256,17 +319,32 @@ async function start(): Promise<void> {
       if (!site) return;
       const vehicle = parked.get(site.id);
       if (!vehicle?.occupy('driver', VEHICLE_DRIVER)) return;
-      const [x, y, z] = site.pose.position;
-      mounted = { site, vehicle, pose: { position: { x, y: y + PLAYER_HALF_EXTENTS.y, z },
-        rotation: { x: 0, y: Math.sin(site.pose.yaw / 2), z: 0, w: Math.cos(site.pose.yaw / 2) } } };
-      player.dispose();
+      try {
+        const car = startDriving(site);
+        mounted = { site, vehicle, pose: mountedPose(car) };
+        player.dispose();
+      } catch (error) {
+        vehicle.vacate('driver', VEHICLE_DRIVER);
+        throw error;
+      }
     }
     let playerTile = world.getTileAt(playerSpawn);
     let waitingForCollision = false;
     const clock = createFixedStepClock(() => {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
-      if (!mounted) player.step(profiler?.getMovement() ?? input.getSnapshot());
+      const actions = profiler?.getMovement() ?? input.getSnapshot();
+      const car = mounted ? driven.get(mounted.site.id) : undefined;
+      if (car) {
+        const pose = drivenPose(car);
+        const actual = physics.getDrivingVelocity(car.body);
+        const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
+          throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
+          steer: Number(actions.moveRight) - Number(actions.moveLeft),
+        }, PHYSICS_STEP_SECONDS, undefined, car.tuning);
+        physics.setDrivingVelocity(car.body, motion);
+        car.motor = motion;
+      } else if (!mounted) player.step(actions);
       physics.step();
       if (input.takeInteract() && !overview && profileMode !== 'benchmark') interactWithVehicle();
       playerTile = world.getTileAt(getPlayerPose().position);
@@ -315,6 +393,8 @@ async function start(): Promise<void> {
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         parkedHullCount: parkedHulls.size,
         interaction: { mounted: mounted?.site.id ?? null, noSafeExit },
+        driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
+          ...physics.getDrivingVelocity(car.body) })),
         player: { disposed: !mounted && player.getSnapshot().disposed,
           groundSurface: !mounted && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !mounted && player.getSnapshot().disposed ? null : getPlayerPose(),
@@ -324,7 +404,11 @@ async function start(): Promise<void> {
     };
     const renderFrame = (time: number) => {
       const pose = getPlayerPose(timing.alpha);
-      const message = mounted ? noSafeExit ? 'No safe place to exit' : 'E · Exit vehicle'
+      const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
+      const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
+      const moving = velocity && (Math.hypot(velocity.vx, velocity.vz) > .85 || Math.abs(velocity.yawRate) > .35);
+      const message = mounted ? moving ? 'WASD · Drive · Slow down to exit'
+        : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle' : '';
       if (vehicleHint.textContent !== message) {
         vehicleHint.textContent = message;
@@ -341,6 +425,11 @@ async function start(): Promise<void> {
           scene.setAmbientDetails(selectAmbient(position, scene.getGroundViewBounds(), ambientSpeed, true));
           nextAmbientUpdate = time + 125;
         }
+      }
+      for (const car of driven.values()) {
+        const carPose = drivenPose(car, timing.alpha);
+        const { x,y,z } = carPose.position;
+        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose));
       }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted);
       minimap?.update(pose.position);

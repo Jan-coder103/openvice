@@ -1,5 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
+import { addDrivingBody, commandDrivingBody } from './vehicle.ts';
+import type { DrivingBodyOptions, DrivingVelocity } from './vehicle.ts';
 
 let initialization: Promise<void> | undefined;
 
@@ -27,6 +29,10 @@ export interface PhysicsSimulation {
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
   findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position']): PhysicsPose['position'] | null;
+  createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
+  setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
+  getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
+  setDrivingActive(body: PhysicsBody, active: boolean): void;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
@@ -38,7 +44,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new Error('Invalid physics timestep.');
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
-  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean };
+  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean };
   const entries = new Map<PhysicsBody, Entry>();
   let nextId = 0;
   let steps = 0;
@@ -51,7 +57,32 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     if (!entry) throw new Error('Unknown physics body.');
     return entry;
   };
+  const drivingFor = (id: PhysicsBody): Entry => {
+    const entry = entryFor(id);
+    if (!entry.driving) throw new Error('Body is not a driving chassis.');
+    return entry;
+  };
   return {
+    createDrivingBody(options) {
+      assertActive();
+      const body = addDrivingBody(world, options);
+      const id = Object.freeze({ id: ++nextId });
+      entries.set(id, { body, previous: readPose(body), driving: true });
+      return id;
+    },
+    setDrivingVelocity(id, velocity) { commandDrivingBody(drivingFor(id).body, velocity); },
+    getDrivingVelocity(id) {
+      const body = drivingFor(id).body;
+      const v = body.linvel(), yaw = body.angvel().y;
+      return { vx: v.x, vz: v.z, yawRate: yaw };
+    },
+    setDrivingActive(id, active) {
+      const entry = drivingFor(id);
+      // Freeze the same collision shape wherever the driver left it.
+      commandDrivingBody(entry.body, { vx: 0, vz: 0, yawRate: 0 });
+      entry.body.setBodyType(active ? RAPIER.RigidBodyType.Dynamic : RAPIER.RigidBodyType.Fixed, true);
+      entry.previous = readPose(entry.body);
+    },
     createCuboid(options) {
       assertActive();
       if (options.kind !== 'fixed' && options.kind !== 'dynamic') throw new Error('Invalid body kind.');

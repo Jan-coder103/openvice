@@ -72,7 +72,7 @@ src/assets/       # Reviewed metadata registry and URL lookup
 asset-licenses/   # License evidence and instructions
 ```
 
-The schema-2 [model inventory](public/models/manifest.json) records stable IDs, paths, source URLs, sizes, checksums and hash-bound redistribution approvals. Main startup validates the metadata; F020 loads a palm and two shrub variants for nearby island tiles without blocking terrain or movement. Model consumers use `getModel(id)` and `getModelUrl(id)` from `src/assets/index.ts` so visual replacements can preserve gameplay identity.
+The schema-2 [model inventory](public/models/manifest.json) records stable IDs, paths, source URLs, sizes, checksums and hash-bound redistribution approvals. Main startup validates the metadata; F020 loads a palm and two shrub variants; F066 also fits selected registered buildings, docks and static props without blocking terrain or movement. Model consumers use `getModel(id)` and `getModelUrl(id)` from `src/assets/index.ts` so visual replacements can preserve gameplay identity.
 
 ```sh
 npm run check:assets  # validate all managed public assets and shipping evidence

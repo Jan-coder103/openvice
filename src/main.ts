@@ -12,6 +12,7 @@ import { createWorldDefinition, createWorldContext, createTileStreamer } from '.
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
+import { createSceneryPlan } from './world/scenery';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -44,6 +45,9 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'crossing') {
     const x = 218;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
+  } else if (inspectionStart === 'beach') {
+    const x = 285;
+    playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).ocean - 8 };
   } else if (inspectionBuilding) {
     const [left, right] = inspectionBuilding.approach;
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
@@ -52,11 +56,13 @@ async function start(): Promise<void> {
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
+  const scenery = overview || (query.get('inspect') === '1' && query.get('scenery') === 'original')
+    ? null : createSceneryPlan(worldDefinition.seed);
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets }),
+      onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -85,12 +91,12 @@ async function start(): Promise<void> {
     const streaming = createTileStreamer(world, { maxResident: 64, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
       load: tile => {
-        const data = buildIslandMesh(tile.bounds);
+        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes);
         return {
           activate() {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
             let visual: ReturnType<typeof scene.addIslandTile>;
-            try { visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds)); }
+            try { visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds), scenery?.inTile(tile.bounds)); }
             catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
             let removed = false;
             return { dispose() {

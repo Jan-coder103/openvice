@@ -1,6 +1,9 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import type { AssetRegistry } from '../assets/index';
 import type { Planting } from '../world/vegetation';
+import type { SceneryPlacement } from '../world/scenery';
+import { createSceneryLayer, emptyScenerySnapshot } from './scenery.ts';
+import type { ScenerySnapshot } from './scenery.ts';
 import { createVegetationLayer, emptyVegetationSnapshot } from './vegetation.ts';
 import type { VegetationSnapshot } from './vegetation.ts';
 import {
@@ -98,6 +101,7 @@ export interface MainSceneSnapshot {
   readonly disposed: boolean;
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
+  readonly scenery: ScenerySnapshot;
   readonly triangles: number;
   readonly drawCalls: number;
   readonly collisionVisuals: number;
@@ -107,9 +111,13 @@ export interface MainSceneSnapshot {
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
 }
 
-interface IslandSurface {
+interface SurfaceVisual {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
+}
+
+interface IslandSurface extends SurfaceVisual {
+  readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
 }
 
@@ -118,7 +126,7 @@ export interface MainScene {
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
-  addIslandTile(data: IslandSurface, plantings?: readonly Planting[]): { dispose(): void };
+  addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
@@ -133,7 +141,7 @@ export async function createMainScene(
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry },
+    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -153,8 +161,11 @@ export async function createMainScene(
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const scenery = options.staticScenery && options.vegetationAssets
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const fallbackMeshes = new Set<Mesh>();
   const surfaceMaterial = new MeshBasicMaterial({ vertexColors: true });
-  const createSurface = (data: IslandSurface): Mesh => {
+  const createSurface = (data: SurfaceVisual): Mesh => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
     const colors = warm ? shadeCoast(data.positions, data.colors, lighting.direction) : data.colors;
@@ -312,6 +323,9 @@ export async function createMainScene(
     disposeCollisions();
     disposeHitboxes();
     vegetation?.dispose();
+    scenery?.dispose();
+    for (const mesh of fallbackMeshes) mesh.geometry.dispose();
+    fallbackMeshes.clear();
     scene.clear();
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
     terrain.clear();
@@ -364,12 +378,21 @@ export async function createMainScene(
     renderFrame();
     return {
       backend, renderFrame, dispose, setDebugVisibility,
-      addIslandTile(data, plantings = []) {
+      addIslandTile(data, plantings = [], placements = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
         terrain.set(mesh, data.collider);
         if (data.positions.length) terrainGroup.add(mesh);
         const plants = vegetation?.addTile(plantings);
+        const pieces = new Map<string, Mesh>();
+        for (const fallback of data.fallbacks ?? []) {
+          if (!fallback.positions.length) continue;
+          const part = createSurface(fallback);
+          pieces.set(fallback.id, part);
+          terrainGroup.add(part);
+          fallbackMeshes.add(part);
+        }
+        const staticTile = scenery?.addTile(placements, pieces);
         if (collisionLayer && data.collider) {
           const line = meshOutline(data.collider, collisionLayer.material);
           collisionLayer.tiles.set(mesh, line);
@@ -387,6 +410,12 @@ export async function createMainScene(
           mesh.geometry.dispose();
           terrain.delete(mesh);
           plants?.dispose();
+          staticTile?.dispose();
+          for (const part of pieces.values()) {
+            part.removeFromParent();
+            part.geometry.dispose();
+            fallbackMeshes.delete(part);
+          }
         } };
       },
       getGroundViewBounds() {
@@ -403,6 +432,7 @@ export async function createMainScene(
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
+        scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,

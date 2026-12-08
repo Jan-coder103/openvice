@@ -47,6 +47,7 @@ type Barrier = readonly [Point, Point];
 export interface IslandMesh {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
+  readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array }[];
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
 }
 
@@ -512,7 +513,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
 }
 
 
-type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[] };
+type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string };
 // Small original rails and posts share the same clipping as building facades.
 const dockDetails: BuildingTriangle[] = [];
 function dockBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number): void {
@@ -541,10 +542,10 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   const transform = ([x, y, z]: Vertex): Vertex => [center.x + side * x, y, center.z + side * z];
   const triangles: BuildingTriangle[] = [];
   const colors = new Map<string, number[]>();
-  emitBuilding(kind, width, depth, style, (a, b, c, hex) => {
+  emitBuilding(kind, width, depth, style, (a, b, c, hex, slot) => {
     let color = colors.get(hex);
     if (!color) { color = linearColor(hex); colors.set(hex, color); }
-    triangles.push({ verts: [transform(a), transform(b), transform(c)], color });
+    triangles.push({ verts: [transform(a), transform(b), transform(c)], color, ...(slot ? { slot: slot === 'shell' ? building.id : `${building.id}:${slot}` } : {}) });
   });
   const solids = buildingSolids(kind, style).map(({ left, right, front, back, height }) => ({
     corners: [[left, front], [right, front], [right, back], [left, back]]
@@ -582,9 +583,11 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 }
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
-export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile'): IslandMesh {
+export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile',
+  replace?: ReadonlySet<string>): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
+  const fallbacks = new Map<string, { positions: number[]; colors: number[] }>();
   const vertexIds=new Map<string,number>();
   const vertex=(v: Point,y: number) => {
     const xyz=[v.x,y,v.z].map(n=>Math.round(n*1e5)/1e5), key=xyz.join(',');
@@ -612,13 +615,19 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     indices.push(a0,b0,a1,b0,b1,a1);
   }
   const appendDetails = (triangles: readonly BuildingTriangle[]): void => {
-    for (const { verts, color } of triangles) {
+    for (const { verts, color, slot } of triangles) {
       const poly = physics ? clipTriangle(verts, bounds) : verts;
+      let target = { positions, colors: rgb };
+      if (poly.length >= 3 && slot && replace?.has(slot)) {
+        const existing = fallbacks.get(slot);
+        if (existing) target = existing;
+        else { target = { positions: [], colors: [] }; fallbacks.set(slot, target); }
+      }
       for (let i = 2; i < poly.length; i++) {
         const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
         if (!visibleTriangle(a, b, c)) continue;
-        positions.push(...a, ...b, ...c);
-        rgb.push(...color, ...color, ...color);
+        target.positions.push(...a, ...b, ...c);
+        target.colors.push(...color, ...color, ...color);
       }
     }
   };
@@ -641,6 +650,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     }
   }
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
+    ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
+      positions: new Float32Array(data.positions), colors: new Float32Array(data.colors) })) } : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
 }
 

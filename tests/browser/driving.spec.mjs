@@ -42,9 +42,11 @@ test('F027 drive the first van, protect its origin, and exit safely at the new l
   const van = state => state.driving.find(car => car.id === 'parked:6');
   const x = state => van(state).pose.position.x;
   const speed = state => Math.hypot(van(state).vx, van(state).vz);
+  expect(van(start).surface).toBe('asphalt');
   await advance(54, 'KeyW');
   const running = await snap();
   expect(speed(running)).toBeGreaterThan(3);
+  expect(van(running).surface).not.toBe(van(start).surface);
   expect(x(running)).toBeGreaterThan(x(start) + 4);
   expect(running.world.playerTile.id).not.toBe(startTile);
   expect(running.streaming.tiles.find(tile => tile.id === startTile)?.protected).toBe(true);

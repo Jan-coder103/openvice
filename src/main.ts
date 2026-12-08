@@ -19,6 +19,7 @@ import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
 import { initialDrivingState, stepDriving } from './vehicles/driving';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
+import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
@@ -109,6 +110,7 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
+    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
@@ -341,7 +343,7 @@ async function start(): Promise<void> {
         const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
           steer: Number(actions.moveRight) - Number(actions.moveLeft),
-        }, PHYSICS_STEP_SECONDS, undefined, car.tuning);
+        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning);
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
       } else if (!mounted) player.step(actions);
@@ -394,7 +396,7 @@ async function start(): Promise<void> {
         parkedHullCount: parkedHulls.size,
         interaction: { mounted: mounted?.site.id ?? null, noSafeExit },
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
-          ...physics.getDrivingVelocity(car.body) })),
+          ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position) })),
         player: { disposed: !mounted && player.getSnapshot().disposed,
           groundSurface: !mounted && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !mounted && player.getSnapshot().disposed ? null : getPlayerPose(),

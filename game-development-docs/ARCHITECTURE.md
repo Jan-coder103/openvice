@@ -271,3 +271,7 @@ Separate the stationary car collider from the terrain body but retain the same t
 ## F027 ground-plane arcade driving (R040,R056)
 
 Replace one parked hull with one planar dynamic Rapier chassis on entry. The 60 Hz handling policy consumes collision-resolved velocity and yaw, then commands the next horizontal velocity and yaw rate. Mass scales acceleration and steering response; speed and brake effort reduce turning authority, while powerful turns can induce side slip. Braking precedes reverse; chassis contact/CCD remain Rapier-owned. The original model and fallback follow the interpolated chassis. Keep a relocated car's source bay resident while it is occupied or nearby. On safe low-speed exit, freeze the same chassis at its current position; ordinary faraway tile eviction releases it and the original bay can respawn. Driving uses the existing north-up camera, no suspension, traffic or damage.
+
+## F028 surface traction (R040)
+
+Sample the existing world surface at the chassis center each fixed step, including the convex paved parking-bay footprints. Use separate longitudinal/lateral scales in the driving policy. Dirt is lower than asphalt; grass, sand and wood have provisional factors. Rapier still owns collision and water barriers. Tests compare fixed inputs at points that the actual island classifies as asphalt and dirt. Tire contact patches and tuning from owner playtests remain future refinement.

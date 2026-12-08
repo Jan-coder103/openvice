@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three/webgpu';
-import { DEFAULT_WALKING_CAMERA, getWalkingCameraPlacement } from '../src/rendering/index.ts';
+import { DEFAULT_WALKING_CAMERA, getWalkingCameraPlacement, createCameraHeading } from '../src/rendering/index.ts';
 
 // R035/R055: projection fixtures use real Three.js math without another playable world.
 test('walking camera projects north upward and east rightward across follow and resize', () => {
@@ -21,6 +21,55 @@ test('walking camera projects north upward and east rightward across follow and 
       assert.ok(center.z > -1 && center.z < 1);
     }
   }
+});
+
+test('F029 camera projects vehicle facing upward through all headings and aspect ratios', () => {
+  const target = { x: 120, y: 1, z: -35 };
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 2.8]) {
+    for (const aspect of [.6, 1, 2]) {
+      const placement = getWalkingCameraPlacement(target, DEFAULT_WALKING_CAMERA, yaw);
+      const camera = new PerspectiveCamera(DEFAULT_WALKING_CAMERA.fov, aspect, .1, 300);
+      camera.position.copy(placement.position);
+      camera.rotation.set(-DEFAULT_WALKING_CAMERA.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      const center = new Vector3(target.x, target.y, target.z).project(camera);
+      const forward = new Vector3(target.x - Math.sin(yaw), target.y, target.z - Math.cos(yaw)).project(camera);
+      assert.ok(Math.abs(center.x) < 1e-12 && Math.abs(center.y) < 1e-12);
+      assert.ok(forward.y > center.y && Math.abs(forward.x) < 1e-12);
+    }
+  }
+});
+
+test('F029 heading takes the short arc across wrap and restores exact north on foot', () => {
+  const heading = createCameraHeading();
+  for (let i = 0; i < 180; i++) heading.step(-.02, 1 / 60);
+  const before = heading.getYaw();
+  heading.step(.02, 1 / 60);
+  const after = heading.getYaw();
+  const change = Math.atan2(Math.sin(after - before), Math.cos(after - before));
+  assert.ok(change > 0 && change < .01);
+  assert.equal(heading.getYaw(0), before);
+  for (let i = 0; i < 200; i++) heading.step(null, 1 / 60);
+  assert.equal(heading.getYaw(), 0);
+  assert.throws(() => heading.step(NaN, 1 / 60));
+  assert.throws(() => heading.step(0, 0));
+  assert.throws(() => heading.getYaw(Infinity));
+});
+
+test('F029 fixed-step heading and interpolation agree at 30 and 60 rendered FPS', () => {
+  const run = cadence => {
+    const heading = createCameraHeading();
+    const result = [];
+    for (let frame = 0; frame < cadence * 4; frame++) {
+      for (let step = 0; step < 60 / cadence; step++) {
+        const tick = frame * 60 / cadence + step;
+        heading.step(tick < 120 ? 2.9 + tick / 180 : null, 1 / 60);
+      }
+      if ((frame + 1) % (cadence / 10) === 0) result.push(heading.getYaw(0));
+    }
+    return result;
+  };
+  assert.deepEqual(run(30), run(60));
 });
 
 test('walking tuning changes perspective scale and copies caller data', () => {

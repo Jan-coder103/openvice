@@ -17,6 +17,17 @@ export function projectToMinimap(point: Point, bounds: Bounds): Point {
   };
 }
 
+/** Fit the entire rotated island inside its original rectangular viewport. */
+export function minimapRotation(yaw: number, bounds: Bounds): { degrees: number; scale: number } {
+  const width = bounds.max.x - bounds.min.x, height = bounds.max.z - bounds.min.z;
+  if (!Number.isFinite(yaw) || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('Invalid minimap rotation.');
+  }
+  const cos = Math.abs(Math.cos(yaw)), sin = Math.abs(Math.sin(yaw));
+  return { degrees: yaw * 180 / Math.PI,
+    scale: Math.min(width / (width * cos + height * sin), height / (width * sin + height * cos)) };
+}
+
 /** A static image, separate from the moving marker and from the 3D renderer. */
 export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], buildings: readonly Bounds[]): string {
   const width = bounds.max.x - bounds.min.x, height = bounds.max.z - bounds.min.z;
@@ -44,19 +55,32 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   map.className = 'game-minimap';
   map.setAttribute('role', 'img');
   map.setAttribute('aria-label', 'North-up island minimap; yellow dot is your position.');
+  map.style.aspectRatio = `${bounds.max.x - bounds.min.x} / ${bounds.max.z - bounds.min.z}`;
+  const layer = document.createElement('div');
+  layer.className = 'game-minimap__layer';
   const backdrop = document.createElement('img');
   backdrop.src = image;
   backdrop.alt = '';
   const compass = document.createElement('span');
   compass.className = 'game-minimap__north';
-  compass.textContent = '▲ N';
+  const northArrow = document.createElement('span');
+  northArrow.textContent = '▲';
+  compass.append(northArrow, ' N');
   const marker = document.createElement('span');
   marker.className = 'game-minimap__player';
-  map.append(backdrop, compass, marker);
-  let lastX: number | undefined, lastZ: number | undefined;
-  const update = (position: Point) => {
-    if (position.x === lastX && position.z === lastZ) return;
-    lastX = position.x; lastZ = position.z;
+  layer.append(backdrop, marker);
+  map.append(layer, compass);
+  let lastX: number | undefined, lastZ: number | undefined, lastYaw: number | undefined, lastDriving: boolean | undefined;
+  const update = (position: Point, yaw = 0, driving = false) => {
+    if (position.x === lastX && position.z === lastZ && yaw === lastYaw && driving === lastDriving) return;
+    lastX = position.x; lastZ = position.z; lastYaw = yaw; lastDriving = driving;
+    const { degrees, scale } = minimapRotation(yaw, bounds);
+    layer.style.transform = `rotate(${degrees}deg) scale(${scale})`;
+    northArrow.style.rotate = `${degrees}deg`;
+    marker.style.setProperty('--marker-scale', String(1 / scale));
+    map.dataset.yaw = String(yaw);
+    map.dataset.mode = driving ? 'driving' : 'walking';
+    map.setAttribute('aria-label', `${driving ? 'Heading-up' : 'North-up'} island minimap; yellow dot is your position.`);
     const { x, z } = projectToMinimap(position, bounds);
     marker.style.translate = `${x * 100}% ${z * 100}%`;
   };

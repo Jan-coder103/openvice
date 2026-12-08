@@ -49,6 +49,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/index.ts | Presents opt-in scene diagnostics |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
+| src/rendering/camera.ts | Smooths shared presentation heading |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/physics/index.ts | Owns physics simulation resources |
@@ -60,7 +61,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/physics/vehicle.ts | Creates planar driving chassis |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
-| src/ui/minimap.ts | Projects island and player |
+| src/ui/minimap.ts | Projects island and heading |
 | src/ui/quality.ts | Shows graphics quality controls |
 | src/quality/index.ts | Selects adaptive graphics tiers |
 | src/style.css | Styles main world viewport |
@@ -74,7 +75,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/streaming.test.mjs | Verifies streaming collision ownership |
 | tests/world.test.mjs | Verifies world identity boundaries |
 | tests/island.test.mjs | Verifies island geometry collision |
-| tests/camera.test.mjs | Verifies walking camera projection |
+| tests/camera.test.mjs | Verifies shared camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
@@ -83,6 +84,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |
 | tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
+| tests/browser/driving-camera.spec.mjs | Verifies driving camera transitions |
 | tests/browser/vehicle-entry.spec.mjs | Verifies in-game seat transitions |
 | tests/parking.test.mjs | Verifies clear parking footprints |
 | tests/browser/parking.spec.mjs | Verifies parked vehicle residency |

@@ -34,12 +34,18 @@ test('F026 enters a nearby vacant car, pins it, and exits to a safe walking pose
   await advance(4);
   await expect(page.locator('#vehicle-hint')).toContainText('Enter vehicle');
   const before = await read();
+  expect(before.driving).toEqual([]);
+  expect(before.parkedHullCount).toBe(before.parked.length);
   await advance(4, 'KeyE', false, false);
   const mounted = await read();
   expect(mounted.interaction.mounted).toBe('parked:6');
   expect(mounted.parked.find(v => v.id === 'parked:6').occupants).toEqual({ driver: 'player' });
   expect(mounted.physics.characters).toBe(0);
-  expect(mounted.physics.colliders).toBe(before.physics.colliders - 1);
+  // F029 rotates the view on entry, legitimately changing terrain residency.
+  // Check chassis ownership rather than comparing whole-world collider totals.
+  expect(mounted.driving.map(car => car.id)).toEqual(['parked:6']);
+  expect(mounted.parkedHullCount + mounted.driving.length).toBe(mounted.parked.length);
+  expect(mounted.physics.bodies).toBe(mounted.physics.colliders);
   await advance(3, 'KeyE', true);
   await advance(12);
   const still = (await read()).player.pose.position;

@@ -1,4 +1,5 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
+export { createCameraHeading } from './camera.ts';
 import { QUALITY_SETTINGS } from '../quality/index.ts';
 import type { QualityTier } from '../quality/index';
 import type { AssetRegistry } from '../assets/index';
@@ -36,14 +37,15 @@ export interface WalkingCameraConfig {
 export function getWalkingCameraPlacement(
   target: PhysicsPose['position'],
   config: WalkingCameraConfig = DEFAULT_WALKING_CAMERA,
+  yaw = 0,
 ): { readonly position: PhysicsPose['position']; readonly target: PhysicsPose['position'] } {
-  if (![target.x, target.y, target.z, config.fov, config.pitchDegrees, config.distance].every(Number.isFinite)
+  if (![target.x, target.y, target.z, config.fov, config.pitchDegrees, config.distance, yaw].every(Number.isFinite)
     || config.fov < 10 || config.fov > 60 || config.pitchDegrees < 10 || config.pitchDegrees > 85
     || config.distance < 5 || config.distance > 150) throw new Error('Invalid walking camera configuration.');
   const pitch = config.pitchDegrees * Math.PI / 180;
-  return { target: { ...target }, position: { x: target.x,
+  return { target: { ...target }, position: { x: target.x + Math.sin(yaw) * Math.cos(pitch) * config.distance,
     y: target.y + Math.sin(pitch) * config.distance,
-    z: target.z + Math.cos(pitch) * config.distance } };
+    z: target.z + Math.cos(yaw) * Math.cos(pitch) * config.distance } };
 }
 
 interface SceneLighting {
@@ -112,7 +114,7 @@ export interface MainSceneSnapshot {
   readonly hitboxVisuals: number;
   readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
-    readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
+    readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number };
 }
 
 interface SurfaceVisual {
@@ -128,6 +130,7 @@ interface IslandSurface extends SurfaceVisual {
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean): void;
+  setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
@@ -158,11 +161,12 @@ export async function createMainScene(
   const scene = new Scene();
   scene.background = new Color(warm ? '#268d9b' : '#218c9e');
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
-  const follow = (target: PhysicsPose['position']): void => {
-    cameraPlacement = getWalkingCameraPlacement(target, cameraConfig);
+  let cameraYaw = 0;
+  const follow = (target: PhysicsPose['position'], yaw = cameraYaw): void => {
+    cameraPlacement = getWalkingCameraPlacement(target, cameraConfig, yaw);
+    cameraYaw = yaw;
     camera.position.set(cameraPlacement.position.x, cameraPlacement.position.y, cameraPlacement.position.z);
-    // Translation only: yaw and pitch remain fixed regardless of movement or frame rate.
-    camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, 0, 0);
+    camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
   const terrainGroup = new Group();
@@ -396,7 +400,7 @@ export async function createMainScene(
     };
     renderFrame();
     return {
-      backend, renderFrame, dispose, setDebugVisibility,
+      backend, renderFrame, dispose, setDebugVisibility, setCameraTarget: follow,
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -482,7 +486,7 @@ export async function createMainScene(
         hitboxVisuals: hitboxLayer?.lines.length ?? 0,
         lighting: { ...lighting, direction: { ...lighting.direction } },
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
-          target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray() } }),
+          target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };
   } catch (error: unknown) { await dispose(); throw error; }
 }

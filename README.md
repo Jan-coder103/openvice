@@ -42,9 +42,9 @@ The HTML report in ignored `playwright-report/` includes JSON attachments with b
 
 `.github/workflows/check.yml` runs clean install, typecheck, unit/integration tests, build and both browser projects on pushes and pull requests using Node 22.12.0. Reports/traces are retained as CI artifacts for 14 days. The hosted workflow must run after publication; local checks do not prove a hosted run succeeded. F004 also enforces reviewed public assets during every production build.
 
-## Walking and minimap (F019)
+## Walking, driving camera and minimap (F019/F029)
 
-Use WASD to walk. The bottom-left minimap is fixed north-up and the yellow dot marks the player’s position.
+Use WASD to walk. The bottom-left minimap is north-up on foot and the yellow dot marks your position. While driving, the camera smoothly follows the car’s facing direction and the minimap uses the same angle. Reversing keeps the car’s facing direction. Exiting smoothly restores north-up; walking controls remain W north, D east. The whole island stays visible as the minimap rotates.
 
 ## Graphics quality (F022)
 
@@ -129,7 +129,7 @@ The original marker still drops on the island, away from the boulevard. No model
 
 The view translates with the rendered player while keeping its orientation fixed. W moves north/up, D east/right; turning or moving backward does not rotate the view. Perspective defaults are a 30° vertical FOV, 55° downward pitch and 50 m target distance. These are provisional tuning values, configurable through `createMainScene`'s optional `walkingCamera: { fov, pitchDegrees, distance }`; accepted ranges are 10–60°, 10–85° and 5–150 m. There is no runtime zoom UI.
 
-Follow uses the same interpolated position as the capsule with no extra smoothing or frame-dependent lag. Resize changes aspect ratio while preserving vertical FOV and orientation. `?inspect=1` includes copied camera position, target, quaternion, FOV and aspect. Driving camera transitions remain F029; minimap remains F019.
+Follow uses the same interpolated position as the capsule with no extra smoothing or frame-dependent lag. Resize changes aspect ratio while preserving vertical FOV and orientation. `?inspect=1` includes copied camera position, target, quaternion, FOV and aspect. F029 adds smooth driving-camera and minimap orientation transitions using the same fixed-step interpolation.
 
 ## World identity (F010)
 

@@ -3,7 +3,7 @@ import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
-import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
+import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import { createDebugOverlay } from './debug/index';
 import { createProfilingView } from './profiling/index';
@@ -332,6 +332,7 @@ async function start(): Promise<void> {
     }
     let playerTile = world.getTileAt(playerSpawn);
     let waitingForCollision = false;
+    const cameraHeading = createCameraHeading();
     const clock = createFixedStepClock(() => {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
@@ -349,6 +350,7 @@ async function start(): Promise<void> {
       } else if (!mounted) player.step(actions);
       physics.step();
       if (input.takeInteract() && !overview && profileMode !== 'benchmark') interactWithVehicle();
+      cameraHeading.step(mounted ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
     });
@@ -434,7 +436,13 @@ async function start(): Promise<void> {
         scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose));
       }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted);
-      minimap?.update(pose.position);
+      minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted));
+    };
+    const prepareView = () => {
+      // Request the actual rotated view before drawing; collision remains protected
+      // independently and may backpressure the next fixed step while tiles load.
+      scene.setCameraTarget(getPlayerPose(timing.alpha).position, cameraHeading.getYaw(timing.alpha));
+      streaming.update(relevance());
     };
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
@@ -449,16 +457,16 @@ async function start(): Promise<void> {
         profiler?.startFrame();
         let physicsMs = 0;
         if (profiler?.isRecording()) {
-          profiler.measure('streaming', () => streaming.update(relevance()));
           const sampled = debugActive ? performance.now() : undefined;
           timing = profiler.measure('simulation', () => clock.advance(time));
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
+          profiler.measure('streaming', prepareView);
           profiler.measure('render', () => renderFrame(time));
         } else {
-          streaming.update(relevance());
           const sampled = debugActive ? performance.now() : undefined;
           timing = clock.advance(time);
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
+          prepareView();
           renderFrame(time);
         }
         profiler?.endFrame();

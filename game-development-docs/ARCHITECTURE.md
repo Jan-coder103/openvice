@@ -275,3 +275,12 @@ Replace one parked hull with one planar dynamic Rapier chassis on entry. The 60 
 ## F028 surface traction (R040)
 
 Sample the existing world surface at the chassis center each fixed step, including the convex paved parking-bay footprints. Use separate longitudinal/lateral scales in the driving policy. Dirt is lower than asphalt; grass, sand and wood have provisional factors. Rapier still owns collision and water barriers. Tests compare fixed inputs at points that the actual island classifies as asphalt and dirt. Tire contact patches and tuning from owner playtests remain future refinement.
+
+
+## F029 shared camera and minimap orientation (R035,R044,R055)
+
+Rendering owns a small engine-independent presentation-heading controller, re-exported through its public entry. Main advances it only after successful fixed physics steps, targeting the occupied chassis facing (including when reversing) or north on foot. Exponential smoothing at a provisional rate of 6 per second follows the shortest angular arc; previous/current headings use the existing clock interpolation. Values settle exactly at the target inside a one-microradian tolerance. The controller is session-local and resets on restart. Walking input keeps its cardinal basis throughout the visual return to north.
+
+The render adapter accepts a plain target and yaw before streaming relevance is computed, keeping pitch, FOV and distance unchanged. Fixed physics steps still require protected collision before advancing; current-frame rotated camera bounds then request terrain before drawing. There is one bounded streaming update per frame. Rendering and minimap consume the same interpolated yaw and actor position. No Three.js or Rapier handle crosses a boundary.
+
+The minimap rotates its existing image and marker together in metric aspect, scaling the complete island to fit its original rectangular viewport at every angle. The north indicator turns with the displayed heading; the accessibility label identifies walking/driving mode. It remains a cached static SVG with DOM transforms, without another 3D renderer. Smoothing rate and retaining chassis facing in reverse are provisional F029 tuning, recorded in D-060.

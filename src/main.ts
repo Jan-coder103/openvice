@@ -1,5 +1,6 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
+import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
@@ -668,6 +669,8 @@ async function start(): Promise<void> {
   });
   try {
     assets = await loadAssetRegistry();
+    const props = createPropRegistry(assets);
+    host.dataset.propDefinitions = String(props.definitions.length);
     const versions = await initializeApplication({
       checkRendering: checkRenderingDependency,
       initializePhysics: initializePhysicsDependency,

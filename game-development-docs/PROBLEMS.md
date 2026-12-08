@@ -17,3 +17,5 @@ Phase 0 bootstrap, boundary, asset and browser checks pass; WebGPU host limitati
 | P-011 | Medium | F001 production build warns about a 5,172.16 kB JS chunk (1,898.77 kB gzip), remeasured after F011 including embedded Rapier WASM; reproduction: `npm ci` then `npm run build`; expected later measured startup budget, actual large-chunk warning | Owner: next rendering/physics integration; inspect src/main.ts and package.json loading strategy during F005/F006 (reviewed, unchanged), measure cold startup before choosing code splitting or external WASM; verify build and browser initialization after changes | Open |
 
 For actual defects add reproduction, expected/actual behavior, relevant paths, owner and verification criteria. Close only with evidence; retain history in Git.
+
+F032 catalog masses, collider dimensions and activation impulses are provisional authored data. F033 must fit and verify each placed collider in the main world before enabling impacts (D-063); no new runtime defect was observed.

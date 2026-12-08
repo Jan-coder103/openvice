@@ -36,6 +36,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 
 | Path | Four-word purpose |
 |---|---|
+| src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
@@ -82,6 +83,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/camera.test.mjs | Verifies shared camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
+| tests/props.test.mjs | Verifies prop metadata contracts |
+| tests/browser/props.spec.mjs | Verifies runtime registry initialization |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
 | tests/vehicle-entry.test.mjs | Verifies safe vehicle exits |
 | tests/boating.test.mjs | Verifies boating and docking |

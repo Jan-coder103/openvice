@@ -675,3 +675,33 @@ test('F017 the harbor dock is walkable across tiles and its end rail stops the p
   expect(end.player.pose.position.y).toBeGreaterThan(.86);
   expect(end.streaming.waitingForCollision).toBe(false);
 });
+
+test('F018 the warm island sun is stable across reload and can be compared at the same harbor camera', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 900, height: 680 });
+  const harbor = '/?inspect=1&backend=webgl2&start=dock';
+  const inspect = async () => {
+    await requireMainScene(page, testInfo);
+    const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+    await expect.poll(async () => (await read()).frames).toBeGreaterThan(2);
+    return read();
+  };
+  await page.goto(harbor);
+  const warm = await inspect();
+  expect(warm.lighting.mode).toBe('warm');
+  expect(warm.lighting.elevationDegrees).toBe(22);
+  expect(warm.lighting.direction.x).toBeLessThan(0);
+  expect(warm.lighting.direction.z).toBeGreaterThan(0);
+  await page.reload();
+  const reloaded = await inspect();
+  expect(reloaded.lighting).toEqual(warm.lighting);
+  const warmImage = await page.locator('#world-view canvas').screenshot();
+  await page.goto(harbor + '&lighting=neutral');
+  const neutral = await inspect();
+  expect(neutral.lighting.mode).toBe('neutral');
+  expect(neutral.camera.position.x).toBe(warm.camera.position.x);
+  expect(neutral.camera.position.z).toBe(warm.camera.position.z);
+  expect(neutral.drawCalls).toBe(warm.drawCalls);
+  const neutralImage = await page.locator('#world-view canvas').screenshot();
+  expect(createHash('sha256').update(warmImage).digest('hex'))
+    .not.toBe(createHash('sha256').update(neutralImage).digest('hex'));
+});

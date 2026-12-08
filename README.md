@@ -148,10 +148,12 @@ The JSON records the requested and actual backend, WebGPU availability, availabl
 
 The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome comparison is deferred by the owner (D-045/P-002). See PROGRESS.md for measured values and the renderer-string limitation.
 
-## First island layout (F014–F017)
+## First island layout (F014–F018)
 
 The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. Swimming, boat access, transport and traffic are later work.
 
 Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.
 
 Use `/?inspect=1&start=quay` for the sidewalk connection, `/?inspect=1&start=crossing` for the curved boulevard junction, and `start=supermarket`, `start=fuel-station` or `start=marina` with inspection enabled to review the individual landmarks. Inspection reports the current ground surface under the walking capsule.
+
+The island uses a fixed warm southwest sun. To compare the dock scene against neutral lighting, use `/?inspect=1&start=dock&lighting=neutral`. The neutral mode is for inspection only. No time-of-day cycle or dynamic shadow pass is enabled.

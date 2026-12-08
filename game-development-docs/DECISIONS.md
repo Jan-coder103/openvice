@@ -88,3 +88,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-048 (F016; R011,R036,R057,R058): the authored gas station, supermarket and marina office reserve their lots before fixed-seed homes and shops are placed. Keep the approved road and harbor geometry. Generate original exterior triangles and matching at-grade solids inside the existing streamed cells; no new model redistribution or interior behavior. Inspect the same world from named pedestrian starts.
 
 - D-049 (F017; R004,R036,R041,R057): make a flush walking connection from the existing quay to a timber T-dock. Preserve original coast limits elsewhere; a continuous rail contains walking until swimming and boat access are implemented. Use original geometry and flat beach collision rather than changing the approved island footprint.
+
+- D-050 (F018; R003,R019,R043): use static 22-degree southwest lighting for the main island. Apply warm direct and cool fill color once per streamed triangle and reuse the resulting vertex colors; share the sun direction with actors. Keep neutral lighting as an inspection-only comparison. Defer shadows and runtime time-of-day changes.

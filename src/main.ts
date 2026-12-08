@@ -50,6 +50,7 @@ async function start(): Promise<void> {
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
+      neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });

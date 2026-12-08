@@ -221,3 +221,7 @@ F016 adds fixed-ID landmark lots and a fixed-seed neighborhood. Layout rejects p
 ## F017 coastal access
 
 Visual shelves and damp sand follow the authored shoreline. The timber dock uses the existing tile mesh and support plane; rail edges replace the shoreline barrier only across the dock entrance. All other water stays non-walkable. The revised exterior keeps its existing 20 m tile size, roads and landmarks.
+
+## F018 fixed island lighting
+
+The rendering adapter selects a fixed low southwest sun per scene. It shades each tile's existing vertex colors once from triangle orientation, preserving the shared material, geometry ownership and draw count. Actor lights use the same direction. This keeps the visual grade deterministic and avoids a new shadow pass; dynamic shadows and time-of-day changes remain separate features.

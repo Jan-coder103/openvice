@@ -52,6 +52,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
+| src/vehicles/index.ts | Owns shared vehicle state |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/ui/minimap.ts | Projects island and player |
@@ -71,6 +72,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/camera.test.mjs | Verifies walking camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
+| tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
 | tests/input.test.mjs | Verifies action keyboard ownership |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |

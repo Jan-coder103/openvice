@@ -98,3 +98,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-053 (F022; R021,R059): use three graphics tiers and a manual override; default to Auto in ordinary gameplay. Shedding detail affects only explicitly cosmetic instances, followed by 75% drawing-buffer scale. Use foreground cadence hysteresis and backoff with unchanged simulation and collision; pin benchmark quality and report the active preset. Treat software-rendered comparisons and scripted cadence as functional checks only.
 
 - D-054 (F023; R002,R022,R045,R058): use a small deterministic and cosmetic bottle/cup population, gated by camera relevance, speed and the active quality tier. Keep asset use within the approved registry and never create litter bodies.
+
+- D-055 (F024; R007,R008,R041): share engine-independent configuration, seat occupancy and lifecycle between future land, water and air strategies. No entry or actual movement strategy is introduced.

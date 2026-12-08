@@ -255,3 +255,7 @@ Only explicitly optional F066 detail (beach chairs, bench and catch crate) is hi
 ## F023 nearby ambient litter (R002,R022,R045,R058)
 
 Select deterministic bottle and cup sites near shore and developed land, excluding solid scenery and vegetation. A bounded set is admitted only inside camera ground relevance and close to the player. Separate admission and retention distances avoid churn; speed hysteresis postpones new items while continuing to reclaim out-of-view ones. Balanced and Low remove optional details. A separate scene-local cache holds the two approved models; removing a site frees its instance, and stop aborts and releases the cache. Litter never modifies terrain, paths or colliders.
+
+## F024 common vehicle state (R007,R008,R041)
+
+Vehicle definitions specify medium, registered model ID, metre dimensions and seats. Resident state owns a plain pose and seat occupants without holding Three.js or Rapier objects. Unknown or double assignments are rejected, ordinary release refuses an occupied vehicle, and final disposal may clear it. Consumers must protect occupied vehicles from streaming eviction before enabling entry; F025 contains only unoccupied static vehicles.

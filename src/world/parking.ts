@@ -5,12 +5,12 @@ import type { Bounds } from './island.ts';
 import type { VehicleDefinition, VehiclePose } from '../vehicles/index.ts';
 
 const seats = [{ id: 'driver', role: 'driver' }, { id: 'passenger', role: 'passenger' }] as const;
-const cars = [
+export const LAND_CARS = [
   { id: 'minivan', medium: 'land', model: 'family-minivan-924de0', size: [2.415, 1.84, 5], seats },
   { id: 'pickup', medium: 'land', model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6], seats },
   { id: 'delivery-van', medium: 'land', model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6], seats },
 ] as const satisfies readonly VehicleDefinition<'land'>[];
-type Car = typeof cars[number];
+type Car = typeof LAND_CARS[number];
 export type ParkingModel = Car['model'];
 type Point = { readonly x: number; readonly z: number };
 export interface ParkingSite {
@@ -49,7 +49,7 @@ export function createParkingPlan(seed: string) {
   const scenery = createSceneryPlan(seed);
   const sites: ParkingSite[] = [];
   for (const [region, anchor] of [-333,-294,-79,83,195,216,240,266,300,326].entries()) {
-    const definition = cars[region % cars.length]!;
+    const definition = LAND_CARS[region % LAND_CARS.length]!;
     const [width, , length] = definition.size.map(d => d * scale);
     const halfWidth = width! / 2, halfLength = length! / 2;
     search: for (const offset of [0,-2,2,-4,4,-6,6,-8,8,10,-10]) {

@@ -1,6 +1,6 @@
 # Feature roadmap — v0.2
 
-Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F009/F010/F011/F012/F013/F014/F015/F016/F017/F018/F019/F020/F021/F022/F023/F024/F025/F026/F027/F028/F029/F030/F031/F032/F033/F034/F065/F066 are verified; F013's current owner-approved baseline uses Firefox, with Chrome deferred per D-045/P-002. See PROGRESS.md for actual evidence and limitations. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
+Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F009/F010/F011/F012/F013/F014/F015/F016/F017/F018/F019/F020/F021/F022/F023/F024/F025/F026/F027/F028/F029/F030/F031/F032/F033/F034/F035/F036/F065/F066 are verified; F013's current owner-approved baseline uses Firefox, with Chrome deferred per D-045/P-002. See PROGRESS.md for actual evidence and limitations. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
 
 | Status | ID | Phase | Feature | Requirements | Acceptance check |
 |---|---|---|---|---|---|
@@ -40,8 +40,8 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F032 | 4 | Interactive prop registry | R002,R049 | Register supplied street lights, fences and bins by asset ID, with separately authored collider and physical attributes for F033. |
 | [x] | F033 | 4 | Knockable lights fences and bins | R049,R056 | Vehicle impacts activate suitable physics props. |
 | [x] | F034 | 4 | Transient prop reset and cleanup | R042,R050 | Offscreen unload and return restores ordinary props without pop-in. |
-| [ ] | F035 | 5 | Traffic lane graph | R013 | Routes connect across tile boundaries. |
-| [ ] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes and despawns beyond relevance. |
+| [x] | F035 | 5 | Traffic lane graph | R013 | Routes connect across tile boundaries. |
+| [x] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes and despawns beyond relevance. |
 | [ ] | F037 | 5 | Traffic intersection behavior | R013 | Benchmark route avoids routine deadlocks. |
 | [ ] | F038 | 5 | NPC navigation and population | R002,R014,R051 | Pedestrians spawn locally and navigate sidewalks; use the registered suburban resident as an initial presentation model where suitable, subject to owner approval of scope. |
 | [ ] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approves activity scope before implementation; retain phone/jog/bench candidates. |

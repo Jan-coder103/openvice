@@ -166,7 +166,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
     },
     moveVehicle(id: string, transform: Transform): void {
       const entry = entries.get(id);
-      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:')) return;
+      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:')) return;
       const before = entry.transform;
       if (before && before.yaw === transform.yaw && before.position.every((n, i) => n === transform.position[i])) return;
       entry.transform = transform;

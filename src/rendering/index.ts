@@ -1,7 +1,7 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import type { AssetRegistry } from '../assets/index';
 import type { Planting } from '../world/vegetation';
-import { createVegetationLayer } from './vegetation.ts';
+import { createVegetationLayer, emptyVegetationSnapshot } from './vegetation.ts';
 import type { VegetationSnapshot } from './vegetation.ts';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
@@ -402,7 +402,7 @@ export async function createMainScene(
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
-        vegetation: vegetation?.snapshot() ?? { models: {}, instances: {} },
+        vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,

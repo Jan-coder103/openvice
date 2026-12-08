@@ -1,49 +1,105 @@
-import { Group } from 'three/webgpu';
-import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Object3D } from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
 import type { Planting, VegetationModelId } from '../world/vegetation';
 
-function disposeTemplate(template: Object3D): void {
-  const geometries = new Set<BufferGeometry>();
-  const materials = new Set<Material>();
+type Part = { readonly geometry: BufferGeometry; readonly material: Material | Material[]; readonly matrix: Matrix4 };
+
+function staticParts(template: Object3D): Part[] {
+  template.updateMatrixWorld(true);
+  const parts: Part[] = [];
   template.traverse(object => {
     const mesh = object as Mesh;
-    if (!mesh.isMesh) return;
-    geometries.add(mesh.geometry);
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    if (mesh.isMesh) parts.push({
+      geometry: mesh.geometry, material: mesh.material, matrix: mesh.matrixWorld.clone(),
+    });
   });
-  geometries.forEach(geometry => geometry.dispose());
-  materials.forEach(material => material.dispose());
+  return parts;
+}
+
+// The supplied palm's trunk/leaves and coconuts use the same material and
+// vertex layout. Bake their immutable local transforms once, not per tile.
+function combineParts(parts: Part[]): Part[] {
+  const first = parts[0];
+  if (!first || parts.length < 2 || Array.isArray(first.material)
+    || parts.some(part => part.material !== first.material)) return parts;
+  const copies = parts.map(part => part.geometry.clone().applyMatrix4(part.matrix));
+  const merged = mergeGeometries(copies);
+  copies.forEach(geometry => geometry.dispose());
+  if (!merged) return parts;
+  new Set(parts.map(part => part.geometry)).forEach(geometry => geometry.dispose());
+  return [{ geometry: merged, material: first.material, matrix: new Matrix4() }];
+}
+
+function disposeParts(parts: readonly Part[]): void {
+  new Set(parts.map(part => part.geometry)).forEach(geometry => geometry.dispose());
+  new Set(parts.flatMap(part => part.material)).forEach(material => material.dispose());
 }
 
 export interface VegetationSnapshot {
   readonly models: Readonly<Partial<Record<VegetationModelId, 'loading' | 'ready' | 'unavailable'>>>;
   readonly instances: Readonly<Partial<Record<VegetationModelId, number>>>;
+  readonly batches: number;
+  readonly cachedPrimitives: number;
+  readonly instanceBufferBytes: number;
 }
 
-/** F020 keeps cosmetic downloads out of the terrain/physics critical path. */
+export const emptyVegetationSnapshot: VegetationSnapshot = {
+  models: {}, instances: {}, batches: 0, cachedPrimitives: 0, instanceBufferBytes: 0,
+};
+
+/** The three registered static variants own shared primitives; each tile owns only batches. */
 export function createVegetationLayer(parent: Object3D, registry: AssetRegistry) {
-  type Model = { state: 'loading' | 'ready' | 'unavailable'; template?: Object3D };
-  type Tile = { group: Group; plantings: readonly Planting[]; counts: Partial<Record<VegetationModelId, number>> };
+  type Model = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
+  type Tile = {
+    group: Group;
+    sites: Map<VegetationModelId, Planting[]>;
+    batches: Map<VegetationModelId, InstancedMesh[]>;
+  };
   const models = new Map<VegetationModelId, Model>();
   const tiles = new Set<Tile>();
   const requests = new AbortController();
-  const attach = (tile: Tile, plant: Planting, template: Object3D): void => {
-    const instance = template.clone(true);
-    instance.position.set(plant.origin.x, .012, plant.origin.z);
-    instance.rotation.y = plant.yaw;
-    instance.scale.setScalar(plant.scale);
-    tile.group.add(instance);
-    tile.counts[plant.model] = (tile.counts[plant.model] ?? 0) + 1;
-  };
+  const placement = new Object3D(), matrix = new Matrix4();
+
+  function attach(tile: Tile, id: VegetationModelId, parts: readonly Part[]): void {
+    const sites = tile.sites.get(id);
+    if (!sites?.length) return;
+    const batches = parts.map(part => {
+      const mesh = new InstancedMesh(part.geometry, part.material, sites.length);
+      sites.forEach((site, i) => {
+        placement.position.set(site.origin.x, .012, site.origin.z);
+        placement.rotation.y = site.yaw;
+        placement.scale.setScalar(site.scale);
+        placement.updateMatrix();
+        mesh.setMatrixAt(i, matrix.multiplyMatrices(placement.matrix, part.matrix));
+      });
+      // Cull per tile and primitive, using the full transformed canopies.
+      // Instance transforms are immutable for this tile after upload.
+      mesh.computeBoundingSphere();
+      tile.group.add(mesh);
+      return mesh;
+    });
+    tile.batches.set(id, batches);
+  }
+
+  function remove(tile: Tile): void {
+    tile.group.removeFromParent();
+    for (const batches of tile.batches.values()) {
+      for (const mesh of batches) mesh.dispose();
+    }
+    tile.group.clear();
+    tile.batches.clear();
+    tile.sites.clear();
+  }
 
   function load(id: VegetationModelId): Model {
     const existing = models.get(id);
     if (existing) return existing;
     const model: Model = { state: 'loading' };
     models.set(id, model);
-    // F020 uses just three reviewed static, untextured models. Sharing each
-    // decoded source within the session establishes clear disposal ownership.
+    // F020's closed set of three static, untextured models bounds this
+    // scene-local cache even when walking far away and back.
     void (async () => {
       try {
         if (registry.getModel(id).category !== 'vegetation') throw new Error('Invalid vegetation category.');
@@ -55,12 +111,13 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
         const bytes = await response.arrayBuffer();
         if (requests.signal.aborted) return;
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
-        if (requests.signal.aborted) { disposeTemplate(scene); return; }
-        model.template = scene;
+        const source = staticParts(scene);
+        if (requests.signal.aborted) { disposeParts(source); return; }
+        const parts = combineParts(source);
+        if (!parts.length) throw new Error('Empty vegetation model.');
+        model.parts = parts;
+        for (const tile of tiles) attach(tile, id, parts);
         model.state = 'ready';
-        for (const tile of tiles) {
-          for (const plant of tile.plantings) if (plant.model === id) attach(tile, plant, scene);
-        }
       } catch {
         // Missing/malformed decoration leaves the native grass and terrain
         // intact. Do not retry on every streamed tile or stop the scene.
@@ -73,32 +130,40 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
   return {
     addTile(plantings: readonly Planting[]) {
       if (!plantings.length || requests.signal.aborted) return { dispose() {} };
-      const tile: Tile = { group: new Group(), plantings, counts: {} };
+      const tile: Tile = { group: new Group(), sites: new Map(), batches: new Map() };
+      for (const site of plantings) {
+        const list = tile.sites.get(site.model);
+        if (list) list.push(site);
+        else tile.sites.set(site.model, [site]);
+      }
       parent.add(tile.group);
       tiles.add(tile);
-      for (const plant of plantings) {
-        const { template } = load(plant.model);
-        if (template) attach(tile, plant, template);
+      for (const id of tile.sites.keys()) {
+        const { parts } = load(id);
+        if (parts) attach(tile, id, parts);
       }
-      return { dispose() {
-        if (tiles.delete(tile)) tile.group.removeFromParent();
-      } };
+      return { dispose() { if (tiles.delete(tile)) remove(tile); } };
     },
     snapshot(): VegetationSnapshot {
       const instances: Partial<Record<VegetationModelId, number>> = {};
+      let batches = 0, instanceBufferBytes = 0, cachedPrimitives = 0;
       for (const tile of tiles) {
-        for (const [id, count] of Object.entries(tile.counts) as [VegetationModelId, number][]) {
-          instances[id] = (instances[id] ?? 0) + count;
+        for (const [id, meshes] of tile.batches) {
+          instances[id] = (instances[id] ?? 0) + meshes[0]!.count;
+          batches += meshes.length;
+          for (const mesh of meshes) instanceBufferBytes += mesh.instanceMatrix.array.byteLength;
         }
       }
-      return { models: Object.fromEntries([...models].map(([id, model]) => [id, model.state])), instances };
+      for (const model of models.values()) cachedPrimitives += model.parts?.length ?? 0;
+      return { models: Object.fromEntries([...models].map(([id, model]) => [id, model.state])),
+        instances, batches, cachedPrimitives, instanceBufferBytes };
     },
     dispose(): void {
       if (requests.signal.aborted) return;
       requests.abort();
-      for (const tile of tiles) tile.group.removeFromParent();
+      for (const tile of tiles) remove(tile);
       tiles.clear();
-      for (const { template } of models.values()) if (template) disposeTemplate(template);
+      for (const { parts } of models.values()) if (parts) disposeParts(parts);
       models.clear();
     },
   };

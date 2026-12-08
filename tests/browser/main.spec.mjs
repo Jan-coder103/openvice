@@ -235,7 +235,20 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   await page.evaluate(() => window.releaseAdapter());
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
   await expect(page.locator('canvas')).toHaveCount(0);
-  const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  // A deliberately rejected WebGPU adapter falls back to WebGL 2. On
+  // graphics-less hosts there is no session to publish or dispose, so waiting
+  // for diagnostics would time out despite a successful cancellation.
+  const hasFallback = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
+  });
+  const diagnostics = page.locator('#scene-diagnostics');
+  if (!hasFallback) {
+    await expect(diagnostics).toHaveCount(0);
+    return;
+  }
+  const snapshot = await diagnostics.evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
   expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 5, disposed: true, playerTile: null });

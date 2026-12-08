@@ -1,6 +1,6 @@
 # Feature roadmap — v0.2
 
-Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F009/F010/F011/F012/F013/F014/F015/F016/F065 are verified; F013's current owner-approved baseline uses Firefox, with Chrome deferred per D-045/P-002. See PROGRESS.md for actual evidence and limitations. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
+Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F009/F010/F011/F012/F013/F014/F015/F016/F017/F018/F065 are verified; F013's current owner-approved baseline uses Firefox, with Chrome deferred per D-045/P-002. See PROGRESS.md for actual evidence and limitations. IDs are permanent; new entries receive new IDs even if inserted earlier. Table order is execution order, not ID magnitude. Default dependency: preceding unfinished entry; explicit deviations require owner approval. Phases and task granularity are proposed, not a deadline or fixed feature count. Before starting, agent presents next feature, affected paths, dependencies and verification plan; wait for explicit approval. Use `[ ]` pending, `[~]` in progress, `[!]` blocked, `[x]` verified complete. Never erase completed rows; link evidence in PROGRESS.md or Git. Blocked work is logged and not silently skipped. Broad features may be split into linked child tasks. Preserve all requirements.
 
 | Status | ID | Phase | Feature | Requirements | Acceptance check |
 |---|---|---|---|---|---|
@@ -21,8 +21,8 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F014 | 2 | Island layout and bridges | R004,R011,R033,R036,R057,R058 | Designed roads connect across tiles on approximately 800 m Florida Keys island; both bridge approaches and harbor quay safe; owner-reviewed layout feedback applied. |
 | [x] | F015 | 2 | Roads sidewalks and surface types | R036,R040 | Asphalt and dirt identified consistently across tiles. |
 | [x] | F016 | 2 | Buildings and recognizable landmarks | R011,R036,R057,R058 | Designed gas station, supermarket and marina recur; fixed-seed placement yields at least 20 residential houses and several small shops without overlaps. |
-| [ ] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041,R057 | Florida Keys coast, beaches and usable dock exist; walking-only boundary safe. |
-| [ ] | F018 | 2 | Fixed warm directional lighting | R003,R019,R043 | Colorful low-angle lighting stable across reload. |
+| [x] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041,R057 | Florida Keys coast, beaches and usable dock exist; walking-only boundary safe. |
+| [x] | F018 | 2 | Fixed warm directional lighting | R003,R019,R043 | Colorful low-angle lighting stable across reload. |
 | [ ] | F019 | 2 | Bottom-left minimap | R044 | Position and north-up map agree with world coordinates. |
 | [ ] | F020 | 3 | Seeded trees and bushes | R012,R033,R057,R058 | Fixed-seed gardens, palms, trees and bushes follow placement rules and reproduce across reloads. |
 | [ ] | F021 | 3 | Instancing culling and resource cache | R005,R016,R059 | Repeated route shows bounded resource counts. |

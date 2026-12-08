@@ -8,7 +8,7 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, buildIslandMesh, DISTRICT_BUILDINGS, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
 import './style.css';
 
@@ -23,7 +23,7 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 4,
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 5,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
@@ -34,6 +34,8 @@ async function start(): Promise<void> {
       y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
   } else if (inspectionStart === 'harbor') {
     playerSpawn = HARBOR.inspectionSpawn;
+  } else if (inspectionStart === 'dock') {
+    playerSpawn = DOCK_SPAWN;
   } else if (inspectionStart === 'quay') {
     const x = HARBOR.innerEast;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
@@ -48,6 +50,7 @@ async function start(): Promise<void> {
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
+      neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });

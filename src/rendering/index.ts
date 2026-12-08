@@ -37,6 +37,53 @@ export function getWalkingCameraPlacement(
     z: target.z + Math.cos(pitch) * config.distance } };
 }
 
+interface SceneLighting {
+  readonly mode: 'neutral' | 'warm';
+  readonly elevationDegrees: number;
+  readonly direction: PhysicsPose['position'];
+}
+
+const COAST_SUN_ELEVATION = 22;
+const coastSunAngle = COAST_SUN_ELEVATION * Math.PI / 180;
+const LIGHTING = {
+  neutral: {
+    mode: 'neutral', elevationDegrees: Math.atan2(30, Math.hypot(15, 10)) * 180 / Math.PI,
+    direction: { x: 15 / 35, y: 30 / 35, z: 10 / 35 },
+  },
+  warm: {
+    mode: 'warm', elevationDegrees: COAST_SUN_ELEVATION,
+    direction: { x: -Math.cos(coastSunAngle) * Math.SQRT1_2, y: Math.sin(coastSunAngle),
+      z: Math.cos(coastSunAngle) * Math.SQRT1_2 },
+  },
+} as const satisfies Record<SceneLighting['mode'], SceneLighting>;
+
+/** Shade immutable world triangles during tile creation; keep one material and one draw per tile. */
+function shadeCoast(positions: Float32Array, colors: Float32Array, sun: PhysicsPose['position']): Float32Array {
+  const result = colors.slice();
+  for (let i = 0; i + 8 < positions.length; i += 9) {
+    const ax = positions[i + 3]! - positions[i]!, ay = positions[i + 4]! - positions[i + 1]!,
+      az = positions[i + 5]! - positions[i + 2]!;
+    const bx = positions[i + 6]! - positions[i]!, by = positions[i + 7]! - positions[i + 1]!,
+      bz = positions[i + 8]! - positions[i + 2]!;
+    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+    const length = Math.hypot(x, y, z);
+    if (length === 0) continue;
+    const facing = Math.max(0, Math.min(1, (x * sun.x + y * sun.y + z * sun.z) / length));
+    // Cool indirect fill and warm direct sun work in linear color space. A
+    // weaker grade on below-grade water keeps shoreline and channel readable.
+    const blend = positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0 ? 0.35 : 1;
+    const red = 1 + blend * (0.72 + 1.36 * facing - 1);
+    const green = 1 + blend * (0.74 + 0.89 * facing - 1);
+    const blue = 1 + blend * (0.78 + 0.34 * facing - 1);
+    for (let j = i; j < i + 9; j += 3) {
+      result[j] = result[j]! * red;
+      result[j + 1] = result[j + 1]! * green;
+      result[j + 2] = result[j + 2]! * blue;
+    }
+  }
+  return result;
+}
+
 export interface MainSceneSnapshot {
   readonly backend: 'webgpu' | 'webgl2';
   readonly frames: number;
@@ -50,6 +97,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
+  readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[] };
 }
@@ -78,13 +126,16 @@ export async function createMainScene(
     readonly obstacles?: readonly SceneBox[];
     readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
+    readonly neutralLighting?: boolean;
     readonly overview?: IslandSurface },
 ): Promise<MainScene> {
+  const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
+  const warm = lighting.mode === 'warm';
   const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
-  scene.background = new Color('#218c9e');
+  scene.background = new Color(warm ? '#268d9b' : '#218c9e');
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
   const follow = (target: PhysicsPose['position']): void => {
     cameraPlacement = getWalkingCameraPlacement(target, cameraConfig);
@@ -99,7 +150,8 @@ export async function createMainScene(
   const createSurface = (data: IslandSurface): Mesh => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
-    geometry.setAttribute('color', new BufferAttribute(data.colors, 3));
+    const colors = warm ? shadeCoast(data.positions, data.colors, lighting.direction) : data.colors;
+    geometry.setAttribute('color', new BufferAttribute(colors, 3));
     return new Mesh(geometry, surfaceMaterial);
   };
   const overviewMesh = options.overview ? createSurface(options.overview) : undefined;
@@ -115,10 +167,11 @@ export async function createMainScene(
   const markerMaterial = new MeshStandardMaterial({ color: '#ed9279', roughness: 0.8 });
   const marker = new Mesh(markerGeometry, markerMaterial);
   marker.position.y = 8;
-  const sun = new DirectionalLight(0xffffff, 2);
-  sun.position.set(15, 30, 10);
+  const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
+  sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   marker.visible = !overviewMesh;
-  scene.add(marker, sun, new HemisphereLight(0xe4f6ff, 0x51684d, 2));
+  scene.add(marker, sun, new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff,
+    warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2));
   const obstacleGeometry = new BoxGeometry(1, 1, 1);
   const obstacleMaterial = new MeshStandardMaterial({ color: '#b5a58b', roughness: 1 });
   for (const box of options.obstacles ?? []) {
@@ -343,6 +396,7 @@ export async function createMainScene(
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer?.lines.length ?? 0,
+        lighting: { ...lighting, direction: { ...lighting.direction } },
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray() } }),
     };

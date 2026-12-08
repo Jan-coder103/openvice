@@ -16,6 +16,10 @@ export const HARBOR = {
   mouthWest: 286, innerWest: 296, innerEast: 319, mouthEast: 333,
   depth: 32, inspectionSpawn: { x: 307, y: 0.92, z: -198 },
 } as const;
+export const DOCK = {
+  west: 310.5, east: 316.5, headWest: 307.5, headEast: 319.5,
+  tip: -238.5, shoulder: -233.2, center: 313.5,
+} as const;
 export const TOWN = { west: 175, east: 347 } as const;
 
 type Section = readonly [x: number, spine: number, bay: number, ocean: number, beach: number];
@@ -31,7 +35,9 @@ export const ISLAND_SECTIONS: readonly Section[] = [
 ];
 
 const palette = {
-  land: '#93b177', beach: '#e8cea0', shallows: '#5dc2be', road: '#525c62',
+  land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
+  shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
+  timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
   approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
@@ -115,16 +121,52 @@ const spine = (x: number) => sampleIsland(x).spine;
 const offset = (center: (x: number) => number, d: number) => (x: number) => center(x) + d;
 strip(-400,400,bay,ocean,'land',0,true);
 strip(-400,400,(x)=>ocean(x)-sampleIsland(x).beach,ocean,'beach',0.009);
-strip(-400,400,offset(bay,-11),bay,'shallows',-0.13);
-strip(-400,400,ocean,offset(ocean,16),'shallows',-0.13);
+strip(-400,400,offset(ocean,-1.7),ocean,'wetSand',0.012);
+strip(-400,400,offset(bay,-14),bay,'shelf',-0.15);
+strip(-400,400,ocean,offset(ocean,19),'shelf',-0.15);
+strip(-400,400,offset(bay,-6),bay,'shallows',-0.13);
+strip(-400,400,ocean,offset(ocean,7),'shallows',-0.13);
+for (let x = -377; x < 384; x += 13 + Math.floor(4 * (1 + Math.sin(x)))) {
+  const offsetFromBeach = 1.8 + 4 * (0.5 + 0.5 * Math.sin(x * 0.31));
+  const crest = offset(ocean, offsetFromBeach);
+  strip(x, x + 3 + 5 * (0.5 + 0.5 * Math.cos(x)), crest, offset(crest, 0.19), 'ripple', -0.115);
+}
+
 strip(-210,269,offset(bay,2),(x)=>lerp(bay(x),spine(x),0.18),'bay',0.011);
 strip(HARBOR.mouthWest,HARBOR.mouthEast,
   x => sampleIsland(x).uncutBay - 3, bay,'harborWater',-0.09);
 strip(HARBOR.mouthWest,HARBOR.mouthEast,bay,offset(bay,QUAY_WIDTH),'quay',0.035);
-for (let i=1;i<sectionEdges.length;i++) {
-  const a=sectionEdges[i-1]!, b=sectionEdges[i]!;
-  for (const coast of [bay,ocean]) barriers.push([p(a,coast(a)),p(b,coast(b))]);
+const { west: dockWest, east: dockEast, headWest, headEast, tip, shoulder } = DOCK;
+// Only the pier's mouth opens the existing shore barrier. The deck takes over
+// support and containment from the same boundary, including through tile seams.
+const shoreEdges = [...sectionEdges, dockWest, dockEast].sort((a,b) => a - b);
+for (let i = 1; i < shoreEdges.length; i++) {
+  const a = shoreEdges[i - 1]!, b = shoreEdges[i]!;
+  if (a !== dockWest || b !== dockEast) barriers.push([p(a,bay(a)),p(b,bay(b))]);
+  barriers.push([p(a,ocean(a)),p(b,ocean(b))]);
 }
+strip(dockWest, dockEast, () => shoulder, bay, 'timber', .058, true);
+rect(headWest, headEast, tip, shoulder, 'timber', .058, true);
+for (let z = tip + .36; z < shoulder; z += .44) rect(headWest, headEast, z, z + .025, 'timberSeam', .064);
+for (let z = shoulder + .38; z < Math.min(bay(dockWest), bay(dockEast)); z += .44) {
+  rect(dockWest, dockEast, z, z + .025, 'timberSeam', .064);
+}
+for (const [x, z, length] of [[298,-244,4.2],[299,-228,3.8],[307,-246,5.3],
+  [319,-242,4.2],[322,-232,4.2],[297,-236,3.3],[320,-225,3.1]] as const) {
+  rect(x, x + length, z, z + .16, 'harborRipple', -.078);
+}
+const dockEdges: readonly Barrier[] = [
+  [p(dockWest,bay(dockWest)),p(dockWest,shoulder)],
+  [p(dockWest,shoulder),p(headWest,shoulder)],
+  [p(headWest,shoulder),p(headWest,tip)],
+  [p(headWest,tip),p(headEast,tip)],
+  [p(headEast,tip),p(headEast,shoulder)],
+  [p(headEast,shoulder),p(dockEast,shoulder)],
+  [p(dockEast,shoulder),p(dockEast,bay(dockEast))],
+];
+barriers.push(...dockEdges);
+export const DOCK_SPAWN = { x: DOCK.center, y: ISLAND_SPAWN.y, z: bay(DOCK.center) + 1.6 };
+
 for (const bridge of BRIDGES) {
   const { from, to, halfWidth: w } = bridge;
   const west = Math.min(from.x,to.x), east = Math.max(from.x,to.x);
@@ -409,7 +451,7 @@ function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
 }
 const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
 
-export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'water';
+export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'wood' | 'water';
 
 function surfaceKind(shade: Shade): IslandSurface | undefined {
   switch (shade) {
@@ -417,7 +459,8 @@ function surfaceKind(shade: Shade): IslandSurface | undefined {
     case 'dirt': return 'dirt';
     case 'bridge': case 'approach': case 'sidewalk': case 'quay': return 'concrete';
     case 'land': case 'bay': case 'median': return 'grass';
-    case 'beach': return 'sand';
+    case 'beach': case 'wetSand': return 'sand';
+    case 'timber': case 'timberSeam': return 'wood';
   }
 }
 
@@ -450,6 +493,29 @@ export function surfaceAt(point: Point): IslandSurface {
 
 
 type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[] };
+// Small original rails and posts share the same clipping as building facades.
+const dockDetails: BuildingTriangle[] = [];
+function dockBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number): void {
+  const A: Vertex = [x1,y1,z1], B: Vertex = [x2,y1,z1], C: Vertex = [x2,y1,z2], D: Vertex = [x1,y1,z2];
+  const a: Vertex = [x1,y2,z1], b: Vertex = [x2,y2,z1], c: Vertex = [x2,y2,z2], d: Vertex = [x1,y2,z2];
+  const face = (a: Vertex,b: Vertex,c: Vertex,d: Vertex,color: readonly number[]) => {
+    dockDetails.push({ verts:[a,b,c],color }, { verts:[a,c,d],color });
+  };
+  face(a,d,c,b,colors.railTop);
+  face(A,a,b,B,colors.rail); face(B,b,c,C,colors.rail);
+  face(C,c,d,D,colors.rail); face(D,d,a,A,colors.rail);
+}
+for (const [a,b] of dockEdges) {
+  const x = Math.min(a.x,b.x), z = Math.min(a.z,b.z), X = Math.max(a.x,b.x), Z = Math.max(a.z,b.z);
+  const length = Math.hypot(X-x,Z-z), count = Math.ceil(length / 2.8);
+  dockBox(x-.075,X+.075,z-.075,Z+.075,.72,.84);
+  for (let i = 0; i < count; i++) {
+    const t = i / count, px = lerp(a.x,b.x,t), pz = lerp(a.z,b.z,t);
+    dockBox(px-.13,px+.13,pz-.13,pz+.13,-.24,.91);
+  }
+}
+const dockBounds: Bounds = { min: p(headWest-.2,tip-.2), max: p(headEast+.2,Math.max(bay(dockWest),bay(dockEast))+.2) };
+
 const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   const { center, side, kind, style, width, depth } = building;
   const transform = ([x, y, z]: Vertex): Vertex => [center.x + side * x, y, center.z + side * z];
@@ -525,9 +591,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     const [u,v]=segment, a0=vertex(u,-0.35), b0=vertex(v,-0.35), a1=vertex(u,1.25), b1=vertex(v,1.25);
     indices.push(a0,b0,a1,b0,b1,a1);
   }
-  for (const building of buildingMeshes) {
-    if (!intersects(bounds, building.bounds)) continue;
-    for (const { verts, color } of building.triangles) {
+  const appendDetails = (triangles: readonly BuildingTriangle[]): void => {
+    for (const { verts, color } of triangles) {
       const poly = physics ? clipTriangle(verts, bounds) : verts;
       for (let i = 2; i < poly.length; i++) {
         const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
@@ -536,6 +601,11 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
         rgb.push(...color, ...color, ...color);
       }
     }
+  };
+  if (intersects(bounds, dockBounds)) appendDetails(dockDetails);
+  for (const building of buildingMeshes) {
+    if (!intersects(bounds, building.bounds)) continue;
+    appendDetails(building.triangles);
     if (physics) for (const { corners, height } of building.solids) {
       for (let i = 0; i < corners.length; i++) {
         const segment = clipSegment(corners[i]!, corners[(i + 1) % corners.length]!, bounds);

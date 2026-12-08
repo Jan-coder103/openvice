@@ -217,3 +217,7 @@ The layout revision uses shape-preserving profiles for the boulevard and indepen
 F015 layers asphalt, compacted dirt and flush concrete on the same batched world geometry. Use `surfaceAt` for residency-independent ground material queries; visual paint is not a physics material. The quay and adjacent sidewalk share a continuous pedestrian surface without altering collision height or the coast.
 
 F016 adds fixed-ID landmark lots and a fixed-seed neighborhood. Layout rejects parcels intersecting shoreline, beach, road, sidewalk or an occupied lot. Building art and solid bounds share dimensions and are authored once; the common tile preparation clips visuals and solid walls before publishing them with the essential geometry. Porches and the fuel canopy are open; exterior walls block entry. No interior state or navigation ownership is introduced.
+
+## F017 coastal access
+
+Visual shelves and damp sand follow the authored shoreline. The timber dock uses the existing tile mesh and support plane; rail edges replace the shoreline barrier only across the dock entrance. All other water stays non-walkable. The revised exterior keeps its existing 20 m tile size, roads and landmarks.

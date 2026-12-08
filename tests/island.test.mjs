@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 
 const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
@@ -34,7 +34,7 @@ test('the northeast has two tiers of local roads and the harbor does not consume
   assert.equal(reach.bay - reach.uncutBay, HARBOR.depth);
   assert.equal(sampleIsland(HARBOR.mouthWest).bay, sampleIsland(HARBOR.mouthWest).uncutBay);
   assert.equal(sampleIsland(HARBOR.mouthEast).bay, sampleIsland(HARBOR.mouthEast).uncutBay);
-  const water = buildIslandMesh(cell(300, -240));
+  const water = buildIslandMesh(cell(300, -260));
   assert.ok(water.positions.length > 0, 'harbor water is visible');
   assert.equal(water.collider, null, 'harbor water has no walkable floor');
 });
@@ -116,7 +116,7 @@ test('F015 surface queries use the same material on both sides of world tile sea
   assert.equal(surfaceAt({ x: -181, z: -9 }), 'dirt');
   assert.equal(surfaceAt({ x: -180, z: -9 }), 'dirt');
   assert.equal(surfaceAt({ x: -179, z: -9 }), 'dirt');
-  assert.equal(surfaceAt({ x: 310, z: -235 }), 'water');
+  assert.equal(surfaceAt({ x: 305, z: -235 }), 'water');
   assert.equal(surfaceAt({ x: -422, z: 116.5 }), 'asphalt');
 });
 
@@ -192,5 +192,50 @@ test('district exteriors stream deterministically across seams and block walking
     const wall = market.center.z + market.depth * .32;
     assert.ok(landed.z > wall && landed.z < wall + .5, JSON.stringify(landed));
     assert.ok(landed.y > .86 && landed.y < .98, JSON.stringify(landed));
+  } finally { sim.dispose(); }
+});
+
+test('F017 classifies the beach, dock and tidal water independently of tile seams', () => {
+  for (const x of [-200.001, -200, -199.999]) {
+    const { ocean } = sampleIsland(x);
+    assert.equal(surfaceAt({ x, z: ocean - 4 }), 'sand');
+    assert.equal(surfaceAt({ x, z: ocean - 0.3 }), 'sand');
+    assert.equal(surfaceAt({ x, z: ocean + 0.3 }), 'water');
+  }
+  assert.equal(surfaceAt(DOCK_SPAWN), 'concrete');
+  for (const z of [-219.99, -220, -220.01, DOCK.shoulder, DOCK.tip + .2]) {
+    assert.equal(surfaceAt({ x: DOCK.center, z }), 'wood');
+  }
+  assert.equal(surfaceAt({ x: DOCK.center, z: DOCK.tip - .2 }), 'water');
+  assert.equal(surfaceAt({ x: DOCK.east + .2, z: -225 }), 'water');
+  assert.equal(buildIslandMesh(cell(300, -260)).collider, null);
+});
+
+test('F017 the walking capsule crosses the quay and tile seam, stops at both railings and returns', async () => {
+  await initializePhysicsDependency();
+  const sim = createPhysicsSimulation(1 / 60);
+  try {
+    for (const x of [300, 320]) for (const z of [-260, -240, -220, -200]) {
+      const result = buildIslandMesh(cell(x, z));
+      if (result.collider) sim.createStaticTriangleMesh(result.collider);
+    }
+    const actor = sim.createCharacter(DOCK_SPAWN, { x: .35, y: .9, z: .35 });
+    const walk = (x, z, ticks) => {
+      for (let i = 0; i < ticks; i++) {
+        sim.setCharacterVelocity(actor, { x, z });
+        sim.step();
+        const pos = sim.getPose(actor).position;
+        assert.ok(pos.y > .86 && pos.y < .98, JSON.stringify(pos));
+      }
+      return sim.getPose(actor).position;
+    };
+    const tip = walk(0, -4, 420);
+    assert.ok(tip.z > DOCK.tip && tip.z < DOCK.tip + .5, JSON.stringify(tip));
+    const side = walk(4, 0, 170);
+    assert.ok(side.x < DOCK.headEast && side.x > DOCK.headEast - .5, JSON.stringify(side));
+    walk(-4, 0, 85);
+    const quay = walk(0, 4, 345);
+    assert.ok(quay.z > DOCK_SPAWN.z - .5, JSON.stringify(quay));
+    assert.equal(surfaceAt(quay), 'concrete');
   } finally { sim.dispose(); }
 });

@@ -121,7 +121,7 @@ Follow uses the same interpolated position as the capsule with no extra smoothin
 
 ## World identity (F010)
 
-Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 4, seed `island-v1`). Tiles have stable keys such as `main-exterior@4:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
+Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 5, seed `island-v1`). Tiles have stable keys such as `main-exterior@5:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
 
 F011 used 10 m foundation cells. F014 streams 20 m cells for the authored island; final hardware budgets remain open. Increment the definition revision when changing seed, cell size or coordinate convention. `?inspect=1` includes the player's tile from the current fixed-step pose, world namespace/revision and context disposal state. Stopping clears that tile; restarting the same definition recreates the same IDs. Context validity and world definitions live in `src/world/index.ts`; adapter resources remain owned by the main session. Foundation streaming is described below; interior transitions remain F061.
 
@@ -148,9 +148,9 @@ The JSON records the requested and actual backend, WebGPU availability, availabl
 
 The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome comparison is deferred by the owner (D-045/P-002). See PROGRESS.md for measured values and the renderer-string limitation.
 
-## First island layout (F014–F016)
+## First island layout (F014–F017)
 
-The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Swimming, usable docks, transport and traffic are later work.
+The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. Swimming, boat access, transport and traffic are later work.
 
 Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.
 

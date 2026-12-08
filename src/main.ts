@@ -12,8 +12,11 @@ import { createWorldDefinition, createWorldContext, createTileStreamer } from '.
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
+import { createParkingPlan } from './world/parking';
+import { createVehicleInstance } from './vehicles/index';
 import { createSceneryPlan } from './world/scenery';
-import { createQualityController, parseQualityMode } from './quality/index';
+import { createAmbientSelector, createAmbientSites } from './world/ambient';
+import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
 import { createQualityView, qualityLabel } from './ui/quality';
 import './style.css';
 
@@ -33,6 +36,10 @@ async function start(): Promise<void> {
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
+  const includeScenery = query.get('overview') !== '1'
+    && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
+  const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
+  const parkingPreview = parking?.sites.find(site => site.id === 'parked:6');
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   if (inspectionBridge) {
     playerSpawn = { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
@@ -47,6 +54,8 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'crossing') {
     const x = 218;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
+  } else if (inspectionStart === 'parking' && parkingPreview) {
+    playerSpawn = { ...parkingPreview.approach, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'beach') {
     const x = 285;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).ocean - 8 };
@@ -58,8 +67,9 @@ async function start(): Promise<void> {
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
-  const scenery = overview || (query.get('inspect') === '1' && query.get('scenery') === 'original')
-    ? null : createSceneryPlan(worldDefinition.seed);
+  const scenery = includeScenery ? createSceneryPlan(worldDefinition.seed) : null;
+  const ambientSites = scenery && vegetationFor
+    ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
@@ -75,6 +85,7 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
+    const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
@@ -100,17 +111,28 @@ async function start(): Promise<void> {
     const streaming = createTileStreamer(world, { maxResident: 64, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
       load: tile => {
-        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes);
+        const carSites = parking?.inTile(tile.bounds) ?? [];
+        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites);
         return {
           activate() {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
             let visual: ReturnType<typeof scene.addIslandTile>;
-            try { visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds), scenery?.inTile(tile.bounds)); }
-            catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
+            try {
+              visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds), [
+                ...(scenery?.inTile(tile.bounds) ?? []),
+                ...carSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
+                  yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
+              ]);
+            } catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
+            for (const site of carSites) parked.set(site.id, createVehicleInstance(site.id, site.definition, site.pose));
             let removed = false;
             return { dispose() {
               if (removed) return;
               removed = true;
+              for (const { id } of carSites) {
+                parked.get(id)?.tryRelease();
+                parked.delete(id);
+              }
               try { if (body) physics.removeBody(body); } finally { visual.dispose(); }
             } };
           },
@@ -174,6 +196,10 @@ async function start(): Promise<void> {
     if (query.get('inspect') === '1' || smokeMode === 'auto' || smokeMode === 'webgl2') {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
+    const selectAmbient = createAmbientSelector(ambientSites);
+    let nextAmbientUpdate = -Infinity;
+    let ambientPosition = player.getPose().position;
+    let ambientSpeed = 0;
     const quality = createQualityController(qualityMode);
     const qualityView = overview ? null : createQualityView(host, qualityMode, next => {
       if (qualityMode === next) return;
@@ -183,6 +209,10 @@ async function start(): Promise<void> {
     });
     function applyQuality(tier: ReturnType<typeof quality.getTier>): void {
       scene.setQualityTier(tier);
+      nextAmbientUpdate = -Infinity;
+      if (!QUALITY_SETTINGS[tier].optionalDetails) {
+        scene.setAmbientDetails(selectAmbient(ambientPosition, scene.getGroundViewBounds(), 0, false));
+      }
       qualityView?.update(tier);
     }
     const resetQuality = () => quality.reset();
@@ -190,6 +220,7 @@ async function start(): Promise<void> {
     applyQuality(quality.getTier());
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
+        parked: [...parked.values()].map(vehicle => vehicle.snapshot()).sort((a,b) => a.id.localeCompare(b.id)),
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         player: { ...player.getSnapshot(), groundSurface: player.getSnapshot().disposed ? null : surfaceAt(player.getPose().position), pose: player.getSnapshot().disposed ? null : player.getPose(),
@@ -197,8 +228,20 @@ async function start(): Promise<void> {
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
-    const renderFrame = () => {
+    const renderFrame = (time: number) => {
       const pose = player.getPose(timing.alpha);
+      if (ambientSites.length && QUALITY_SETTINGS[quality.getTier()].optionalDetails) {
+        const position = player.getPose().position;
+        if (timing.steps) {
+          ambientSpeed = Math.hypot(position.x - ambientPosition.x, position.z - ambientPosition.z)
+            / (timing.steps * PHYSICS_STEP_SECONDS);
+        }
+        ambientPosition = position;
+        if (time >= nextAmbientUpdate) {
+          scene.setAmbientDetails(selectAmbient(position, scene.getGroundViewBounds(), ambientSpeed, true));
+          nextAmbientUpdate = time + 125;
+        }
+      }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose);
       minimap?.update(pose.position);
     };
@@ -219,13 +262,13 @@ async function start(): Promise<void> {
           const sampled = debugActive ? performance.now() : undefined;
           timing = profiler.measure('simulation', () => clock.advance(time));
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          profiler.measure('render', renderFrame);
+          profiler.measure('render', () => renderFrame(time));
         } else {
           streaming.update(relevance());
           const sampled = debugActive ? performance.now() : undefined;
           timing = clock.advance(time);
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          renderFrame();
+          renderFrame(time);
         }
         profiler?.endFrame();
         if (debugActive) debug.update(time, () => {

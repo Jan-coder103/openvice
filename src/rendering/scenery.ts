@@ -101,7 +101,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
     void (async () => {
       try {
         const modelRecord = registry.getModel(model);
-        if (modelRecord.category !== 'buildings' && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
+        if (modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land'
+          && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
         const [{ GLTFLoader }, response] = await Promise.all([
           import('three/addons/loaders/GLTFLoader.js'), fetch(registry.getModelUrl(model), { signal: abort.signal }),
         ]);

@@ -105,6 +105,7 @@ export interface MainSceneSnapshot {
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
+  readonly ambient: ScenerySnapshot;
   readonly triangles: number;
   readonly drawCalls: number;
   readonly collisionVisuals: number;
@@ -131,6 +132,7 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
@@ -167,6 +169,10 @@ export async function createMainScene(
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
   const scenery = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const ambient = options.staticScenery && options.vegetationAssets
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const ambientHandles = new Map<string, { dispose(): void }>();
+  const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
   const surfaceMaterial = new MeshBasicMaterial({ vertexColors: true });
   const createSurface = (data: SurfaceVisual): Mesh => {
@@ -332,6 +338,9 @@ export async function createMainScene(
     disposeHitboxes();
     vegetation?.dispose();
     scenery?.dispose();
+    for (const handle of ambientHandles.values()) handle.dispose();
+    ambientHandles.clear();
+    ambient?.dispose();
     for (const mesh of fallbackMeshes) mesh.geometry.dispose();
     fallbackMeshes.clear();
     scene.clear();
@@ -392,6 +401,20 @@ export async function createMainScene(
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         resize();
       },
+      setAmbientDetails(placements) {
+        if (!ambient || disposed) return;
+        const resident = new Set(placements.map(p => p.id));
+        for (const [id, handle] of ambientHandles) {
+          if (resident.has(id)) continue;
+          handle.dispose();
+          ambientHandles.delete(id);
+        }
+        for (const placement of placements) {
+          if (!ambientHandles.has(placement.id)) {
+            ambientHandles.set(placement.id, ambient.addTile([placement], noFallbacks));
+          }
+        }
+      },
       addIslandTile(data, plantings = [], placements = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
@@ -447,6 +470,7 @@ export async function createMainScene(
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
+        ambient: ambient?.snapshot() ?? emptyScenerySnapshot,
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,

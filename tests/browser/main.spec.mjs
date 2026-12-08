@@ -695,7 +695,7 @@ test('F018 the warm island sun is stable across reload and can be compared at th
     await expect.poll(async () => {
       const current = await read();
       return current.frames > 2 && ![...Object.values(current.vegetation.models),
-        ...Object.values(current.scenery.models)].includes('loading');
+        ...Object.values(current.scenery.models), ...Object.values(current.ambient.models)].includes('loading');
     }).toBe(true);
     return read();
   };

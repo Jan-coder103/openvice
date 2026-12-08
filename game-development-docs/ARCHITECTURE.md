@@ -251,3 +251,15 @@ Keep one instance per placement referenced by all intersecting resident cells. U
 The quality controller reads delivered foreground frame timestamps, not GPU duration. It uses one-second averaging windows, two consecutive slow windows at ≥22.5 ms, five consecutive fast windows at ≤18.5 ms, a three-second cooldown and exponential retry delay (12–120 seconds) after a failed upgrade. Ignore long scheduling gaps and reset sampling on visibility changes. Apply one tier at a time without allocating per-frame sampler arrays. Thresholds are provisional until measured on target hardware.
 
 Only explicitly optional F066 detail (beach chairs, bench and catch crate) is hidden in Balanced and Low. Low scales the drawing buffer to 75% on both axes without altering viewport size, camera projection or UI. Core scenery and collision use the same path at all qualities. The local selector and F3 show the chosen/current tier. Manual presets last for the page session; a query preset provides reproducible inspection. Automated benchmarks pin a fixed preset and cancel on a quality change, and profiling reports record their tier. F023 can adopt the optional detail policy without changing physics.
+
+## F023 nearby ambient litter (R002,R022,R045,R058)
+
+Select deterministic bottle and cup sites near shore and developed land, excluding solid scenery and vegetation. A bounded set is admitted only inside camera ground relevance and close to the player. Separate admission and retention distances avoid churn; speed hysteresis postpones new items while continuing to reclaim out-of-view ones. Balanced and Low remove optional details. A separate scene-local cache holds the two approved models; removing a site frees its instance, and stop aborts and releases the cache. Litter never modifies terrain, paths or colliders.
+
+## F024 common vehicle state (R007,R008,R041)
+
+Vehicle definitions specify medium, registered model ID, metre dimensions and seats. Resident state owns a plain pose and seat occupants without holding Three.js or Rapier objects. Unknown or double assignments are rejected, ordinary release refuses an occupied vehicle, and final disposal may clear it. Consumers must protect occupied vehicles from streaming eviction before enabling entry; F025 contains only unoccupied static vehicles.
+
+## F025 parked vehicle residency (R002,R039)
+
+Use a finite deterministic set of roadside pull-offs that clear travel lanes, walking surfaces, lot approaches, plants and existing scenery. Each bay fits wholly inside a single terrain cell. The tile owns the pavement, visible provisional car, stationary collider and empty vehicle state; swap only the art when its approved model is ready. Low graphics quality never removes collidable cars. Ordinary distant tiles release instances/collision; no traffic or vehicle physics step is added.

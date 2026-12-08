@@ -96,3 +96,9 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-052 (F066; R002,R004,R020,R036,R057,R058): place a limited curated set of registered GLBs on the approved island. Keep verified roads, surfaces and colliders unchanged; retain original visual fallbacks, porch and pump-island supports, and dock rails. Use trimmed visual portions where full model collision or scale would not match. Register an inspection-only original-art comparison and leave the slipway unplaced pending source confirmation.
 
 - D-053 (F022; R021,R059): use three graphics tiers and a manual override; default to Auto in ordinary gameplay. Shedding detail affects only explicitly cosmetic instances, followed by 75% drawing-buffer scale. Use foreground cadence hysteresis and backoff with unchanged simulation and collision; pin benchmark quality and report the active preset. Treat software-rendered comparisons and scripted cadence as functional checks only.
+
+- D-054 (F023; R002,R022,R045,R058): use a small deterministic and cosmetic bottle/cup population, gated by camera relevance, speed and the active quality tier. Keep asset use within the approved registry and never create litter bodies.
+
+- D-055 (F024; R007,R008,R041): share engine-independent configuration, seat occupancy and lifecycle between future land, water and air strategies. No entry or actual movement strategy is introduced.
+
+- D-056 (F025; R002,R039): park the three approved car variants on deterministic off-lane bays owned by existing 20 m tiles. Preserve clear walking routes and show a fallback wherever stationary collision is present. Use the existing tile residency budget; vehicle entry, active physics and traffic remain later work.

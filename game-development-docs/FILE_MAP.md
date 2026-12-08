@@ -41,6 +41,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/island.ts | Builds streamed island geometry |
 | src/world/vegetation.ts | Plans deterministic plant placement |
 | src/world/scenery.ts | Fits registered island scenery |
+| src/world/ambient.ts | Selects nearby ambient detail |
+| src/world/parking.ts | Fits deterministic parking bays |
 | src/world/district.ts | Places stable neighborhood lots |
 | src/world/building-art.ts | Emits original exterior geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
@@ -51,6 +53,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
+| src/vehicles/index.ts | Owns shared vehicle state |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/ui/minimap.ts | Projects island and player |
@@ -70,6 +73,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/camera.test.mjs | Verifies walking camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
+| tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
+| tests/parking.test.mjs | Verifies clear parking footprints |
+| tests/browser/parking.spec.mjs | Verifies parked vehicle residency |
 | tests/input.test.mjs | Verifies action keyboard ownership |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
@@ -80,6 +86,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/scenery.test.mjs | Verifies scenery fallback ownership |
+| tests/ambient.test.mjs | Verifies ambient selection rules |
+| tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
 | tests/quality.test.mjs | Verifies quality cadence hysteresis |
 | tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |

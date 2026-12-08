@@ -902,3 +902,78 @@ test('F066 installed island models keep the original door and dock collision; fa
   expect(walked.first.player.pose.position.z).toBeLessThan(-198.8);
   expect(walked.end.player.pose.position.z).toBeCloseTo(walked.first.player.pose.position.z, 3);
 });
+
+test('F022 adaptive quality sheds detail, lowers resolution, and recovers without changing the world', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page.addInitScript(() => {
+    let next = 0, time = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.feedQualityFrames = (dt, ms) => {
+      for (let i = 0; i < Math.ceil(ms / dt); i++) {
+        time += dt;
+        const callbacks = [...pending.values()];
+        pending.clear();
+        for (const callback of callbacks) callback(time);
+      }
+    };
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?inspect=1&start=quay&backend=webgl2&quality=auto');
+  await requireMainScene(page, testInfo);
+  const control = page.getByRole('combobox', { name: 'Graphics quality' });
+  const active = page.locator('#graphics-quality');
+  const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  const advance = (dt, ms) => page.evaluate(([dt, ms]) => window.feedQualityFrames(dt, ms), [dt, ms]);
+  await expect(control).toHaveValue('auto');
+  await expect(active).toHaveAttribute('data-tier', 'high');
+  await expect.poll(async () => {
+    await advance(16, 16);
+    return (await read()).scenery.placed;
+  }).toContain('dock:catch');
+  const high = await read();
+
+  await advance(50, 2200);
+  await expect(active).toHaveAttribute('data-tier', 'balanced');
+  const balanced = await read();
+  expect(balanced.pixelRatio).toBe(high.pixelRatio);
+  expect(balanced.scenery.placed).not.toContain('dock:catch');
+  expect(balanced.scenery.placed).toContain('dock:pier-head');
+
+  await advance(50, 3100);
+  await expect(active).toHaveAttribute('data-tier', 'low');
+  const low = await read();
+  expect(low.pixelRatio).toBeCloseTo(high.pixelRatio * .75);
+  const buffer = await page.locator('#world-view canvas').evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+  expect(buffer).toEqual({ width: Math.floor(high.width * low.pixelRatio), height: Math.floor(high.height * low.pixelRatio) });
+  expect(low.width).toBe(high.width);
+  expect(low.height).toBe(high.height);
+  expect(low.camera.aspect).toBe(high.camera.aspect);
+  expect(low.world.playerTile).toEqual(high.world.playerTile);
+  expect(low.physics.colliders).toBe(high.physics.colliders);
+  expect(low.player.groundSurface).toBe(high.player.groundSurface);
+  expect(low.scenery.placed).toContain('dock:boardwalk-3');
+
+  await advance(18, 6400);
+  await expect(active).toHaveAttribute('data-tier', 'balanced');
+  // Pure tests cover the second automatic recovery and failed-upgrade
+  // cooldowns; verify the manual override and visible restore here.
+  await control.selectOption('high');
+  await advance(18, 18);
+  await expect(active).toHaveAttribute('data-tier', 'high');
+  expect((await read()).scenery.placed).toContain('dock:catch');
+
+  await control.selectOption('low');
+  await advance(50, 450);
+  await expect(active).toHaveAttribute('data-tier', 'low');
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(control).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start scene' }).click();
+  await requireMainScene(page, testInfo);
+  await expect(control).toHaveValue('low');
+  await expect(active).toHaveAttribute('data-tier', 'low');
+  expect(errors).toEqual([]);
+});

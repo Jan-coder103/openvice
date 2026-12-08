@@ -11,6 +11,7 @@ export interface DebugMetrics {
   readonly pendingLoads: number;
   readonly actors: number;
   readonly physicsMs: number;
+  readonly quality: string;
 }
 
 /** Estimate delivered frame cadence over a short window, not JS draw time. */
@@ -105,7 +106,7 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
         `${frame.fps.toFixed(1)} FPS · ${frame.frameMs.toFixed(1)} ms/frame`,
         `${current.triangles} triangles · ${current.drawCalls} draw calls`,
         `${current.activeTiles} active tiles · ${current.pendingLoads} pending loads · ${current.actors} actors`,
-        `${current.physicsMs.toFixed(2)} ms physics · Foundation quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
+        `${current.physicsMs.toFixed(2)} ms physics · ${current.quality} quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
       ].join('\n');
     },
     dispose(): void {

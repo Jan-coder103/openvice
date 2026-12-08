@@ -1,3 +1,4 @@
+import type { QualityTier } from '../quality/index';
 /** F013: opt-in real-time profiling of the existing main-world render loop. */
 export type ProfileMode = '1' | 'benchmark';
 type Backend = 'webgpu' | 'webgl2';
@@ -10,6 +11,7 @@ export interface ProfileMeasurements {
   readonly width: number;
   readonly height: number;
   readonly pixelRatio: number;
+  readonly qualityTier?: QualityTier;
   readonly drawingBuffer?: { readonly width: number; readonly height: number };
   readonly steps: number;
   readonly backlogSeconds: number;
@@ -39,8 +41,8 @@ export function summarizeMilliseconds(values: readonly number[]) {
     p95: round(percentile(0.95)), p99: round(percentile(0.99)), max: round(sorted.at(-1) ?? 0) };
 }
 
-function sameResolution(a: ProfileMeasurements, b: ProfileMeasurements): boolean {
-  return a.width === b.width && a.height === b.height && a.pixelRatio === b.pixelRatio && a.backend === b.backend
+function sameRenderSettings(a: ProfileMeasurements, b: ProfileMeasurements): boolean {
+  return a.width === b.width && a.height === b.height && a.pixelRatio === b.pixelRatio && a.backend === b.backend && a.qualityTier === b.qualityTier
     && a.drawingBuffer?.width === b.drawingBuffer?.width && a.drawingBuffer?.height === b.drawingBuffer?.height;
 }
 
@@ -126,7 +128,8 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
       frame = null;
       const time = now();
       initial ??= measurements;
-      if (!sameResolution(initial, measurements)) { cancel('Viewport or backend changed; run again at a fixed size.'); return; }
+      if (!sameRenderSettings(initial, measurements)) { cancel(initial.qualityTier !== measurements.qualityTier
+        ? 'Graphics quality changed; run again at a fixed quality.' : 'Viewport or backend changed; run again at a fixed size.'); return; }
       if (prior !== null && current.time > prior) intervals.push(current.time - prior);
       prior = current.time;
       totals.push(time - current.time);
@@ -146,6 +149,7 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
         mode: mode === 'benchmark' ? 'main-foundation-route-v1' : 'manual',
         elapsedMs: round(finishedAt - started),
         backend: initial.backend,
+        ...(initial.qualityTier ? { qualityTier: initial.qualityTier } : {}),
         resolution: { cssWidth: initial.width, cssHeight: initial.height, pixelRatio: initial.pixelRatio,
           drawingBuffer: initial.drawingBuffer ?? null },
         intervalsMs: summarizeMilliseconds(intervals),

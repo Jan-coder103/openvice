@@ -1,4 +1,6 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
+import { QUALITY_SETTINGS } from '../quality/index.ts';
+import type { QualityTier } from '../quality/index';
 import type { AssetRegistry } from '../assets/index';
 import type { Planting } from '../world/vegetation';
 import type { SceneryPlacement } from '../world/scenery';
@@ -97,6 +99,7 @@ export interface MainSceneSnapshot {
   readonly width: number;
   readonly height: number;
   readonly pixelRatio: number;
+  readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
   readonly disposed: boolean;
   readonly terrainTiles: number;
@@ -127,6 +130,7 @@ export interface MainScene {
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
+  setQualityTier(tier: QualityTier): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
@@ -294,14 +298,18 @@ export async function createMainScene(
   let width = 0;
   let height = 0;
   let pixelRatio = 1;
+  let qualityTier: QualityTier = 'high';
   const resize = (): void => {
     if (disposed) return;
     const rect = host.getBoundingClientRect();
-    width = Math.max(1, Math.round(rect.width));
-    height = Math.max(1, Math.round(rect.height));
-    pixelRatio = window.devicePixelRatio || 1;
-    renderer.setPixelRatio(pixelRatio);
-    renderer.setSize(width, height, false);
+    const nextWidth = Math.max(1, Math.round(rect.width));
+    const nextHeight = Math.max(1, Math.round(rect.height));
+    const ratio = (window.devicePixelRatio || 1) * QUALITY_SETTINGS[qualityTier].pixelScale;
+    if (width === nextWidth && height === nextHeight && pixelRatio === ratio) return;
+    width = nextWidth;
+    height = nextHeight;
+    pixelRatio = ratio;
+    renderer.setDrawingBufferSize(width, height, pixelRatio);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     const halfWidth = Math.max(510, 277 * camera.aspect);
@@ -378,6 +386,12 @@ export async function createMainScene(
     renderFrame();
     return {
       backend, renderFrame, dispose, setDebugVisibility,
+      setQualityTier(tier) {
+        if (disposed || tier === qualityTier) return;
+        qualityTier = tier;
+        scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
+        resize();
+      },
       addIslandTile(data, plantings = [], placements = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
@@ -429,7 +443,7 @@ export async function createMainScene(
           max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
-      getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
+      getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,

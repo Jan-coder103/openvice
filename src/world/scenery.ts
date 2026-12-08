@@ -21,6 +21,7 @@ export interface SceneryPlacement {
   readonly bounds: Bounds;
   readonly trim?: Trim;
   readonly replaces?: true;
+  readonly optional?: true;
 }
 type Triple = SceneryPlacement['position'];
 const bounds = (x1: number, x2: number, z1: number, z2: number): Bounds => ({
@@ -85,13 +86,13 @@ export function createSceneryPlan(seed: string) {
   const props: SceneryPlacement[] = [
     // Water side of the original walkable rails; the deck access stays empty.
     prop('dock:tide-gauge', models.tide, [DOCK.east + .43, -.35, -222], .3),
-    prop('dock:catch', models.crate, [DOCK.headEast - .65, .075, DOCK.tip + .7], .38, .2),
+    { ...prop('dock:catch', models.crate, [DOCK.headEast - .65, .075, DOCK.tip + .7], .38, .2), optional: true },
   ];
   const chairs = [285, 287, 289].map((x, i) => prop(`beach:chair-${i}`, models.chair,
     [x, .012, sampleIsland(x).ocean - 4.5], .56, .12 + i * .12));
   for (const chair of chairs) {
     const { min, max } = chair.bounds;
-    if ([min.x,max.x].every(x => [min.z,max.z].every(z => surfaceAt({ x,z }) === 'sand'))) props.push(chair);
+    if ([min.x,max.x].every(x => [min.z,max.z].every(z => surfaceAt({ x,z }) === 'sand'))) props.push({ ...chair, optional: true });
   }
   for (const lots of [
     { id: 'district:bench', model: models.bench, radius: 1.03, sites: [[303,-206],[300,-207],[300,-196],[327,-205]] },
@@ -101,7 +102,7 @@ export function createSceneryPlan(seed: string) {
       const candidate = prop(lots.id, lots.model, [x, .012, z], lots.radius, .13);
       const near = planting(around(x, z, 5));
       if (!isVegetationFootprintClear(candidate.bounds) || near.some(p => overlap(p.clearance, candidate.bounds))) continue;
-      props.push(candidate);
+      props.push(lots.model === models.bench ? { ...candidate, optional: true } : candidate);
       break;
     }
   }

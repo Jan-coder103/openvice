@@ -13,7 +13,8 @@ import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapL
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
 import { createSceneryPlan } from './world/scenery';
-import { createQualityController, parseQualityMode } from './quality/index';
+import { createAmbientSelector, createAmbientSites } from './world/ambient';
+import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
 import { createQualityView, qualityLabel } from './ui/quality';
 import './style.css';
 
@@ -60,6 +61,7 @@ async function start(): Promise<void> {
   const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
   const scenery = overview || (query.get('inspect') === '1' && query.get('scenery') === 'original')
     ? null : createSceneryPlan(worldDefinition.seed);
+  const ambientSites = scenery && vegetationFor ? createAmbientSites(worldDefinition.seed, scenery.placements, vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
@@ -174,6 +176,10 @@ async function start(): Promise<void> {
     if (query.get('inspect') === '1' || smokeMode === 'auto' || smokeMode === 'webgl2') {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
+    const selectAmbient = createAmbientSelector(ambientSites);
+    let nextAmbientUpdate = -Infinity;
+    let ambientPosition = player.getPose().position;
+    let ambientSpeed = 0;
     const quality = createQualityController(qualityMode);
     const qualityView = overview ? null : createQualityView(host, qualityMode, next => {
       if (qualityMode === next) return;
@@ -183,6 +189,10 @@ async function start(): Promise<void> {
     });
     function applyQuality(tier: ReturnType<typeof quality.getTier>): void {
       scene.setQualityTier(tier);
+      nextAmbientUpdate = -Infinity;
+      if (!QUALITY_SETTINGS[tier].optionalDetails) {
+        scene.setAmbientDetails(selectAmbient(ambientPosition, scene.getGroundViewBounds(), 0, false));
+      }
       qualityView?.update(tier);
     }
     const resetQuality = () => quality.reset();
@@ -197,8 +207,20 @@ async function start(): Promise<void> {
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
-    const renderFrame = () => {
+    const renderFrame = (time: number) => {
       const pose = player.getPose(timing.alpha);
+      if (ambientSites.length && QUALITY_SETTINGS[quality.getTier()].optionalDetails) {
+        const position = player.getPose().position;
+        if (timing.steps) {
+          ambientSpeed = Math.hypot(position.x - ambientPosition.x, position.z - ambientPosition.z)
+            / (timing.steps * PHYSICS_STEP_SECONDS);
+        }
+        ambientPosition = position;
+        if (time >= nextAmbientUpdate) {
+          scene.setAmbientDetails(selectAmbient(position, scene.getGroundViewBounds(), ambientSpeed, true));
+          nextAmbientUpdate = time + 125;
+        }
+      }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose);
       minimap?.update(pose.position);
     };
@@ -219,13 +241,13 @@ async function start(): Promise<void> {
           const sampled = debugActive ? performance.now() : undefined;
           timing = profiler.measure('simulation', () => clock.advance(time));
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          profiler.measure('render', renderFrame);
+          profiler.measure('render', () => renderFrame(time));
         } else {
           streaming.update(relevance());
           const sampled = debugActive ? performance.now() : undefined;
           timing = clock.advance(time);
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          renderFrame();
+          renderFrame(time);
         }
         profiler?.endFrame();
         if (debugActive) debug.update(time, () => {

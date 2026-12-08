@@ -127,7 +127,7 @@ interface IslandSurface extends SurfaceVisual {
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
@@ -379,13 +379,14 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose): void => {
+    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
       if (player && playerPose) {
+        player.visible = walkerVisible && !overviewMesh;
         player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
         follow(playerPose.position);
       }

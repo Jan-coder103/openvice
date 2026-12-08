@@ -25,6 +25,8 @@ export interface PhysicsSimulation {
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
   removeBody(body: PhysicsBody): void;
+  canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
+  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position']): PhysicsPose['position'] | null;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
@@ -112,6 +114,25 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const entry = entryFor(id);
       world.removeRigidBody(entry.body); // Rapier also removes its attached colliders.
       entries.delete(id);
+    },
+    canReachBody(from, to, target) {
+      const expected = entryFor(target).body;
+      const direction = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+      const hit = world.castRay(new RAPIER.Ray(from, direction), 1.01, true,
+        undefined, undefined, undefined, undefined, collider =>
+          ![...entries.values()].some(entry => entry.character && entry.body.handle === collider.parent()?.handle));
+      return hit?.collider.parent()?.handle === expected.handle;
+    },
+    findCharacterStand(position, half) {
+      assertActive();
+      // The playable island's walkable collision datum is y=0. Do not
+      // choose an elevated obstacle, a gap in support, or water instead.
+      const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
+        RAPIER.QueryFilterFlags.ONLY_FIXED);
+      if (!support || support.timeOfImpact < .12) return null;
+      const center = { ...position, y: .22 - support.timeOfImpact + half.y + .035 };
+      const capsule = new RAPIER.Capsule(half.y - half.x, half.x);
+      return world.intersectionWithShape(center, { x: 0, y: 0, z: 0, w: 1 }, capsule) ? null : center;
     },
     step() {
       assertActive();

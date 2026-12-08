@@ -23,6 +23,7 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, InputAction>> = Objec
 
 export interface KeyboardInput {
   getSnapshot(): InputSnapshot;
+  takeInteract(): boolean;
   dispose(): void;
 }
 
@@ -36,7 +37,8 @@ export function createKeyboardInput(
   const held = new Set<string>();
   const state = createActionState();
   let disposed = false;
-  const reset = (): void => { held.clear(); state.reset(); };
+  let interact = false, interactHeld = false;
+  const reset = (): void => { held.clear(); state.reset(); interact = interactHeld = false; };
   const editable = (event: Event): boolean => event.composedPath().some(node => {
     const element = node as Element | null;
     return typeof element?.closest === 'function' && element.closest(
@@ -55,6 +57,11 @@ export function createKeyboardInput(
   const keydown = (event: KeyboardEvent): void => {
     if (disposed) return;
     if (blocked(event)) { reset(); return; }
+    if (event.code === 'KeyE' && !mapping.has(event.code)) {
+      if (!event.repeat && !interactHeld) interact = interactHeld = true;
+      event.preventDefault();
+      return;
+    }
     if (!mapping.has(event.code)) return;
     event.preventDefault();
     // Repeats cannot reactivate a key after blur, editing, modifiers or a visibility reset.
@@ -62,6 +69,7 @@ export function createKeyboardInput(
   };
   const keyup = (event: KeyboardEvent): void => {
     if (disposed) return;
+    if (event.code === 'KeyE') interactHeld = false;
     if (held.delete(event.code)) {
       update();
       if (!blocked(event)) event.preventDefault();
@@ -78,6 +86,7 @@ export function createKeyboardInput(
   page.addEventListener('compositionstart', reset);
   return {
     getSnapshot: () => state.getSnapshot(),
+    takeInteract() { const queued = interact; interact = false; return queued; },
     dispose() {
       if (disposed) return;
       disposed = true;

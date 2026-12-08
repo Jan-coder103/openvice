@@ -52,7 +52,7 @@ Use WASD to walk. The bottom-left minimap is fixed north-up and the yellow dot m
 
 ## Street detail and parked vehicles (F023–F025)
 
-The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan. Parked cars have collision, but entry and driving are future features.
+The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. This feature does not yet enable driving.
 
 ## Main scene lifecycle (F005)
 

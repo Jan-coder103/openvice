@@ -263,3 +263,7 @@ Vehicle definitions specify medium, registered model ID, metre dimensions and se
 ## F025 parked vehicle residency (R002,R039)
 
 Use a finite deterministic set of roadside pull-offs that clear travel lanes, walking surfaces, lot approaches, plants and existing scenery. Each bay fits wholly inside a single terrain cell. The tile owns the pavement, visible provisional car, stationary collider and empty vehicle state; swap only the art when its approved model is ready. Low graphics quality never removes collidable cars. Ordinary distant tiles release instances/collision; no traffic or vehicle physics step is added.
+
+## F026 entry and safe exit (R037,R047)
+
+Separate the stationary car collider from the terrain body but retain the same tile owner and model fallback. A nearby reachable empty driver seat can be acquired on an E key edge. While seated no walking capsule or walking input remains, and the occupied tile is protected from eviction. On exit, test the current vehicle pose for dry, resident support and capsule clearance; reject if neither side or end is safe. Restore a fresh walker with no vehicle impulse. No movement strategy is enabled in F026.

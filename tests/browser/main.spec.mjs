@@ -22,23 +22,6 @@ async function requireMainScene(page, testInfo) {
   await expect(status).toHaveAttribute('data-state', 'running');
 }
 
-// R024/R032/R060/R061: always use the production main entry, never another world.
-test('main application initializes and reloads without uncaught errors', async ({ page }, testInfo) => {
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (attempt === 0) await page.goto('/');
-    else await page.reload();
-    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
-    await expect(page.locator('#status')).toContainText('Three.js r187 · Rapier 0.21.0');
-    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 58 reviewed models');
-    await expect(page.locator('#backend-smoke')).toHaveCount(0);
-    await requireMainScene(page, testInfo);
-    await expect(page.locator('#world-view canvas')).toHaveCount(1);
-  }
-  expect(errors).toEqual([]);
-});
-
 test('registered model bytes and shipping credits survive the production build', async ({ request }) => {
   const response = await request.get('/models/manifest.json');
   expect(response.ok()).toBe(true);
@@ -99,7 +82,8 @@ for (const mode of ['auto', 'webgl2']) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     // Independent capability evidence distinguishes host limitations from render regressions.
-    await page.goto('/');
+    await page.goto(`/?smoke=${mode}&backend=${mode}`);
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
     const capabilities = await page.evaluate(async () => {
       let adapter = null;
       let adapterError = null;
@@ -117,8 +101,6 @@ for (const mode of ['auto', 'webgl2']) {
         webgl2: Boolean(gl), webglRenderer: renderer, userAgent: navigator.userAgent,
       };
     });
-    await page.goto(`/?smoke=${mode}`);
-    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
     const output = page.locator('#backend-smoke');
     await expect(output).toHaveAttribute('data-state', /^(passed|failed)$/);
     const state = await output.getAttribute('data-state');
@@ -145,71 +127,77 @@ for (const mode of ['auto', 'webgl2']) {
     expect(result.pixel[2]).toBeLessThan(10);
     expect(result.pixel[3]).toBe(255);
     await expect(page.locator('#world-view canvas')).toHaveCount(1);
+    if (mode === 'webgl2') await expect(page.locator('#scene-status')).toHaveAttribute('data-backend', 'webgl2');
   });
 }
 
-for (const backend of ['auto', 'webgl2']) {
-  test(`main scene lifecycle, resize and cleanup: ${backend}`, async ({ page }, testInfo) => {
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(`/?inspect=1&backend=${backend}`);
-    const status = page.locator('#scene-status');
-    const snapshot = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+// Check shared lifecycle logic once per browser. The smoke above exercises both
+// backend selections, and the context-loss case below exercises forced WebGL 2.
+test('main application reloads, resizes and cleans up scene resources', async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?inspect=1');
+  const status = page.locator('#scene-status');
+  const snapshot = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt === 1) await page.reload();
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('#status')).toContainText('Three.js r187 · Rapier 0.21.0');
+    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 58 reviewed models');
+    await expect(page.locator('#backend-smoke')).toHaveCount(0);
     await requireMainScene(page, testInfo);
-    await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
-    if (backend === 'webgl2') await expect(status).toHaveAttribute('data-backend', 'webgl2');
-    const first = await snapshot();
-    expect(first.gpuBytes).toBeGreaterThan(0);
-    expect(first.physics.bodies).toBe(2 + first.terrainTiles);
-    expect(first.physics.characters).toBe(1);
-    expect(first.physics.colliders).toBe(2 + first.terrainTiles);
-    expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 5, disposed: false,
-      playerTile: { id: 'main-exterior@5:-1,0' } });
-    await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
-    await page.locator('#world-view').screenshot({ path: testInfo.outputPath('main-scene.png') });
-    await testInfo.attach('main-scene', { path: testInfo.outputPath('main-scene.png'), contentType: 'image/png' });
-    await page.setViewportSize({ width: 800, height: 650 });
-    await expect.poll(async () => (await snapshot()).width).not.toBe(first.width);
-    const resized = await snapshot();
-    expect(resized.camera.aspect).toBe(resized.width / resized.height);
-    expect(resized.camera.fov).toBe(first.camera.fov);
-    expect(resized.camera.rotation).toEqual(first.camera.rotation);
-    const canvas = await page.locator('#world-view canvas').evaluate(element => ({ width: element.width, height: element.height }));
-    expect(canvas.width).toBe(Math.floor(resized.width * resized.pixelRatio));
-    expect(canvas.height).toBe(Math.floor(resized.height * resized.pixelRatio));
-    for (let cycle = 0; cycle < 3; cycle += 1) {
-      await page.getByRole('button', { name: 'Stop scene' }).click();
-      await expect(status).toHaveAttribute('data-state', 'stopped');
-      await expect(page.locator('canvas')).toHaveCount(0);
-      const stopped = await snapshot();
-      expect(stopped.disposed).toBe(true);
-      expect(stopped.player.disposed).toBe(true);
-      expect(stopped.player.pose).toBeNull();
-      expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 5, disposed: true, playerTile: null });
-      expect(stopped.gpuBytes).toBe(0);
-      expect(stopped.terrainTiles).toBe(0);
-      expect(stopped.streaming).toMatchObject({ disposed: true, resident: 0, pendingLoads: 0, requested: 0 });
-      expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
-      expect(Object.values(stopped.input).every(value => value === false)).toBe(true);
-      // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      expect(await snapshot()).toEqual(stopped);
-      await page.getByRole('button', { name: 'Start scene' }).click();
-      await expect(status).toHaveAttribute('data-state', 'running');
-      await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
-      await expect(page.locator('canvas')).toHaveCount(1);
-      expect((await snapshot()).world).toEqual(first.world);
-    }
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await expect(page.locator('#world-view canvas')).toHaveCount(1);
+  }
+  await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
+  const first = await snapshot();
+  expect(first.gpuBytes).toBeGreaterThan(0);
+  expect(first.physics.bodies).toBe(2 + first.terrainTiles);
+  expect(first.physics.characters).toBe(1);
+  expect(first.physics.colliders).toBe(2 + first.terrainTiles);
+  expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 5, disposed: false,
+    playerTile: { id: 'main-exterior@5:-1,0' } });
+  await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 800, height: 650 });
+  await expect.poll(async () => (await snapshot()).width).not.toBe(first.width);
+  const resized = await snapshot();
+  expect(resized.camera.aspect).toBe(resized.width / resized.height);
+  expect(resized.camera.fov).toBe(first.camera.fov);
+  expect(resized.camera.rotation).toEqual(first.camera.rotation);
+  const canvas = await page.locator('#world-view canvas').evaluate(element => ({ width: element.width, height: element.height }));
+  expect(canvas.width).toBe(Math.floor(resized.width * resized.pixelRatio));
+  expect(canvas.height).toBe(Math.floor(resized.height * resized.pixelRatio));
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    await page.getByRole('button', { name: 'Stop scene' }).click();
     await expect(status).toHaveAttribute('data-state', 'stopped');
     await expect(page.locator('canvas')).toHaveCount(0);
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    const stopped = await snapshot();
+    expect(stopped.disposed).toBe(true);
+    expect(stopped.player.disposed).toBe(true);
+    expect(stopped.player.pose).toBeNull();
+    expect(stopped.world).toEqual({ worldId: 'main-exterior', revision: 5, disposed: true, playerTile: null });
+    expect(stopped.gpuBytes).toBe(0);
+    expect(stopped.terrainTiles).toBe(0);
+    expect(stopped.streaming).toMatchObject({ disposed: true, resident: 0, pendingLoads: 0, requested: 0 });
+    expect(stopped.physics).toMatchObject({ bodies: 0, colliders: 0, characters: 0, disposed: true });
+    expect(Object.values(stopped.input).every(value => value === false)).toBe(true);
+    // Pump browser frames instead of a wall-clock sleep; disposed snapshots stay unchanged.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await snapshot()).toEqual(stopped);
+    await page.getByRole('button', { name: 'Start scene' }).click();
     await expect(status).toHaveAttribute('data-state', 'running');
+    await expect.poll(async () => (await snapshot()).frames).toBeGreaterThan(2);
     await expect(page.locator('canvas')).toHaveCount(1);
-    expect(errors).toEqual([]);
-    await testInfo.attach('main-scene-evidence', { body: JSON.stringify({ first, resized, final: await snapshot() }, null, 2), contentType: 'application/json' });
-  });
-}
+    expect((await snapshot()).world).toEqual(first.world);
+  }
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect(status).toHaveAttribute('data-state', 'stopped');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(status).toHaveAttribute('data-state', 'running');
+  await expect(page.locator('canvas')).toHaveCount(1);
+  expect(errors).toEqual([]);
+  await testInfo.attach('main-scene-evidence', { body: JSON.stringify({ first, resized, final: await snapshot() }, null, 2), contentType: 'application/json' });
+});
 
 test('context loss stops rendering and allows a clean restart', async ({ page }, testInfo) => {
   const errors = [];
@@ -247,7 +235,20 @@ test('stop during delayed backend initialization cannot publish a stale scene', 
   await page.evaluate(() => window.releaseAdapter());
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
   await expect(page.locator('canvas')).toHaveCount(0);
-  const snapshot = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  // A deliberately rejected WebGPU adapter falls back to WebGL 2. On
+  // graphics-less hosts there is no session to publish or dispose, so waiting
+  // for diagnostics would time out despite a successful cancellation.
+  const hasFallback = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
+  });
+  const diagnostics = page.locator('#scene-diagnostics');
+  if (!hasFallback) {
+    await expect(diagnostics).toHaveCount(0);
+    return;
+  }
+  const snapshot = await diagnostics.evaluate(output => JSON.parse(output.textContent));
   expect(snapshot.disposed).toBe(true);
   expect(snapshot.gpuBytes).toBe(0);
   expect(snapshot.world).toEqual({ worldId: 'main-exterior', revision: 5, disposed: true, playerTile: null });
@@ -304,8 +305,6 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
       expect(sample.physics).toMatchObject({ bodies: 2 + sample.terrainTiles, colliders: 2 + sample.terrainTiles, characters: 1, disposed: false });
     }
     trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, world: sample.world, steps: sample.physics.steps })));
-    await page.locator('#world-view').screenshot({ path: testInfo.outputPath(`physics-${fps}.png`) });
-    await testInfo.attach(`physics-${fps}`, { path: testInfo.outputPath(`physics-${fps}.png`), contentType: 'image/png' });
     await page.getByRole('button', { name: 'Stop scene' }).click();
     await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
     const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
@@ -472,16 +471,20 @@ test('main-world terrain streams through repeated travel with bounded collision 
   await requireMainScene(page, testInfo);
   const samples = await page.evaluate(() => {
     const samples = [];
-    let frame = 0;
+    let step = 0;
     const sample = () => samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
     window.advanceMainFrame(0); sample();
-    // 30 rendered FPS and four east/west legs cross x=0 and x=20/-20 terrain seams.
+    // Render once per four fixed steps. Keep the same 2,550 physics steps and
+    // four east/west legs across x=0 and x=±20; frame-rate parity has its own test.
     for (const [leg, code] of ['KeyD', 'KeyA', 'KeyD', 'KeyA'].entries()) {
       window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
-      const frames = leg === 0 ? 195 : 360;
-      for (let i = 0; i < frames; i++) {
-        window.advanceMainFrame(++frame * 1000 / 30);
-        if (i % 15 === 0) sample();
+      const legSteps = leg === 0 ? 390 : 720;
+      for (let elapsed = 0; elapsed < legSteps;) {
+        const batch = Math.min(4, legSteps - elapsed);
+        elapsed += batch;
+        step += batch;
+        window.advanceMainFrame(step * 1000 / 60);
+        if (elapsed % 32 === 0) sample();
       }
       window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
       sample();
@@ -500,13 +503,12 @@ test('main-world terrain streams through repeated travel with bounded collision 
     expect(state.player.pose.position.y).toBeGreaterThan(0.88);
     expect(state.player.pose.position.y).toBeLessThan(0.94);
   }
+  expect(samples.at(-1).physics.steps).toBe(2550);
   expect(Math.max(...samples.map(state => state.player.pose.position.x))).toBeGreaterThan(20);
   expect(Math.min(...samples.map(state => state.player.pose.position.x))).toBeLessThan(-20);
   expect(samples.at(-1).streaming.loaded).toBeGreaterThan(samples[0].streaming.loaded);
   expect(samples.at(-1).streaming.unloaded).toBeGreaterThan(0);
   expect(samples.at(-1).streaming.peakResident).toBeLessThanOrEqual(64);
-  await page.locator('#world-view').screenshot({ path: testInfo.outputPath('streamed-ground.png') });
-  await testInfo.attach('streamed-ground', { path: testInfo.outputPath('streamed-ground.png'), contentType: 'image/png' });
   await testInfo.attach('streaming-route-evidence', { body: JSON.stringify(samples, null, 2), contentType: 'application/json' });
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
@@ -517,17 +519,17 @@ test('main-world terrain streams through repeated travel with bounded collision 
   expect(stopped.gpuBytes).toBe(0);
 });
 
-// Same island renderer and geometry, with an opt-in framing for map review.
-test('F014 overview and walking view render the island for design review', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1400, height: 1050 });
-  for (const [view, query] of [['overview','&overview=1'],['street',''],['harbor','&start=harbor']]) {
-    await page.goto('/?backend=webgl2&inspect=1' + query);
-    await requireMainScene(page, testInfo);
-    await expect.poll(async () => page.locator('#scene-diagnostics').evaluate(el => JSON.parse(el.textContent).frames)).toBeGreaterThan(3);
-    const png = testInfo.outputPath(`openvice-${view}.png`);
-    await page.locator('#world-view canvas').screenshot({ path: png });
-    await testInfo.attach(`island-${view}`, { path: png, contentType: 'image/png' });
-  }
+// The overview has a different camera/mesh path. Other walking checks already
+// exercise the regular street and harbor views; only the overview needs a capture.
+test('F014 the north-up overview renders the authored island', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 900, height: 680 });
+  await page.goto('/?backend=webgl2&inspect=1&overview=1');
+  await requireMainScene(page, testInfo);
+  await expect.poll(async () => page.locator('#scene-diagnostics')
+    .evaluate(el => JSON.parse(el.textContent).drawCalls)).toBeGreaterThan(0);
+  const png = testInfo.outputPath('openvice-overview.png');
+  await page.locator('#world-view canvas').screenshot({ path: png });
+  await testInfo.attach('island-overview', { path: png, contentType: 'image/png' });
 });
 
 for (const [side, key, direction] of [['west','KeyA',-1],['east','KeyD',1]]) {

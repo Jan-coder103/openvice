@@ -32,6 +32,7 @@ export interface PhysicsSimulation {
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
+  getDrivingImpact(body: PhysicsBody): { readonly speed: number; readonly bodies: readonly PhysicsBody[] };
   setDrivingActive(body: PhysicsBody, active: boolean): void;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
@@ -44,7 +45,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new Error('Invalid physics timestep.');
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
-  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean };
+  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean;
+    beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
   const entries = new Map<PhysicsBody, Entry>();
   let nextId = 0;
   let steps = 0;
@@ -75,6 +77,10 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const body = drivingFor(id).body;
       const v = body.linvel(), yaw = body.angvel().y;
       return { vx: v.x, vz: v.z, yawRate: yaw };
+    },
+    getDrivingImpact(id) {
+      const entry = drivingFor(id);
+      return { speed: entry.impactSpeed ?? 0, bodies: [...(entry.impactBodies ?? [])] };
     },
     setDrivingActive(id, active) {
       const entry = drivingFor(id);
@@ -167,8 +173,28 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     },
     step() {
       assertActive();
-      for (const entry of entries.values()) entry.previous = readPose(entry.body);
+      for (const entry of entries.values()) {
+        entry.previous = readPose(entry.body);
+        if (entry.driving) entry.beforeVelocity = entry.body.linvel();
+      }
       world.step();
+      for (const entry of entries.values()) {
+        if (!entry.driving || !entry.beforeVelocity) continue;
+        const after = entry.body.linvel();
+        // All motor/brake commands precede this step. With zero chassis friction,
+        // damping and horizontal gravity, only contact response changes planar
+        // velocity here. Measure net impulse/mass once, independent of tile faces.
+        entry.impactSpeed = Math.hypot(after.x - entry.beforeVelocity.x, after.z - entry.beforeVelocity.z);
+        entry.impactBodies = [];
+        if (entry.impactSpeed > 1e-4) world.contactPairsWith(entry.body.collider(0), other => {
+          let touching = false;
+          // Trimesh manifolds can retain contacts without cached solver contacts.
+          world.contactPair(entry.body.collider(0), other, manifold => { touching ||= manifold.numContacts() > 0; });
+          if (!touching) return;
+          const handle = other.parent()?.handle;
+          for (const [id, candidate] of entries) if (candidate.body.handle === handle) entry.impactBodies!.push(id);
+        });
+      }
       steps += 1;
     },
     getPose(id, alpha = 1) {

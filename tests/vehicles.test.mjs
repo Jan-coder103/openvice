@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVehicleInstance } from '../src/vehicles/index.ts';
+import { createVehicleInstance, UNDAMAGED_VEHICLE } from '../src/vehicles/index.ts';
 
 const pose = { position: [1, 0, 3], yaw: Math.PI };
 const definition = medium => ({ id: medium + '-fixture', model: medium + '-model', medium,
@@ -10,7 +10,7 @@ test('land, water and air reuse the same exclusive seats and release contract', 
   for (const medium of ['land', 'water', 'air']) {
     const vehicle = createVehicleInstance('instance', definition(medium), pose);
     assert.deepEqual(vehicle.snapshot(), {
-      id: 'instance', definition: medium + '-fixture', medium, pose, state: 'active', occupants: {},
+      id: 'instance', definition: medium + '-fixture', medium, pose, state: 'active', occupants: {}, damage: UNDAMAGED_VEHICLE,
     });
     assert(vehicle.occupy('driver', 'player'));
     assert.equal(vehicle.occupy('driver', 'other'), false);

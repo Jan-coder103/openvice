@@ -19,8 +19,7 @@ export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw
     || ![halfExtents.x, halfExtents.y, halfExtents.z, mass].every(n => Number.isFinite(n) && n > 0)) {
     throw new Error('Invalid driving body.');
   }
-  // F027 models only ground-plane travel and yaw. Roll, suspension and damage
-  // are not inferred from the art and belong to later vehicle features.
+  // Ground-plane travel and yaw; collision shape is independent of visual wear.
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
     .enabledTranslations(true, false, true).enabledRotations(false, true, false)
     .setCcdEnabled(true).setCanSleep(false).setTranslation(position.x, position.y, position.z)

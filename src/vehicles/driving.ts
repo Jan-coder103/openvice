@@ -37,6 +37,7 @@ const blend = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 export function stepDriving(
   state: DrivingState, input: DrivingInput, dt: number,
   traction: DrivingTraction = ASPHALT_TRACTION, tuning: DrivingTuning = DEFAULT_DRIVING_TUNING,
+  accelerationScale = 1,
 ): DrivingState {
   if (!Number.isFinite(dt) || dt <= 0 || dt > .1) return state;
   const throttle = control(input.throttle, 0, 1);
@@ -48,23 +49,24 @@ export function stepDriving(
   const speed = Math.abs(forward);
   const mass = Math.max(300, tuning.massKg);
   const drive = throttle * (1 - brake);
+  const power = control(accelerationScale, 0, 1);
   const braking = forward > .35 ? brake : forward < -.35 ? drive : 0;
   let longitudinal = towardZero(forward, (.23 + .0045 * forward ** 2) * dt);
   if (brake > 0) {
     longitudinal = forward > .35
       ? towardZero(longitudinal, 14700 / mass * traction.longitudinal * brake * dt)
-      : Math.max(-8, longitudinal - 4500 / mass * traction.longitudinal * brake * dt);
+      : Math.max(-8, longitudinal - 4500 / mass * traction.longitudinal * brake * power * dt);
   } else if (drive > 0) {
     longitudinal = forward < -.35
       ? towardZero(longitudinal, 13500 / mass * traction.longitudinal * drive * dt)
-      : Math.min(36, longitudinal + 9150 / mass * traction.longitudinal * drive
+      : Math.min(36, longitudinal + 9150 / mass * traction.longitudinal * drive * power
         * (1 - .55 * clamp(speed / 36, 0, 1)) * dt);
   }
 
   // At speed or under hard braking, front slip limits the achievable turn.
   // High power in a sustained corner reduces rear grip and increases rotation.
   const speedLoss = 1 / (1 + (speed / 13) ** 2);
-  const rearSlip = drive * Math.abs(steer) * clamp((speed - 4) / 10, 0, 1);
+  const rearSlip = drive * power * Math.abs(steer) * clamp((speed - 4) / 10, 0, 1);
   const frontGrip = traction.lateral * speedLoss * (1 - .58 * braking);
   const targetYawRate = clamp(longitudinal / Math.max(1, tuning.wheelbase)
     * Math.tan(steer * .52) * (frontGrip + .32 * rearSlip), -2.2, 2.2);

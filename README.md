@@ -52,7 +52,7 @@ Use WASD to walk. The bottom-left minimap is north-up on foot and the yellow dot
 
 ## Street detail and parked vehicles (F023–F025)
 
-The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting.
+The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan, or add `&car=parked:8` to inspect the pickup approach. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting. Hard crashes leave visible wear; serious damage produces smoke and reduces engine power until the car cannot accelerate. Braking and safe exit still work. Damage stays with a resident car across entry/exit and resets when an ordinary distant car respawns.
 
 ## Main scene lifecycle (F005)
 

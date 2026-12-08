@@ -50,6 +50,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/camera.ts | Smooths shared presentation heading |
+| src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/physics/index.ts | Owns physics simulation resources |
@@ -57,6 +58,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
 | src/vehicles/driving.ts | Models arcade driving motion |
+| src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
 | src/physics/vehicle.ts | Creates planar driving chassis |
 | src/input/index.ts | Maps keyboard movement actions |
@@ -83,6 +85,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |
+| tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |
+| tests/vehicle-damage-rendering.test.mjs | Verifies damage effect ownership |
+| tests/browser/vehicle-damage.spec.mjs | Verifies island crash damage |
 | tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
 | tests/browser/driving-camera.spec.mjs | Verifies driving camera transitions |
 | tests/browser/vehicle-entry.spec.mjs | Verifies in-game seat transitions |

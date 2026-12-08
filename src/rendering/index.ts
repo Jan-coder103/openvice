@@ -1,4 +1,6 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
+import { createVehicleDamageLayer } from './vehicle-damage.ts';
+import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
 export { createCameraHeading } from './camera.ts';
 import { QUALITY_SETTINGS } from '../quality/index.ts';
 import type { QualityTier } from '../quality/index';
@@ -108,6 +110,7 @@ export interface MainSceneSnapshot {
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
   readonly ambient: ScenerySnapshot;
+  readonly vehicleDamage: VehicleDamageSnapshot;
   readonly triangles: number;
   readonly drawCalls: number;
   readonly collisionVisuals: number;
@@ -136,6 +139,7 @@ export interface MainScene {
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
+  setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
@@ -159,6 +163,7 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
+  const vehicleDamage = createVehicleDamageLayer(scene);
   scene.background = new Color(warm ? '#268d9b' : '#218c9e');
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
   let cameraYaw = 0;
@@ -343,6 +348,7 @@ export async function createMainScene(
     disposeHitboxes();
     vegetation?.dispose();
     scenery?.dispose();
+    vehicleDamage.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
     ambient?.dispose();
@@ -410,6 +416,7 @@ export async function createMainScene(
       moveVehicle(id, position, yaw) {
         if (!disposed) scenery?.moveVehicle(id, { position, yaw });
       },
+      setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;
         const resident = new Set(placements.map(p => p.id));
@@ -480,6 +487,7 @@ export async function createMainScene(
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,
+        vehicleDamage: vehicleDamage.snapshot(),
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,

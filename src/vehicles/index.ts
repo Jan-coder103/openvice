@@ -1,4 +1,9 @@
-/** Shared vehicle data and ownership (F024). No engine handles or driving logic. */
+import { applyVehicleImpact, UNDAMAGED_VEHICLE } from './damage.ts';
+import type { VehicleDamage } from './damage';
+export { applyVehicleImpact, UNDAMAGED_VEHICLE, DAMAGE_TUNING } from './damage.ts';
+export type { VehicleDamage } from './damage';
+
+/** Shared vehicle data and ownership. No engine handles or driving logic. */
 export type VehicleMedium = 'land' | 'water' | 'air';
 export type VehicleSeat = { readonly id: string; readonly role: 'driver' | 'passenger' };
 export interface VehicleDefinition<M extends VehicleMedium = VehicleMedium> {
@@ -20,6 +25,7 @@ export interface VehicleSnapshot {
   readonly pose: VehiclePose;
   readonly state: 'active' | 'released';
   readonly occupants: Readonly<Record<string, string>>;
+  readonly damage: VehicleDamage;
 }
 
 /** Resident vehicle state. Streaming cannot release occupied vehicles; session
@@ -34,7 +40,13 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
     yaw: pose.yaw });
   const occupants = new Map<string, string>();
   let released = false;
+  let damage = UNDAMAGED_VEHICLE;
   return {
+    applyImpact(impactSpeed: number): void {
+      if (released) throw new Error('Vehicle released.');
+      damage = applyVehicleImpact(damage, impactSpeed);
+    },
+    getDamage: (): VehicleDamage => damage,
     occupy(seat: string, actor: string): boolean {
       if (released || !actor || !seatIds.has(seat) || occupants.has(seat) || [...occupants.values()].includes(actor)) return false;
       occupants.set(seat, actor);
@@ -52,7 +64,7 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
     dispose(): void { occupants.clear(); released = true; },
     snapshot(): VehicleSnapshot {
       return { id, definition: definition.id, medium: definition.medium, pose: placement,
-        state: released ? 'released' : 'active', occupants: Object.fromEntries(occupants) };
+        state: released ? 'released' : 'active', occupants: Object.fromEntries(occupants), damage };
     },
   };
 }

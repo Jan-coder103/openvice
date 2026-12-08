@@ -45,7 +45,9 @@ async function start(): Promise<void> {
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
-  const parkingPreview = parking?.sites.find(site => site.id === 'parked:6');
+  const previewCar = query.get('inspect') === '1' ? query.get('car') ?? 'parked:6' : 'parked:6';
+  const parkingPreview = parking?.sites.find(site => site.id === previewCar)
+    ?? parking?.sites.find(site => site.id === 'parked:6');
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   if (inspectionBridge) {
     playerSpawn = { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
@@ -112,6 +114,7 @@ async function start(): Promise<void> {
 
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
+    const vehicleMass = (site: ParkingSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -135,7 +138,7 @@ async function start(): Promise<void> {
       const [x, y, z] = site.pose.position;
       const [width, height, length] = site.definition.size;
       const halfHeight = height * site.scale / 2;
-      const mass = { minivan: 1750, pickup: 1950, 'delivery-van': 2350 }[site.definition.id];
+      const mass = vehicleMass(site);
       const tuning = { massKg: mass, wheelbase: length * site.scale * .58 };
       removeParkedHull(site.id);
       try {
@@ -344,11 +347,25 @@ async function start(): Promise<void> {
         const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
           steer: Number(actions.moveRight) - Number(actions.moveLeft),
-        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning);
+        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning,
+        mounted!.vehicle.getDamage().accelerationScale);
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
       } else if (!mounted) player.step(actions);
       physics.step();
+      const impacts = new Map<string, number>();
+      for (const actor of driven.values()) {
+        const impact = physics.getDrivingImpact(actor.body);
+        impacts.set(actor.site.id, Math.max(impacts.get(actor.site.id) ?? 0, impact.speed));
+        // A struck, never-entered parked car has a fixed hull. Transfer the
+        // impact estimate to its resident health without making it dynamic.
+        for (const [id, site] of residentParking) {
+          const hull = parkedHulls.get(id) ?? (id !== mounted?.site.id ? driven.get(id)?.body : undefined);
+          if (hull && impact.bodies.includes(hull)) impacts.set(id, Math.max(impacts.get(id) ?? 0,
+            impact.speed * actor.tuning.massKg / vehicleMass(site)));
+        }
+      }
+      for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
       if (input.takeInteract() && !overview && profileMode !== 'benchmark') interactWithVehicle();
       cameraHeading.step(mounted ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
@@ -411,7 +428,9 @@ async function start(): Promise<void> {
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
       const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
       const moving = velocity && (Math.hypot(velocity.vx, velocity.vz) > .85 || Math.abs(velocity.yawRate) > .35);
-      const message = mounted ? moving ? 'WASD · Drive · Slow down to exit'
+      const message = mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
+        : noSafeExit ? 'Engine disabled · No safe place to exit' : 'Engine disabled · E · Exit vehicle'
+        : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle' : '';
       if (vehicleHint.textContent !== message) {
@@ -435,6 +454,15 @@ async function start(): Promise<void> {
         const { x,y,z } = carPose.position;
         scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose));
       }
+      scene.setVehicleDamage([...residentParking.values()].map(site => {
+        const car = driven.get(site.id);
+        const p = site.pose.position;
+        const carPose = car ? drivenPose(car, timing.alpha) : null;
+        return { id: site.id, position: carPose?.position ?? { x: p[0], y: p[1], z: p[2] },
+          yaw: carPose ? yawOf(carPose) : site.pose.yaw,
+          size: site.definition.size.map(n => n * site.scale) as [number, number, number],
+          damage: parked.get(site.id)!.getDamage() };
+      }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted);
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted));
     };

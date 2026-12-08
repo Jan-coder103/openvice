@@ -175,3 +175,7 @@ Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&star
 Use `/?inspect=1&start=quay` for the sidewalk connection, `/?inspect=1&start=crossing` for the curved boulevard junction, and `start=supermarket`, `start=fuel-station` or `start=marina` with inspection enabled to review the individual landmarks. Inspection reports the current ground surface under the walking capsule.
 
 The island uses a fixed warm southwest sun. To compare the dock scene against neutral lighting, use `/?inspect=1&start=dock&lighting=neutral`. The neutral mode is for inspection only. No time-of-day cycle or dynamic shadow pass is enabled.
+
+## Knockable roadside props (F033)
+
+A street light, rail fence and wheelie bin stand on the grass beyond the parked:4 pull-off. Vehicle impacts above their configured thresholds make them topple or move. Inspect with `/?inspect=1&start=props&car=parked:4`. Steer around fallen obstacles to reach the next prop. Low graphics quality keeps them visible and collidable; missing art uses a moving fallback. Stop/start restores the group. Distance reset and eviction remain F034.

@@ -1,5 +1,6 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
+import { createPropSites } from './world/props';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -67,6 +68,9 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'crossing') {
     const x = 218;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
+  } else if (inspectionStart === 'props' && parkingPreview) {
+    const p=parkingPreview.pose;
+    playerSpawn={x:p.position[0]+Math.cos(p.yaw)*2,y:ISLAND_SPAWN.y,z:p.position[2]-Math.sin(p.yaw)*2};
   } else if (inspectionStart === 'parking' && parkingPreview) {
     playerSpawn = { ...parkingPreview.approach, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'beach') {
@@ -79,6 +83,7 @@ async function start(): Promise<void> {
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
+  let props: ReturnType<typeof createPropRegistry>;
   const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
   const scenery = includeScenery ? createSceneryPlan(worldDefinition.seed) : null;
   const ambientSites = scenery && vegetationFor
@@ -121,6 +126,17 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
+    const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
+    const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
+    function admitProps():void {
+      const p=getPlayerPose().position;
+      for(const site of propSites) {
+        if(interactiveProps.some(prop=>prop.id===site.id) || Math.hypot(p.x-site.position.x,p.z-site.position.z)>60) continue;
+        const body=physics.createImpactProp(site.definition,site.position,site.yaw);
+        try { interactiveProps.push({...site,body,visual:scene.addProp(site.definition)}); }
+        catch(error) { physics.removeBody(body); throw error; }
+      }
+    }
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
     const vehicleMass = (site: ParkingSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350 })[site.definition.id];
@@ -283,7 +299,7 @@ async function start(): Promise<void> {
           origins.push(world.getTileAt({ x: actor.site.pose.position[0], z: actor.site.pose.position[2] }));
         }
       }
-      return combined(tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
+      return combined(...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
     const relevance = () => {
@@ -494,6 +510,7 @@ async function start(): Promise<void> {
         parked: [...parked.values()].map(vehicle => vehicle.snapshot()).sort((a,b) => a.id.localeCompare(b.id)),
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
+        interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
         parkedHullCount: parkedHulls.size,
         interaction: { mounted: aboard ? BOAT_ID : mounted?.site.id ?? null, noSafeExit },
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
@@ -546,6 +563,7 @@ async function start(): Promise<void> {
         const pose = boatPose(timing.alpha);
         scene.moveVehicle(BOAT_ID, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
+      for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);
         const p = site.pose.position;
@@ -563,6 +581,7 @@ async function start(): Promise<void> {
       // independently and may backpressure the next fixed step while tiles load.
       scene.setCameraTarget(getPlayerPose(timing.alpha).position, cameraHeading.getYaw(timing.alpha));
       updateBoat();
+      admitProps();
       streaming.update(relevance());
     };
     const loop = startFrameLoop({
@@ -669,7 +688,7 @@ async function start(): Promise<void> {
   });
   try {
     assets = await loadAssetRegistry();
-    const props = createPropRegistry(assets);
+    props = createPropRegistry(assets);
     host.dataset.propDefinitions = String(props.definitions.length);
     const versions = await initializeApplication({
       checkRendering: checkRenderingDependency,

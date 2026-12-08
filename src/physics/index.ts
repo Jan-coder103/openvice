@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
 import { addDrivingBody, commandDrivingBody } from './vehicle.ts';
 import type { DrivingBodyOptions, DrivingVelocity } from './vehicle.ts';
@@ -22,6 +23,8 @@ export interface CuboidBodyOptions {
 }
 
 export interface PhysicsSimulation {
+  createImpactProp(definition: PropDefinition, position: PhysicsPose['position'], yaw: number): PhysicsBody;
+  isPropActive(body: PhysicsBody): boolean;
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
   createStaticTriangleMesh(mesh: StaticTriangleMesh): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
@@ -47,6 +50,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   world.timestep = stepSeconds;
   type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean;
     beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
+  const events = new RAPIER.EventQueue(true);
+  const props = new Map<PhysicsBody, { definition: PropDefinition; active: boolean }>();
   const entries = new Map<PhysicsBody, Entry>();
   let nextId = 0;
   let steps = 0;
@@ -65,6 +70,23 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     return entry;
   };
   return {
+    createImpactProp(definition, position, yaw) {
+      assertActive();
+      if (![position.x,position.y,position.z,yaw].every(Number.isFinite)) throw new Error('Invalid prop pose.');
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(position.x,position.y,position.z)
+        .setRotation({x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}).setCcdEnabled(true));
+      try {
+        const h=definition.collider.halfExtents, c=definition.collider.center;
+        world.createCollider(RAPIER.ColliderDesc.cuboid(...h).setTranslation(...c).setMass(definition.massKg)
+          .setFriction(definition.friction).setRestitution(definition.restitution)
+          .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(0),body);
+        const id=Object.freeze({id:++nextId});
+        entries.set(id,{body,previous:readPose(body)});
+        props.set(id,{definition,active:false});
+        return id;
+      } catch(error) { world.removeRigidBody(body); throw error; }
+    },
+    isPropActive(id) { entryFor(id); return props.get(id)?.active ?? false; },
     createDrivingBody(options) {
       assertActive();
       const body = addDrivingBody(world, options);
@@ -151,6 +173,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const entry = entryFor(id);
       world.removeRigidBody(entry.body); // Rapier also removes its attached colliders.
       entries.delete(id);
+      props.delete(id);
     },
     canReachBody(from, to, target) {
       const expected = entryFor(target).body;
@@ -177,7 +200,27 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         entry.previous = readPose(entry.body);
         if (entry.driving) entry.beforeVelocity = entry.body.linvel();
       }
-      world.step();
+      world.step(events);
+      events.drainContactForceEvents(event => {
+        for (const [id, prop] of props) {
+          if (prop.active) continue;
+          const body=entryFor(id).body, handle=body.collider(0).handle;
+          const other=event.collider1()===handle?event.collider2():event.collider2()===handle?event.collider1():null;
+          if (other===null) continue;
+          const driver=[...entries.values()].find(e=>e.driving && e.body.isDynamic() && e.body.collider(0).handle===other);
+          const impulse=event.totalForceMagnitude()*stepSeconds;
+          if (!driver || impulse<prop.definition.activationImpulse) continue;
+          prop.active=true;
+          body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+          const v=driver.beforeVelocity ?? driver.body.linvel(), length=Math.hypot(v.x,v.z);
+          if (length>0) {
+            // Bounded arcade transfer prevents very light props launching across the island.
+            const strength=Math.min(impulse,prop.definition.massKg*6), p=body.worldCom();
+            body.applyImpulseAtPoint({x:v.x/length*strength,y:0,z:v.z/length*strength},
+              {...p,y:p.y+prop.definition.collider.halfExtents[1]*.6},true);
+          }
+        }
+      });
       for (const entry of entries.values()) {
         if (!entry.driving || !entry.beforeVelocity) continue;
         const after = entry.body.linvel();
@@ -219,6 +262,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (disposed) return;
       disposed = true;
       entries.clear();
+      props.clear();
+      events.free();
       world.free();
     },
   };

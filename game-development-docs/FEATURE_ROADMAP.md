@@ -38,7 +38,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F030 | 4 | Vehicle damage state and smoke | R046 | Damage reduces acceleration and eventually disables driving. |
 | [x] | F031 | 4 | Boat physics and docking | R002,R041,R056 | Use the registered small fishing boat with separate physics. It is accessible from the existing dock, turns, drifts and coasts. |
 | [x] | F032 | 4 | Interactive prop registry | R002,R049 | Register supplied street lights, fences and bins by asset ID, with separately authored collider and physical attributes for F033. |
-| [ ] | F033 | 4 | Knockable lights fences and bins | R049,R056 | Vehicle impacts activate suitable physics props. |
+| [x] | F033 | 4 | Knockable lights fences and bins | R049,R056 | Vehicle impacts activate suitable physics props. |
 | [ ] | F034 | 4 | Transient prop reset and cleanup | R042,R050 | Offscreen unload and return restores ordinary props without pop-in. |
 | [ ] | F035 | 5 | Traffic lane graph | R013 | Routes connect across tile boundaries. |
 | [ ] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes and despawns beyond relevance. |

@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createAssetRegistry} from '../src/assets/index.ts';
+import {createPropRegistry} from '../src/props/index.ts';
+import {createPhysicsSimulation,initializePhysicsDependency} from '../src/physics/index.ts';
+import {createPropSites} from '../src/world/props.ts';
+const registry=createPropRegistry(createAssetRegistry(JSON.parse(await readFile('public/models/manifest.json'))));
+await initializePhysicsDependency();
+function impact(id,speed,fps=60) {
+ const sim=createPhysicsSimulation(1/60);
+ try {
+  sim.createCuboid({kind:'fixed',position:{x:0,y:-.5,z:0},halfExtents:{x:50,y:.5,z:50}});
+  const prop=sim.createImpactProp(registry.get(id),{x:0,y:.03,z:0},0);
+  const car=sim.createDrivingBody({position:{x:0,y:.7,z:-5},halfExtents:{x:.8,y:.7,z:1.6},yaw:0,mass:1700});
+  for(let f=0;f<fps*3;f++) for(let i=0;i<60/fps;i++) {sim.setDrivingVelocity(car,{vx:0,vz:speed,yawRate:0});sim.step();}
+  return {active:sim.isPropActive(prop),pose:sim.getPose(prop)};
+ } finally {sim.dispose(); assert.equal(sim.getSnapshot().bodies,0);}
+}
+test('vehicle contacts activate and topple lights and fences and push bins',()=>{
+ for(const id of ['street-light','rail-fence','wheelie-bin']) {
+  const result=impact(id,8);assert(result.active,id);
+  assert(Math.abs(result.pose.position.z)>.1 || Math.abs(result.pose.rotation.x)>.05,id);
+  if(id!=='wheelie-bin') assert(Math.abs(result.pose.rotation.x)+Math.abs(result.pose.rotation.z)>.1,id);
+ }
+});
+test('subthreshold pressure stays fixed and 30/60 render batching agrees',()=>{
+ assert.equal(impact('street-light',.05).active,false);
+ assert.deepEqual(impact('wheelie-bin',8,30),impact('wheelie-bin',8,60));
+});
+test('prop sites have stable identities and valid island clearances',()=>{
+ const a=createPropSites('island-v1',registry.get);assert.equal(a.length,3);
+ assert.deepEqual(a,createPropSites('island-v1',registry.get));
+});

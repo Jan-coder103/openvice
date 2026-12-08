@@ -18,4 +18,4 @@ Phase 0 bootstrap, boundary, asset and browser checks pass; WebGPU host limitati
 
 For actual defects add reproduction, expected/actual behavior, relevant paths, owner and verification criteria. Close only with evidence; retain history in Git.
 
-F032 catalog masses, collider dimensions and activation impulses are provisional authored data. F033 must fit and verify each placed collider in the main world before enabling impacts (D-063); no new runtime defect was observed.
+F032 catalog masses, collider dimensions and activation impulses are provisional authored data. F033 fits the placed light/fence/bin proxies and verifies real impacts; owner tuning of thresholds and the bounded impulse transfer remains open (D-064). Admitted props remain resident until stop; F034 owns safe distance reset/eviction.

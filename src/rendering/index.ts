@@ -1,3 +1,5 @@
+import { createPropVisual } from './props.ts';
+import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
@@ -138,6 +140,7 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number]): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
@@ -415,6 +418,12 @@ export async function createMainScene(
         qualityTier = tier;
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         resize();
+      },
+      addProp(definition) {
+        if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
+        const visual=createPropVisual(scene,options.vegetationAssets,definition);
+        vehicleHandles.add(visual);
+        return visual;
       },
       addVehicle(placement, size) {
         if (disposed || !scenery) throw new Error('Vehicle scenery unavailable.');

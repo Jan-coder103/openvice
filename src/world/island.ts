@@ -334,7 +334,7 @@ for (let x=-396;x<396;x+=8) {
 for (let x=-381;x<386;x+=11) {
   if (isJunction(x,3)) continue;
   const z=spine(x)+0.48*Math.sin(x);
-  // Tiny original shrubs communicate the median without pulling in F020 vegetation assets.
+  // Keep the narrow median original and separate from the larger island plantings.
   for (const [dx,dz,shade] of [[0,0,'leaf'],[0.62,0.42,'lightLeaf'],[-0.66,-0.43,'leaf']] as const) {
     const cx=x+dx, cz=z+dz;
     const tip = p(cx + 0.08, cz - 0.05);
@@ -489,6 +489,26 @@ export function surfaceAt(point: Point): IslandSurface {
     top = feature.y;
   }
   return result;
+}
+
+/** Conservative whole-canopy clearance on authored ground, not only the plant origin. */
+export function isVegetationFootprintClear(bounds: Bounds): boolean {
+  const { min, max } = bounds;
+  if (min.x <= -400 || max.x >= 400) return false;
+  // The cut shoreline and start of beach are piecewise linear at these breaks.
+  for (const x of breaks(min.x, max.x)) {
+    const { bay, ocean, beach } = sampleIsland(x);
+    if (min.z <= bay || max.z >= ocean - beach) return false;
+  }
+  for (const feature of featuresIn(bounds)) {
+    const kind = surfaceKind(feature.shade);
+    if (kind && kind !== 'grass' && intersects(feature.range, bounds)
+      && clip(feature.polygon, bounds).length >= 3) return false;
+  }
+  return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
+    min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
+    max: p(plot.bounds.max.x + .45, plot.bounds.max.z + .45),
+  }));
 }
 
 

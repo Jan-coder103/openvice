@@ -10,7 +10,7 @@ const url = registry.getModelUrl(model.id);
 
 `loadAssetRegistry(): Promise<AssetRegistry>` fetches `/models/manifest.json`, rejects unsuccessful HTTP responses and validates the data. `createAssetRegistry(unknown): AssetRegistry` provides the same validation for local tooling and fixtures. `getModel` and `getModelUrl` throw for unknown IDs; callers cannot mutate the registry's model list or nested approval records. There is no fallback to an arbitrary URL.
 
-The main composition root loads this registry before initializing engine dependencies and reports its count through UI. The public file inventory is the single metadata source; no duplicate model list is bundled. Only metadata is fetched during startup. Model decoding, scene instances, textures/material replacement and caching are deferred to their actual consumers; retain stable IDs when changing visual files later (R020). Physical behavior remains outside this module.
+The main composition root loads this registry before initializing engine dependencies and reports its count through UI. The public file inventory is the single metadata source; no duplicate model list is bundled. The registry itself fetches only metadata. The F020 rendering adapter resolves and decodes the first three vegetation models independently of startup terrain; retain stable IDs when changing visual files later (R020). Physical behavior remains outside this module.
 
 Schema 2 requires IDs, safe categorized GLB paths, sizes, SHA-256, source/creator/credit, CC BY 4.0, evidence basis and a hash-bound redistribution approval. Current approval records preserve D-033; eight owner/provider-policy cases remain distinct from 50 embedded-notice cases. Validation checks recorded approval, not the legal truth of a claim.
 

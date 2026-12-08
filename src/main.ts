@@ -1,5 +1,6 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import { loadAssetRegistry } from './assets/index';
+import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
@@ -10,6 +11,7 @@ import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
+import { createVegetationPlanner } from './world/vegetation';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -48,11 +50,13 @@ async function start(): Promise<void> {
   }
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
+  let assets: AssetRegistry;
+  const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview } : {}),
+      onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets }),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -86,7 +90,7 @@ async function start(): Promise<void> {
           activate() {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
             let visual: ReturnType<typeof scene.addIslandTile>;
-            try { visual = scene.addIslandTile(data); }
+            try { visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds)); }
             catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
             let removed = false;
             return { dispose() {
@@ -261,7 +265,7 @@ async function start(): Promise<void> {
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));
   });
   try {
-    const assets = await loadAssetRegistry();
+    assets = await loadAssetRegistry();
     const versions = await initializeApplication({
       checkRendering: checkRenderingDependency,
       initializePhysics: initializePhysicsDependency,

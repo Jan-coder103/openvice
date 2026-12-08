@@ -1,6 +1,6 @@
 export type BuildingKind = 'house' | 'shop' | 'fuel-station' | 'supermarket' | 'marina';
 export type Vertex = readonly [x: number, y: number, z: number];
-type EmitTriangle = (a: Vertex, b: Vertex, c: Vertex, color: string) => void;
+type EmitTriangle = (a: Vertex, b: Vertex, c: Vertex, color: string, slot?: string) => void;
 
 const facades = [
   ['#f4bca3', '#de977f', '#893f4c', '#ac5960'],
@@ -53,8 +53,9 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
   const palette = facades[((style % facades.length) + facades.length) % facades.length]!;
   const [wall, side, roof, roofLit] = palette;
   const scale = ([x, y, z]: Vertex): Vertex => [x * width, y, z * depth];
+  let slot: string | undefined;
   function triangle(a: Vertex, b: Vertex, c: Vertex, color: string): void {
-    emit(scale(a), scale(b), scale(c), color);
+    emit(scale(a), scale(b), scale(c), color, slot);
   }
   function quad(a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: string): void {
     triangle(a, b, c, color);
@@ -104,16 +105,21 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
   if (kind === 'house') {
     const low = style % 3 === 0;
     const body = houseWall(style), eave = body.height;
+    slot = 'shell';
     box(-.43,.43,-.30,.43,0,.40,'#cec0a5','#ac9b83');
     solidBox(body,.40,wall,side);
     gable(-.48,.48,-.38,.49,eave,eave + (low ? .9 : 1.42),roof,roofLit);
+    slot = undefined;
     box(-.20,.20,-.47,-.30,0,.24,'#b3a58d','#9c907f','#e2d4b8');
+    slot = 'shell';
     front(-.059,.063,.39,2.31,-.302,cream);
     front(-.045,.049,.40,2.22,-.305,roof);
     glazed(-.365,-.151,1.15,2.34,-.302);
     glazed(.147,.361,1.15,2.34,-.302,windowShade);
+    slot = undefined;
     awning(-.20,.20,-.46,-.295,2.95,roofLit);
     for (const post of housePosts) solidBox(post,.24,cream);
+    slot = 'shell';
     // Always give the long side walls a visible window, without adding full window boxes.
     quad([-.431,1.17,-.03],[-.431,1.17,.23],[-.431,2.30,.23],[-.431,2.30,-.03],windowShade);
     quad([.431,1.17,.23],[.431,1.17,-.03],[.431,2.30,-.03],[.431,2.30,.23],window);
@@ -121,6 +127,7 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
   }
 
   if (kind === 'shop') {
+    slot = 'shell';
     solidBox(shopWall,0,wall,side,roof);
     box(-.47,.47,-.33,.47,3.72,4.14,cream,side,cream);
     box(-.235,.235,-.34,-.30,3.14,3.60,roof);
@@ -139,12 +146,16 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
     solidBox(fuelWall,.08,'#f9dfb6','#dec4a2','#fae5c9');
     glazed(-.32,-.07,.71,2.45,.087);
     glazed(.04,.31,.71,2.45,.087);
+    slot = 'roof';
     box(-.47,.47,-.46,.03,3.55,3.89,'#faf1d8','#e7dac0','#fff3d4',true);
     box(-.475,.475,-.466,.035,3.73,3.90,'#e66b45','#b64d3e','#f59b5f');
+    slot = undefined;
     for (const post of fuelPosts) solidBox(post,.08,'#466e71','#365e63');
-    for (const pump of fuelPumps) {
+    for (const [i, pump] of fuelPumps.entries()) {
       const x = pump.left + .066;
+      slot = undefined;
       box(x-.088,x+.087,-.365,-.095,.08,.23,'#d7c8ab');
+      slot = `pump-${i}`;
       solidBox(pump,.23,'#329a9b','#2d757d','#85c4bc');
       front(x-.047,x+.047,.91,1.38,-.357,cream);
       front(x-.034,x+.034,1.05,1.30,-.359,'#264e58');

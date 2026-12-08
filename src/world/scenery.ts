@@ -1,0 +1,113 @@
+import { DISTRICT_BUILDINGS, DOCK, sampleIsland, surfaceAt, isVegetationFootprintClear } from './island.ts';
+import { createVegetationPlanner } from './vegetation.ts';
+import type { Bounds } from './island.ts';
+import type { BuildingPlot } from './district.ts';
+
+const models = {
+  ranch: 'single-storey-ranch-house-3880ea', shop: 'one-storey-shop-row-83c958',
+  canopy: 'pump-island-canopy-c3aa62', pump: 'globe-gas-pump-b8e80d',
+  boardwalk: 'boardwalk-deck-run-c1f678', pier: 'pier-head-platform-63662b',
+  chair: 'striped-deck-chair-70b506', tide: 'tide-post-11a866',
+  crate: 'fish-crate-3c3f7b', bench: 'wooden-bench-661da4', sign: 'street-sign-post-c621b4',
+} as const;
+export type SceneryModel = typeof models[keyof typeof models];
+type Trim = 'roof' | 'deck';
+export interface SceneryPlacement {
+  readonly id: string;
+  readonly model: SceneryModel;
+  readonly position: readonly [number, number, number];
+  readonly scale: readonly [number, number, number];
+  readonly yaw: number;
+  readonly bounds: Bounds;
+  readonly trim?: Trim;
+  readonly replaces?: true;
+}
+type Triple = SceneryPlacement['position'];
+const bounds = (x1: number, x2: number, z1: number, z2: number): Bounds => ({
+  min: { x: x1, z: z1 }, max: { x: x2, z: z2 },
+});
+const around = (x: number, z: number, radius: number) => bounds(x-radius, x+radius, z-radius, z+radius);
+const overlap = (a: Bounds, b: Bounds) => a.min.x < b.max.x && a.max.x > b.min.x
+  && a.min.z < b.max.z && a.max.z > b.min.z;
+
+const ranchLots = new Set(['harbor-west-1', 'harbor-west-3', 'harbor-west-5', 'harbor-east-4',
+  'harbor-east-6', 'north-back-2', 'south-front-2', 'central-2', 'western-1']);
+function building(plot: BuildingPlot): SceneryPlacement[] {
+  const { id, kind, center: { x, z }, width, depth, side } = plot;
+  // The GLB entrances face local +Z; plot front faces local -Z.
+  const yaw = side > 0 ? Math.PI : 0;
+  if (kind === 'house' && ranchLots.has(id)) return [{ id, model: models.ranch, yaw,
+    position: [x, 0, z + side * depth * .065], scale: [.86 * width / 12, .76, .73 * depth / 6.2],
+    bounds: plot.bounds, replaces: true }];
+  if (kind === 'shop') return [{ id, model: models.shop, yaw,
+    position: [x, 0, z + side * depth * .07], scale: [.92 * width / 12, .88, .78 * depth / 8],
+    bounds: plot.bounds, replaces: true }];
+  if (kind === 'fuel-station') return [
+    { id: 'fuel-station:roof', model: models.canopy, yaw, trim: 'roof',
+      position: [x, 3.55 - 4.36 * .53, z - side * depth * .213],
+      scale: [.95 * width / 12, .53, .49 * depth / 8], bounds: plot.bounds, replaces: true },
+    ...[-1, 1].map((s, i): SceneryPlacement => {
+      const px = x + s * width * .31, pz = z - side * depth * .3235;
+      return { id: `fuel-station:pump-${i}`, model: models.pump, yaw,
+        position: [px + side * .06, .23, pz], scale: [1.73, .67, 1.22],
+        bounds: around(px, pz, 1.15), replaces: true };
+    }),
+  ];
+  return [];
+}
+
+function dock(): SceneryPlacement[] {
+  const { center, west, east, headWest, headEast, tip, shoulder } = DOCK;
+  const top = .074, base = top - 1.2;
+  // Follow the authored span between rails. Keep the angled shore seam and
+  // all original safety rails. Only use the timber under each model's rail.
+  const shore = Math.min(sampleIsland(west).bay, sampleIsland(east).bay) - .16;
+  const length = (shore - shoulder) / 4;
+  return [
+    ...Array.from({ length: 4 }, (_, i): SceneryPlacement => {
+      const z = shoulder + i * length;
+      return { id: `dock:boardwalk-${i}`, model: models.boardwalk, trim: 'deck', yaw: 0,
+        position: [center, base, z + length / 2], scale: [(east - west) / 4, 1, length / 4],
+        bounds: bounds(west, east, z, z + length) };
+    }),
+    { id: 'dock:pier-head', model: models.pier, trim: 'deck', yaw: 0,
+      position: [center, base, (tip + shoulder) / 2], scale: [(headEast-headWest)/4, 1, (shoulder-tip)/4],
+      bounds: bounds(headWest, headEast, tip, shoulder) },
+  ];
+}
+
+const prop = (id: string, model: SceneryModel, position: Triple, radius: number, yaw = 0): SceneryPlacement =>
+  ({ id, model, position, yaw, scale: [1,1,1], bounds: around(position[0], position[2], radius) });
+
+/** A small authored visual pass; not a new physics or level-generation layer. */
+export function createSceneryPlan(seed: string) {
+  const planting = createVegetationPlanner(seed);
+  const props: SceneryPlacement[] = [
+    // Water side of the original walkable rails; the deck access stays empty.
+    prop('dock:tide-gauge', models.tide, [DOCK.east + .43, -.35, -222], .3),
+    prop('dock:catch', models.crate, [DOCK.headEast - .65, .075, DOCK.tip + .7], .38, .2),
+  ];
+  const chairs = [285, 287, 289].map((x, i) => prop(`beach:chair-${i}`, models.chair,
+    [x, .012, sampleIsland(x).ocean - 4.5], .56, .12 + i * .12));
+  for (const chair of chairs) {
+    const { min, max } = chair.bounds;
+    if ([min.x,max.x].every(x => [min.z,max.z].every(z => surfaceAt({ x,z }) === 'sand'))) props.push(chair);
+  }
+  for (const lots of [
+    { id: 'district:bench', model: models.bench, radius: 1.03, sites: [[303,-206],[300,-207],[300,-196],[327,-205]] },
+    { id: 'district:sign', model: models.sign, radius: .49, sites: [[320,-207],[326,-207],[322,-199],[332,-204]] },
+  ] as const) {
+    for (const [x,z] of lots.sites) {
+      const candidate = prop(lots.id, lots.model, [x, .012, z], lots.radius, .13);
+      const near = planting(around(x, z, 5));
+      if (!isVegetationFootprintClear(candidate.bounds) || near.some(p => overlap(p.clearance, candidate.bounds))) continue;
+      props.push(candidate);
+      break;
+    }
+  }
+  const placements = [...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props];
+  // Every overlapped cell references the same placement. It survives a seam
+  // as long as any one of those cells is still resident.
+  const changes = new Set(placements.filter(p => p.replaces).map(p => p.id));
+  return { changes, placements, inTile: (tile: Bounds) => placements.filter(p => overlap(tile, p.bounds)) };
+}

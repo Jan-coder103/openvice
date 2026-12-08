@@ -40,6 +40,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
 | src/world/vegetation.ts | Plans deterministic plant placement |
+| src/world/scenery.ts | Fits registered island scenery |
 | src/world/district.ts | Places stable neighborhood lots |
 | src/world/building-art.ts | Emits original exterior geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
@@ -47,6 +48,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
+| src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
 | src/input/index.ts | Maps keyboard movement actions |
@@ -75,6 +77,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
+| tests/scenery.test.mjs | Verifies scenery fallback ownership |
 | tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |

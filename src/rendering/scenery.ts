@@ -1,0 +1,175 @@
+import { Group, InstancedMesh } from 'three/webgpu';
+import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { AssetRegistry } from '../assets/index';
+import type { SceneryModel, SceneryPlacement } from '../world/scenery';
+
+type Part = { geometry: BufferGeometry; material: Material };
+function release(parts: readonly Part[]): void {
+  new Set(parts.map(part => part.material)).forEach(m => m.dispose());
+  new Set(parts.map(part => part.geometry)).forEach(g => g.dispose());
+}
+
+// Drop model-specific detail that does not agree with the existing collision:
+// the canopy's native posts/islands and the GLB deck's native rails.
+function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): void {
+  if (!trim) return;
+  const positions = geometry.getAttribute('position');
+  const indices = geometry.getIndex();
+  const keep: number[] = [];
+  for (let i = 0; i + 2 < (indices?.count ?? positions.count); i += 3) {
+    const tri = [i, i + 1, i + 2].map(n => indices ? indices.getX(n) : n);
+    if (tri.every(n => trim === 'deck' ? positions.getY(n) <= 1.201 : positions.getY(n) >= 4.355)) keep.push(...tri);
+  }
+  geometry.setIndex(keep);
+}
+
+function prepare(source: Object3D, trim: SceneryPlacement['trim']): Part[] {
+  source.updateMatrixWorld(true);
+  const groups = new Map<Material, BufferGeometry[]>();
+  const originals = new Set<BufferGeometry>();
+  source.traverse(object => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    originals.add(mesh.geometry);
+    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    trimFaces(geometry, trim);
+    const existing = groups.get(mesh.material);
+    if (existing) existing.push(geometry);
+    else groups.set(mesh.material, [geometry]);
+  });
+  const result: Part[] = [];
+  for (const [material, group] of groups) {
+    const nonempty = group.filter(geometry => !geometry.index || geometry.index.count > 0);
+    group.filter(geometry => !nonempty.includes(geometry)).forEach(geometry => geometry.dispose());
+    if (!nonempty.length) { material.dispose(); continue; }
+    const combined = nonempty.length > 1 ? mergeGeometries(nonempty) : null;
+    if (combined) nonempty.forEach(geometry => geometry.dispose());
+    for (const geometry of combined ? [combined] : nonempty) result.push({ geometry, material });
+  }
+  originals.forEach(g => g.dispose());
+  return result;
+}
+
+export type ScenerySnapshot = {
+  readonly models: Readonly<Partial<Record<SceneryModel, 'loading' | 'ready' | 'unavailable'>>>;
+  readonly placed: readonly string[];
+  readonly fallbackPieces: number;
+};
+export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
+
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
+  type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
+  type Entry = { placement: SceneryPlacement; references: number; instance?: Group };
+  const assets = new Map<SceneryModel, Cache>();
+  const entries = new Map<string, Entry>();
+  const fallbacks = new Map<string, Set<Mesh>>();
+  const abort = new AbortController();
+  function attach(entry: Entry, parts: readonly Part[]): void {
+    const { placement } = entry;
+    const instance = new Group();
+    instance.position.set(...placement.position);
+    instance.rotation.y = placement.yaw;
+    instance.scale.set(...placement.scale);
+    for (const part of parts) {
+      // Even count-one meshes own removable instance resources; identical
+      // placements share the decoded material and source geometry.
+      const mesh = new InstancedMesh(part.geometry, part.material, 1);
+      mesh.computeBoundingSphere();
+      instance.add(mesh);
+    }
+    entry.instance = instance;
+    parent.add(instance);
+    fallbacks.get(placement.id)?.forEach(fallback => { fallback.visible = false; });
+  }
+  function detach(entry: Entry): void {
+    const instance = entry.instance;
+    if (!instance) return;
+    instance.removeFromParent();
+    for (const child of instance.children) (child as InstancedMesh).dispose();
+    instance.clear();
+    delete entry.instance;
+    fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = true; });
+  }
+  function load({ model, trim }: SceneryPlacement) {
+    const existing = assets.get(model);
+    if (existing) return existing;
+    const result: Cache = { state: 'loading' };
+    assets.set(model, result);
+    void (async () => {
+      try {
+        const modelRecord = registry.getModel(model);
+        if (modelRecord.category !== 'buildings' && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
+        const [{ GLTFLoader }, response] = await Promise.all([
+          import('three/addons/loaders/GLTFLoader.js'), fetch(registry.getModelUrl(model), { signal: abort.signal }),
+        ]);
+        if (!response.ok) throw new Error(`Scenery request failed: HTTP ${response.status}.`);
+        const bytes = await response.arrayBuffer();
+        if (abort.signal.aborted) return;
+        const { scene } = await new GLTFLoader().parseAsync(bytes, '');
+        const parts = prepare(scene, trim);
+        if (abort.signal.aborted) { release(parts); return; }
+        if (!parts.length) throw new Error('No usable scenery parts.');
+        result.parts = parts;
+        for (const entry of entries.values()) if (entry.placement.model === model) attach(entry, parts);
+        result.state = 'ready';
+      } catch {
+        for (const entry of entries.values()) if (entry.placement.model === model) detach(entry);
+        if (result.parts) { release(result.parts); delete result.parts; }
+        result.state = 'unavailable';
+      }
+    })();
+    return result;
+  }
+
+  return {
+    addTile(placements: readonly SceneryPlacement[], pieces: ReadonlyMap<string, Mesh>) {
+      if (abort.signal.aborted) return { dispose() {} };
+      for (const [id, piece] of pieces) {
+        const siblings = fallbacks.get(id) ?? new Set<Mesh>();
+        siblings.add(piece);
+        fallbacks.set(id, siblings);
+        piece.visible = !entries.get(id)?.instance;
+      }
+      for (const placement of placements) {
+        let entry = entries.get(placement.id);
+        if (entry) { entry.references++; continue; }
+        entry = { placement, references: 1 };
+        entries.set(placement.id, entry);
+        const { parts } = load(placement);
+        if (parts) attach(entry, parts);
+      }
+      let removed = false;
+      return { dispose() {
+        if (removed) return;
+        removed = true;
+        for (const [id, piece] of pieces) {
+          const siblings = fallbacks.get(id);
+          siblings?.delete(piece);
+          if (!siblings?.size) fallbacks.delete(id);
+        }
+        for (const { id } of placements) {
+          const entry = entries.get(id);
+          if (!entry || --entry.references > 0) continue;
+          detach(entry);
+          entries.delete(id);
+        }
+      } };
+    },
+    snapshot(): ScenerySnapshot {
+      return { models: Object.fromEntries([...assets].map(([id, asset]) => [id, asset.state])),
+        placed: [...entries].filter(([, entry]) => entry.instance).map(([id]) => id).sort(),
+        fallbackPieces: [...fallbacks.values()].reduce((sum, pieces) =>
+          sum + [...pieces].filter(piece => piece.visible).length, 0) };
+    },
+    dispose(): void {
+      if (abort.signal.aborted) return;
+      abort.abort();
+      for (const entry of entries.values()) detach(entry);
+      entries.clear();
+      fallbacks.clear();
+      for (const { parts } of assets.values()) if (parts) release(parts);
+      assets.clear();
+    },
+  };
+}

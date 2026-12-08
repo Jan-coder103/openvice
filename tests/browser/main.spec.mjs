@@ -633,6 +633,14 @@ async function districtWalk(page, testInfo, start, key, frames) {
   });
   await page.goto(`/?inspect=1&backend=webgl2&start=${start}`);
   await requireMainScene(page, testInfo);
+  const modelPlacement = start === 'dock' ? 'dock:pier-head'
+    : start === 'harbor-east-3' ? 'harbor-east-3' : null;
+  if (modelPlacement) {
+    await expect.poll(() => page.evaluate(() => {
+      window.advanceMainFrame(0);
+      return JSON.parse(document.querySelector('#scene-diagnostics').textContent).scenery.placed;
+    })).toContain(modelPlacement);
+  }
   return page.evaluate(({ key, frames }) => {
     const read = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
     window.advanceMainFrame(0);
@@ -686,7 +694,8 @@ test('F018 the warm island sun is stable across reload and can be compared at th
     const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
     await expect.poll(async () => {
       const current = await read();
-      return current.frames > 2 && !Object.values(current.vegetation.models).includes('loading');
+      return current.frames > 2 && ![...Object.values(current.vegetation.models),
+        ...Object.values(current.scenery.models)].includes('loading');
     }).toBe(true);
     return read();
   };
@@ -779,7 +788,7 @@ test('F021 quay patrol reuses models, bounds instance buffers on return, and rel
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/?inspect=1&backend=webgl2&start=quay');
+  await page.goto('/?inspect=1&backend=webgl2&start=quay&scenery=original');
   await requireMainScene(page, testInfo);
   await expect.poll(() => page.evaluate(() => {
     window.advanceMainFrame(performance.now());
@@ -842,4 +851,54 @@ test('F021 quay patrol reuses models, bounds instance buffers on return, and rel
   expect(stopped.vegetation).toEqual({ models: {}, instances: {}, batches: 0, cachedPrimitives: 0, instanceBufferBytes: 0 });
   expect(stopped.gpuBytes).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('F066 installed island models keep the original door and dock collision; failed assets keep fallback', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 900, height: 680 });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  const visit = async (start, ids) => {
+    await page.goto(`/?inspect=1&backend=webgl2&start=${start}`);
+    await requireMainScene(page, testInfo);
+    await expect.poll(async () => {
+      const { scenery } = await read();
+      return ids.every(id => scenery.placed.includes(id)) && !Object.values(scenery.models).includes('loading');
+    }).toBe(true);
+    return read();
+  };
+  const shop = await visit('harbor-east-3', ['harbor-east-3', 'harbor-east-4']);
+  expect(shop.scenery.fallbackPieces).toBe(0);
+  expect(shop.scenery.models).toMatchObject({
+    'single-storey-ranch-house-3880ea': 'ready', 'one-storey-shop-row-83c958': 'ready',
+  });
+  const dock = await visit('dock', ['dock:pier-head', 'dock:boardwalk-3', 'dock:tide-gauge', 'dock:catch']);
+  await page.reload();
+  await requireMainScene(page, testInfo);
+  await expect.poll(async () => (await read()).scenery.placed).toEqual(dock.scenery.placed);
+  expect((await read()).scenery.models).toEqual(dock.scenery.models);
+  await visit('fuel-station', ['fuel-station:roof', 'fuel-station:pump-0', 'fuel-station:pump-1']);
+  await visit('beach', ['beach:chair-0', 'beach:chair-1', 'beach:chair-2']);
+
+  await page.route('**/single-storey-ranch-house-3880ea.glb', route => route.fulfill({ status: 404 }));
+  await page.goto('/?inspect=1&backend=webgl2&start=harbor-east-3');
+  await requireMainScene(page, testInfo);
+  await expect.poll(async () => (await read()).scenery.models['single-storey-ranch-house-3880ea']).toBe('unavailable');
+  const fallback = await read();
+  expect(fallback.scenery.placed).not.toContain('harbor-east-4');
+  expect(fallback.scenery.fallbackPieces).toBeGreaterThan(0);
+  expect(fallback.physics.colliders).toBe(2 + fallback.terrainTiles);
+  expect(errors).toEqual([]);
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  expect((await read()).scenery).toEqual({ models: {}, placed: [], fallbackPieces: 0 });
+  expect((await read()).gpuBytes).toBe(0);
+
+  const walked = await districtWalk(page, testInfo, 'harbor-east-3', 'KeyS', 40);
+  expect(walked.first.scenery.placed).toContain('harbor-east-3');
+  expect(walked.first.player.pose.position.z - walked.start.player.pose.position.z).toBeGreaterThan(1.5);
+  expect(walked.first.player.pose.position.z).toBeGreaterThan(-200);
+  expect(walked.first.player.pose.position.z).toBeLessThan(-198.8);
+  expect(walked.end.player.pose.position.z).toBeCloseTo(walked.first.player.pose.position.z, 3);
 });

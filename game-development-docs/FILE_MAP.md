@@ -38,7 +38,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 |---|---|
 | src/main.ts | Wires main application lifecycle |
 | src/world/index.ts | Manages world tile residency |
-| src/world/island.ts | Defines authored island geometry |
+| src/world/island.ts | Builds streamed island geometry |
+| src/world/district.ts | Places stable neighborhood lots |
+| src/world/building-art.ts | Emits original exterior geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/debug/index.ts | Presents opt-in scene diagnostics |
 | src/profiling/index.ts | Profiles main world performance |

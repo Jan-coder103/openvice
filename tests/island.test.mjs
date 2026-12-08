@@ -1,23 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, LANDMARKS, buildIslandMesh, sampleIsland, sampleLocalRoads } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 
 const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
 const triangles = mesh => Array.from({ length: mesh.positions.length / 9 }, (_, i) =>
   mesh.positions.slice(i * 9, i * 9 + 9));
 
-test('F014 defines an original island, eight crossings, and four reserved destinations', () => {
+test('F014 defines an original island and eight crossings', () => {
   assert.equal(ISLAND_SECTIONS.at(-1)[0] - ISLAND_SECTIONS[0][0], 800);
   const widths = ISLAND_SECTIONS.map(([, ,bay,ocean]) => ocean-bay);
   assert.ok(Math.max(...widths)>=245 && Math.max(...widths)<=300);
   assert.ok(widths[0]<50 && widths.at(-1)<50);
   assert.equal(JUNCTIONS.length,8);
-  assert.deepEqual(LANDMARKS.map(item=>item.id),['fuel-station','supermarket','shops','marina']);
-  for (const { x,z } of LANDMARKS) {
-    const { bay,ocean }=sampleIsland(x);
-    assert.ok(z>bay && z<ocean);
-  }
   for(const x of JUNCTIONS) {
     const { bay,spine,ocean }=sampleIsland(x);
     assert.ok(spine-11>bay && spine+11<ocean);
@@ -109,4 +104,93 @@ test('Rapier walks across both bridge approaches and blocks the deck edge', asyn
       assert.ok(sim.getPose(actor).position.y>0.86);
     } finally { sim.dispose(); }
   }
+});
+
+test('F015 surface queries use the same material on both sides of world tile seams', () => {
+  for (const x of [-20.001, -20, -19.999, 19.999, 20, 20.001]) {
+    const { spine } = sampleIsland(x);
+    assert.equal(surfaceAt({ x, z: spine + 5 }), 'asphalt');
+    assert.equal(surfaceAt({ x, z: spine + 11.8 }), 'concrete');
+    assert.equal(surfaceAt({ x, z: spine + 14 }), 'grass');
+  }
+  assert.equal(surfaceAt({ x: -181, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: -180, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: -179, z: -9 }), 'dirt');
+  assert.equal(surfaceAt({ x: 310, z: -235 }), 'water');
+  assert.equal(surfaceAt({ x: -422, z: 116.5 }), 'asphalt');
+});
+
+test('the harbor-side sidewalk joins the quay without an offshore strip or a grass gap', () => {
+  for (let x = 317; x <= 321; x += 0.125) {
+    const { bay } = sampleIsland(x);
+    const roadEdge = sampleLocalRoads(x)[0] - 2.7;
+    for (let z = bay + 0.02; z < roadEdge - 0.02; z += 0.1) {
+      assert.equal(surfaceAt({ x, z }), 'concrete', `walkway gap at ${x},${z}`);
+    }
+    assert.equal(surfaceAt({ x, z: bay - 0.02 }), 'water');
+  }
+  const mesh = buildIslandMesh(ISLAND_BOUNDS, 'overview');
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const [x, y, z] = mesh.positions.subarray(i, i + 3);
+    if (Math.abs(y - .020) > 1e-5 && Math.abs(y - .021) > 1e-5) continue;
+    const { bay, ocean } = sampleIsland(x);
+    assert.ok(z >= bay - 0.02 && z <= ocean + 0.02, `sidewalk at ${x},${z} needs land`);
+  }
+});
+
+test('F016 landmarks and seeded storefronts and homes have unique, clear lots and concrete approaches', () => {
+  const count = kind => DISTRICT_BUILDINGS.filter(plot => plot.kind === kind).length;
+  assert.ok(count('house') >= 20);
+  assert.ok(count('shop') >= 4);
+  for (const kind of ['fuel-station', 'supermarket', 'marina']) assert.equal(count(kind), 1);
+  assert.equal(new Set(DISTRICT_BUILDINGS.map(plot => plot.id)).size, DISTRICT_BUILDINGS.length);
+  for (const [i, plot] of DISTRICT_BUILDINGS.entries()) {
+    const { min, max } = plot.bounds;
+    for (const neighbor of DISTRICT_BUILDINGS.slice(i + 1)) {
+      const b = neighbor.bounds;
+      assert.ok(min.x >= b.max.x || max.x <= b.min.x || min.z >= b.max.z || max.z <= b.min.z);
+    }
+    for (let x = min.x; x <= max.x; x += 0.5) {
+      for (let z = min.z; z <= max.z; z += 0.5) {
+        assert.notEqual(surfaceAt({ x, z }), 'water', plot.id);
+        assert.notEqual(surfaceAt({ x, z }), 'asphalt', plot.id);
+        assert.notEqual(surfaceAt({ x, z }), 'dirt', plot.id);
+      }
+    }
+    const [a, b, c, d] = plot.approach;
+    for (let t = 0.03; t <= .99; t += 0.1) {
+      const x = (a.x + b.x) / 2;
+      const z = (a.z + b.z) / 2 * (1 - t) + (c.z + d.z) / 2 * t;
+      assert.equal(surfaceAt({ x, z }), 'concrete', plot.id);
+    }
+  }
+});
+
+test('district exteriors stream deterministically across seams and block walking at the supermarket wall', async () => {
+  const market = DISTRICT_BUILDINGS.find(plot => plot.id === 'supermarket');
+  const west = buildIslandMesh(cell(180, -140)), east = buildIslandMesh(cell(200, -140));
+  const edge = mesh => new Set(triangles(mesh).flatMap(tri =>
+    [0, 3, 6].filter(i => tri[i] === 200 && tri[i + 1] > .2).map(i => `${tri[i + 1]},${tri[i + 2]}`)));
+  assert.ok(edge(west).size >= 4);
+  assert.deepEqual(edge(west), edge(east));
+  assert.deepEqual(east, buildIslandMesh(cell(200, -140)));
+
+  await initializePhysicsDependency();
+  const sim = createPhysicsSimulation(1 / 60);
+  try {
+    for (const x of [180, 200]) for (const z of [-140, -120]) {
+      const mesh = buildIslandMesh(cell(x, z));
+      sim.createStaticTriangleMesh(mesh.collider);
+    }
+    const start = { x: market.center.x, y: .92, z: market.bounds.max.z + 2 };
+    const actor = sim.createCharacter(start, { x: .35, y: .9, z: .35 });
+    for (let i = 0; i < 145; i++) {
+      sim.setCharacterVelocity(actor, { x: 0, z: -4 });
+      sim.step();
+    }
+    const landed = sim.getPose(actor).position;
+    const wall = market.center.z + market.depth * .32;
+    assert.ok(landed.z > wall && landed.z < wall + .5, JSON.stringify(landed));
+    assert.ok(landed.y > .86 && landed.y < .98, JSON.stringify(landed));
+  } finally { sim.dispose(); }
 });

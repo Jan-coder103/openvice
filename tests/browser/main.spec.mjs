@@ -738,7 +738,9 @@ test('F020 the real plant models load and tear down; missing decoration does not
 
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
-  expect((await read()).vegetation).toEqual({ models: {}, instances: {} });
+  expect((await read()).vegetation).toEqual({
+    models: {}, instances: {}, batches: 0, cachedPrimitives: 0, instanceBufferBytes: 0,
+  });
 
   network.length = 0;
   omitFern = true;
@@ -756,5 +758,88 @@ test('F020 the real plant models load and tear down; missing decoration does not
   expect([...network].sort()).toEqual(Object.values(paths).sort());
   expect(restarted.physics.characters).toBe(1);
   expect(restarted.streaming.waitingForCollision).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('F021 quay patrol reuses models, bounds instance buffers on return, and releases on stop', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 900, height: 680 });
+  await page.addInitScript(() => {
+    let id = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = callback => { pending.set(++id, callback); return id; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.advanceMainFrame = time => {
+      const callbacks = [...pending.values()]; pending.clear();
+      for (const callback of callbacks) callback(time);
+    };
+  });
+  const requests = [];
+  page.on('request', request => {
+    if (/\/models\/vegetation\/.*\.glb$/.test(request.url())) requests.push(request.url());
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?inspect=1&backend=webgl2&start=quay');
+  await requireMainScene(page, testInfo);
+  await expect.poll(() => page.evaluate(() => {
+    window.advanceMainFrame(performance.now());
+    const { vegetation } = JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+    return Object.values(vegetation.models).filter(state => state === 'ready').length;
+  })).toBe(3);
+  const samples = await page.evaluate(() => {
+    let time = performance.now() + 200;
+    const read = () => {
+      const { player, vegetation, streaming, world, drawCalls, triangles, gpuBytes } =
+        JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+      return { position: player.pose.position, vegetation, world: world.playerTile.id,
+        drawCalls, triangles, gpuBytes, loaded: streaming.loaded, unloaded: streaming.unloaded,
+        resident: streaming.resident, waiting: streaming.waitingForCollision };
+    };
+    const route = [read()];
+    // Two returns to each end. Actual player input/collision; one rendered
+    // update per eight fixed steps. These are counts, not frame timings.
+    for (const code of ['KeyD', 'KeyA', 'KeyD', 'KeyA']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      for (let frame = 1; frame <= 105; frame++) {
+        time += 8000 / 60;
+        window.advanceMainFrame(time);
+        if (frame % 15 === 0) route.push(read());
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+    }
+    return route;
+  });
+  expect(requests).toHaveLength(3);
+  expect(new Set(requests).size).toBe(3);
+  expect(samples[7].position.x - samples[0].position.x).toBeGreaterThan(35);
+  expect(samples[7].world).not.toBe(samples[0].world);
+  expect(samples[28].unloaded).toBeGreaterThan(0);
+  expect(samples[28].loaded).toBeGreaterThan(samples[0].loaded);
+  let batchedMultiple = false;
+  for (const { position, vegetation, resident, waiting } of samples) {
+    const sites = Object.values(vegetation.instances).reduce((a, n) => a + n, 0);
+    expect(vegetation.cachedPrimitives).toBe(3);
+    expect(vegetation.instanceBufferBytes).toBe(sites * 64);
+    expect(vegetation.batches).toBeLessThanOrEqual(sites);
+    expect(vegetation.batches).toBeLessThanOrEqual(resident * 3);
+    expect(resident).toBeLessThanOrEqual(64);
+    expect(waiting).toBe(false);
+    expect(position.y).toBeGreaterThan(.86);
+    batchedMultiple ||= vegetation.batches < sites;
+  }
+  expect(batchedMultiple).toBe(true);
+  for (const [first, second] of [[samples[7], samples[21]], [samples[14], samples[28]]]) {
+    expect(second.world).toBe(first.world);
+    expect(second.vegetation).toEqual(first.vegetation);
+    // A small renderer cache can persist across frames; it must not grow
+    // in proportion to every batch evicted and recreated on the same route.
+    expect(second.gpuBytes).toBeLessThanOrEqual(first.gpuBytes + 16 * 1024);
+  }
+  await testInfo.attach('quay-resource-route', { body: JSON.stringify(samples, null, 2), contentType: 'application/json' });
+  await page.locator('#stop-scene').click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  const stopped = await page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  expect(stopped.vegetation).toEqual({ models: {}, instances: {}, batches: 0, cachedPrimitives: 0, instanceBufferBytes: 0 });
+  expect(stopped.gpuBytes).toBe(0);
   expect(errors).toEqual([]);
 });

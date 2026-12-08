@@ -74,6 +74,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
+| tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |

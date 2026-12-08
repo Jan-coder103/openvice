@@ -1,0 +1,43 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+
+type Vector = { readonly x: number; readonly y: number; readonly z: number };
+export interface DrivingBodyOptions {
+  readonly position: Vector;
+  readonly halfExtents: Vector;
+  readonly yaw: number;
+  readonly mass: number;
+}
+export interface DrivingVelocity {
+  readonly vx: number;
+  readonly vz: number;
+  readonly yawRate: number;
+}
+
+/** Rapier owns contacts and CCD. The driving policy owns tire/engine forces. */
+export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw, mass }: DrivingBodyOptions): RAPIER.RigidBody {
+  if (![position.x, position.y, position.z, yaw].every(Number.isFinite)
+    || ![halfExtents.x, halfExtents.y, halfExtents.z, mass].every(n => Number.isFinite(n) && n > 0)) {
+    throw new Error('Invalid driving body.');
+  }
+  // F027 models only ground-plane travel and yaw. Roll, suspension and damage
+  // are not inferred from the art and belong to later vehicle features.
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+    .enabledTranslations(true, false, true).enabledRotations(false, true, false)
+    .setCcdEnabled(true).setCanSleep(false).setTranslation(position.x, position.y, position.z)
+    .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
+  try {
+    world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
+      .setMass(mass).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setRestitution(0), body);
+    return body;
+  } catch (error) {
+    world.removeRigidBody(body);
+    throw error;
+  }
+}
+
+export function commandDrivingBody(body: RAPIER.RigidBody, velocity: DrivingVelocity): void {
+  if (![velocity.vx, velocity.vz, velocity.yawRate].every(Number.isFinite)) throw new Error('Invalid driving velocity.');
+  body.setLinvel({ x: velocity.vx, y: 0, z: velocity.vz }, true);
+  body.setAngvel({ x: 0, y: velocity.yawRate, z: 0 }, true);
+}

@@ -1,4 +1,4 @@
-import { Group, InstancedMesh } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
@@ -60,7 +60,11 @@ export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], f
 
 export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
-  type Entry = { placement: SceneryPlacement; references: number; instance?: Group };
+  type Transform = { position: SceneryPlacement['position']; yaw: number };
+  type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform };
+  const transformMatrix = (pose: Transform) => new Matrix4().compose(
+    new Vector3(...pose.position), new Quaternion(0, Math.sin(pose.yaw / 2), 0, Math.cos(pose.yaw / 2)),
+    new Vector3(1, 1, 1));
   const assets = new Map<SceneryModel, Cache>();
   const entries = new Map<string, Entry>();
   const fallbacks = new Map<string, Set<Mesh>>();
@@ -70,8 +74,9 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
     const { placement } = entry;
     const instance = new Group();
     instance.visible = !placement.optional || optionalVisible;
-    instance.position.set(...placement.position);
-    instance.rotation.y = placement.yaw;
+    const transform = entry.transform ?? placement;
+    instance.position.set(...transform.position);
+    instance.rotation.y = transform.yaw;
     instance.scale.set(...placement.scale);
     for (const part of parts) {
       // Even count-one meshes own removable instance resources; identical
@@ -158,6 +163,28 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
           entries.delete(id);
         }
       } };
+    },
+    moveVehicle(id: string, transform: Transform): void {
+      const entry = entries.get(id);
+      if (!entry || !id.startsWith('parked:')) return;
+      const before = entry.transform;
+      if (before && before.yaw === transform.yaw && before.position.every((n, i) => n === transform.position[i])) return;
+      entry.transform = transform;
+      if (entry.instance) {
+        entry.instance.position.set(...transform.position);
+        entry.instance.rotation.y = transform.yaw;
+      }
+      const pieces = fallbacks.get(id);
+      if (pieces?.size) {
+        // Original fallback vertices are in world coordinates. Transform even
+        // when the GLB has not loaded, so a moving collider is never invisible.
+        const delta = transformMatrix(transform).multiply(transformMatrix(entry.placement).invert());
+        for (const piece of pieces) {
+          piece.matrixAutoUpdate = false;
+          piece.matrix.copy(delta);
+          piece.matrixWorldNeedsUpdate = true;
+        }
+      }
     },
     setOptionalVisible(visible: boolean): void {
       optionalVisible = visible;

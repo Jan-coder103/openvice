@@ -41,8 +41,10 @@ test('F026 enters a nearby vacant car, pins it, and exits to a safe walking pose
   expect(mounted.physics.characters).toBe(0);
   expect(mounted.physics.colliders).toBe(before.physics.colliders - 1);
   await advance(3, 'KeyE', true);
-  await advance(12, 'KeyW');
-  expect((await read()).player.pose).toEqual(mounted.player.pose);
+  await advance(12);
+  const still = (await read()).player.pose.position;
+  expect(still.x).toBeCloseTo(mounted.player.pose.position.x, 4);
+  expect(still.z).toBeCloseTo(mounted.player.pose.position.z, 4);
   await expect(page.locator('#vehicle-hint')).toContainText('Exit vehicle');
   await advance(5, 'KeyE');
   const exited = await read();

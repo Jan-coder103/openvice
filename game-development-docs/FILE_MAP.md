@@ -55,6 +55,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/player/index.ts | Controls fixed step walking |
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
+| src/vehicles/driving.ts | Models arcade driving motion |
+| src/vehicles/driving-traction.ts | Classifies surface traction factors |
+| src/physics/vehicle.ts | Creates planar driving chassis |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/ui/minimap.ts | Projects island and player |
@@ -76,6 +79,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |
 | tests/vehicle-entry.test.mjs | Verifies safe vehicle exits |
+| tests/driving.test.mjs | Verifies arcade handling behaviors |
+| tests/driving-traction.test.mjs | Compares surface traction behavior |
+| tests/driving-body.test.mjs | Verifies Rapier driving contacts |
+| tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
 | tests/browser/vehicle-entry.spec.mjs | Verifies in-game seat transitions |
 | tests/parking.test.mjs | Verifies clear parking footprints |
 | tests/browser/parking.spec.mjs | Verifies parked vehicle residency |

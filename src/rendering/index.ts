@@ -132,6 +132,7 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
@@ -401,6 +402,9 @@ export async function createMainScene(
         qualityTier = tier;
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         resize();
+      },
+      moveVehicle(id, position, yaw) {
+        if (!disposed) scenery?.moveVehicle(id, { position, yaw });
       },
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;

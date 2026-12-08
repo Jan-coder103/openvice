@@ -24,25 +24,26 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F017 | 2 | Water beaches and dock geometry | R004,R036,R041,R057 | Florida Keys coast, beaches and usable dock exist; walking-only boundary safe. |
 | [x] | F018 | 2 | Fixed warm directional lighting | R003,R019,R043 | Colorful low-angle lighting stable across reload. |
 | [ ] | F019 | 2 | Bottom-left minimap | R044 | Position and north-up map agree with world coordinates. |
-| [ ] | F020 | 3 | Seeded trees and bushes | R012,R033,R057,R058 | Fixed-seed gardens, palms, trees and bushes follow placement rules and reproduce across reloads. |
-| [ ] | F021 | 3 | Instancing culling and resource cache | R005,R016,R059 | Repeated route shows bounded resource counts. |
+| [ ] | F020 | 3 | Seeded trees and bushes | R002,R012,R033,R057,R058 | First in-game GLBs: load the registered palm and at least two shrub variants from `public/models/vegetation/`. Fixed-seed gardens, palms, trees and bushes reproduce across reloads without blocking roads, paths or entrances. |
+| [ ] | F021 | 3 | Instancing culling and resource cache | R005,R016,R059 | Reuse registered model geometry/materials across tiles, cull or instance repeated scenery, and verify bounded resource counts on repeated visits and cleanup after teardown. |
+| [ ] | F066 | 3 | Static island model integration | R002,R004,R020,R036,R057,R058 | Dress existing lots and landmarks with registered house, shop and gas-canopy GLBs; fit boardwalk, pier head and static shore props to the existing quay, dock and beach. Stable placements, clear approaches and existing building and dock collision are verified after reload and across tile boundaries. |
 | [ ] | F022 | 3 | Adaptive quality controller | R021,R059 | Under load optional quality drops and recovers without oscillation. |
-| [ ] | F023 | 3 | Local ambient litter and lazy loading | R022,R045,R058 | Trash appears locally, defers at speed, unloads offscreen. |
+| [ ] | F023 | 3 | Local ambient litter and lazy loading | R002,R022,R045,R058 | Use suitable registered small props (such as the bottle and cup) for local litter or set dressing. Detail defers at speed and unloads offscreen; decorative items do not change collision. |
 | [ ] | F024 | 4 | Shared vehicle data and lifecycle | R007,R008,R041 | Vehicle strategies share occupancy and lifecycle contracts. |
-| [ ] | F025 | 4 | Local parked car spawning | R039 | Cars spawn in valid nearby sites and unload safely. |
+| [ ] | F025 | 4 | Local parked car spawning | R002,R039 | Use registered street vehicles such as the minivan, pickup or delivery van for parked spawns. Model dimensions fit valid nearby sites, and vehicles unload safely. |
 | [ ] | F026 | 4 | Vacant vehicle entry and exit | R037,R047 | Only empty vehicles enterable; safe exit positions. |
 | [ ] | F027 | 4 | Semi-realistic car dynamics | R040,R056 | Accessible arcade handling over Rapier demonstrates mass/inertia, speed/braking understeer and throttle oversteer where appropriate. |
 | [ ] | F028 | 4 | Surface-dependent traction | R040 | Dirt has measurably lower grip than asphalt. |
 | [ ] | F029 | 4 | Driving camera and minimap | R035,R044,R055 | Heading-follow rotation while driving; north-up restored on foot. |
 | [ ] | F030 | 4 | Vehicle damage state and smoke | R046 | Damage reduces acceleration and eventually disables driving. |
-| [ ] | F031 | 4 | Boat physics and docking | R041,R056 | Boat can be accessed from dock, turns, drifts and coasts. |
-| [ ] | F032 | 4 | Interactive prop registry | R049 | New model can be registered via data with collider and physical attributes. |
+| [ ] | F031 | 4 | Boat physics and docking | R002,R041,R056 | Use the registered small fishing boat with separate physics. It is accessible from the existing dock, turns, drifts and coasts. |
+| [ ] | F032 | 4 | Interactive prop registry | R002,R049 | Register supplied street lights, fences and bins by asset ID, with separately authored collider and physical attributes for F033. |
 | [ ] | F033 | 4 | Knockable lights fences and bins | R049,R056 | Vehicle impacts activate suitable physics props. |
 | [ ] | F034 | 4 | Transient prop reset and cleanup | R042,R050 | Offscreen unload and return restores ordinary props without pop-in. |
 | [ ] | F035 | 5 | Traffic lane graph | R013 | Routes connect across tile boundaries. |
 | [ ] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes and despawns beyond relevance. |
 | [ ] | F037 | 5 | Traffic intersection behavior | R013 | Benchmark route avoids routine deadlocks. |
-| [ ] | F038 | 5 | NPC navigation and population | R014,R051 | Pedestrians spawn locally and navigate sidewalks; owner confirms scope. |
+| [ ] | F038 | 5 | NPC navigation and population | R002,R014,R051 | Pedestrians spawn locally and navigate sidewalks; use the registered suburban resident as an initial presentation model where suitable, subject to owner approval of scope. |
 | [ ] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approves activity scope before implementation; retain phone/jog/bench candidates. |
 | [ ] | F040 | 6 | Material and texture upgrades | R020,R061 | Models accept improved materials without gameplay changes. |
 | [ ] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
@@ -51,7 +52,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
 | [ ] | F045 | 6 | Plane flight | R008 | Takeoff, flight, landing and streaming verified. |
 | [ ] | F046 | 6 | Passenger taxi mode | R009 | Ride as passenger without taking driver controls. |
-| [ ] | F047 | 6 | Alligators and wildlife | R004 | Owner-approved wildlife scope works in local simulation. |
+| [ ] | F047 | 6 | Alligators and wildlife | R002,R004 | Owner-approved wildlife scope works in local simulation; use the registered shore crab for suitable shoreline encounters. A model for an alligator is not in the supplied inventory. |
 | [ ] | F048 | 6 | Vehicle entry animations | R018 | Animations synchronize with occupancy state. |
 | [ ] | F049 | 6 | Day night cycle | R043 | Lighting changes continuously without breaking visibility. |
 | [ ] | F050 | 6 | NPC reactions and random events | R018 | Approved reactions/events occur locally and clean up. |
@@ -69,6 +70,15 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F062 | 9 | First enterable building interiors | R048 | Interior access works after missions; owner approves content. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+
+
+## Supplied model rollout
+
+F065 organized the 58 supplied GLBs and F004 validates their metadata, redistribution approval and shipping credits. Neither feature loads meshes into the scene. The completed F016 building layouts and F017 dock use procedural geometry. This roadmap update schedules use of supplied models, not implementation or a requirement to spawn every catalog entry.
+
+- F020 starts the scene-loading path with a small vegetation set resolved by stable ID through [the existing manifest](../public/models/manifest.json), never raw filenames in gameplay. Use fixed-seed placement and keep visual loading independent of essential collision; an unavailable model should leave the existing play space usable. F021 makes repeated use of those models bounded before scaling up.
+- F066 is a pending follow-up, after F021 and before F022 (its first larger scenery workload for adaptive quality). It depends on F004, F016–F018 and F020–F021, and leaves the order and completed scope of existing features intact. Fit roofs, shop fronts, canopy/pumps, boardwalk and pier-head visuals to the current footprints and add suitable non-interactive beach, marina, street and garden props. Keep walkable deck support and rails, building collision, road/sidewalk clearance and essential fallback geometry independent of visual loading. Verify scale, orientation, warm lighting, tile transitions and gameplay clearance in the main world; do not force a visual replacement when a supplied model does not fit.
+- Later owners are F023 for small decorative items, F025 for parked vehicle visuals (F036 for their traffic use), F031 for the fishing boat, F032–F033 for interactive props, F038 for the resident and F047 for wildlife. Models with no suitable place stay cataloged until a feature needs them. Use only approved bytes and preserve shipping credits in every phase. Retain the distinct evidence bases; the slipway ramp's source page was not independently verified (P-001, [model evidence](../asset-licenses/README.md)). Leave that variant out of the first static pass pending direct source confirmation instead of treating its page as verified.
 
 Issue #1 planning integration (D-023–D-030, R055–R061) refines existing features in place: F001/F003/F005/F006 establish selected backends and checks before dependent world, camera and handling work. Queue order and all pending statuses are preserved. No new feature is introduced; larger urban expansion remains deferred without a scheduled feature. This documentation update does not approve F001 implementation.
 

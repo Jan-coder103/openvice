@@ -1,6 +1,6 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
-import { createPropSites } from './world/props';
+import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -128,13 +128,42 @@ async function start(): Promise<void> {
 
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
-    function admitProps():void {
-      const p=getPlayerPose().position;
-      for(const site of propSites) {
-        if(interactiveProps.some(prop=>prop.id===site.id) || Math.hypot(p.x-site.position.x,p.z-site.position.z)>60) continue;
-        const body=physics.createImpactProp(site.definition,site.position,site.yaw);
-        try { interactiveProps.push({...site,body,visual:scene.addProp(site.definition)}); }
-        catch(error) { physics.removeBody(body); throw error; }
+    type ResidentProp = typeof interactiveProps[number];
+    const deferredPropSites = new Set<string>();
+    function releaseProp(prop: ResidentProp): void {
+      try { physics.removeBody(prop.body); } finally { prop.visual.dispose(); }
+    }
+    function updateProps(view: Bounds): void {
+      if (!propSites.length) return;
+      const player = getPlayerPose().position;
+      for (let i = interactiveProps.length - 1; i >= 0; i--) {
+        const prop = interactiveProps[i]!;
+        if (!canEvictProp(player, prop.position, physics.getPose(prop.body).position,
+          physics.getPose(prop.body, timing.alpha).position, view)) continue;
+        interactiveProps.splice(i, 1);
+        releaseProp(prop);
+      }
+      for (const site of propSites) {
+        if (interactiveProps.some(prop => prop.id === site.id) || !wantsProp(player, site.position, view)
+          || (deferredPropSites.has(site.id) && isPropInView(site.position, view))) continue;
+        const overlaps = (p: PhysicsPose['position'], radius: number) =>
+          Math.hypot(p.x - site.position.x, p.z - site.position.z) < 2.2 + radius;
+        // A left-behind chassis or a neighboring displaced prop can still occupy
+        // an otherwise clear authored home. Defer rather than intersect it.
+        if (overlaps(player, 0.5) || [...driven.values()].some(car => overlaps(drivenPose(car).position, 6))
+          || interactiveProps.some(prop => {
+            const pose = physics.getPose(prop.body);
+            const [x,y,z] = prop.definition.collider.halfExtents;
+            const radius = physics.isPropActive(prop.body) ? 2 * Math.hypot(x,y,z) : Math.hypot(x,z);
+            return overlaps(pose.position, radius);
+          })) {
+          deferredPropSites.add(site.id);
+          continue;
+        }
+        deferredPropSites.delete(site.id);
+        const body = physics.createImpactProp(site.definition, site.position, site.yaw);
+        try { interactiveProps.push({ ...site, body, visual: scene.addProp(site.definition) }); }
+        catch (error) { physics.removeBody(body); throw error; }
       }
     }
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
@@ -302,8 +331,7 @@ async function start(): Promise<void> {
       return combined(...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
-    const relevance = () => {
-      const viewBounds = scene.getGroundViewBounds();
+    const relevance = (viewBounds = scene.getGroundViewBounds()) => {
       const expand = (padding: number): Bounds => ({
         min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
         max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
@@ -581,8 +609,9 @@ async function start(): Promise<void> {
       // independently and may backpressure the next fixed step while tiles load.
       scene.setCameraTarget(getPlayerPose(timing.alpha).position, cameraHeading.getYaw(timing.alpha));
       updateBoat();
-      admitProps();
-      streaming.update(relevance());
+      const bounds = scene.getGroundViewBounds();
+      updateProps(bounds);
+      streaming.update(relevance(bounds));
     };
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
@@ -636,7 +665,10 @@ async function start(): Promise<void> {
         mounted = null;
         aboard = false;
         releaseBoat();
-        try { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
+        try {
+          try { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+          finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
+        }
         finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }
       },
     };

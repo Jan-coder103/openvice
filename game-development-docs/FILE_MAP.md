@@ -36,7 +36,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 
 | Path | Four-word purpose |
 |---|---|
-| src/world/props.ts | Places clear roadside props |
+| src/world/props.ts | Places and streams props |
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
@@ -85,8 +85,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/camera.test.mjs | Verifies shared camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
-| tests/prop-impacts.test.mjs | Verifies prop impact activation |
-| tests/browser/prop-impacts.spec.mjs | Verifies playable prop collisions |
+| tests/prop-impacts.test.mjs | Verifies prop physics residency |
+| tests/browser/prop-impacts.spec.mjs | Verifies roadside prop lifecycle |
 | tests/props.test.mjs | Verifies prop metadata contracts |
 | tests/browser/props.spec.mjs | Verifies runtime registry initialization |
 | tests/vehicles.test.mjs | Verifies vehicle occupancy lifecycle |

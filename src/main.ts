@@ -1,15 +1,17 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import { loadAssetRegistry } from './assets/index';
+import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene } from './rendering/index';
-import { createStartupView } from './ui/index';
+import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import { createDebugOverlay } from './debug/index';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
+import { createVegetationPlanner } from './world/vegetation';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -47,11 +49,14 @@ async function start(): Promise<void> {
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
   }
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
+  let minimapImage: string | undefined;
+  let assets: AssetRegistry;
+  const vegetationFor = overview ? null : createVegetationPlanner(worldDefinition.seed);
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
       forceWebGL: query.get('backend') === 'webgl2',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview } : {}),
+      onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets }),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -85,7 +90,7 @@ async function start(): Promise<void> {
           activate() {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
             let visual: ReturnType<typeof scene.addIslandTile>;
-            try { visual = scene.addIslandTile(data); }
+            try { visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds)); }
             catch (error: unknown) { if (body) physics.removeBody(body); throw error; }
             let removed = false;
             return { dispose() {
@@ -126,6 +131,8 @@ async function start(): Promise<void> {
       }
       throw error;
     }
+    const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds)), playerSpawn);
     const input = createKeyboardInput(window, document);
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     let playerTile = world.getTileAt(playerSpawn);
@@ -161,6 +168,11 @@ async function start(): Promise<void> {
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
+    const renderFrame = () => {
+      const pose = player.getPose(timing.alpha);
+      scene.renderFrame(physics.getPose(marker, timing.alpha), pose);
+      minimap?.update(pose.position);
+    };
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
@@ -174,13 +186,13 @@ async function start(): Promise<void> {
           const sampled = debugActive ? performance.now() : undefined;
           timing = profiler.measure('simulation', () => clock.advance(time));
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          profiler.measure('render', () => scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha)));
+          profiler.measure('render', renderFrame);
         } else {
           streaming.update(relevance());
           const sampled = debugActive ? performance.now() : undefined;
           timing = clock.advance(time);
           if (sampled !== undefined) physicsMs = performance.now() - sampled;
-          scene.renderFrame(physics.getPose(marker, timing.alpha), player.getPose(timing.alpha));
+          renderFrame();
         }
         profiler?.endFrame();
         if (debugActive) debug.update(time, () => {
@@ -200,6 +212,7 @@ async function start(): Promise<void> {
         loop.stop();
         profiler?.dispose();
         debug.dispose();
+        minimap?.dispose();
         input.dispose();
         try { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }
@@ -252,7 +265,7 @@ async function start(): Promise<void> {
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));
   });
   try {
-    const assets = await loadAssetRegistry();
+    assets = await loadAssetRegistry();
     const versions = await initializeApplication({
       checkRendering: checkRenderingDependency,
       initializePhysics: initializePhysicsDependency,

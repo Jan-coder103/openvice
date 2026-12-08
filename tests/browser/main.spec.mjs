@@ -684,7 +684,10 @@ test('F018 the warm island sun is stable across reload and can be compared at th
   const inspect = async () => {
     await requireMainScene(page, testInfo);
     const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
-    await expect.poll(async () => (await read()).frames).toBeGreaterThan(2);
+    await expect.poll(async () => {
+      const current = await read();
+      return current.frames > 2 && !Object.values(current.vegetation.models).includes('loading');
+    }).toBe(true);
     return read();
   };
   await page.goto(harbor);
@@ -706,4 +709,52 @@ test('F018 the warm island sun is stable across reload and can be compared at th
   const neutralImage = await page.locator('#world-view canvas').screenshot();
   expect(createHash('sha256').update(warmImage).digest('hex'))
     .not.toBe(createHash('sha256').update(neutralImage).digest('hex'));
+});
+
+test('F020 the real plant models load and tear down; missing decoration does not stop play', async ({ page }, testInfo) => {
+  const ids = ['palm-tree-a307da', 'bush-8bb596', 'tropical-fern-bush-c70147'];
+  const manifest = await (await page.request.get('/models/manifest.json')).json();
+  const paths = Object.fromEntries(ids.map(id => [id, manifest.models.find(model => model.id === id).path]));
+  const network = [];
+  let omitFern = false;
+  await page.route('**/models/vegetation/*.glb', async route => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    network.push(path);
+    if (omitFern && path === paths[ids[2]]) await route.fulfill({ status: 404, body: '' });
+    else await route.continue();
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 900, height: 680 });
+  await page.goto('/?inspect=1&start=crossing&backend=webgl2');
+  await requireMainScene(page, testInfo);
+  const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));
+  await expect.poll(async () => {
+    const { vegetation } = await read();
+    return ids.every(id => vegetation.models[id] === 'ready' && vegetation.instances[id] > 0);
+  }).toBe(true);
+  const first = await read();
+  expect([...network].sort()).toEqual(Object.values(paths).sort());
+
+  await page.getByRole('button', { name: 'Stop scene' }).click();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
+  expect((await read()).vegetation).toEqual({ models: {}, instances: {} });
+
+  network.length = 0;
+  omitFern = true;
+  await page.getByRole('button', { name: 'Start scene' }).click();
+  await requireMainScene(page, testInfo);
+  await expect.poll(async () => {
+    const { vegetation } = await read();
+    return ids.map(id => vegetation.models[id]);
+  }).toEqual(['ready', 'ready', 'unavailable']);
+  const restarted = await read();
+  expect(restarted.vegetation.instances).toEqual({
+    [ids[0]]: first.vegetation.instances[ids[0]],
+    [ids[1]]: first.vegetation.instances[ids[1]],
+  });
+  expect([...network].sort()).toEqual(Object.values(paths).sort());
+  expect(restarted.physics.characters).toBe(1);
+  expect(restarted.streaming.waitingForCollision).toBe(false);
+  expect(errors).toEqual([]);
 });

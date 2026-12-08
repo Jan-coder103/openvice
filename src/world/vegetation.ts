@@ -1,0 +1,102 @@
+import { DISTRICT_BUILDINGS, isVegetationFootprintClear, TOWN } from './island.ts';
+import type { Bounds, Point } from './island.ts';
+
+export const VEGETATION_MODELS = ['palm-tree-a307da', 'bush-8bb596', 'tropical-fern-bush-c70147'] as const;
+export type VegetationModelId = typeof VEGETATION_MODELS[number];
+
+export interface Planting {
+  readonly id: string;
+  readonly model: VegetationModelId;
+  readonly origin: Point;
+  readonly scale: number;
+  readonly yaw: number;
+  readonly clearance: Bounds;
+}
+
+// Conservative origin-to-corner radii of the authored mesh bounds. The
+// rotation-independent footprint contains the whole canopy at every yaw.
+const modelRadii: Record<VegetationModelId, number> = {
+  'palm-tree-a307da': 3.1, 'bush-8bb596': .75, 'tropical-fern-bush-c70147': .85,
+};
+const spacing = 15;
+
+function randomAt(key: string) {
+  let state = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) state = Math.imul(state ^ key.charCodeAt(i), 0x01000193);
+  return () => {
+    state = Math.imul(state, 1664525) + 1013904223 | 0;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+}
+
+function planting(id: string, model: VegetationModelId, origin: Point, scale: number, yaw: number): Planting {
+  const radius = modelRadii[model] * scale + .25;
+  return { id, model, origin, scale, yaw, clearance: {
+    min: { x: origin.x - radius, z: origin.z - radius }, max: { x: origin.x + radius, z: origin.z + radius },
+  } };
+}
+
+function intersects(a: Bounds, b: Bounds): boolean {
+  return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.z <= b.max.z && a.max.z >= b.min.z;
+}
+
+function owns(bounds: Bounds, origin: Point): boolean {
+  return origin.x >= bounds.min.x && origin.x < bounds.max.x && origin.z >= bounds.min.z && origin.z < bounds.max.z;
+}
+
+/** Fixed per-site randomness: tile activation order, reloads and rejected sites cannot move a plant. */
+export function createVegetationPlanner(seed: string): (bounds: Bounds) => readonly Planting[] {
+  const garden: Planting[] = [];
+  for (const plot of DISTRICT_BUILDINGS) {
+    for (const side of [-1, 1]) {
+      const id = `garden:${plot.id}:${side}`;
+      const random = randomAt(`${seed}/vegetation/${id}`);
+      const back = plot.center.z + plot.side * plot.depth / 2;
+      const front = plot.center.z - plot.side * plot.depth / 2;
+      const model = VEGETATION_MODELS[1 + Math.floor(random() * 2)]!;
+      const scale = 1.15 + random() * .45;
+      const yaw = random() * Math.PI * 2;
+      // Try the same frontage corner, side and rear in that order. Never
+      // occupy an entrance just to reach a target number of garden plants.
+      for (const origin of [
+        { x: plot.center.x + side * (plot.width / 2 - 1.3), z: front - plot.side * (2.1 + random() * .5) },
+        { x: plot.center.x + side * (plot.width / 2 + 2.2), z: front + plot.side * 1.2 },
+        { x: plot.center.x + side * (plot.width / 2 - 1.3), z: back + plot.side * (2.1 + random() * .5) },
+      ]) {
+        const candidate = planting(id, model, origin, scale, yaw);
+        if (!isVegetationFootprintClear(candidate.clearance)
+          || garden.some(other => intersects(other.clearance, candidate.clearance))) continue;
+        garden.push(candidate);
+        break;
+      }
+    }
+  }
+
+  return bounds => {
+    const plants = garden.filter(plant => owns(bounds, plant.origin));
+    for (let z = Math.floor(bounds.min.z / spacing); z < Math.ceil(bounds.max.z / spacing); z++) {
+      for (let x = Math.floor(bounds.min.x / spacing); x < Math.ceil(bounds.max.x / spacing); x++) {
+        const id = `grove:${x},${z}`;
+        const random = randomAt(`${seed}/vegetation/${id}`);
+        const town = (x + .5) * spacing >= TOWN.west && (x + .5) * spacing <= TOWN.east;
+        if (random() > (town ? .88 : .7)) continue;
+        const kind = random();
+        const model = VEGETATION_MODELS[kind < .63 ? 0 : kind < .82 ? 1 : 2];
+        const scale = model === VEGETATION_MODELS[0] ? .76 + .34 * random() : 1.15 + .65 * random();
+        const yaw = random() * Math.PI * 2;
+        // A few independent samples avoid bare curved road edges without
+        // pushing plants into paths. A fixed inset keeps adjacent canopies
+        // apart. Decide the candidate before testing ownership of its origin.
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const origin = { x: (x + .28 + .44 * random()) * spacing, z: (z + .28 + .44 * random()) * spacing };
+          const candidate = planting(id, model, origin, scale, yaw);
+          if (!isVegetationFootprintClear(candidate.clearance)
+            || garden.some(other => intersects(other.clearance, candidate.clearance))) continue;
+          if (owns(bounds, origin)) plants.push(candidate);
+          break;
+        }
+      }
+    }
+    return plants;
+  };
+}

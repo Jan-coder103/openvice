@@ -225,3 +225,11 @@ Visual shelves and damp sand follow the authored shoreline. The timber dock uses
 ## F018 fixed island lighting
 
 The rendering adapter selects a fixed low southwest sun per scene. It shades each tile's existing vertex colors once from triangle orientation, preserving the shared material, geometry ownership and draw count. Actor lights use the same direction. This keeps the visual grade deterministic and avoids a new shadow pass; dynamic shadows and time-of-day changes remain separate features.
+
+## F019 north-up minimap (R044)
+
+The UI uses a static image from authored island geography and building footprints, not a second renderer or a sample of currently resident tiles. World +X maps right and −Z maps up. The walking session projects the interpolated player position with the same bounds; only the marker changes as the player moves. Ending a scene removes its minimap. Vehicle rotation remains F029.
+
+## F020 first registered vegetation (R002,R012,R033,R057,R058)
+
+The world plans seed-derived garden and open-grass placements from immutable island geometry. Conservative model footprints and single-tile ownership make a site independent of tile load order. Tile activation attaches only cosmetic instances; important terrain and collision do not await model downloads. The rendering adapter uses the existing registry to resolve stable IDs for the palm and two static shrubs, owns the decoded templates for those three models, and releases visual instances on tile unload. The scene aborts pending requests and disposes template resources at shutdown. Instancing and the measured district resource budget are F021.

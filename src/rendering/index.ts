@@ -1,4 +1,8 @@
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
+import type { AssetRegistry } from '../assets/index';
+import type { Planting } from '../world/vegetation';
+import { createVegetationLayer } from './vegetation.ts';
+import type { VegetationSnapshot } from './vegetation.ts';
 import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
@@ -93,6 +97,7 @@ export interface MainSceneSnapshot {
   readonly gpuBytes: number;
   readonly disposed: boolean;
   readonly terrainTiles: number;
+  readonly vegetation: VegetationSnapshot;
   readonly triangles: number;
   readonly drawCalls: number;
   readonly collisionVisuals: number;
@@ -113,7 +118,7 @@ export interface MainScene {
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
-  addIslandTile(data: IslandSurface): { dispose(): void };
+  addIslandTile(data: IslandSurface, plantings?: readonly Planting[]): { dispose(): void };
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
@@ -127,7 +132,8 @@ export async function createMainScene(
     readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
-    readonly overview?: IslandSurface },
+    readonly overview?: IslandSurface;
+    readonly vegetationAssets?: AssetRegistry },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -146,6 +152,7 @@ export async function createMainScene(
   follow(cameraPlacement.target);
   const terrainGroup = new Group();
   scene.add(terrainGroup);
+  const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
   const surfaceMaterial = new MeshBasicMaterial({ vertexColors: true });
   const createSurface = (data: IslandSurface): Mesh => {
     const geometry = new BufferGeometry();
@@ -304,6 +311,7 @@ export async function createMainScene(
     window.removeEventListener('resize', resize);
     disposeCollisions();
     disposeHitboxes();
+    vegetation?.dispose();
     scene.clear();
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
     terrain.clear();
@@ -356,11 +364,12 @@ export async function createMainScene(
     renderFrame();
     return {
       backend, renderFrame, dispose, setDebugVisibility,
-      addIslandTile(data) {
+      addIslandTile(data, plantings = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
         terrain.set(mesh, data.collider);
         if (data.positions.length) terrainGroup.add(mesh);
+        const plants = vegetation?.addTile(plantings);
         if (collisionLayer && data.collider) {
           const line = meshOutline(data.collider, collisionLayer.material);
           collisionLayer.tiles.set(mesh, line);
@@ -377,6 +386,7 @@ export async function createMainScene(
           mesh.removeFromParent();
           mesh.geometry.dispose();
           terrain.delete(mesh);
+          plants?.dispose();
         } };
       },
       getGroundViewBounds() {
@@ -392,6 +402,7 @@ export async function createMainScene(
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
+        vegetation: vegetation?.snapshot() ?? { models: {}, instances: {} },
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,

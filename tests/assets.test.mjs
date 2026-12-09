@@ -15,8 +15,9 @@ const single = () => ({ ...manifest, models: [structuredClone(sample)] });
 
 test('registry resolves all stable model IDs and preserves immutable license evidence', () => {
   const registry = createAssetRegistry(manifest);
-  assert.equal(registry.models.length, 58);
-  assert.equal(registry.models.filter(model => model.licenseEvidence.startsWith('embedded')).length, 50);
+  assert.equal(registry.models.length, 96);
+  assert.equal(registry.models.filter(model => model.licenseEvidence.startsWith('embedded')).length, 72);
+  assert.equal(registry.models.filter(model => model.licenseEvidence.startsWith('owner-provided')).length, 24);
   for (const model of manifest.models) {
     assert.deepEqual(registry.getModel(model.id), model);
     assert.equal(registry.getModelUrl(model.id), `/${model.path}`);
@@ -72,8 +73,8 @@ async function fixture(t) {
   return { publicDir, evidenceRoot: dir };
 }
 
-test('repository packaging inventory validates all 58 approved hashes and credits', async () => {
-  assert.equal(await checkAssets(), 58);
+test('repository packaging inventory validates all 96 approved hashes and credits', async () => {
+  assert.equal(await checkAssets(), 96);
 });
 
 test('packaging accepts a reviewed file with matching bytes and credit', async t => {

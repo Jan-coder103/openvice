@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "description": "Reviewed model metadata for the runtime asset registry and redistribution checks.",
-  "recordedOn": "2026-12-06",
+  "recordedOn": "2026-12-09",
   "models": [
     {
       "id": "ambulance-van-29919a",
@@ -23,6 +23,28 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "83c136225474249fe9595c86473c36e06fc0a6ccd96755c5b33eb94cabaf54d8"
+      }
+    },
+    {
+      "id": "arched-black-cat-407cf6",
+      "path": "models/wildlife/arched-black-cat-407cf6.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/arched-black-cat-407cf6.glb",
+      "bytes": 1989940,
+      "sha256": "bb3df3368da67a028c6fb2eeb7b2353933b46405dd0e74ce7bf4b8e2a6e90284",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/arched-black-cat-407cf6",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Black Cat by Polyfork (https://polyfork.dev/asset/arched-black-cat-407cf6), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "bb3df3368da67a028c6fb2eeb7b2353933b46405dd0e74ce7bf4b8e2a6e90284"
       }
     },
     {
@@ -48,6 +70,72 @@
       }
     },
     {
+      "id": "bangasa-paper-umbrella-402f7b",
+      "path": "models/props/beach/bangasa-paper-umbrella-402f7b.glb",
+      "category": "props/beach",
+      "originalPath": "new 3d models/bangasa-paper-umbrella-402f7b.glb",
+      "bytes": 70820,
+      "sha256": "5228be15f9dc1c30b82e0a270bc30bb765df0c245d2c895bdf8af422922c4e17",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/bangasa-paper-umbrella-402f7b",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bangasa Paper Umbrella by Polyfork (https://polyfork.dev/asset/bangasa-paper-umbrella-402f7b), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "5228be15f9dc1c30b82e0a270bc30bb765df0c245d2c895bdf8af422922c4e17"
+      }
+    },
+    {
+      "id": "bare-thorn-bush-91a238",
+      "path": "models/vegetation/bare-thorn-bush-91a238.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/bare-thorn-bush-91a238.glb",
+      "bytes": 101472,
+      "sha256": "a77056b73b03953ef292b9cde661b2bb9078fa866219b84b319d12614e354b1b",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/bare-thorn-bush-91a238",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bare Thorn Bush by Polyfork (https://polyfork.dev/asset/bare-thorn-bush-91a238), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "a77056b73b03953ef292b9cde661b2bb9078fa866219b84b319d12614e354b1b"
+      }
+    },
+    {
+      "id": "berry-bush-ee4812",
+      "path": "models/vegetation/berry-bush-ee4812.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/berry-bush-ee4812.glb",
+      "bytes": 92124,
+      "sha256": "07743fd2ecd8cbbad35e11e01bf243b3a53d83c104e1f7e2b23531679a7ef055",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/berry-bush-ee4812",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Berry Bush by Polyfork (https://polyfork.dev/asset/berry-bush-ee4812), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "07743fd2ecd8cbbad35e11e01bf243b3a53d83c104e1f7e2b23531679a7ef055"
+      }
+    },
+    {
       "id": "boardwalk-deck-run-c1f678",
       "path": "models/props/marina/boardwalk-deck-run-c1f678.glb",
       "category": "props/marina",
@@ -67,6 +155,50 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "467e79bbd7c8b5c833fc84eb40cf32e53394b8f6fc2c22f29b2fc7340a269717"
+      }
+    },
+    {
+      "id": "boat-launch-ramp-dbde11",
+      "path": "models/props/marina/boat-launch-ramp-dbde11.glb",
+      "category": "props/marina",
+      "originalPath": "new 3d models/boat-launch-ramp-dbde11.glb",
+      "bytes": 52692,
+      "sha256": "d483e5055bbdc65bf1fb8584032361fba09738272f9bcaad0d1b0e518fa264e0",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/boat-launch-ramp-dbde11",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Boat Launch Ramp by Polyfork (https://polyfork.dev/asset/boat-launch-ramp-dbde11), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "d483e5055bbdc65bf1fb8584032361fba09738272f9bcaad0d1b0e518fa264e0"
+      }
+    },
+    {
+      "id": "boat-shed-74c94f",
+      "path": "models/buildings/boat-shed-74c94f.glb",
+      "category": "buildings",
+      "originalPath": "new 3d models/boat-shed-74c94f.glb",
+      "bytes": 164668,
+      "sha256": "68c705b62374a2155f262cca6e36d0ef67ae182cbb7eb8e5e3f2110de86e1556",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/boat-shed-74c94f",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Boat Shed by Polyfork (https://polyfork.dev/asset/boat-shed-74c94f), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "68c705b62374a2155f262cca6e36d0ef67ae182cbb7eb8e5e3f2110de86e1556"
       }
     },
     {
@@ -111,6 +243,50 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "9c296a3767873fce35b4c477fc1844026984edb906d16a155239ae963871a0ae"
+      }
+    },
+    {
+      "id": "bus-shelter-f786b4",
+      "path": "models/props/street/bus-shelter-f786b4.glb",
+      "category": "props/street",
+      "originalPath": "new 3d models/bus-shelter-f786b4.glb",
+      "bytes": 36724,
+      "sha256": "51c79fdc07d00c99d5d141ede139944f18380f3431bd877ff5fc0ddec8fd1317",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/bus-shelter-f786b4",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bus Shelter by Polyfork (https://polyfork.dev/asset/bus-shelter-f786b4), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "51c79fdc07d00c99d5d141ede139944f18380f3431bd877ff5fc0ddec8fd1317"
+      }
+    },
+    {
+      "id": "bus-tub-trolley-a37f63",
+      "path": "models/props/small/bus-tub-trolley-a37f63.glb",
+      "category": "props/small",
+      "originalPath": "new 3d models/bus-tub-trolley-a37f63.glb",
+      "bytes": 90348,
+      "sha256": "b847672cb14b41d20579d2b61d1ca0dff2b60311a906132a13ecbc62447bfced",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/bus-tub-trolley-a37f63",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bus Tub Trolley by Polyfork (https://polyfork.dev/asset/bus-tub-trolley-a37f63), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "b847672cb14b41d20579d2b61d1ca0dff2b60311a906132a13ecbc62447bfced"
       }
     },
     {
@@ -224,6 +400,50 @@
       }
     },
     {
+      "id": "cargo-forklift-91f591",
+      "path": "models/vehicles/land/cargo-forklift-91f591.glb",
+      "category": "vehicles/land",
+      "originalPath": "new 3d models/cargo-forklift-91f591.glb",
+      "bytes": 289932,
+      "sha256": "66a06e352ea58d7913f5fe16674fb7f2a2f8edcece84fae1fd20cc2292081db7",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/cargo-forklift-91f591",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Cargo Forklift by Polyfork (https://polyfork.dev/asset/cargo-forklift-91f591), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "66a06e352ea58d7913f5fe16674fb7f2a2f8edcece84fae1fd20cc2292081db7"
+      }
+    },
+    {
+      "id": "cat-option-b-base",
+      "path": "models/wildlife/cat-option-b-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/cat-option-b-base.glb",
+      "bytes": 1536956,
+      "sha256": "fe1000964a0cd7165e42be3a5191193e2bc5ac5bb443fe0f793d368016ead420",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/cat-option-b-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Cat by Polyfork (https://polyfork.dev/asset/cat-option-b-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "fe1000964a0cd7165e42be3a5191193e2bc5ac5bb443fe0f793d368016ead420"
+      }
+    },
+    {
       "id": "chain-link-fence-run-6c3d68",
       "path": "models/props/street/chain-link-fence-run-6c3d68.glb",
       "category": "props/street",
@@ -243,6 +463,28 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "a6b79ba3b5d8a544118859d0ef20ff254357e945e08636edfd06aeae82e0ec6a"
+      }
+    },
+    {
+      "id": "chicken-base",
+      "path": "models/wildlife/chicken-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/chicken-base.glb",
+      "bytes": 1184564,
+      "sha256": "81f267aa7b10cfd154e1eac72d092117cb24670468078b82de6516cf9c70fc69",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/chicken-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Chicken by Polyfork (https://polyfork.dev/asset/chicken-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "81f267aa7b10cfd154e1eac72d092117cb24670468078b82de6516cf9c70fc69"
       }
     },
     {
@@ -287,6 +529,50 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "877d2c4c25dc7516b60e212e42a62224e9a9b1373aeb99edad998b33ed94e9f8"
+      }
+    },
+    {
+      "id": "clipped-boundary-hedge-run-c9027b",
+      "path": "models/props/garden/clipped-boundary-hedge-run-c9027b.glb",
+      "category": "props/garden",
+      "originalPath": "new 3d models/clipped-boundary-hedge-run-c9027b.glb",
+      "bytes": 61328,
+      "sha256": "cb89029b729db41d5c23fe7541c42bff2063347686e93b56bd0a46879d08d31c",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/clipped-boundary-hedge-run-c9027b",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Clipped Boundary Hedge Run by Polyfork (https://polyfork.dev/asset/clipped-boundary-hedge-run-c9027b), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "cb89029b729db41d5c23fe7541c42bff2063347686e93b56bd0a46879d08d31c"
+      }
+    },
+    {
+      "id": "clubhouse-8570d2",
+      "path": "models/buildings/clubhouse-8570d2.glb",
+      "category": "buildings",
+      "originalPath": "new 3d models/clubhouse-8570d2.glb",
+      "bytes": 175092,
+      "sha256": "923329bfe30c22249a0a4686b8f879634fe86d550f4fc15e5da1072f2433bc8f",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/clubhouse-8570d2",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Clubhouse by Polyfork (https://polyfork.dev/asset/clubhouse-8570d2), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "923329bfe30c22249a0a4686b8f879634fe86d550f4fc15e5da1072f2433bc8f"
       }
     },
     {
@@ -400,6 +686,116 @@
       }
     },
     {
+      "id": "cow-base",
+      "path": "models/wildlife/cow-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/cow-base.glb",
+      "bytes": 1489808,
+      "sha256": "fc2568047b4caf1511ed67df78464d5584470182cab6252d8d320fd39e33098e",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/cow-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Cow by Polyfork (https://polyfork.dev/asset/cow-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "fc2568047b4caf1511ed67df78464d5584470182cab6252d8d320fd39e33098e"
+      }
+    },
+    {
+      "id": "crash-barrier-run-b47d1d",
+      "path": "models/props/street/crash-barrier-run-b47d1d.glb",
+      "category": "props/street",
+      "originalPath": "new 3d models/crash-barrier-run-b47d1d.glb",
+      "bytes": 87784,
+      "sha256": "5b8db434cd1e97f54e74c0946ed3fa767619bdf58436a26adfc9320d338fee41",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/crash-barrier-run-b47d1d",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Crash Barrier Run by Polyfork (https://polyfork.dev/asset/crash-barrier-run-b47d1d), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "5b8db434cd1e97f54e74c0946ed3fa767619bdf58436a26adfc9320d338fee41"
+      }
+    },
+    {
+      "id": "creosote-bush-5b17d5",
+      "path": "models/vegetation/creosote-bush-5b17d5.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/creosote-bush-5b17d5.glb",
+      "bytes": 215112,
+      "sha256": "476bab9a2bb3116e484f5d6d660c46f033fdd75f5e1196c9733f352474aa2077",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/creosote-bush-5b17d5",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Creosote Bush by Polyfork (https://polyfork.dev/asset/creosote-bush-5b17d5), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "476bab9a2bb3116e484f5d6d660c46f033fdd75f5e1196c9733f352474aa2077"
+      }
+    },
+    {
+      "id": "crocodile-base",
+      "path": "models/wildlife/crocodile-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/crocodile-base.glb",
+      "bytes": 1591708,
+      "sha256": "0cb92c071d6dad55f0448c8d45a2d3da8108eaf71a190fb8676ed1899df40b47",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/crocodile-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Crocodile by Polyfork (https://polyfork.dev/asset/crocodile-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "0cb92c071d6dad55f0448c8d45a2d3da8108eaf71a190fb8676ed1899df40b47"
+      }
+    },
+    {
+      "id": "crow-base",
+      "path": "models/wildlife/crow-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/crow-base.glb",
+      "bytes": 2938764,
+      "sha256": "6542490302a66da8798c3b2a7031db95d15981c51bcfc6676ec3dd4d419527cb",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/crow-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Crow by Polyfork (https://polyfork.dev/asset/crow-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "6542490302a66da8798c3b2a7031db95d15981c51bcfc6676ec3dd4d419527cb"
+      }
+    },
+    {
       "id": "family-minivan-924de0",
       "path": "models/vehicles/land/family-minivan-924de0.glb",
       "category": "vehicles/land",
@@ -485,6 +881,50 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "3264c2b02762778a5a8c2b11ffb5994c1996282cc3c1b3fdcfd7c04a554d2ab6"
+      }
+    },
+    {
+      "id": "forklift-mechanic-base",
+      "path": "models/characters/forklift-mechanic-base.glb",
+      "category": "characters",
+      "originalPath": "new 3d models/forklift-mechanic-base.glb",
+      "bytes": 1446676,
+      "sha256": "164b33182eb2ab2d5cab201a8e97fb79968b3384f1716593c0445ec7a236470c",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/forklift-mechanic-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Forklift Mechanic by Polyfork (https://polyfork.dev/asset/forklift-mechanic-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "164b33182eb2ab2d5cab201a8e97fb79968b3384f1716593c0445ec7a236470c"
+      }
+    },
+    {
+      "id": "forklift-operator-base",
+      "path": "models/characters/forklift-operator-base.glb",
+      "category": "characters",
+      "originalPath": "new 3d models/forklift-operator-base.glb",
+      "bytes": 1453836,
+      "sha256": "94965f4a680538b071c227efc3d6f957ab46d66ad982446af37c92f0fdab52de",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/forklift-operator-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Forklift Operator by Polyfork (https://polyfork.dev/asset/forklift-operator-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "94965f4a680538b071c227efc3d6f957ab46d66ad982446af37c92f0fdab52de"
       }
     },
     {
@@ -576,6 +1016,28 @@
       }
     },
     {
+      "id": "helicopter-9d1986",
+      "path": "models/vehicles/air/helicopter-9d1986.glb",
+      "category": "vehicles/air",
+      "originalPath": "new 3d models/helicopter-9d1986.glb",
+      "bytes": 504216,
+      "sha256": "95b63d736ca0c240ca98df9fb78bc04346a6472454f0b1f05bfe672dec614313",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/helicopter-9d1986",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Helicopter by Polyfork (https://polyfork.dev/asset/helicopter-9d1986), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "95b63d736ca0c240ca98df9fb78bc04346a6472454f0b1f05bfe672dec614313"
+      }
+    },
+    {
       "id": "hotdog-4e86d3",
       "path": "models/props/small/hotdog-4e86d3.glb",
       "category": "props/small",
@@ -595,6 +1057,182 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "373395f81c0e41fb820e33c4c84362cd18d834d21776847677f167937ae807c6"
+      }
+    },
+    {
+      "id": "lakeside-swing-tree-02c084",
+      "path": "models/props/garden/lakeside-swing-tree-02c084.glb",
+      "category": "props/garden",
+      "originalPath": "new 3d models/lakeside-swing-tree-02c084.glb",
+      "bytes": 95568,
+      "sha256": "389e393fba84e9a3c8d3a0c53efcd4ed501c134767cd2c5f90a9eed26e2cec36",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lakeside-swing-tree-02c084",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lakeside Swing Tree by Polyfork (https://polyfork.dev/asset/lakeside-swing-tree-02c084), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "389e393fba84e9a3c8d3a0c53efcd4ed501c134767cd2c5f90a9eed26e2cec36"
+      }
+    },
+    {
+      "id": "laurel-tree-b7d103",
+      "path": "models/vegetation/laurel-tree-b7d103.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/laurel-tree-b7d103.glb",
+      "bytes": 340852,
+      "sha256": "c9c6899289742872a15f9f1cd8ce813f0f13ce2a52717a4f6ab5c76fadf1f2ee",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/laurel-tree-b7d103",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Laurel Tree by Polyfork (https://polyfork.dev/asset/laurel-tree-b7d103), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "c9c6899289742872a15f9f1cd8ce813f0f13ce2a52717a4f6ab5c76fadf1f2ee"
+      }
+    },
+    {
+      "id": "life-jacket-post-15c73a",
+      "path": "models/props/beach/life-jacket-post-15c73a.glb",
+      "category": "props/beach",
+      "originalPath": "new 3d models/life-jacket-post-15c73a.glb",
+      "bytes": 67980,
+      "sha256": "ab22a40dd18e0919b54e756ed7a077e6e3a0e26c92ad930aad3971a6c22ce79e",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/life-jacket-post-15c73a",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Life Jacket Post by Polyfork (https://polyfork.dev/asset/life-jacket-post-15c73a), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "ab22a40dd18e0919b54e756ed7a077e6e3a0e26c92ad930aad3971a6c22ce79e"
+      }
+    },
+    {
+      "id": "lifebuoy-on-a-post-57421b",
+      "path": "models/props/beach/lifebuoy-on-a-post-57421b.glb",
+      "category": "props/beach",
+      "originalPath": "new 3d models/lifebuoy-on-a-post-57421b.glb",
+      "bytes": 103012,
+      "sha256": "70baecce21a4d042bca82fc3eb86b4647cc7b7757fe5280871eb21c36eaebd41",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lifebuoy-on-a-post-57421b",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lifebuoy on a Post by Polyfork (https://polyfork.dev/asset/lifebuoy-on-a-post-57421b), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "70baecce21a4d042bca82fc3eb86b4647cc7b7757fe5280871eb21c36eaebd41"
+      }
+    },
+    {
+      "id": "lifeguard-321302",
+      "path": "models/characters/lifeguard-321302.glb",
+      "category": "characters",
+      "originalPath": "new 3d models/lifeguard-321302.glb",
+      "bytes": 666176,
+      "sha256": "5e25bda74455cb791f3732a9dee0d42e1881162a0e57f825f1b97f44add1c00c",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lifeguard-321302",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lifeguard by Polyfork (https://polyfork.dev/asset/lifeguard-321302), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "5e25bda74455cb791f3732a9dee0d42e1881162a0e57f825f1b97f44add1c00c"
+      }
+    },
+    {
+      "id": "lifeguard-tower-183c37",
+      "path": "models/buildings/lifeguard-tower-183c37.glb",
+      "category": "buildings",
+      "originalPath": "new 3d models/lifeguard-tower-183c37.glb",
+      "bytes": 137232,
+      "sha256": "1db31c54bd50f83d540adbd3136f87f7032ee7417095df0907cfef6e2ebb706b",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lifeguard-tower-183c37",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lifeguard Tower by Polyfork (https://polyfork.dev/asset/lifeguard-tower-183c37), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "1db31c54bd50f83d540adbd3136f87f7032ee7417095df0907cfef6e2ebb706b"
+      }
+    },
+    {
+      "id": "lifting-barrier-arm-64a343",
+      "path": "models/props/street/lifting-barrier-arm-64a343.glb",
+      "category": "props/street",
+      "originalPath": "new 3d models/lifting-barrier-arm-64a343.glb",
+      "bytes": 76072,
+      "sha256": "6f54612a5246464bdadc90e6bc2058af149f678137e31023576f221782997a11",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lifting-barrier-arm-64a343",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lifting Barrier Arm by Polyfork (https://polyfork.dev/asset/lifting-barrier-arm-64a343), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "6f54612a5246464bdadc90e6bc2058af149f678137e31023576f221782997a11"
+      }
+    },
+    {
+      "id": "lineside-tree-97e02a",
+      "path": "models/vegetation/lineside-tree-97e02a.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/lineside-tree-97e02a.glb",
+      "bytes": 60856,
+      "sha256": "2ac1d7f608ff2fb7d32568e36cb80f362c9f19127d3347685dba98d56828fd5c",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/lineside-tree-97e02a",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Lineside Tree by Polyfork (https://polyfork.dev/asset/lineside-tree-97e02a), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "2ac1d7f608ff2fb7d32568e36cb80f362c9f19127d3347685dba98d56828fd5c"
       }
     },
     {
@@ -840,6 +1478,28 @@
       }
     },
     {
+      "id": "plane-tree-01be2e",
+      "path": "models/vegetation/plane-tree-01be2e.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/plane-tree-01be2e.glb",
+      "bytes": 133836,
+      "sha256": "873e7b10facd652288ac9570df0a208e7ed1ecc758f597406e6cab79081dab5d",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/plane-tree-01be2e",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Plane Tree by Polyfork (https://polyfork.dev/asset/plane-tree-01be2e), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "873e7b10facd652288ac9570df0a208e7ed1ecc758f597406e6cab79081dab5d"
+      }
+    },
+    {
       "id": "police-cruiser-a2d25e",
       "path": "models/vehicles/land/police-cruiser-a2d25e.glb",
       "category": "vehicles/land",
@@ -884,6 +1544,28 @@
       }
     },
     {
+      "id": "rabbit-base",
+      "path": "models/wildlife/rabbit-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/rabbit-base.glb",
+      "bytes": 1218056,
+      "sha256": "77f35cac878c872be7e536616eb803efe204803b64f04cfdfd95b61b93909ed5",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/rabbit-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Rabbit by Polyfork (https://polyfork.dev/asset/rabbit-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "77f35cac878c872be7e536616eb803efe204803b64f04cfdfd95b61b93909ed5"
+      }
+    },
+    {
       "id": "railway-telegraph-pole-run-bb9354",
       "path": "models/props/street/railway-telegraph-pole-run-bb9354.glb",
       "category": "props/street",
@@ -903,6 +1585,28 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "8d64256d6bc7eafaa4cbc624e39b6c610bc03de64c9011da822fd93ad619c0bb"
+      }
+    },
+    {
+      "id": "rat-base",
+      "path": "models/wildlife/rat-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/rat-base.glb",
+      "bytes": 1363272,
+      "sha256": "6b04d126d189ff8179b84958d2ef7447c723e6abf0bbe25e3b80cd58f83bc9ca",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/rat-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Rat by Polyfork (https://polyfork.dev/asset/rat-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "6b04d126d189ff8179b84958d2ef7447c723e6abf0bbe25e3b80cd58f83bc9ca"
       }
     },
     {
@@ -1016,6 +1720,28 @@
       }
     },
     {
+      "id": "single-engine-light-aircraft-24478f",
+      "path": "models/vehicles/air/single-engine-light-aircraft-24478f.glb",
+      "category": "vehicles/air",
+      "originalPath": "new 3d models/single-engine-light-aircraft-24478f.glb",
+      "bytes": 443328,
+      "sha256": "64b4e171957c91003ef0f8c8d764f00d87bbb0fc530fa6a91e839abcb8901088",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/single-engine-light-aircraft-24478f",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Single-Engine Light Aircraft by Polyfork (https://polyfork.dev/asset/single-engine-light-aircraft-24478f), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "64b4e171957c91003ef0f8c8d764f00d87bbb0fc530fa6a91e839abcb8901088"
+      }
+    },
+    {
       "id": "single-storey-ranch-house-3880ea",
       "path": "models/buildings/single-storey-ranch-house-3880ea.glb",
       "category": "buildings",
@@ -1082,6 +1808,50 @@
       }
     },
     {
+      "id": "split-level-house-40fe1a",
+      "path": "models/buildings/split-level-house-40fe1a.glb",
+      "category": "buildings",
+      "originalPath": "new 3d models/split-level-house-40fe1a.glb",
+      "bytes": 202304,
+      "sha256": "2a25302f7a343b1521696cca385cf68928d989199806a350d1e51778b331bb7e",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/split-level-house-40fe1a",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Split-Level House by Polyfork (https://polyfork.dev/asset/split-level-house-40fe1a), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "2a25302f7a343b1521696cca385cf68928d989199806a350d1e51778b331bb7e"
+      }
+    },
+    {
+      "id": "stingray-base",
+      "path": "models/wildlife/stingray-base.glb",
+      "category": "wildlife",
+      "originalPath": "new 3d models/stingray-base.glb",
+      "bytes": 1118180,
+      "sha256": "5821181a38db22e58093c415087b49e466b65c3da764148de969ba7b5fcd8d32",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/stingray-base",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Stingray by Polyfork (https://polyfork.dev/asset/stingray-base), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "5821181a38db22e58093c415087b49e466b65c3da764148de969ba7b5fcd8d32"
+      }
+    },
+    {
       "id": "street-sign-post-c621b4",
       "path": "models/props/street/street-sign-post-c621b4.glb",
       "category": "props/street",
@@ -1123,6 +1893,28 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "70fad3d55967e5cbca3be6f106e1b6b18490160436b3a49724f3d70d97453480"
+      }
+    },
+    {
+      "id": "striped-river-lighthouse-90d74d",
+      "path": "models/buildings/striped-river-lighthouse-90d74d.glb",
+      "category": "buildings",
+      "originalPath": "new 3d models/striped-river-lighthouse-90d74d.glb",
+      "bytes": 218628,
+      "sha256": "ba7a43b3cba3f9c16bb1b2bd516655cb9c3a2e087e9aa63b7840a9e44eafc277",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/striped-river-lighthouse-90d74d",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Striped River Lighthouse by Polyfork (https://polyfork.dev/asset/striped-river-lighthouse-90d74d), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "ba7a43b3cba3f9c16bb1b2bd516655cb9c3a2e087e9aa63b7840a9e44eafc277"
       }
     },
     {
@@ -1170,6 +1962,28 @@
       }
     },
     {
+      "id": "sycamore-fig-tree-f57765",
+      "path": "models/vegetation/sycamore-fig-tree-f57765.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/sycamore-fig-tree-f57765.glb",
+      "bytes": 198572,
+      "sha256": "3fdac7a4606c02ed542bf69cf67e54a2a39bb0e26d72e847b605445379ea78d1",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/sycamore-fig-tree-f57765",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Sycamore Fig Tree by Polyfork (https://polyfork.dev/asset/sycamore-fig-tree-f57765), CC BY 4.0",
+      "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "3fdac7a4606c02ed542bf69cf67e54a2a39bb0e26d72e847b605445379ea78d1"
+      }
+    },
+    {
       "id": "tide-post-11a866",
       "path": "models/props/marina/tide-post-11a866.glb",
       "category": "props/marina",
@@ -1189,6 +2003,28 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "cbaa420c6226ecd5bed4ddb7687e578d3c592111ea162126058a7dfbc41fb250"
+      }
+    },
+    {
+      "id": "toromiro-tree-a50794",
+      "path": "models/vegetation/toromiro-tree-a50794.glb",
+      "category": "vegetation",
+      "originalPath": "new 3d models/toromiro-tree-a50794.glb",
+      "bytes": 127304,
+      "sha256": "22d5a351159b52db4f0de925742c4ad73c322bd322e9e087d82ca3776c68893e",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/toromiro-tree-a50794",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Toromiro Tree by Polyfork (https://polyfork.dev/asset/toromiro-tree-a50794), CC BY 4.0",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-09",
+        "decision": "D-072",
+        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
+        "sha256": "22d5a351159b52db4f0de925742c4ad73c322bd322e9e087d82ca3776c68893e"
       }
     },
     {

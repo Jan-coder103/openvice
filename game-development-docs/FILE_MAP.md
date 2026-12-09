@@ -158,6 +158,7 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 | public/models/manifest.json | Inventories reviewed model metadata |
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
 | asset-licenses/README.md | Records model licensing evidence |
+| asset-licenses/2026-12-09-model-intake.md | Records added model evidence |
 | public/models/vehicles/air/.gitkeep | Preserves future aircraft directory |
 
 Bulk GLBs are indexed by the model manifest rather than individual file rows.

@@ -47,7 +47,10 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
     return s.collisionVisuals === s.terrainTiles && s.hitboxVisuals === 0;
   }).toBe(true);
   await panel.getByLabel('Actor hitboxes').check();
-  await expect.poll(async () => (await sceneSnapshot()).hitboxVisuals).toBe(2);
+  await expect.poll(async () => {
+    const s = await sceneSnapshot();
+    return s.hitboxVisuals === 2 + Object.keys(s.vehicleHitboxes).length;
+  }).toBe(true);
   await testInfo.attach('world-diagnostics', { body: await page.locator('#world-view').screenshot(),
     contentType: 'image/png' });
 
@@ -59,7 +62,10 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
   }).toEqual([0, 0]);
   await button.click();
   await expect(panel).toBeVisible();
-  await expect.poll(async () => (await sceneSnapshot()).hitboxVisuals).toBe(2);
+  await expect.poll(async () => {
+    const s = await sceneSnapshot();
+    return s.hitboxVisuals === 2 + Object.keys(s.vehicleHitboxes).length;
+  }).toBe(true);
 
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(status).toHaveAttribute('data-state', 'stopped');

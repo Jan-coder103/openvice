@@ -12,7 +12,7 @@ export interface DrivingInput {
   readonly throttle: number;
   /** Brake while moving forward, reverse near a stop. */
   readonly brake: number;
-  /** Positive steers to the driver's right. */
+  /** Positive increases world yaw in forward motion (driver's left). */
   readonly steer: number;
 }
 export interface DrivingTraction {

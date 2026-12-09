@@ -332,7 +332,9 @@ function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
 for (const junction of crossings) {
   const path = crossingPath(junction);
   localRibbon(path, 3.05 + SIDEWALK_WIDTH, .020, 'sidewalk');
-  localRibbon(path, 3.05, .044);
+  // Join underneath the boulevard shoulders so the connector does not
+  // paint a lighter ribbon across the main carriageway.
+  localRibbon(path, 3.05, .029);
 }
 for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
 court([-201,northRoad],p(-181,-9),-5);

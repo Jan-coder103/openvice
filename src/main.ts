@@ -8,6 +8,7 @@ import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading } from './rendering/index';
+import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import { createDebugOverlay } from './debug/index';
 import { createProfilingView } from './profiling/index';
@@ -121,7 +122,7 @@ async function start(): Promise<void> {
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
     type Driven = { site: ParkingSite; body: ReturnType<typeof physics.createDrivingBody>;
-      motor: DrivingState; tuning: DrivingTuning; halfHeight: number };
+      motor: DrivingState; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'] };
     const driven = new Map<string, Driven>();
     type Boat = { body: ReturnType<typeof physics.createDrivingBody>; vehicle: ReturnType<typeof createVehicleInstance>;
       motor: DrivingState; art: { dispose(): void }; limits: ReturnType<typeof physics.createCuboid>[] };
@@ -246,13 +247,14 @@ async function start(): Promise<void> {
       const [x, y, z] = site.pose.position;
       const [width, height, length] = site.definition.size;
       const halfHeight = height * site.scale / 2;
+      const halfExtents = { x: width * site.scale / 2, y: halfHeight, z: length * site.scale / 2 };
       const mass = vehicleMass(site);
       const tuning = { massKg: mass, wheelbase: length * site.scale * .58 };
       removeParkedHull(site.id);
       try {
         const body = physics.createDrivingBody({ position: { x, y: y + halfHeight, z }, yaw: site.pose.yaw,
-          halfExtents: { x: width * site.scale / 2, y: halfHeight, z: length * site.scale / 2 }, mass });
-        const car = { site, body, halfHeight, tuning, motor: initialDrivingState(site.pose.yaw) };
+          halfExtents, mass });
+        const car = { site, body, halfHeight, halfExtents, tuning, motor: initialDrivingState(site.pose.yaw) };
         driven.set(site.id, car);
         return car;
       } catch (error) {
@@ -501,13 +503,15 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
       const actions = profiler?.getMovement() ?? input.getSnapshot();
+      // A +yaw rotates local +Z toward the driver's left.
+      const steer = Number(actions.moveLeft) - Number(actions.moveRight);
       const car = mounted ? driven.get(mounted.site.id) : undefined;
       if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
         const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
-          steer: Number(actions.moveRight) - Number(actions.moveLeft),
+          steer,
         }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning,
         mounted!.vehicle.getDamage().accelerationScale);
         physics.setDrivingVelocity(car.body, motion);
@@ -515,7 +519,7 @@ async function start(): Promise<void> {
       } else if (aboard && boat) {
         boat.motor = stepBoating({ ...boat.motor, ...physics.getDrivingVelocity(boat.body), yaw: yawOf(boatPose()) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
-          steer: Number(actions.moveRight) - Number(actions.moveLeft),
+          steer,
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
       } else if (!mounted) player.step(actions);
@@ -638,6 +642,16 @@ async function start(): Promise<void> {
         scene.moveVehicle(BOAT_ID, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
       traffic?.render(timing.alpha);
+      if (scene.vehicleHitboxesEnabled()) {
+        const outlines: VehicleHitbox[] = [];
+        for (const [id, mesh] of parkedHullShapes) {
+          if (parkedHulls.has(id)) outlines.push({ id, mesh });
+        }
+        for (const car of driven.values()) outlines.push({ id: car.site.id,
+          halfExtents: car.halfExtents, pose: physics.getPose(car.body, timing.alpha) });
+        if (boat) outlines.push({ id: BOAT_ID, halfExtents: BOAT_HALF, pose: physics.getPose(boat.body, timing.alpha) });
+        scene.setVehicleHitboxes(outlines.concat(traffic?.hitboxes(timing.alpha) ?? []));
+      }
       residents?.render(timing.alpha);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {

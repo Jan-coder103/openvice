@@ -119,6 +119,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
+  readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
   readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number };
@@ -133,6 +134,11 @@ interface IslandSurface extends SurfaceVisual {
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
 }
+
+export type VehicleHitbox = { readonly id: string } & (
+  { readonly mesh: StaticTriangleMesh } |
+  { readonly halfExtents: PhysicsPose['position']; readonly pose: PhysicsPose }
+);
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
@@ -150,6 +156,8 @@ export interface MainScene {
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
+  vehicleHitboxesEnabled(): boolean;
+  setVehicleHitboxes(outlines: readonly VehicleHitbox[]): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -253,6 +261,8 @@ export async function createMainScene(
   } | undefined;
   let hitboxLayer: {
     lines: readonly LineSegments[];
+    vehicleGeometry?: EdgesGeometry;
+    vehicles: Map<string, { mesh?: StaticTriangleMesh; line: LineSegments }>;
     geometries: readonly (EdgesGeometry | WireframeGeometry)[];
     material: LineBasicMaterial;
   } | undefined;
@@ -274,6 +284,11 @@ export async function createMainScene(
   const disposeHitboxes = (): void => {
     if (!hitboxLayer) return;
     hitboxLayer.lines.forEach(line => line.removeFromParent());
+    for (const { line, mesh } of hitboxLayer.vehicles.values()) {
+      line.removeFromParent();
+      if (mesh) line.geometry.dispose();
+    }
+    hitboxLayer.vehicleGeometry?.dispose();
     hitboxLayer.geometries.forEach(geometry => geometry.dispose());
     hitboxLayer.material.dispose();
     hitboxLayer = undefined;
@@ -313,7 +328,37 @@ export async function createMainScene(
         lines.push(playerOutline);
       }
       for (const line of lines) line.renderOrder = 2;
-      hitboxLayer = { lines, geometries, material };
+      hitboxLayer = { lines, geometries, material, vehicles: new Map() };
+    }
+  };
+  const setVehicleHitboxes: MainScene['setVehicleHitboxes'] = outlines => {
+    const layer = hitboxLayer;
+    if (!layer) return;
+    const active = new Map(outlines.map(outline => [outline.id, outline]));
+    for (const [id, cached] of layer.vehicles) {
+      const current = active.get(id);
+      if (current && cached.mesh === ('mesh' in current ? current.mesh : undefined)) continue;
+      cached.line.removeFromParent();
+      if (cached.mesh) cached.line.geometry.dispose();
+      layer.vehicles.delete(id);
+    }
+    for (const outline of outlines) {
+      let line = layer.vehicles.get(outline.id)?.line;
+      if (!line) {
+        const mesh = 'mesh' in outline ? outline.mesh : undefined;
+        line = mesh ? meshOutline(mesh, layer.material)
+          : new LineSegments(layer.vehicleGeometry ??= new EdgesGeometry(obstacleGeometry), layer.material);
+        line.renderOrder = 2;
+        scene.add(line);
+        layer.vehicles.set(outline.id, mesh ? { line, mesh } : { line });
+      }
+      if (!('mesh' in outline)) {
+        const { position, rotation } = outline.pose;
+        const { x, y, z } = outline.halfExtents;
+        line.position.set(position.x, position.y, position.z);
+        line.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+        line.scale.set(x * 2, y * 2, z * 2);
+      }
     }
   };
   let initialized = false;
@@ -418,7 +463,8 @@ export async function createMainScene(
     };
     renderFrame();
     return {
-      backend, renderFrame, dispose, setDebugVisibility, setCameraTarget: follow,
+      backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
+      vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -541,7 +587,9 @@ export async function createMainScene(
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
-        hitboxVisuals: hitboxLayer?.lines.length ?? 0,
+        hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
+        vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>
+          [id, entry.mesh ? 'mesh' : 'box'] as const)),
         lighting: { ...lighting, direction: { ...lighting.direction } },
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),

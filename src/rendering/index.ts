@@ -1,5 +1,5 @@
 import { createResidentLayer } from './residents.ts';
-import type { ResidentVisual } from '../pedestrians/index';
+import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
@@ -110,6 +110,7 @@ export interface MainSceneSnapshot {
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
   readonly disposed: boolean;
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -142,7 +143,7 @@ export type VehicleHitbox = { readonly id: string } & (
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: { motion: ResidentMotion; yaw: number; seconds: number }): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
@@ -190,7 +191,11 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
-  const residentLayer = options.residents && options.vegetationAssets ? createResidentLayer(scene,options.vegetationAssets) : undefined;
+  const residentLayer = (options.residents || options.player) && options.vegetationAssets
+    ? createResidentLayer(scene,options.vegetationAssets) : undefined;
+  const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
+  playerRig?.setVisible(false);
+  let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
@@ -239,10 +244,12 @@ export async function createMainScene(
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
   const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
   const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
+  const playerAnchor = new Group();
   if (player && options.player) {
-    player.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
-    player.visible = !overviewMesh;
-    scene.add(player);
+    playerAnchor.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
+    playerAnchor.visible = !overviewMesh;
+    playerAnchor.add(player);
+    scene.add(playerAnchor);
   }
   const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
   const terrain = new Map<Mesh, StaticTriangleMesh | null>();
@@ -323,7 +330,7 @@ export async function createMainScene(
       if (player && playerGeometry) {
         const capsule = new WireframeGeometry(playerGeometry);
         const playerOutline = new LineSegments(capsule, material);
-        player.add(playerOutline);
+        playerAnchor.add(playerOutline);
         geometries.push(capsule);
         lines.push(playerOutline);
       }
@@ -447,15 +454,23 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true): void => {
+    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
+      gait: { motion: ResidentMotion; yaw: number; seconds: number } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
       if (player && playerPose) {
-        player.visible = walkerVisible && !overviewMesh;
-        player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+        playerVisible = walkerVisible && !overviewMesh;
+        playerMotion = gait.motion;
+        playerYaw = gait.yaw;
+        playerRig?.setVisible(playerVisible);
+        playerRig?.move({ ...gait, x: playerPose.position.x, z: playerPose.position.z,
+          footY: playerPose.position.y - options.player!.halfExtents.y });
+        player.visible = playerRig?.state() !== 'ready';
+        playerAnchor.visible = playerVisible;
+        playerAnchor.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
         follow(playerPose.position);
       }
       renderer.render(scene, overviewMesh ? overviewCamera : camera);
@@ -472,7 +487,7 @@ export async function createMainScene(
         resize();
       },
       addResident(id) {
-        if(!residentLayer||disposed)throw Error('Resident art unavailable.');
+        if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id);
       },
       residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
@@ -580,6 +595,8 @@ export async function createMainScene(
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
+        playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
+          motion: playerMotion, yaw: playerYaw, visible: playerVisible && !disposed },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,

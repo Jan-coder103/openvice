@@ -320,7 +320,7 @@ test('main-world input maps held actions and cleans keyboard ownership', async (
   await page.goto('/?inspect=1&backend=webgl2');
   await requireMainScene(page, testInfo);
   const snapshot = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent).input);
-  const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false };
+  const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false, sprint: false };
   await expect.poll(snapshot).toEqual(neutral);
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyD');

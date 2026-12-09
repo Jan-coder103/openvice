@@ -50,7 +50,7 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point) {
+export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void) {
   const map = document.createElement('div');
   map.className = 'game-minimap';
   map.setAttribute('role', 'img');
@@ -69,7 +69,58 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const marker = document.createElement('span');
   marker.className = 'game-minimap__player';
   layer.append(backdrop, marker);
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'game-minimap__open';
+  trigger.setAttribute('aria-label', 'Open island map (M)');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-controls', 'island-map');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'game-map-dialog';
+  dialog.id = 'island-map';
+  dialog.setAttribute('aria-labelledby', 'island-map-title');
+  const heading = document.createElement('header');
+  heading.className = 'game-map-dialog__heading';
+  const title = document.createElement('h2');
+  title.id = 'island-map-title';
+  title.textContent = 'Island map';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close (M / Esc)';
+  close.autofocus = true;
+  heading.append(title, close);
+  const caption = document.createElement('p');
+  caption.textContent = '▲ N · Yellow dot: you';
+  const largeMap = document.createElement('div');
+  largeMap.className = 'game-map-dialog__image';
+  largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));
+  const largeImage = backdrop.cloneNode() as HTMLImageElement;
+  largeImage.alt = 'North-up map of the island';
+  const largeMarker = document.createElement('span');
+  largeMarker.className = marker.className;
+  largeMap.append(largeImage, largeMarker);
+  dialog.append(heading, caption, largeMap);
+
+  const shell = document.createElement('div');
+  shell.className = 'game-minimap-shell';
   map.append(layer, compass);
+  shell.append(map, trigger);
+  const open = () => {
+    resetInput();
+    if (!dialog.open) dialog.showModal();
+  };
+  const dismiss = () => { if (dialog.open) dialog.close(); };
+  const toggle = (event: KeyboardEvent) => {
+    if (event.code !== 'KeyM' || event.defaultPrevented || event.repeat || event.isComposing
+      || event.ctrlKey || event.metaKey || event.altKey || document.hidden
+      || event.composedPath().some(node => node instanceof Element && node.closest(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'))) return;
+    event.preventDefault();
+    if (dialog.open) dismiss(); else open();
+  };
+  trigger.addEventListener('click', open);
+  close.addEventListener('click', dismiss);
+  window.addEventListener('keydown', toggle);
   let lastX: number | undefined, lastZ: number | undefined, lastYaw: number | undefined, lastDriving: boolean | undefined;
   const update = (position: Point, yaw = 0, driving = false) => {
     if (position.x === lastX && position.z === lastZ && yaw === lastYaw && driving === lastDriving) return;
@@ -82,9 +133,16 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     map.dataset.mode = driving ? 'driving' : 'walking';
     map.setAttribute('aria-label', `${driving ? 'Heading-up' : 'North-up'} island minimap; yellow dot is your position.`);
     const { x, z } = projectToMinimap(position, bounds);
-    marker.style.translate = `${x * 100}% ${z * 100}%`;
+    marker.style.translate = largeMarker.style.translate = `${x * 100}% ${z * 100}%`;
   };
   update(initialPosition);
-  host.append(map);
-  return { update, dispose: () => map.remove() };
+  host.append(shell, dialog);
+  return { update, isOpen: () => dialog.open, dispose() {
+    window.removeEventListener('keydown', toggle);
+    close.removeEventListener('click', dismiss);
+    trigger.removeEventListener('click', open);
+    dismiss();
+    dialog.remove();
+    shell.remove();
+  } };
 }

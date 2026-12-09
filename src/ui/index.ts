@@ -40,6 +40,17 @@ export function createStartupView(status: HTMLElement): StartupView {
       const start = document.querySelector<HTMLButtonElement>('#start-scene');
       const stop = document.querySelector<HTMLButtonElement>('#stop-scene');
       if (!output || !start || !stop) return;
+      const notice = document.querySelector<HTMLElement>('#game-notice');
+      if (notice) {
+        notice.hidden = state === 'running';
+        notice.textContent = state === 'starting' ? 'Starting scene…'
+          : state === 'stopped' ? 'Scene stopped. Open Developer tools to restart.'
+          : state === 'failed' ? 'Scene unavailable. Open Developer tools for details.' : '';
+      }
+      if (state === 'failed') {
+        const menu = document.querySelector<HTMLDetailsElement>('#developer-menu');
+        if (menu) menu.open = true;
+      }
       output.dataset.state = state;
       output.dataset.backend = backend ?? '';
       const startupFailed = status.dataset.state === 'error';

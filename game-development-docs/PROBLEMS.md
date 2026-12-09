@@ -21,3 +21,5 @@ For actual defects add reproduction, expected/actual behavior, relevant paths, o
 F032 catalog masses, collider dimensions and activation impulses are provisional authored data. F033 fits the placed light/fence/bin proxies and verifies real impacts; owner tuning of thresholds and the bounded impulse transfer remains open (D-064). F034 now unloads and resets the roadside props when safely distant and offscreen. The tuning issue remains open; no owner-hardware benchmark was performed.
 
 F036 populations and braking distances are provisional. F037 verifies a real blocked-exit recovery and paved right turns; left turns and wider traffic tuning are not part of this initial policy. Native WebGPU and owner-hardware performance remain unverified.
+
+Phase 5 playtest follow-up: the full-viewport view and player rig changed the rendering workload. Recheck the integrated-GPU baseline at a recorded viewport before assuming the prior frame-time numbers still apply; cloud SwiftShader is behavior evidence only.

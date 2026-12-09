@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createActionState, createKeyboardInput } from '../src/input/index.ts';
 
-const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false };
+const neutral = { moveUp: false, moveDown: false, moveLeft: false, moveRight: false, sprint: false };
 class TrackedTarget extends EventTarget {
   listeners = new Map();
   addEventListener(type, callback, options) {
@@ -154,4 +154,33 @@ test('disposal removes listeners, clears holds and allows a clean replacement', 
   } finally { replacement.dispose(); }
   assert.equal(target.listeners.size, 0);
   assert.equal(page.listeners.size, 0);
+});
+
+test('either Shift holds sprint and opening a modal resets and suspends input', () => {
+  const { target, page, input, key } = fixture();
+  try {
+    key('keydown', 'ShiftLeft');
+    key('keydown', 'ShiftRight');
+    key('keyup', 'ShiftLeft');
+    assert.equal(input.getSnapshot().sprint, true);
+    key('keyup', 'ShiftRight');
+    assert.equal(input.getSnapshot().sprint, false);
+  } finally { input.dispose(); }
+
+  let suspended = false;
+  const next = createKeyboardInput(target, page, undefined, () => suspended);
+  try {
+    key('keydown', 'KeyW');
+    key('keydown', 'ShiftLeft');
+    assert.deepEqual(next.getSnapshot(), { ...neutral, moveUp: true, sprint: true });
+    next.reset();
+    suspended = true;
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyE');
+    assert.deepEqual(next.getSnapshot(), neutral);
+    assert.equal(next.takeInteract(), false);
+    suspended = false;
+    key('keydown', 'KeyW', { repeat: true });
+    assert.deepEqual(next.getSnapshot(), neutral);
+  } finally { next.dispose(); }
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWalkingController, WALK_SPEED } from '../src/player/index.ts';
+import { createWalkingController, SPRINT_SPEED, WALK_SPEED } from '../src/player/index.ts';
 import { createFixedStepClock, PHYSICS_STEP_SECONDS as dt } from '../src/core/index.ts';
 import { initializePhysicsDependency, createPhysicsSimulation } from '../src/physics/index.ts';
 await initializePhysicsDependency();
@@ -140,4 +140,19 @@ test('enclosing walls retain the walking body on land during sustained input', (
       assert.ok(p.y > 0.88 && p.y < 0.92);
     } finally { f.dispose(); }
   }
+});
+
+test('sprint is faster while held, normalizes diagonals and releases to walk speed', () => {
+  const f = fixture();
+  try {
+    const start = f.player.getPose().position;
+    for (let frame = 0; frame < 60; frame++) f.step({ ...neutral, moveUp: true, moveRight: true, sprint: true });
+    const sprint = f.player.getPose().position;
+    for (let frame = 0; frame < 60; frame++) f.step({ ...neutral, moveUp: true, moveRight: true });
+    const walk = f.player.getPose().position;
+    assert.ok(Math.abs(Math.hypot(sprint.x - start.x, sprint.z - start.z) - SPRINT_SPEED) < .02);
+    assert.ok(Math.abs(Math.hypot(walk.x - sprint.x, walk.z - sprint.z) - WALK_SPEED) < .02);
+    assert.equal(f.physics.getSnapshot().characters, 1);
+    assert.equal(f.physics.getSnapshot().colliders, 2);
+  } finally { f.dispose(); }
 });

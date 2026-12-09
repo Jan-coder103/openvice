@@ -9,8 +9,9 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
-  type Instance = {root:Group;fallback:Mesh; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
-    lastTime?:number; pose?:ResidentPose};
+  type VisualPose = ResidentPose & { footY?: number };
+  type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
+    lastTime?:number; pose?:VisualPose};
   const residents = new Map<string,Instance>();
   const abort = new AbortController();
   const geometry = new CapsuleGeometry(.22,1.08,4,8);
@@ -25,7 +26,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       actor.rig.removeFromParent();
     }
     delete actor.rig; delete actor.mixer; delete actor.motion; delete actor.lastTime;
-    actor.fallback.visible=true;
+    actor.fallback.visible=!actor.externalFallback;
   }
   function detach(actor:Instance){
     clearRig(actor);
@@ -68,9 +69,9 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     if(actor.pose) move(actor,actor.pose);
   }
 
-  function move(actor:Instance,pose:ResidentPose){
+  function move(actor:Instance,pose:VisualPose){
     actor.pose=pose;
-    actor.root.position.set(pose.x,.026,pose.z);
+    actor.root.position.set(pose.x,pose.footY??.026,pose.z);
     actor.root.rotation.y=pose.yaw;
     if(!actor.mixer||!art)return;
     const mixer=actor.mixer;
@@ -114,20 +115,24 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   }
 
   return {
-    add(id:string):ResidentVisual{
+    add(id:string, externalFallback=false): ResidentVisual & { move(pose: VisualPose): void;
+      setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
       fallback.position.y=.76;
+      fallback.visible=!externalFallback;
       root.add(fallback); parent.add(root);
-      const actor={root,fallback};
+      const actor:Instance={root,fallback,externalFallback};
       residents.set(id,actor);
       if(art)install(actor,art);
       else if(state==='unrequested')void load();
-      return {move:pose=>move(actor,pose),dispose(){
+      return {move:pose=>move(actor,pose),setVisible:visible=>{root.visible=visible;},
+        state:()=>actor.rig?'ready':state,dispose(){
         if(!residents.delete(id))return;
         detach(actor);
       }};
     },
-    snapshot:()=>({state,rigs:[...residents.values()].filter(a=>a.rig).length,fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
+    snapshot:()=>({state,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
+      fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
     dispose(){
       abort.abort();
       for(const actor of residents.values())detach(actor);

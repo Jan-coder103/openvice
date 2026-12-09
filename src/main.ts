@@ -1,4 +1,5 @@
 import { createResidents } from './pedestrians/index';
+import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
@@ -40,6 +41,8 @@ async function start(): Promise<void> {
   if (!status || !host) throw new Error('Missing application mount.');
   const view = createStartupView(status);
   const query = new URLSearchParams(location.search);
+  const developerMenu = document.querySelector<HTMLDetailsElement>('#developer-menu');
+  if (developerMenu && (query.get('inspect') === '1' || query.has('smoke'))) developerMenu.open = true;
   let hidden = false;
   let destroyed = false;
   let ready = false;
@@ -396,15 +399,15 @@ async function start(): Promise<void> {
       }
       throw error;
     }
+    const input = createKeyboardInput(window, document, undefined, () => minimap?.isOpen() ?? false);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds)), playerSpawn);
-    const input = createKeyboardInput(window, document);
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds)), playerSpawn, input.reset);
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
     vehicleHint.setAttribute('role', 'status');
     vehicleHint.hidden = true;
-    if (!overview) document.querySelector('.scene-controls')?.append(vehicleHint);
+    if (!overview) host.append(vehicleHint);
     let noSafeExit = false;
     function nearbyVehicle(): ParkingSite | null {
       const position = player.getPose().position;
@@ -499,6 +502,7 @@ async function start(): Promise<void> {
     let playerTile = world.getTileAt(playerSpawn);
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
+    let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
     const clock = createFixedStepClock(() => {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
@@ -506,6 +510,7 @@ async function start(): Promise<void> {
       // A +yaw rotates local +Z toward the driver's left.
       const steer = Number(actions.moveLeft) - Number(actions.moveRight);
       const car = mounted ? driven.get(mounted.site.id) : undefined;
+      const walkingFrom = !mounted && !aboard ? player.getPose().position : null;
       if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
@@ -525,6 +530,15 @@ async function start(): Promise<void> {
       } else if (!mounted) player.step(actions);
       if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
       physics.step();
+      playerMotion = 'idle';
+      if (walkingFrom) {
+        const position = player.getPose().position;
+        const dx = position.x - walkingFrom.x, dz = position.z - walkingFrom.z;
+        if (Math.hypot(dx, dz) > .005) {
+          playerYaw = Math.atan2(dx, dz);
+          playerMotion = 'sprint' in actions && actions.sprint ? 'run' : 'walk';
+        }
+      }
       traffic?.afterStep();
       residents?.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady);
       const impacts = new Map<string, number>();
@@ -663,7 +677,10 @@ async function start(): Promise<void> {
           size: site.definition.size.map(n => n * site.scale) as [number, number, number],
           damage: parked.get(site.id)!.getDamage() };
       }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
-      scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted && !aboard);
+      scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted && !aboard, {
+        motion: playerMotion, yaw: playerYaw,
+        seconds: Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS,
+      });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted || aboard));
     };
     const prepareView = () => {

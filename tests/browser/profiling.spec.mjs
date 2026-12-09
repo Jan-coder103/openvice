@@ -55,6 +55,7 @@ test('scene profiler is absent by default, records when enabled, and tears down 
   expect(profile.mode).toBe('manual');
   expect(profile.routeSteps).toBe(0);
   expect(profile.intervalsMs.samples).toBeGreaterThan(0);
+  await page.getByText('Developer tools', { exact: true }).click();
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-profiling')).toHaveCount(0);
 });

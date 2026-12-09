@@ -246,10 +246,13 @@ function localRibbon(points: readonly Point[], halfWidth: number, y: number, sha
     surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade, y });
   }
 }
-function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
+function linkPath(from: StreetEnd, to: StreetEnd, bend: number): readonly Point[] {
   const a = endPoint(from), d = endPoint(to);
-  const path = cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
+  return cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
     p(d.x - bend * .45, lerp(a.z, d.z, .68)), d);
+}
+function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
+  const path = linkPath(from, to, bend);
   localRibbon(path, 2.45 + SIDEWALK_WIDTH, .020, 'sidewalk');
   localRibbon(path, 2.45, .029);
 }
@@ -306,13 +309,16 @@ for (const center of [outerNorth,outerSouth]) {
 streetWalks(-385,385,spine,11);
 strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',0.032,undefined,true);
 strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
-for (const { x, skew, north, south } of crossings) {
+function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
   const center = p(x, spine(x)), a = endPoint(north), d = endPoint(south);
   const northPart = cubic(a, p(a.x + 3, lerp(a.z,center.z,.35)),
     p(x - skew*19, center.z - 19), center);
   const southPart = cubic(center, p(x + skew*19, center.z + 19),
     p(d.x - 3, lerp(center.z,d.z,.69)), d);
-  const path = [...northPart, ...southPart.slice(1)];
+  return [...northPart, ...southPart.slice(1)];
+}
+for (const junction of crossings) {
+  const path = crossingPath(junction);
   localRibbon(path, 3.05 + SIDEWALK_WIDTH, .020, 'sidewalk');
   localRibbon(path, 3.05, .044);
 }
@@ -351,6 +357,46 @@ for (let x=-381;x<386;x+=11) {
         y: q => 0.068 + height * cross(q) / cross(tip) });
     }
   }
+}
+
+/** Directed authored lane centerlines; connector turns and priority are F037. */
+export function getTrafficLanePaths() {
+  const paths: { id: string; kind: 'boulevard' | 'local' | 'connector'; points: readonly Point[] }[] = [];
+  const sample = (lo: number, hi: number, zAt: (x: number) => number) =>
+    Array.from({ length: Math.ceil((hi - lo) / 2) + 1 }, (_, i) => {
+      const x = Math.min(hi, lo + i * 2);
+      return p(x, zAt(x));
+    });
+  for (const sign of [-1, 1]) {
+    const direction = sign > 0 ? 'east' : 'west';
+    const orient = (points: Point[]) => sign > 0 ? points : points.reverse();
+    for (const lane of [0, 1]) {
+      const points = sample(-455, 455, x => {
+        const blend = Math.min(1, Math.max(0, (Math.abs(x) - 400) / 24));
+        const smooth = blend * blend * (3 - 2 * blend);
+        return spine(x) + sign * lerp(lane ? 7.275 : 4.025, lane ? 6.15 : 1.65, smooth);
+      });
+      paths.push({ id: `boulevard:${direction}:${lane}`, kind: 'boulevard', points: orient(points) });
+    }
+    for (const [id, center, lo, hi] of [
+      ['north',northRoad,-350,368], ['south',southRoad,-350,368],
+      ['outer-north',outerNorth,TOWN.west,TOWN.east], ['outer-south',outerSouth,TOWN.west,TOWN.east],
+    ] as const) {
+      paths.push({ id: `${id}:${direction}`, kind: 'local',
+        points: orient(sample(lo, hi, x => center(x) + sign * 1.45)) });
+    }
+    function addConnector(id: string, line: readonly Point[]) {
+      const shifted = line.map((q, i) => {
+        const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        return p(q.x - sign * 1.2 * (b.z - a.z) / len, q.z + sign * 1.2 * (b.x - a.x) / len);
+      });
+      paths.push({ id: `${id}:${sign > 0 ? 'forward' : 'reverse'}`, kind: 'connector', points: orient(shifted) });
+    }
+    for (const junction of crossings) addConnector(`crossing:${junction.x}`, crossingPath(junction));
+    localLinks.forEach(([a,b,bend], i) => addConnector(`link:${i}`, linkPath(a,b,bend)));
+  }
+  return paths;
 }
 
 function linearColor(hex: string): number[] {

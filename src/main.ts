@@ -1,6 +1,7 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
+import { createLocalTraffic } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -89,6 +90,9 @@ async function start(): Promise<void> {
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
+  // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
+  const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || inspectionStart === 'traffic');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
@@ -126,6 +130,7 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
+    const traffic = trafficEnabled ? createLocalTraffic(physics,scene) : null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];
@@ -266,7 +271,8 @@ async function start(): Promise<void> {
     };
     const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
       [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
-    const streaming = createTileStreamer(world, { maxResident: 64, maxConcurrentLoads: 4, workPerUpdate: 4,
+    const tileBudget = 64;
+    const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
       load: tile => {
         const carSites = parking?.inTile(tile.bounds) ?? [];
@@ -316,6 +322,16 @@ async function start(): Promise<void> {
     });
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
+    const trafficBlockers = () => {
+      const player = getPlayerPose().position;
+      return [{ ...player, halfWidth: .45, halfLength: .5 },
+        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6 })),
+        ...interactiveProps.map(prop => {
+          const [x,y,z] = prop.definition.collider.halfExtents;
+          const radius = physics.isPropActive(prop.body) ? Math.min(3,2*Math.hypot(x,y,z)) : Math.hypot(x,z);
+          return { ...physics.getPose(prop.body).position, halfWidth: radius, halfLength: radius };
+        })];
+    };
     const criticalTiles = (radius: number) => {
       const position = getPlayerPose().position;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
@@ -328,7 +344,8 @@ async function start(): Promise<void> {
           origins.push(world.getTileAt({ x: actor.site.pose.position[0], z: actor.site.pose.position[2] }));
         }
       }
-      return combined(...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
+      const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
+      return combined(trafficTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
     const relevance = (viewBounds = scene.getGroundViewBounds()) => {
@@ -336,8 +353,17 @@ async function start(): Promise<void> {
         min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
         max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
       const protectedTiles = criticalTiles(1.1);
-      return { protected: protectedTiles, wanted: combined(protectedTiles, tilesIn(expand(2))),
-        retained: combined(protectedTiles, tilesIn(expand(4))) };
+      const wanted = combined(protectedTiles,tilesIn(expand(2)));
+      const retained = combined(protectedTiles,tilesIn(expand(4)));
+      if (traffic) for (const point of traffic.warming()) {
+        const tiles = tilesIn(around(point,traffic.footprint));
+        // Reserve whole footprints only, after active actors and the visible view.
+        const future = combined(retained,tiles);
+        if (future.length > tileBudget) continue;
+        retained.splice(0,retained.length,...future);
+        wanted.splice(0,wanted.length,...combined(wanted,tiles));
+      }
+      return { protected: protectedTiles, wanted, retained };
     };
     try {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.
@@ -478,7 +504,9 @@ async function start(): Promise<void> {
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
       } else if (!mounted) player.step(actions);
+      if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
       physics.step();
+      traffic?.afterStep();
       const impacts = new Map<string, number>();
       for (const actor of driven.values()) {
         const impact = physics.getDrivingImpact(actor.body);
@@ -539,6 +567,7 @@ async function start(): Promise<void> {
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
+        traffic: traffic?.snapshot() ?? null,
         parkedHullCount: parkedHulls.size,
         interaction: { mounted: aboard ? BOAT_ID : mounted?.site.id ?? null, noSafeExit },
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
@@ -591,6 +620,7 @@ async function start(): Promise<void> {
         const pose = boatPose(timing.alpha);
         scene.moveVehicle(BOAT_ID, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
+      traffic?.render(timing.alpha);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);
@@ -611,6 +641,8 @@ async function start(): Promise<void> {
       updateBoat();
       const bounds = scene.getGroundViewBounds();
       updateProps(bounds);
+      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
+        trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       streaming.update(relevance(bounds));
     };
     const loop = startFrameLoop({
@@ -666,7 +698,9 @@ async function start(): Promise<void> {
         aboard = false;
         releaseBoat();
         try {
-          try { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+          try {
+            try { traffic?.dispose(); } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+          }
           finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         }
         finally { world.dispose(); try { await scene.dispose(); } finally { publish(); } }

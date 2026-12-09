@@ -122,3 +122,6 @@ Architecture details and feature ordering within these constraints are proposed,
 
 
 - D-065 (F034; R042,R050): owner approved only offscreen prop reset. Keep fixed authored homes and reset on unload, not on a timer. Use asymmetric distance and projected-view margins; consider both authored and displaced poses. Avoid replacing a prop into another actor or while a blocked home is visible. Eviction releases physics and rendering ownership together. Distances are provisional tuning, not measured hardware limits.
+
+
+- D-066 (F035/F036; R013,R039): owner approved the lane graph and first local traffic in one review, with F037 separate. Derive directed right-hand centerlines from the approved island. Preserve four boulevard lanes, bridge continuity, local lanes and connector encounter metadata without auto-turning. Admit at most four NPC chassis with registered land art and the common fallback, use fixed-step lane and headway logic, and evict offscreen beyond relevance. Traffic is not enterable. No route changes, priority rules, traffic signals, pedestrian AI, or dependency/model additions in this pair.

@@ -688,7 +688,8 @@ test('F017 the harbor dock is walkable across tiles and its end rail stops the p
 
 test('F018 the warm island sun is stable across reload and can be compared at the same harbor camera', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 900, height: 680 });
-  const harbor = '/?inspect=1&backend=webgl2&start=dock';
+  // F041: the warm reference keeps its unshadowed grade, so neutral still compares the grade alone.
+  const harbor = '/?inspect=1&backend=webgl2&start=dock&shadows=original';
   const inspect = async () => {
     await requireMainScene(page, testInfo);
     const read = () => page.locator('#scene-diagnostics').evaluate(output => JSON.parse(output.textContent));

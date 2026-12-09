@@ -3,9 +3,9 @@ export type QualityMode = 'auto' | QualityTier;
 
 export const QUALITY_TIERS = ['low', 'balanced', 'high'] as const;
 export const QUALITY_SETTINGS = {
-  high: { pixelScale: 1, optionalDetails: true },
-  balanced: { pixelScale: 1, optionalDetails: false },
-  low: { pixelScale: .75, optionalDetails: false },
+  high: { pixelScale: 1, optionalDetails: true, shadows: true },
+  balanced: { pixelScale: 1, optionalDetails: false, shadows: false },
+  low: { pixelScale: .75, optionalDetails: false, shadows: false },
 } as const;
 
 export function parseQualityMode(value: string | null): QualityMode | undefined {

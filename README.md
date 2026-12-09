@@ -52,7 +52,7 @@ Use WASD to walk or hold either **Shift** to sprint. The player uses the same an
 
 ## Graphics quality (F022)
 
-**Auto** is the normal gameplay default. Sustained load first hides small cosmetic props (Balanced), then lowers the 3D drawing resolution (Low). It restores quality when frames remain fast. Roads, buildings, dock rails, walking and collision do not change. Choose a fixed preset under **Developer tools → Graphics quality** to override it, or add `?quality=high`, `?quality=balanced` or `?quality=low` to compare. F3 shows the current tier. Inspection and profiling default to High for comparability; explicitly use `?inspect=1&quality=auto` to observe changes.
+**Auto** is the normal gameplay default. Sustained load first hides small cosmetic props (Balanced), then lowers the 3D drawing resolution (Low). It restores quality when frames remain fast. Roads, buildings, dock rails, walking and collision do not change. Choose a fixed preset under **Developer tools → Graphics quality** to override it, or add `?quality=high`, `?quality=balanced` or `?quality=low` to compare. F3 shows the current tier. Inspection and profiling default to High for comparability; explicitly use `?inspect=1&quality=auto` to observe changes. High additionally enables the sun shadow pass (F041); Balanced and Low keep it off.
 
 ## Street detail and parked vehicles (F023–F025)
 
@@ -178,7 +178,7 @@ Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&star
 
 Use `/?inspect=1&start=quay` for the sidewalk connection, `/?inspect=1&start=crossing` for the curved boulevard junction, and `start=supermarket`, `start=fuel-station` or `start=marina` with inspection enabled to review the individual landmarks. Inspection reports the current ground surface under the walking capsule.
 
-The island uses a fixed warm southwest sun. To compare the dock scene against neutral lighting, use `/?inspect=1&start=dock&lighting=neutral`. The neutral mode is for inspection only. No time-of-day cycle or dynamic shadow pass is enabled.
+The island uses a fixed warm southwest sun. To compare the dock scene against neutral lighting, use `/?inspect=1&start=dock&lighting=neutral`. The neutral mode is for inspection only. At High graphics quality the sun casts real shadows onto terrain, buildings, foliage and vehicles; Balanced and Low skip that pass. Add `&shadows=original` to any inspection route to compare the same camera without shadows. No time-of-day cycle is enabled.
 
 ## Knockable roadside props (F033)
 

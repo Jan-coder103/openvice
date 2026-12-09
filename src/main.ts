@@ -116,6 +116,8 @@ async function start(): Promise<void> {
       residents: residentsEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
+      // Allowed without inspection so the benchmark can compare both states of one build.
+      originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
@@ -376,6 +378,20 @@ async function start(): Promise<void> {
       const protectedTiles = criticalTiles(1.1);
       const wanted = combined(protectedTiles,tilesIn(expand(2)));
       const retained = combined(protectedTiles,tilesIn(expand(4)));
+      // Off-screen casters shade the visible ground. Admit them nearest to the
+      // player first; visible and protected work keeps the tile budget for itself.
+      const casters = scene.getShadowCasterBounds(viewBounds);
+      if (casters) {
+        const position = getPlayerPose().position;
+        const distance = (tile: ReturnType<typeof world.getTile>) =>
+          Math.hypot(tile.bounds.min.x + tile.bounds.max.x - 2 * position.x, tile.bounds.min.z + tile.bounds.max.z - 2 * position.z);
+        const extra = tilesIn(casters).filter(tile => !wanted.some(w => w.id === tile.id)).sort((a, b) => distance(a) - distance(b));
+        for (const tile of extra) {
+          if (wanted.length >= tileBudget) break;
+          wanted.push(tile);
+          retained.push(tile);
+        }
+      }
       if (traffic) for (const point of traffic.warming()) {
         const tiles = tilesIn(around(point,traffic.footprint));
         // Reserve whole footprints only, after active actors and the visible view.
@@ -567,7 +583,7 @@ async function start(): Promise<void> {
         getMeasurements: () => {
           const s = scene.getSnapshot();
           return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio, qualityTier: s.qualityTier,
-            steps: timing.steps, backlogSeconds: timing.backlogSeconds };
+            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds };
         },
       }) : null;
     const smokeMode = query.get('smoke');

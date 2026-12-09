@@ -77,6 +77,8 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       // Cull per tile and primitive, using the full transformed canopies.
       // Instance transforms are immutable for this tile after upload.
       mesh.computeBoundingSphere();
+      // Foliage shades the ground; thin leaves are not worth sampling shadows.
+      mesh.castShadow = true;
       tile.group.add(mesh);
       return mesh;
     });

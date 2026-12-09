@@ -3,8 +3,9 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, materialColor, positionWorld, texture, vec2, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, positionWorld, texture, vec2, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
+import type { SunShadow } from './shadows.ts';
 
 export const FINISH_SIZE = 128;
 export const FINISH_ATTRIBUTE = 'surfaceFinish';
@@ -76,7 +77,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes() {
+export function createSurfaceFinishes(shadows?: SunShadow) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster';
@@ -98,7 +99,11 @@ export function createSurfaceFinishes() {
   const upgraded = new Set<string>();
   let disposed = false;
   const terrainMaterial = new MeshBasicNodeMaterial({ vertexColors: true });
-  terrainMaterial.colorNode = vec4(shade, shade, shade, 1);
+  const grade = shadows?.grade();
+  if (shadows) shadows.receive(terrainMaterial);
+  // The shadow pass borrows a caster's colorNode alpha, so custom shading
+  // belongs in the output hook it never reads.
+  terrainMaterial.outputNode = vec4(diffuseColor.rgb.mul(grade ? shade.mul(grade) : shade), diffuseColor.a);
 
   return {
     terrainMaterial,

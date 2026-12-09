@@ -61,7 +61,9 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     rig.scale.multiplyScalar(source.scale);
     rig.position.y-=source.bottom*source.scale;
     // The animation is small and bounded; avoid stale rest-pose skin bounding boxes.
-    rig.traverse(object=>{if((object as SkinnedMesh).isSkinnedMesh)object.frustumCulled=false;});
+    rig.traverse(object=>{const mesh=object as SkinnedMesh;
+      if(mesh.isSkinnedMesh)mesh.frustumCulled=false;
+      if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=true;}});
     actor.root.add(rig);
     actor.rig=rig;
     actor.mixer=new AnimationMixer(rig);
@@ -119,6 +121,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
       fallback.position.y=.76;
+      fallback.castShadow=fallback.receiveShadow=true;
       fallback.visible=!externalFallback;
       root.add(fallback); parent.add(root);
       const actor:Instance={root,fallback,externalFallback};

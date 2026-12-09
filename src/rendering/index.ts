@@ -6,6 +6,10 @@ import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
+import { createSunShadow } from './shadows.ts';
+import type { ShadowSnapshot } from './shadows.ts';
+import { bakeSun, shadowCasterBounds, SUN_ATTRIBUTE } from './shadow-plan.ts';
+import type { GroundBounds } from './shadow-plan.ts';
 export { createCameraHeading } from './camera.ts';
 import { QUALITY_SETTINGS } from '../quality/index.ts';
 import type { QualityTier } from '../quality/index';
@@ -22,7 +26,9 @@ import {
   UnsignedByteType, CapsuleGeometry, Vector3,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
   EdgesGeometry, WireframeGeometry, LineBasicMaterial, LineSegments, Group, BufferGeometry, BufferAttribute,
+  MeshBasicNodeMaterial,
 } from 'three/webgpu';
+import { diffuseColor, vec4 } from 'three/tsl';
 
 /** Default startup checks the package API; persistent scene ownership arrives in F005. */
 export function checkRenderingDependency(): string {
@@ -75,32 +81,9 @@ const LIGHTING = {
   },
 } as const satisfies Record<SceneLighting['mode'], SceneLighting>;
 
-/** Shade immutable world triangles during tile creation; keep one material and one draw per tile. */
-function shadeCoast(positions: Float32Array, colors: Float32Array, sun: PhysicsPose['position']): Float32Array {
-  const result = colors.slice();
-  for (let i = 0; i + 8 < positions.length; i += 9) {
-    const ax = positions[i + 3]! - positions[i]!, ay = positions[i + 4]! - positions[i + 1]!,
-      az = positions[i + 5]! - positions[i + 2]!;
-    const bx = positions[i + 6]! - positions[i]!, by = positions[i + 7]! - positions[i + 1]!,
-      bz = positions[i + 8]! - positions[i + 2]!;
-    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
-    const length = Math.hypot(x, y, z);
-    if (length === 0) continue;
-    const facing = Math.max(0, Math.min(1, (x * sun.x + y * sun.y + z * sun.z) / length));
-    // Cool indirect fill and warm direct sun work in linear color space. A
-    // weaker grade on below-grade water keeps shoreline and channel readable.
-    const blend = positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0 ? 0.35 : 1;
-    const red = 1 + blend * (0.72 + 1.36 * facing - 1);
-    const green = 1 + blend * (0.74 + 0.89 * facing - 1);
-    const blue = 1 + blend * (0.78 + 0.34 * facing - 1);
-    for (let j = i; j < i + 9; j += 3) {
-      result[j] = result[j]! * red;
-      result[j + 1] = result[j + 1]! * green;
-      result[j + 2] = result[j + 2]! * blue;
-    }
-  }
-  return result;
-}
+/** No shadow pass exists for inspection references, stopped scenes or the overview. */
+const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, mapHeight: 0,
+  texelWidth: 0, texelHeight: 0, window: null });
 
 export interface MainSceneSnapshot {
   readonly backend: 'webgpu' | 'webgl2';
@@ -111,6 +94,7 @@ export interface MainSceneSnapshot {
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
   readonly materialTextureBytes: number;
+  readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
   readonly disposed: boolean;
   readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean };
@@ -162,6 +146,9 @@ export interface MainScene {
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   vehicleHitboxesEnabled(): boolean;
+  shadowsEnabled(): boolean;
+  /** Ground whose casters can shade the visible ground, or null without a shadow pass. */
+  getShadowCasterBounds(view: GroundBounds): GroundBounds | null;
   setVehicleHitboxes(outlines: readonly VehicleHitbox[]): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
@@ -176,6 +163,8 @@ export async function createMainScene(
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
     readonly originalMaterials?: boolean;
+    /** Inspection reference: the same warm scene without the F041 shadow pass. */
+    readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
     readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean },
 ): Promise<MainScene> {
@@ -204,7 +193,14 @@ export async function createMainScene(
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
-  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes();
+  const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
+  sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
+  // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
+  const shadows = warm && !options.overview && !options.originalShadows
+    ? createSunShadow(sun, lighting.direction, () => renderer.shadowMap.enabled) : undefined;
+  renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS.high.shadows;
+  if (shadows) scene.add(sun.target);
+  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows);
   const scenery = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
@@ -213,12 +209,21 @@ export async function createMainScene(
   const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
-  const surfaceMaterial = new MeshBasicMaterial({ vertexColors: true });
+  // With a shadow pass the unlit terrain drops only its baked direct sun where the sun is hidden.
+  // The shadow pass borrows a caster's colorNode alpha, so the grade lives in the output hook.
+  const shadowedTerrain = shadows ? new MeshBasicNodeMaterial({ vertexColors: true }) : undefined;
+  if (shadowedTerrain && shadows) {
+    shadowedTerrain.outputNode = vec4(diffuseColor.rgb.mul(shadows.grade()), diffuseColor.a);
+    shadows.receive(shadowedTerrain);
+  }
+  const surfaceMaterial = shadowedTerrain ?? new MeshBasicMaterial({ vertexColors: true });
   const createSurface = (data: SurfaceVisual): Mesh => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
-    const colors = warm ? shadeCoast(data.positions, data.colors, lighting.direction) : data.colors;
-    geometry.setAttribute('color', new BufferAttribute(colors, 3));
+    const bake = warm ? bakeSun(data.positions, data.colors, lighting.direction) : undefined;
+    geometry.setAttribute('color', new BufferAttribute(bake?.colors ?? data.colors, 3));
+    // A later tier change can enable shadows, so graded triangles always carry their exposure.
+    if (bake) geometry.setAttribute(SUN_ATTRIBUTE, new BufferAttribute(bake.facing, 1));
     if (finishes && data.finish?.some(id => id !== 0)) {
       geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(data.finish, 1));
       return new Mesh(geometry, finishes.terrainMaterial);
@@ -238,8 +243,7 @@ export async function createMainScene(
   const markerMaterial = new MeshStandardMaterial({ color: '#ed9279', roughness: 0.8 });
   const marker = new Mesh(markerGeometry, markerMaterial);
   marker.position.y = 8;
-  const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
-  sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
+  marker.castShadow = true;
   marker.visible = !overviewMesh;
   scene.add(marker, sun, new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff,
     warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2));
@@ -249,11 +253,13 @@ export async function createMainScene(
     const mesh = new Mesh(obstacleGeometry, obstacleMaterial);
     mesh.position.set(box.position.x, box.position.y, box.position.z);
     mesh.scale.set(box.halfExtents.x * 2, box.halfExtents.y * 2, box.halfExtents.z * 2);
+    mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
   const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
   const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
+  if (player) player.castShadow = player.receiveShadow = true;
   const playerAnchor = new Group();
   if (player && options.player) {
     playerAnchor.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
@@ -432,6 +438,8 @@ export async function createMainScene(
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
     terrain.clear();
     overviewMesh?.geometry.dispose();
+    renderer.shadowMap.enabled = false;
+    shadows?.dispose();
     surfaceMaterial.dispose();
     finishes?.dispose();
     obstacleGeometry.dispose();
@@ -465,6 +473,16 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
+    const groundViewBounds = (): GroundBounds => {
+      camera.updateMatrixWorld();
+      const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
+        const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
+        if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
+        return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+      }));
+      return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
+        max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
+    };
     const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
       gait: { motion: ResidentMotion; yaw: number; seconds: number } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
@@ -484,6 +502,8 @@ export async function createMainScene(
         playerAnchor.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
         follow(playerPose.position);
       }
+      // The sun window follows the camera it shades, before the pass it feeds.
+      if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds());
       renderer.render(scene, overviewMesh ? overviewCamera : camera);
       frames += 1;
     };
@@ -491,10 +511,15 @@ export async function createMainScene(
     return {
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
+      shadowsEnabled: () => Boolean(shadows) && renderer.shadowMap.enabled,
+      getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
+        ? shadowCasterBounds(view, lighting.direction) : null,
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
+        // The renderer rebuilds affected pipelines from its per-draw cache key.
+        renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS[tier].shadows;
         resize();
       },
       addResident(id) {
@@ -520,6 +545,7 @@ export async function createMainScene(
         geometry.translate(...placement.position);
         const material = new MeshStandardMaterial({ color: '#f0d7b2', roughness: .9 });
         const fallback = new Mesh(geometry, material);
+        fallback.castShadow = fallback.receiveShadow = true;
         terrainGroup.add(fallback);
         const art = scenery.addTile([placement], new Map([[placement.id, fallback]]));
         let removed = false;
@@ -556,6 +582,8 @@ export async function createMainScene(
       addIslandTile(data, plantings = [], placements = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
+        // Authored walls, roofs and rails live in the tile mesh and shade their own ground.
+        mesh.castShadow = true;
         terrain.set(mesh, data.collider);
         if (data.positions.length) terrainGroup.add(mesh);
         const plants = vegetation?.addTile(plantings);
@@ -563,6 +591,7 @@ export async function createMainScene(
         for (const fallback of data.fallbacks ?? []) {
           if (!fallback.positions.length) continue;
           const part = createSurface(fallback);
+          part.castShadow = true;
           pieces.set(fallback.id, part);
           terrainGroup.add(part);
           fallbackMeshes.add(part);
@@ -593,19 +622,11 @@ export async function createMainScene(
           }
         } };
       },
-      getGroundViewBounds() {
-        camera.updateMatrixWorld();
-        const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
-          const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
-          if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
-          return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
-        }));
-        return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
-          max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
-      },
+      getGroundViewBounds: groundViewBounds,
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
         gpuBytes: renderer.info.memory.total, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
+        shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
           motion: playerMotion, yaw: playerYaw, visible: playerVisible && !disposed },

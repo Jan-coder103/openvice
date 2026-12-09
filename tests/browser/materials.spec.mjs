@@ -10,7 +10,8 @@ test('F040 renders shared finishes without changing the harbor geometry or colli
   const results = [];
   const captures = [];
   for (const original of [true, false]) {
-    await page.goto('/?inspect=1&start=quay&backend=webgl2&quality=high' + (original ? '&materials=original' : ''));
+    // Pinned to the unshadowed reference: this spec compares exact draw/triangle counts between runs.
+    await page.goto('/?inspect=1&start=quay&backend=webgl2&quality=high&shadows=original' + (original ? '&materials=original' : ''));
     await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
     if (await status.getAttribute('data-state') === 'failed') {
       test.skip(!await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))),

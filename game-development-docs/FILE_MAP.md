@@ -66,6 +66,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
+| src/rendering/shadow-plan.ts | Plans sun shadow windows |
+| src/rendering/shadows.ts | Owns shared sun shadows |
 | src/world/surface-finish.ts | Classifies authored surface finishes |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
@@ -130,6 +132,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/scenery.test.mjs | Verifies scenery fallback ownership |
 | tests/surface-finish.test.mjs | Verifies finish sampling seams |
+| tests/shadow-plan.test.mjs | Verifies sun shadow planning |
+| tests/browser/lighting.spec.mjs | Verifies sun shadow rendering |
 | tests/browser/materials.spec.mjs | Compares rendered material finishes |
 | tests/ambient.test.mjs | Verifies ambient selection rules |
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |

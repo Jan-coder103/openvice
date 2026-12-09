@@ -12,6 +12,8 @@ export interface ProfileMeasurements {
   readonly height: number;
   readonly pixelRatio: number;
   readonly qualityTier?: QualityTier;
+  /** F041: whether the shadow pass ran, so one build can compare both states. */
+  readonly shadows?: boolean;
   readonly drawingBuffer?: { readonly width: number; readonly height: number };
   readonly steps: number;
   readonly backlogSeconds: number;
@@ -43,7 +45,8 @@ export function summarizeMilliseconds(values: readonly number[]) {
 
 function sameRenderSettings(a: ProfileMeasurements, b: ProfileMeasurements): boolean {
   return a.width === b.width && a.height === b.height && a.pixelRatio === b.pixelRatio && a.backend === b.backend && a.qualityTier === b.qualityTier
-    && a.drawingBuffer?.width === b.drawingBuffer?.width && a.drawingBuffer?.height === b.drawingBuffer?.height;
+    && a.drawingBuffer?.width === b.drawingBuffer?.width && a.drawingBuffer?.height === b.drawingBuffer?.height
+    && a.shadows === b.shadows;
 }
 
 interface Frame {
@@ -150,6 +153,7 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
         elapsedMs: round(finishedAt - started),
         backend: initial.backend,
         ...(initial.qualityTier ? { qualityTier: initial.qualityTier } : {}),
+        ...(initial.shadows !== undefined ? { shadows: initial.shadows } : {}),
         resolution: { cssWidth: initial.width, cssHeight: initial.height, pixelRatio: initial.pixelRatio,
           drawingBuffer: initial.drawingBuffer ?? null },
         intervalsMs: summarizeMilliseconds(intervals),

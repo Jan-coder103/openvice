@@ -46,7 +46,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F038 | 5 | NPC navigation and population | R002,R014,R051 | Pedestrians spawn locally and navigate sidewalks; use the registered suburban resident as an initial presentation model where suitable, subject to owner approval of scope. |
 | [x] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approved occasional jogging using the supplied resident; preserve phone and bench as future candidates, not required for this pass. |
 | [x] | F040 | 6 | Material and texture upgrades | R020,R061 | Models accept improved materials without gameplay changes. |
-| [ ] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
+| [~] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
 | [ ] | F067 | 6 | Neighborhood and vegetation infill | R011,R020,R045,R059 | Fill visibly empty road frontages with additional houses and varied planting; preserve entrances, sidewalks, sight lines, streaming and collision. Compare matching views and profile the richer island. |
 | [ ] | F042 | 6 | Swimming and open-water boat exit | R006,R037,R041 | Enter and leave water safely. A sufficiently slow boat can be exited into clear water; reject obstructed or unsafe exits and preserve the existing dock exit. |
 | [ ] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. |

@@ -85,6 +85,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       // placements share the decoded material and source geometry.
       const mesh = new InstancedMesh(part.geometry, part.material, 1);
       mesh.computeBoundingSphere();
+      mesh.castShadow = mesh.receiveShadow = true;
       instance.add(mesh);
     }
     entry.instance = instance;

@@ -2,6 +2,7 @@ import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu
 import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
+import type { createSurfaceFinishes } from './surface-texture';
 import type { SceneryModel, SceneryPlacement } from '../world/scenery';
 
 type Part = { geometry: BufferGeometry; material: Material };
@@ -24,7 +25,7 @@ function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): vo
   geometry.setIndex(keep);
 }
 
-function prepare(source: Object3D, trim: SceneryPlacement['trim']): Part[] {
+function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (source: Material, chunks: readonly BufferGeometry[]) => Material): Part[] {
   source.updateMatrixWorld(true);
   const groups = new Map<Material, BufferGeometry[]>();
   const originals = new Set<BufferGeometry>();
@@ -43,9 +44,10 @@ function prepare(source: Object3D, trim: SceneryPlacement['trim']): Part[] {
     const nonempty = group.filter(geometry => !geometry.index || geometry.index.count > 0);
     group.filter(geometry => !nonempty.includes(geometry)).forEach(geometry => geometry.dispose());
     if (!nonempty.length) { material.dispose(); continue; }
+    const surface = finish(material, nonempty);
     const combined = nonempty.length > 1 ? mergeGeometries(nonempty) : null;
     if (combined) nonempty.forEach(geometry => geometry.dispose());
-    for (const geometry of combined ? [combined] : nonempty) result.push({ geometry, material });
+    for (const geometry of combined ? [combined] : nonempty) result.push({ geometry, material: surface });
   }
   originals.forEach(g => g.dispose());
   return result;
@@ -58,7 +60,7 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade']) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Transform = { position: SceneryPlacement['position']; yaw: number };
   type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform };
@@ -115,7 +117,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry) {
         const bytes = await response.arrayBuffer();
         if (abort.signal.aborted) return;
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
-        const parts = prepare(scene, trim);
+        const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');
         result.parts = parts;

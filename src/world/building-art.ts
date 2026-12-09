@@ -1,6 +1,6 @@
 export type BuildingKind = 'house' | 'shop' | 'fuel-station' | 'supermarket' | 'marina';
 export type Vertex = readonly [x: number, y: number, z: number];
-type EmitTriangle = (a: Vertex, b: Vertex, c: Vertex, color: string, slot?: string) => void;
+type EmitTriangle = (a: Vertex, b: Vertex, c: Vertex, color: string, slot?: string, plaster?: boolean) => void;
 
 const facades = [
   ['#f4bca3', '#de977f', '#893f4c', '#ac5960'],
@@ -53,9 +53,10 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
   const palette = facades[((style % facades.length) + facades.length) % facades.length]!;
   const [wall, side, roof, roofLit] = palette;
   const scale = ([x, y, z]: Vertex): Vertex => [x * width, y, z * depth];
+  const wallPaint = new Set([wall, side, '#f9dfb6', '#dec4a2', '#f7d8aa', '#d8b186', '#deece2', '#b3d2c8']);
   let slot: string | undefined;
   function triangle(a: Vertex, b: Vertex, c: Vertex, color: string): void {
-    emit(scale(a), scale(b), scale(c), color, slot);
+    emit(scale(a), scale(b), scale(c), color, slot, wallPaint.has(color));
   }
   function quad(a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: string): void {
     triangle(a, b, c, color);

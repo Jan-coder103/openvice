@@ -42,6 +42,10 @@ The HTML report in ignored `playwright-report/` includes JSON attachments with b
 
 `.github/workflows/check.yml` runs clean install, typecheck, unit/integration tests, build and both browser projects on pushes and pull requests using Node 22.12.0. Reports/traces are retained as CI artifacts for 14 days. The hosted workflow must run after publication; local checks do not prove a hosted run succeeded. F004 also enforces reviewed public assets during every production build.
 
+## Procedural materials (F040)
+
+Asphalt, deck boards and selected plaster walls use a shared generated finish; no texture downloads are needed. Compare the same harbor camera at `/?inspect=1&start=quay&backend=webgl2` and with `&materials=original`. The latter changes only the material treatment, not scene placement, collision, or lighting.
+
 ## Walking, driving camera and minimap (F019/F029)
 
 Use WASD to walk or hold either **Shift** to sprint. The player uses the same animated resident model as pedestrians; collision still uses the original capsule, which doubles as a fallback if the model fails to load. The bottom-left minimap is north-up on foot and the yellow dot marks your position. Press **M** or click the minimap to open the full north-up island map. Close it with **M**, **Esc** or the Close button. While driving, the camera smoothly follows the car’s facing direction and the minimap uses the same angle. Reversing keeps the car’s facing direction. Exiting smoothly restores north-up; walking controls remain W north, D east. The whole island stays visible as the minimap rotates.

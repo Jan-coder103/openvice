@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three/webgpu';
+import { buildFinishPixels, createSurfaceFinishes, FINISH_ATTRIBUTE, FINISH_SIZE, finishSample, modelFinish } from '../src/rendering/surface-texture.ts';
+import { buildIslandMesh } from '../src/world/island.ts';
+import { createSceneryPlan } from '../src/world/scenery.ts';
+import { FINISH, wallFinish } from '../src/world/surface-finish.ts';
+
+test('finish channels are deterministic, periodic in two axes and near neutral on average', () => {
+  const pixels = buildFinishPixels();
+  assert.equal(pixels.byteLength, 64 * 1024);
+  assert.deepEqual(pixels, buildFinishPixels());
+  for (const [u, v] of [[.33,.79], [.001,.999], [-.21,2.4]]) {
+    const target = finishSample(u,v);
+    for (const shifted of [finishSample(u+1,v), finishSample(u,v-1)]) {
+      assert.ok(target.every((n,i) => Math.abs(n-shifted[i]) < 1e-13));
+    }
+  }
+  for (let channel = 0; channel < 3; channel++) {
+    let sum = 0;
+    const spread = new Set();
+    for (let n = 0; n < FINISH_SIZE ** 2; n++) {
+      const offset = n * 4;
+      const value = pixels[offset + channel];
+      spread.add(value); sum += value;
+      assert.equal(pixels[offset + 3], 255);
+    }
+    assert.ok(spread.size > 55);
+    assert.ok(Math.abs(sum / FINISH_SIZE ** 2 - 127.5) < 10);
+  }
+});
+
+test('pavement and plaster finish labels survive exact tile clipping', () => {
+  const replacements = createSceneryPlan('island-v1').changes;
+  const left = buildIslandMesh({ min: {x: 300,z: -220}, max: {x: 320,z: -200} }, 'tile', replacements);
+  const right = buildIslandMesh({ min: {x: 320,z: -220}, max: {x: 340,z: -200} }, 'tile', replacements);
+  for (const tile of [left, right]) {
+    assert.equal(tile.finish.length, tile.positions.length / 3);
+    for (const mesh of [tile, ...(tile.fallbacks ?? [])]) {
+      if (!mesh.finish) continue;
+      assert.equal(mesh.positions.length / 3, mesh.finish.length);
+      for (let i=0; i<mesh.finish.length; i+=3) {
+        assert.equal(mesh.finish[i],mesh.finish[i+1]);
+        assert.equal(mesh.finish[i],mesh.finish[i+2]);
+      }
+    }
+  }
+  const boundary = mesh => new Set(Array.from(mesh.finish).flatMap((f,i) =>
+    mesh.positions[i*3] === 320 && f === FINISH.asphalt ? [mesh.positions[i*3+2]] : []));
+  assert.ok(boundary(left).size > 0);
+  assert.deepEqual(boundary(left), boundary(right));
+  assert.equal(wallFinish([0,0,0],[1,0,0],[1,1,0]), FINISH.plasterXY);
+  assert.equal(wallFinish([0,0,0],[0,0,1],[0,1,1]), FINISH.plasterZY);
+  assert.equal(wallFinish([0,0,0],[1,0,0],[1,0,1]), FINISH.plain);
+});
+
+test('only approved facade and deck faces get the shared generated finish', () => {
+  const ranch = 'single-storey-ranch-house-3880ea';
+  const position = new Float32Array([0,1,1, 0,1,2, 0,2,1]);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(position,3));
+  geometry.setAttribute('normal',new BufferAttribute(new Float32Array([1,0,0,1,0,0,1,0,0]),3));
+  geometry.setAttribute('color',new BufferAttribute(new Float32Array([.694,.584,.392,.694,.584,.392,.694,.584,.392]),3));
+  assert.equal(modelFinish(ranch,1,0,1,0,.694,.584,.392), FINISH.plain);
+  assert.equal(modelFinish(ranch,1,0,0,1,.091,.125,.153), FINISH.plain);
+  const pier = 'pier-head-platform-63662b';
+  assert.equal(modelFinish(pier,1.2,0,1,0,.398,.354,.299), FINISH.timber);
+  assert.equal(modelFinish(pier,1.2,0,1,0,.076,.147,.06), FINISH.plain);
+  const system = createSurfaceFinishes();
+  const original = new MeshStandardMaterial({vertexColors:true, roughness:.85});
+  let released = 0;
+  original.addEventListener('dispose',() => released++);
+  assert.equal(system.upgrade('other-model',original,[geometry]),original);
+  assert.equal(geometry.hasAttribute(FINISH_ATTRIBUTE), false);
+  const material = system.upgrade(ranch,original,[geometry]);
+  assert.equal(material.isMeshStandardNodeMaterial,true);
+  assert.equal(material.roughness,.85);
+  assert.deepEqual([...geometry.getAttribute(FINISH_ATTRIBUTE).array],[4,4,4]);
+  assert.deepEqual(geometry.getAttribute('position').array,position);
+  assert.equal(released,1);
+  assert.deepEqual(system.upgradedModels(),[ranch]);
+  material.dispose(); geometry.dispose(); system.dispose();
+  assert.deepEqual(system.upgradedModels(),[]);
+});

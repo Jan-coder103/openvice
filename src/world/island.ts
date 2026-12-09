@@ -2,6 +2,7 @@ import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { createDistrict } from './district.ts';
+import { FINISH, wallFinish } from './surface-finish.ts';
 
 /** Authored OpenVice geography, not a tracing of the reference map. */
 export type Point = { readonly x: number; readonly z: number };
@@ -48,7 +49,8 @@ type Barrier = readonly [Point, Point];
 export interface IslandMesh {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
-  readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array }[];
+  readonly finish?: Float32Array;
+  readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
   readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
 }
@@ -575,7 +577,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
 }
 
 
-type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string };
+type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number };
 // Small original rails and posts share the same clipping as building facades.
 const dockDetails: BuildingTriangle[] = [];
 function dockBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number): void {
@@ -604,10 +606,10 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   const transform = ([x, y, z]: Vertex): Vertex => [center.x + side * x, y, center.z + side * z];
   const triangles: BuildingTriangle[] = [];
   const colors = new Map<string, number[]>();
-  emitBuilding(kind, width, depth, style, (a, b, c, hex, slot) => {
+  emitBuilding(kind, width, depth, style, (a, b, c, hex, slot, plaster) => {
     let color = colors.get(hex);
     if (!color) { color = linearColor(hex); colors.set(hex, color); }
-    triangles.push({ verts: [transform(a), transform(b), transform(c)], color, ...(slot ? { slot: slot === 'shell' ? building.id : `${building.id}:${slot}` } : {}) });
+    triangles.push({ verts: [transform(a), transform(b), transform(c)], color, finish: plaster ? wallFinish(a, b, c) : FINISH.plain, ...(slot ? { slot: slot === 'shell' ? building.id : `${building.id}:${slot}` } : {}) });
   });
   const solids = buildingSolids(kind, style).map(({ left, right, front, back, height }) => ({
     corners: [[left, front], [right, front], [right, back], [left, back]]
@@ -649,7 +651,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
-  const fallbacks = new Map<string, { positions: number[]; colors: number[] }>();
+  const finish: number[] = [];
+  const fallbacks = new Map<string, { positions: number[]; colors: number[]; finish?: number[] }>();
   const vertexIds=new Map<string,number>();
   const vertex=(v: Point,y: number) => {
     const xyz=[v.x,y,v.z].map(n=>Math.round(n*1e5)/1e5), key=xyz.join(',');
@@ -660,13 +663,15 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   for (const feature of mode === 'tile' ? featuresIn(bounds) : media) {
     if (!intersects(bounds, feature.range)
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
+    const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
+      ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber : FINISH.plain;
     const poly=clip(feature.polygon,bounds);
     for(let i=2;i<poly.length;i++){
       const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
       const winding=area(a,b,c);
       if(Math.abs(winding)<0.00001) continue;
       const tri=winding>0?[a,c,b]:[a,b,c];
-      for(const q of tri){positions.push(q.x,typeof feature.y === 'number' ? feature.y : feature.y(q),q.z);rgb.push(...colors[feature.shade]);}
+      for(const q of tri){positions.push(q.x,typeof feature.y === 'number' ? feature.y : feature.y(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
       if(physics&&feature.ground) indices.push(...tri.map(v=>vertex(v,0)));
     }
   }
@@ -677,19 +682,20 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     indices.push(a0,b0,a1,b0,b1,a1);
   }
   const appendDetails = (triangles: readonly BuildingTriangle[]): void => {
-    for (const { verts, color, slot } of triangles) {
+    for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics ? clipTriangle(verts, bounds) : verts;
-      let target = { positions, colors: rgb };
+      let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
       if (poly.length >= 3 && slot && replace?.has(slot)) {
         const existing = fallbacks.get(slot);
         if (existing) target = existing;
-        else { target = { positions: [], colors: [] }; fallbacks.set(slot, target); }
+        else { target = { positions: [], colors: [], finish: [] }; fallbacks.set(slot, target); }
       }
       for (let i = 2; i < poly.length; i++) {
         const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
         if (!visibleTriangle(a, b, c)) continue;
         target.positions.push(...a, ...b, ...c);
         target.colors.push(...color, ...color, ...color);
+        target.finish?.push(faceFinish, faceFinish, faceFinish);
       }
     }
   };
@@ -718,7 +724,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     const [a,b,c,d] = site.pad as readonly [Point,Point,Point,Point];
     for (const q of [a,c,b,a,d,c]) {
       positions.push(q.x,.025,q.z);
-      rgb.push(...colors.road);
+      rgb.push(...colors.road); finish.push(FINISH.asphalt);
     }
     const fallbackPositions: number[] = [], fallbackColors: number[] = [];
     const lower = site.pose.position[1], upper = lower + site.scale * site.definition.size[1];
@@ -740,8 +746,9 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
       indices: Uint32Array.from({ length: fallbackPositions.length / 3 }, (_, i) => i) } });
   }
   return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
+    ...(physics ? { finish: new Float32Array(finish) } : {}),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
-      positions: new Float32Array(data.positions), colors: new Float32Array(data.colors) })) } : {}),
+      positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
     ...(parkedColliders.length ? { parkedColliders } : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
 }

@@ -47,7 +47,8 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approved occasional jogging using the supplied resident; preserve phone and bench as future candidates, not required for this pass. |
 | [ ] | F040 | 6 | Material and texture upgrades | R020,R061 | Models accept improved materials without gameplay changes. |
 | [ ] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
-| [ ] | F042 | 6 | Swimming locomotion | R006,R037 | Enter/exit water safely using new locomotion state. |
+| [ ] | F067 | 6 | Neighborhood and vegetation infill | R011,R020,R045,R059 | Fill visibly empty road frontages with additional houses and varied planting; preserve entrances, sidewalks, sight lines, streaming and collision. Compare matching views and profile the richer island. |
+| [ ] | F042 | 6 | Swimming and open-water boat exit | R006,R037,R041 | Enter and leave water safely. A sufficiently slow boat can be exited into clear water; reject obstructed or unsafe exits and preserve the existing dock exit. |
 | [ ] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. |
 | [ ] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
 | [ ] | F045 | 6 | Plane flight | R008 | Takeoff, flight, landing and streaming verified. |
@@ -61,6 +62,8 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F053 | 7 | Health HUD | R044,R052 | Health reflects combat state; no initial HUD regression. |
 | [ ] | F054 | 7 | Police and wanted system | R052 | Owner-approved escalation and reset behavior works. |
 | [ ] | F055 | 7 | Audio integration | R053 | Licensed owner-supplied sounds play and release resources. |
+| [ ] | F068 | 7 | Working traffic lights | R013,R020,R045 | Place the registered traffic-light model at selected junctions. Visible phases and stop lines agree with AI behavior; prevent conflicting greens and keep blocked exits clear. |
+| [ ] | F069 | 7 | Increased local traffic density | R013,R016,R039,R045,R059 | Increase useful traffic encounters above the initial four-car cap without visible spawning or routine gridlock; compare same-route counts, queues and frame timings on the target laptop. |
 | [ ] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053,R059 | Living world is playable without missions; agreed benchmarks pass. |
 | [ ] | F057 | 8 | Economy and money rewards | R030,R054 | Reward transactions work; owner approves money uses. |
 | [ ] | F058 | 8 | Reusable mission framework | R030,R054 | Data-driven mission lifecycle and cleanup verified. |
@@ -71,6 +74,12 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
 
+
+## Playtest follow-ups (owner-approved queue, 2026-12-09)
+
+- **F067** follows F040/F041 so new placements use established materials and lighting. Build on F016/F020/F066; place additional seeded or authored houses with coherent driveways, paths and colliders, then concentrate existing approved greenery in empty blocks while keeping sight lines and approaches open. No island expansion is required.
+- **F042** uses the F031 boat and a new swimming state for checked open-water exits. Keep existing berth exits and reject moving, obstructed or out-of-bounds transitions. Complete F051 separately in its existing Phase 7 slot: only vacating a valid NPC driver transfers control; parked-car entry remains unchanged.
+- **F068/F069** build on F037 and run before the F056 performance gate. F068 uses `traffic-light-5e5ae6` from the asset registry and adds signal-aware admission without bypassing F037 clear-exit reservations; unsignalized junctions keep their existing priority. F069 then increases and measures population on the real island under both signalized and unsignalized traffic. Keep bounded residency and tune to the existing 60/30 FPS target, not a fixed multiplier.
 
 ## Supplied model rollout
 

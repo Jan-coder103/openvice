@@ -278,6 +278,16 @@ function court(from: StreetEnd, end: Point, bend: number): void {
 
 // Paved crossings mask the flush walkways where they meet. No decorative curb
 // creates an invisible ledge or changes the walking collision height.
+type WalkStrip = { lo: number; hi: number; a: (x: number) => number; b: (x: number) => number };
+const pedestrianWalks: WalkStrip[] = [];
+/** Pedestrian centers from exactly the authored longitudinal sidewalk strips. */
+export function samplePedestrianWalks() {
+  return pedestrianWalks.map(({lo,hi,a,b}) => Array.from({length:Math.round((hi-lo)*2)+1},(_,i) => {
+    const x=lo+i*.5;
+    return {x,z:(a(x)+b(x))*.5};
+  }));
+}
+
 function streetWalks(lo: number, hi: number, center: (x: number) => number, halfWidth: number): void {
   for (const side of [-1, 1]) {
     const edge = offset(center, side * halfWidth);
@@ -291,8 +301,10 @@ function streetWalks(lo: number, hi: number, center: (x: number) => number, half
         const blend = Math.max(0, Math.min(1, (x - 311) / 5, (328 - x) / 6));
         return Math.min(edge(x), Math.max(quayEdge(x), lerp(outer(x), quayEdge(x), blend)));
       };
+      pedestrianWalks.push({lo,hi,a:join,b:edge});
       strip(lo, hi, join, edge, 'sidewalk', .021, undefined, true);
     } else {
+      pedestrianWalks.push({lo,hi,a:outer,b:edge});
       strip(lo, hi, side < 0 ? outer : edge, side < 0 ? edge : outer, 'sidewalk', .021, undefined, true);
     }
   }

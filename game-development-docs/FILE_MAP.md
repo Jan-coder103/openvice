@@ -135,6 +135,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/shadow-plan.test.mjs | Verifies sun shadow planning |
 | tests/browser/lighting.spec.mjs | Verifies sun shadow rendering |
 | tests/browser/materials.spec.mjs | Compares rendered material finishes |
+| tests/browser/infill.spec.mjs | Verifies island infill rendering |
 | tests/ambient.test.mjs | Verifies ambient selection rules |
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
 | tests/quality.test.mjs | Verifies quality cadence hysteresis |

@@ -70,6 +70,36 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
         break;
       }
     }
+    // F067 yard planting: one varied shrub or palm per house in the first
+    // corner the per-side front gardens left free, seeded per lot so existing
+    // plants never move when it is added.
+    if (plot.kind === 'house') {
+      const id = `garden:${plot.id}:yard`;
+      const random = randomAt(`${seed}/vegetation/${id}`);
+      const back = plot.center.z + plot.side * plot.depth / 2;
+      const front = plot.center.z - plot.side * plot.depth / 2;
+      const palm = random() < .3;
+      const model = palm ? VEGETATION_MODELS[0]! : VEGETATION_MODELS[1 + Math.floor(random() * 2)]!;
+      // Yard palms sit at the smaller end of the grove range so their canopy
+      // clears the house, the walk and neighbouring gardens.
+      const scale = palm ? .55 + random() * .25 : 1.15 + random() * .45;
+      const yaw = random() * Math.PI * 2;
+      yard: for (const side of [-1, 1]) {
+        for (const origin of [
+          // The open rear lawn first: only there does a palm canopy fit.
+          { x: plot.center.x, z: back + plot.side * (3.0 + random() * .5) },
+          { x: plot.center.x + side * (plot.width / 2 - 1.3), z: back + plot.side * (2.1 + random() * .5) },
+          { x: plot.center.x + side * (plot.width / 2 + 2.2), z: front + plot.side * 1.2 },
+          { x: plot.center.x + side * (plot.width / 2 - 1.3), z: front - plot.side * (2.1 + random() * .5) },
+        ]) {
+          const candidate = planting(id, model, origin, scale, yaw);
+          if (!isVegetationFootprintClear(candidate.clearance)
+            || garden.some(other => intersects(other.clearance, candidate.clearance))) continue;
+          garden.push(candidate);
+          break yard;
+        }
+      }
+    }
   }
 
   return bounds => {

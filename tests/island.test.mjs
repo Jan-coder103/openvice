@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
+import { createParkingPlan } from '../src/world/parking.ts';
 
 const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
 const triangles = mesh => Array.from({ length: mesh.positions.length / 9 }, (_, i) =>
@@ -163,6 +164,52 @@ test('F016 landmarks and seeded storefronts and homes have unique, clear lots an
       const z = (a.z + b.z) / 2 * (1 - t) + (c.z + d.z) / 2 * t;
       assert.equal(surfaceAt({ x, z }), 'concrete', plot.id);
     }
+  }
+});
+
+test('F067 infill houses fill empty frontages while crossings and pull-offs stay clear', () => {
+  const placed = id => DISTRICT_BUILDINGS.filter(plot => plot.id.startsWith(id + '-')).length;
+  assert.ok(placed('north-west') >= 6 && placed('north-central') >= 5
+    && placed('south-west') >= 5 && placed('south-central') >= 4
+    && placed('ocean-back') >= 1 && placed('north-east') >= 1 && placed('south-east') >= 1,
+    JSON.stringify(['north-west', 'north-central', 'south-west', 'south-central', 'ocean-back', 'north-east', 'south-east'].map(placed)));
+  assert.ok(DISTRICT_BUILDINGS.filter(plot => plot.kind === 'house').length >= 70);
+  // The infill blocks are appended, so every pre-existing plot ID and the
+  // registered F066 ranch/shop art IDs survive unchanged.
+  for (const id of ['fuel-station', 'supermarket', 'marina', 'harbor-west-1', 'harbor-west-3',
+    'harbor-west-5', 'harbor-east-4', 'harbor-east-6', 'harbor-east-7', 'north-back-1',
+    'south-front-2', 'central-2', 'western-1']) {
+    assert(DISTRICT_BUILDINGS.some(plot => plot.id === id), id);
+  }
+  // Crossing sight lines: between the roads, no building footprint reaches the
+  // walk width of any crossing. Ends are excluded: houses legitimately flank
+  // the street ends where crossings meet the local roads.
+  const lanes = new Map();
+  for (const lane of getTrafficLanePaths()) {
+    if (!lane.id.startsWith('crossing:')) continue;
+    const [name, direction] = lane.id.split(':').slice(1);
+    const pair = lanes.get(name) ?? {};
+    pair[direction] = lane.points;
+    lanes.set(name, pair);
+  }
+  for (const [name, { forward, reverse }] of lanes) {
+    assert(forward && reverse, name);
+    assert.equal(forward.length, reverse.length, name);
+    const from = Math.floor(forward.length * .2), to = Math.ceil(forward.length * .8);
+    for (let i = from; i < to; i++) {
+      const center = { x: (forward[i].x + reverse[i].x) / 2, z: (forward[i].z + reverse[i].z) / 2 };
+      for (const plot of DISTRICT_BUILDINGS) {
+        const { min, max } = plot.bounds;
+        assert(!(center.x >= min.x - 4.9 && center.x <= max.x + 4.9
+          && center.z >= min.z - 4.9 && center.z <= max.z + 4.9),
+          `${plot.id} blocks the crossing at ${name} ${center.x.toFixed(1)},${center.z.toFixed(1)}`);
+      }
+    }
+  }
+  // The approved pull-off sites that specs and the prop group drive remain.
+  const parking = createParkingPlan('island-v1');
+  for (const id of ['parked:4', 'parked:6', 'parked:7', 'parked:8']) {
+    assert(parking.sites.some(site => site.id === id), id);
   }
 });
 

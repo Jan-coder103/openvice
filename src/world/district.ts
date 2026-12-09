@@ -63,6 +63,17 @@ export function createDistrict(frontage: Frontage, clear: Clear): readonly Build
     { id: 'ocean-front', street: 'ocean', side: -1, start: 201, count: 9, spacing: 15 },
     { id: 'central', street: 'north', side: 1, start: -94, count: 6, spacing: 20 },
     { id: 'western', street: 'north', side: 1, start: -321, count: 5, spacing: 18 },
+    // F067 frontage infill. Appended after the original blocks so every earlier
+    // plot keeps its ID, seed stream and place; later plots yield to them. The
+    // oceanfront row starts east of the fixed F025 pull-off verges so those
+    // bays keep their approved places beside the outer south road.
+    { id: 'ocean-back', street: 'ocean', side: 1, start: 278, count: 4, spacing: 15.5 },
+    { id: 'north-west', street: 'north', side: -1, start: -305, count: 9, spacing: 16 },
+    { id: 'north-central', street: 'north', side: -1, start: -120, count: 8, spacing: 17 },
+    { id: 'south-west', street: 'south', side: -1, start: -276, count: 8, spacing: 17 },
+    { id: 'south-central', street: 'south', side: -1, start: -110, count: 9, spacing: 17 },
+    { id: 'north-east', street: 'north', side: 1, start: 340, count: 2, spacing: 15 },
+    { id: 'south-east', street: 'south', side: 1, start: 330, count: 2, spacing: 16 },
   ] as const;
   for (const [group, block] of blocks.entries()) {
     for (let i = 0; i < block.count; i++) {

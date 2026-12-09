@@ -58,3 +58,14 @@ test('registered static plant bounds fit every placement without roads, paths, o
   const entrance = marina.approach.reduce((point, corner) => ({ x: point.x + corner.x / 4, z: point.z + corner.z / 4 }), { x: 0, z: 0 });
   assert(!isVegetationFootprintClear(boxAt(entrance.x, entrance.z)), 'marina entrance');
 });
+
+test('F067 yards plant varied greenery in clear corners around houses', () => {
+  const plantings = createVegetationPlanner(seed)(ISLAND_BOUNDS);
+  const yards = plantings.filter(plant => plant.id.endsWith(':yard'));
+  const houses = DISTRICT_BUILDINGS.filter(plot => plot.kind === 'house');
+  assert.ok(yards.length >= houses.length * .85, `${yards.length} yards for ${houses.length} houses`);
+  assert(yards.every(plant => plant.id.startsWith('garden:') && plant.id.endsWith(':yard')));
+  assert.equal(new Set(yards.map(plant => plant.model)).size, VEGETATION_MODELS.length,
+    'yards use every approved model');
+  // The per-plant clearance test above re-verifies each yard placement.
+});

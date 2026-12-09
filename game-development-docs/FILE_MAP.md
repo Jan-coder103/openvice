@@ -47,6 +47,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/ambient.ts | Selects nearby ambient detail |
 | src/world/boating.ts | Defines boat berth boundaries |
 | src/world/parking.ts | Fits deterministic parking bays |
+| src/pedestrians/index.ts | Simulates bounded sidewalk residents |
+| src/rendering/residents.ts | Owns independent animated rigs |
+| tests/residents.test.mjs | Verifies supported pedestrian routes |
+| tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/traffic.ts | Plans local traffic motion |

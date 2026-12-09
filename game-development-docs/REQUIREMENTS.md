@@ -120,3 +120,5 @@ F035/F036 evidence (R013,R039): stable directed lane edges follow the island thr
 
 
 F037 evidence (R013): real northeast traffic preserves the same waiting vehicle while its exit is blocked, lets a through vehicle clear, and completes two paved turns after the player clears the exit. Test coverage also exercises turn geometry, exclusive ownership, rear clearance and deterministic aging. See [PROGRESS.md](PROGRESS.md).
+
+F038/F039 evidence (R002,R014,R051): local bounded residents navigate authored, supported concrete routes independently of art. Existing clips cover idle, walking and the owner-approved occasional jogging. Phone and bench remain candidates, not part of this pass. See [PROGRESS.md](PROGRESS.md) for executable checks.

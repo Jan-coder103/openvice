@@ -1,3 +1,4 @@
+import { createResidents } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
@@ -69,6 +70,8 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'quay') {
     const x = HARBOR.innerEast;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
+  } else if (inspectionStart === 'pedestrians') {
+    playerSpawn = { x: 7, y: ISLAND_SPAWN.y, z: sampleIsland(7).spine + 14 };
   } else if (inspectionStart === 'crossing') {
     const x = 218;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
@@ -95,7 +98,9 @@ async function start(): Promise<void> {
   const profileMode = overview ? null : query.get('profile');
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || junctionInspection !== null);
+    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null);
+  const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || inspectionStart === 'pedestrians');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
@@ -104,6 +109,7 @@ async function start(): Promise<void> {
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
+      residents: residentsEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
@@ -133,6 +139,7 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
+    const residents = residentsEnabled ? createResidents(scene.addResident) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null) : null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
@@ -335,6 +342,11 @@ async function start(): Promise<void> {
           return { ...physics.getPose(prop.body).position, halfWidth: radius, halfLength: radius };
         })];
     };
+    const residentHazards = () => [
+      ...trafficBlockers().map(p=>({...p,radius:Math.hypot(p.halfWidth,p.halfLength)})),
+      ...(traffic?.protectedPoints().map(p=>({...p,radius:2.8}))??[]),
+    ];
+    const residentGroundReady = (p: {x:number;z:number})=>streaming.isReady(tilesIn(around(p,.3)));
     const criticalTiles = (radius: number) => {
       const position = getPlayerPose().position;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
@@ -510,6 +522,7 @@ async function start(): Promise<void> {
       if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
       physics.step();
       traffic?.afterStep();
+      residents?.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady);
       const impacts = new Map<string, number>();
       for (const actor of driven.values()) {
         const impact = physics.getDrivingImpact(actor.body);
@@ -571,6 +584,7 @@ async function start(): Promise<void> {
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
         traffic: traffic?.snapshot() ?? null,
+        residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         parkedHullCount: parkedHulls.size,
         interaction: { mounted: aboard ? BOAT_ID : mounted?.site.id ?? null, noSafeExit },
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
@@ -624,6 +638,7 @@ async function start(): Promise<void> {
         scene.moveVehicle(BOAT_ID, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
       traffic?.render(timing.alpha);
+      residents?.render(timing.alpha);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);
@@ -644,6 +659,7 @@ async function start(): Promise<void> {
       updateBoat();
       const bounds = scene.getGroundViewBounds();
       updateProps(bounds);
+      residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       streaming.update(relevance(bounds));
@@ -702,7 +718,7 @@ async function start(): Promise<void> {
         releaseBoat();
         try {
           try {
-            try { traffic?.dispose(); } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+            try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
           }
           finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         }

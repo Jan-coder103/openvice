@@ -1,3 +1,5 @@
+import { createResidentLayer } from './residents.ts';
+import type { ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
@@ -140,6 +142,8 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  addResident(id: string): ResidentVisual;
+  residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number]): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
@@ -159,7 +163,7 @@ export async function createMainScene(
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean },
+    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -178,6 +182,7 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
+  const residentLayer = options.residents && options.vegetationAssets ? createResidentLayer(scene,options.vegetationAssets) : undefined;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
@@ -351,6 +356,7 @@ export async function createMainScene(
     window.removeEventListener('resize', resize);
     disposeCollisions();
     disposeHitboxes();
+    residentLayer?.dispose();
     vegetation?.dispose();
     for (const handle of vehicleHandles) handle.dispose();
     scenery?.dispose();
@@ -419,6 +425,11 @@ export async function createMainScene(
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         resize();
       },
+      addResident(id) {
+        if(!residentLayer||disposed)throw Error('Resident art unavailable.');
+        return residentLayer.add(id);
+      },
+      residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
         const visual = createPropVisual(scene, options.vegetationAssets, definition);

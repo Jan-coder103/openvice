@@ -128,3 +128,5 @@ Architecture details and feature ordering within these constraints are proposed,
 
 
 - D-067 (F037; R013): owner approved the standalone intersection scope. Use grouped conflicts with clear-exit gating, main-road preference and deterministic aged waiting. Start with paved right turns verified against the current island, not left turns or traffic signals. Preserve physical braking, existing traffic caps, and identity through waits and turns. Test a blocked real exit and recovery without despawning or resetting the waiting car.
+
+- D-068 (F038/F039; R002,R014,R051): owner approved local pedestrians with standing, walking and occasional jogging, using the existing Suburban Resident and its Idle/Walk/Run clips. Use separate animated instances rather than the static mesh path. Keep a small concrete-only population, with no lane-crossing AI, phone or bench animations, new assets, or materials work. Keep phone and bench activities as future candidates. Residents yield by movement policy rather than adding solid character colliders in this pass.

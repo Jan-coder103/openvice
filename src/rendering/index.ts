@@ -1,3 +1,4 @@
+import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
@@ -109,6 +110,8 @@ export interface MainSceneSnapshot {
   readonly pixelRatio: number;
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
+  readonly materialTextureBytes: number;
+  readonly finishedModels: readonly string[];
   readonly disposed: boolean;
   readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean };
   readonly terrainTiles: number;
@@ -129,6 +132,7 @@ export interface MainSceneSnapshot {
 interface SurfaceVisual {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
+  readonly finish?: Float32Array;
 }
 
 interface IslandSurface extends SurfaceVisual {
@@ -171,6 +175,7 @@ export async function createMainScene(
     readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
+    readonly originalMaterials?: boolean;
     readonly overview?: IslandSurface;
     readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean },
 ): Promise<MainScene> {
@@ -199,8 +204,9 @@ export async function createMainScene(
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes();
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -213,6 +219,10 @@ export async function createMainScene(
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
     const colors = warm ? shadeCoast(data.positions, data.colors, lighting.direction) : data.colors;
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
+    if (finishes && data.finish?.some(id => id !== 0)) {
+      geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(data.finish, 1));
+      return new Mesh(geometry, finishes.terrainMaterial);
+    }
     return new Mesh(geometry, surfaceMaterial);
   };
   const overviewMesh = options.overview ? createSurface(options.overview) : undefined;
@@ -423,6 +433,7 @@ export async function createMainScene(
     terrain.clear();
     overviewMesh?.geometry.dispose();
     surfaceMaterial.dispose();
+    finishes?.dispose();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
     playerGeometry?.dispose();
@@ -594,7 +605,8 @@ export async function createMainScene(
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
-        gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
+        gpuBytes: renderer.info.memory.total, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
+        finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
           motion: playerMotion, yaw: playerYaw, visible: playerVisible && !disposed },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,

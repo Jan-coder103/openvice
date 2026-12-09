@@ -23,3 +23,5 @@ F032 catalog masses, collider dimensions and activation impulses are provisional
 F036 populations and braking distances are provisional. F037 verifies a real blocked-exit recovery and paved right turns; left turns and wider traffic tuning are not part of this initial policy. Native WebGPU and owner-hardware performance remain unverified.
 
 Phase 5 playtest follow-up: the full-viewport view and player rig changed the rendering workload. Recheck the integrated-GPU baseline at a recorded viewport before assuming the prior frame-time numbers still apply; cloud SwiftShader is behavior evidence only.
+
+F040: matched harbor captures retain the draw and triangle counts, but the additional vertex attribute and mipmapped sampling have not been profiled on the owner laptop. Recheck that cost alongside F041; the cloud Firefox host could not create a usable WebGL 2 context and native WebGPU was not verified.

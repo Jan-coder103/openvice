@@ -65,6 +65,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
+| src/rendering/surface-texture.ts | Owns procedural material textures |
+| src/world/surface-finish.ts | Classifies authored surface finishes |
 | src/physics/index.ts | Owns physics simulation resources |
 | src/player/index.ts | Controls fixed step walking |
 | src/vehicles/index.ts | Owns shared vehicle state |
@@ -127,6 +129,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/scenery.test.mjs | Verifies scenery fallback ownership |
+| tests/surface-finish.test.mjs | Verifies finish sampling seams |
+| tests/browser/materials.spec.mjs | Compares rendered material finishes |
 | tests/ambient.test.mjs | Verifies ambient selection rules |
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
 | tests/quality.test.mjs | Verifies quality cadence hysteresis |

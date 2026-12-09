@@ -1,0 +1,135 @@
+import {
+  BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial,
+  MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
+} from 'three/webgpu';
+import type { BufferGeometry, Material } from 'three/webgpu';
+import { attribute, materialColor, positionWorld, texture, vec2, vec4 } from 'three/tsl';
+import { FINISH } from '../world/surface-finish.ts';
+
+export const FINISH_SIZE = 128;
+export const FINISH_ATTRIBUTE = 'surfaceFinish';
+const period = 2.4;
+const ease = (n: number) => n * n * (3 - 2 * n);
+
+function hash(x: number, y: number, seed: number): number {
+  let bits = Math.imul(x + 13, 374761393) ^ Math.imul(y + 23, 668265263) ^ seed;
+  bits = Math.imul(bits ^ (bits >>> 13), 1274126177);
+  return ((bits ^ (bits >>> 16)) >>> 0) / 0x100000000;
+}
+
+function noise(u: number, v: number, cols: number, rows: number, seed: number): number {
+  const x = u * cols, y = v * rows, i = Math.floor(x), j = Math.floor(y);
+  const a = ease(x - i), b = ease(y - j);
+  const wrap = (n: number, modulus: number) => ((n % modulus) + modulus) % modulus;
+  const at = (col: number, row: number) => hash(wrap(col, cols), wrap(row, rows), seed);
+  return ((1 - a) * at(i, j) + a * at(i + 1, j)) * (1 - b)
+    + ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1)) * b;
+}
+
+/** Signed detail packed into RGB. Interpolation and mips happen in linear space. */
+export function finishSample(u: number, v: number): readonly [number, number, number] {
+  const centered = (x: number, y: number, cols: number, rows: number, seed: number) =>
+    noise(x, y, cols, rows, seed) - .5;
+  const aggregate = centered(u, v, 41, 41, 17) * .49 + centered(u, v, 9, 8, 21) * .33
+    + centered(u, v, 3, 3, 34) * .22;
+  const bend = .018 * centered(u, v, 3, 5, 65);
+  const grain = centered(u, v + bend, 3, 32, 51) * .50 + centered(u, v, 6, 9, 93) * .24
+    + centered(u, v + bend, 10, 58, 31) * .16;
+  const pores = centered(u, v, 32, 27, 85) * .32 + centered(u, v, 12, 14, 89) * .22
+    + centered(u, v, 5, 4, 97) * .30;
+  return [aggregate, grain, pores];
+}
+
+export function buildFinishPixels(): Uint8Array {
+  const data = new Uint8Array(FINISH_SIZE ** 2 * 4);
+  const sums = [0, 0, 0];
+  for (let y = 0; y < FINISH_SIZE; y++) for (let x = 0; x < FINISH_SIZE; x++) {
+    const i = (y * FINISH_SIZE + x) * 4;
+    const sampled = finishSample((x + .5) / FINISH_SIZE, (y + .5) / FINISH_SIZE);
+    for (let c = 0; c < 3; c++) {
+      const encoded = Math.round(255 * (.5 + sampled[c]!));
+      data[i + c] = encoded;
+      sums[c] = sums[c]! + encoded;
+    }
+    data[i + 3] = 255;
+  }
+  // Remove seed bias so distant mips converge on the existing palette.
+  const bias = sums.map(sum => Math.round(sum / FINISH_SIZE ** 2 - 127.5));
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) {
+    data[i + c] = Math.max(0, Math.min(255, data[i + c]! - bias[c]!));
+  }
+  return data;
+}
+
+const ranch = 'single-storey-ranch-house-3880ea';
+const shop = 'one-storey-shop-row-83c958';
+const boardwalk = 'boardwalk-deck-run-c1f678';
+const pier = 'pier-head-platform-63662b';
+
+export function modelFinish(model: string, y: number, nx: number, ny: number, nz: number, r: number, g: number, b: number): number {
+  if (model === boardwalk || model === pier) {
+    // Approved plank top; structural rails, underside, and pier weeds do not get grain.
+    return y >= 1.18 && y <= 1.201 && ny > .95 && r > .34 && g > .29 && b > .24 ? FINISH.timber : FINISH.plain;
+  }
+  const wall = model === ranch ? [.694, .584, .392] : model === shop ? [.597, .491, .402] : null;
+  if (!wall || Math.abs(ny) > .10 || ![r,g,b].every((n, i) => Math.abs(n - wall[i]!) < .0015)) return FINISH.plain;
+  return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
+}
+
+export function createSurfaceFinishes() {
+  const pixels = buildFinishPixels();
+  const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
+  map.name = 'OpenVice asphalt / timber / plaster';
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.magFilter = LinearFilter;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+
+  const kind = attribute(FINISH_ATTRIBUTE, 'float');
+  const horizontal = kind.lessThan(2.5);
+  const wood = kind.greaterThan(1.5).and(horizontal);
+  const along = wood.or(kind.greaterThan(3.5)).select(positionWorld.z, positionWorld.x);
+  const cross = wood.select(positionWorld.x, horizontal.select(positionWorld.z, positionWorld.y));
+  const detail = texture(map, vec2(along, cross).div(period));
+  const signed = kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b)).sub(.5);
+  const strength = kind.lessThan(.5).select(0, kind.lessThan(1.5).select(.72, horizontal.select(1.05, .86)));
+  const shade = signed.mul(strength).add(1);
+  const upgraded = new Set<string>();
+  let disposed = false;
+  const terrainMaterial = new MeshBasicNodeMaterial({ vertexColors: true });
+  terrainMaterial.colorNode = vec4(shade, shade, shade, 1);
+
+  return {
+    terrainMaterial,
+    upgrade(model: string, source: Material, geometries: readonly BufferGeometry[]): Material {
+      if (disposed || (model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;
+      if (!(source instanceof MeshStandardMaterial) || source.map || !source.vertexColors || source.transparent) return source;
+      let painted = false;
+      for (const geometry of geometries) {
+        const color = geometry.getAttribute('color'), normal = geometry.getAttribute('normal');
+        const position = geometry.getAttribute('position');
+        const ids = new Float32Array(position.count);
+        if (color && normal) for (let i = 0; i < ids.length; i++) {
+          const finish = modelFinish(model, position.getY(i), normal.getX(i), normal.getY(i), normal.getZ(i),
+            color.getX(i), color.getY(i), color.getZ(i));
+          ids[i] = finish;
+          painted ||= finish !== FINISH.plain;
+        }
+        geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(ids, 1));
+      }
+      if (!painted) return source;
+      const material = new MeshStandardNodeMaterial({
+        name: source.name, side: source.side, vertexColors: source.vertexColors, color: source.color,
+        roughness: source.roughness, metalness: source.metalness,
+      });
+      material.colorNode = materialColor.mul(vec4(shade, shade, shade, 1));
+      upgraded.add(model);
+      source.dispose();
+      return material;
+    },
+    dispose() { disposed = true; upgraded.clear(); terrainMaterial.dispose(); map.dispose(); },
+    upgradedModels: () => [...upgraded].sort(),
+    textureBytes: pixels.byteLength,
+  };
+}

@@ -1,5 +1,7 @@
-import { createLaneGraph } from './lanes.ts';
+import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
+import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen } from './junctions.ts';
+import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
 import { LAND_CARS } from '../world/parking.ts';
 import { surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
@@ -15,18 +17,30 @@ const HEIGHT = .035;
 const yawOf = ({rotation}: PhysicsPose) => 2 * Math.atan2(rotation.y,rotation.w);
 let lanes: ReturnType<typeof createLaneGraph> | undefined;
 let candidates: ReturnType<typeof createTrafficCandidates> | undefined;
+let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
+const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
+export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
 
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
   physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity'>,
   scene: Pick<MainScene, 'addVehicle' | 'moveVehicle'>,
+  inspection = false,
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
-  const select = candidates;
+  const select = candidates, plans = plansForIsland(), control = createJunctionControl();
+  const turns = [...plans.values()].filter(plan=>plan.turn);
+  let initial = inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
+  function withTurn(site:TrafficCandidate):TrafficCandidate {
+    const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
+      plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110);
+    return plan && site.variant!==0 ? {...site,lane:plan.lane} : site;
+  }
+  const planFor = (site:TrafficCandidate) => plans.get(site.lane.id);
   type Actor = {
     id: string; site: TrafficCandidate; body: PhysicsBody; visual: ReturnType<typeof scene.addVehicle>;
     halfWidth: number; halfHeight: number; halfLength: number;
-    before: Point; progress: number;
+    before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
   };
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
@@ -42,7 +56,7 @@ export function createLocalTraffic(
     try {
       const visual = scene.addVehicle({ id, model:car.model, position:[x,HEIGHT,z], yaw, scale:[SCALE,SCALE,SCALE],
         bounds:{min:{x:x-FOOTPRINT,z:z-FOOTPRINT},max:{x:x+FOOTPRINT,z:z+FOOTPRINT}} },size);
-      actors.set(id,{id,site,body,visual,halfWidth,halfHeight,halfLength,before:site,progress:site.progress});
+      actors.set(id,{id,site,body,visual,halfWidth,halfHeight,halfLength,before:site,progress:site.progress,serial});
     } catch (error) { physics.removeBody(body); throw error; }
   }
 
@@ -62,6 +76,7 @@ export function createLocalTraffic(
   }
 
   function clear(site: TrafficCandidate, blockers: readonly Obstacle[]) {
+    if (planFor(site)?.gates.some(g=>site.progress>g.enter-6&&site.progress<g.exit+10)) return false;
     return blockers.every(p=>Math.hypot(site.x-p.x,site.z-p.z)>FOOTPRINT+p.halfLength) &&
       [...actors.values()].every(actor=>{
         const {position:p} = physics.getPose(actor.body);
@@ -78,6 +93,12 @@ export function createLocalTraffic(
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
         if (isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
       }
+      if (inspection) {
+        warming=initial;
+        for(const site of initial) if(ready(site)&&clear(site,blockers)) { spawn(site); initial=initial.filter(p=>p!==site); }
+        warming=initial;
+        return;
+      }
       if (actors.size >= TRAFFIC_CAP) { warming = []; return; }
       // Never use a stale warm request after the view turns or the player moves.
       // Keep at most two neighborhoods warm; the collision budget stays bounded.
@@ -90,7 +111,8 @@ export function createLocalTraffic(
       const site = warming.find(p=>ready(p) && clear(p,blockers) && Math.hypot(p.x-player.x,p.z-player.z)>=34 &&
         (p.x < view.min.x-10 || p.x > view.max.x+10 || p.z < view.min.z-10 || p.z > view.max.z+10));
       if (!site) return;
-      spawn(site);
+      const planned=withTurn(site);
+      spawn(clear(planned,blockers)?planned:site);
       warming = warming.filter(p=>p!==site);
       nextSpawn = time+.55;
     },
@@ -98,13 +120,34 @@ export function createLocalTraffic(
     protectedPoints: () => [...actors.values()].map(actor=>physics.getPose(actor.body).position),
     beforeStep(blockers: readonly Obstacle[], dt: number) {
       const poses = [...actors.values()].map(actor=>({actor,pose:physics.getPose(actor.body)}));
-      for (const {actor,pose} of poses) {
-        actor.before = pose.position;
-        const obstacles = [...blockers];
-        for (const other of poses) if (other.actor !== actor) obstacles.push({...other.pose.position,
+      const active=new Map<string,number>(), requests:JunctionApproach[]=[];
+      const inputs=poses.map(({actor,pose})=>{
+        actor.before=pose.position;
+        active.set(actor.id,actor.progress);
+        const plan=planFor(actor.site);
+        const obstacles=[...blockers];
+        for(const other of poses)if(other.actor!==actor)obstacles.push({...other.pose.position,
           halfWidth:other.actor.halfWidth,halfLength:other.actor.halfLength});
+        const gate=plan?.gates.find(g=>actor.progress<=g.exit+3);
+        actor.gate=gate;
+        if(gate&&gate.enter-actor.progress<=19){
+          const line=sampleLane(actor.site.lane,actor.progress);
+          const headOfLine=obstacles.every(o=>{
+            const x=o.x-pose.position.x,z=o.z-pose.position.z;
+            const ahead=x*line.dx+z*line.dz, lateral=Math.abs(z*line.dx-x*line.dz);
+            return lateral>1.1+o.halfWidth || ahead<=0 || ahead>Math.max(0,gate.enter-actor.progress+1);
+          });
+          actor.exitOpen=junctionExitIsOpen(actor.site.lane,gate,obstacles);
+          if(headOfLine)requests.push({actor:actor.id,serial:actor.serial,gate,progress:actor.progress,exitOpen:actor.exitOpen});
+        }else actor.exitOpen=undefined;
+        return {actor,pose,plan,gate,obstacles};
+      });
+      control.step(requests,active,dt);
+      for(const {actor,pose,gate,plan,obstacles} of inputs){
+        const slow=plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
+        const stop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
-          yawOf(pose),physics.getDrivingVelocity(actor.body),obstacles,dt));
+          yawOf(pose),physics.getDrivingVelocity(actor.body),obstacles,dt,{stop,slow}));
       }
     },
     afterStep() {
@@ -118,8 +161,9 @@ export function createLocalTraffic(
       }
     },
     snapshot() {
-      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, live:[...actors.values()].map(actor=>({
+      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
         id:actor.id, lane:actor.site.lane.id, progress:actor.progress,
+        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };
     },

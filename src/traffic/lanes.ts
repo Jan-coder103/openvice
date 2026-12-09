@@ -77,27 +77,32 @@ export function createLaneGraph() {
   const lanes: TrafficLane[] = [];
   const byId = new Map<string, LaneEdge>();
   for (const path of getTrafficLanePaths()) {
-    const edges: Omit<LaneEdge, 'next'>[] = [];
-    let length = 0;
-    for (let i = 1; i < path.points.length; i++) {
-      const a = path.points[i-1]!, b = path.points[i]!, cuts = seams(a,b);
-      let from = a;
-      for (let j = 1; j < cuts.length; j++) {
-        const to = Object.freeze(pointAt(a,b,cuts[j]!));
-        const end = length + Math.hypot(to.x-from.x,to.z-from.z);
-        if (end-length > 1e-8) {
-          edges.push({ id: `${path.id}/${edges.length}`, from: Object.freeze(from), to, start: length, end,
-            tile: `${cell((from.x+to.x)/2)},${cell((from.z+to.z)/2)}` });
-          length = end;
-        }
-        from = to;
-      }
-    }
-    const linked = edges.map((edge,i) => Object.freeze({ ...edge, next: edges[i+1]?.id ?? null }));
-    for (const edge of linked) byId.set(edge.id,edge);
-    lanes.push(Object.freeze({ id:path.id, kind:path.kind, length, edges:Object.freeze(linked) }));
+    const lane = buildTrafficLane(path);
+    for (const edge of lane.edges) byId.set(edge.id,edge);
+    lanes.push(lane);
   }
   return Object.freeze({ lanes:Object.freeze(lanes), crossings:findCrossings(lanes), getEdge:(id: string) => byId.get(id) });
+}
+
+export function buildTrafficLane(path: LanePath): TrafficLane {
+  const edges: Omit<LaneEdge, 'next'>[] = [];
+  let length = 0;
+  for (let i = 1; i < path.points.length; i++) {
+    const a = path.points[i-1]!, b = path.points[i]!, cuts = seams(a,b);
+    let from = a;
+    for (let j = 1; j < cuts.length; j++) {
+      const to = Object.freeze(pointAt(a,b,cuts[j]!));
+      const end = length + Math.hypot(to.x-from.x,to.z-from.z);
+      if (end-length > 1e-8) {
+        edges.push({ id: `${path.id}/${edges.length}`, from: Object.freeze(from), to, start: length, end,
+          tile: `${cell((from.x+to.x)/2)},${cell((from.z+to.z)/2)}` });
+        length = end;
+      }
+      from = to;
+    }
+  }
+  const linked = edges.map((edge,i) => Object.freeze({ ...edge, next: edges[i+1]?.id ?? null }));
+  return Object.freeze({ id:path.id, kind:path.kind, length, edges:Object.freeze(linked) });
 }
 
 export function sampleLane(lane: TrafficLane, distance: number) {

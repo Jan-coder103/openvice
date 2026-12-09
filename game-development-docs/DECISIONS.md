@@ -125,3 +125,6 @@ Architecture details and feature ordering within these constraints are proposed,
 
 
 - D-066 (F035/F036; R013,R039): owner approved the lane graph and first local traffic in one review, with F037 separate. Derive directed right-hand centerlines from the approved island. Preserve four boulevard lanes, bridge continuity, local lanes and connector encounter metadata without auto-turning. Admit at most four NPC chassis with registered land art and the common fallback, use fixed-step lane and headway logic, and evict offscreen beyond relevance. Traffic is not enterable. No route changes, priority rules, traffic signals, pedestrian AI, or dependency/model additions in this pair.
+
+
+- D-067 (F037; R013): owner approved the standalone intersection scope. Use grouped conflicts with clear-exit gating, main-road preference and deterministic aged waiting. Start with paved right turns verified against the current island, not left turns or traffic signals. Preserve physical braking, existing traffic caps, and identity through waits and turns. Test a blocked real exit and recovery without despawning or resetting the waiting car.

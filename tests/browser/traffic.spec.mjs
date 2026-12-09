@@ -67,9 +67,15 @@ for(const missing of [false,true]) test(`F035/F036 local traffic ${missing?'keep
   const ids=new Set(state.traffic.live.map(car=>car.id));
   const baseline=state.traffic.despawned;
   // Walk north from the boulevard over the existing local road and toward the coast.
-  for(let i=0;i<245;i++){
-   await advance(1,['KeyW'],1000/8);
+  let stalls=0, detour=0;
+  for(let i=0;i<310;i++){
+   const before=state.player.pose.position.z;
+   await advance(1,[detour ? 'KeyD' : 'KeyW'],1000/8);
    state=await read();
+   if(detour)detour--;
+   else if(before-state.player.pose.position.z<.07){
+    if(++stalls===8){detour=18;stalls=0;}
+   }else stalls=0;
    if(state.player.pose.position.z<-75 && state.traffic.despawned>baseline &&
      state.traffic.live.every(car=>!ids.has(car.id))) break;
   }

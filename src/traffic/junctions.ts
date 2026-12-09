@@ -1,0 +1,202 @@
+import { buildTrafficLane, sampleLane } from './lanes.ts';
+import type { createLaneGraph, TrafficLane } from './lanes.ts';
+import { surfaceAt } from '../world/island.ts';
+import type { Point } from '../world/island.ts';
+
+export interface JunctionGate {
+  readonly id: string;
+  readonly enter: number;
+  readonly exit: number;
+  readonly priority: number;
+}
+type Zone = { readonly id: string; readonly center: Point; readonly radius: number };
+type Lanes = ReturnType<typeof createLaneGraph>;
+type PavedTurn = { readonly source: TrafficLane; readonly start: number; readonly finish: number; readonly path: readonly Point[] };
+export type TrafficPlan = Readonly<{
+  lane: TrafficLane;
+  gates: readonly JunctionGate[];
+  turn?: Readonly<{ approach: string; start: number; end: number }>;
+}>;
+const gap = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.z-b.z);
+const corridor = (id: string) => id.split(':')[0]!;
+const paved = (p: Point) => surfaceAt(p) === 'asphalt';
+const along = (lane: TrafficLane, lo: number, hi: number): Point[] =>
+  [sampleLane(lane,lo), ...lane.edges.filter(e=>e.end>lo+1e-6&&e.end<hi-1e-6).map(e=>e.to), sampleLane(lane,hi)];
+
+function turn(from: TrafficLane, src: number, to: TrafficLane, dst: number) {
+  const tv = sampleLane(from,src), uv = sampleLane(to,dst);
+  const cross = tv.dx*uv.dz-tv.dz*uv.dx;
+  if (cross < .50) return null; // Through movements and left turns are not in the initial turn set.
+  for (const reach of [8,7,9,6,10,5]) {
+    const lo=src-reach, hi=dst+reach;
+    if(lo<0 || hi>to.length-1) continue;
+    const a=sampleLane(from,lo), d=sampleLane(to,hi), handle=reach*.58, points:Point[]=[];
+    for(let i=0;i<=24;i++) {
+      const t=i/24,u=1-t, x=u*u*u*a.x+3*u*u*t*(a.x+a.dx*handle)+3*u*t*t*(d.x-d.dx*handle)+t*t*t*d.x,
+        z=u*u*u*a.z+3*u*u*t*(a.z+a.dz*handle)+3*u*t*t*(d.z-d.dz*handle)+t*t*t*d.z;
+      points.push({x,z});
+    }
+    const fits=points.every((p,i)=>{
+      const s=points[Math.max(0,i-1)]!,e=points[Math.min(points.length-1,i+1)]!,len=gap(s,e);
+      const ox=(e.z-s.z)*.85/len,oz=(s.x-e.x)*.85/len;
+      return paved(p)&&paved({x:p.x+ox,z:p.z+oz})&&paved({x:p.x-ox,z:p.z-oz});
+    });
+    if(fits)return {lo,hi,points};
+  }
+  return null;
+}
+
+function relevantGates(lane: TrafficLane,zones:readonly Zone[], turnStart?:number): readonly JunctionGate[] {
+  const result:JunctionGate[]=[];
+  for(const zone of zones) {
+    // All compiled edges are short. Widen by one metre to cover projected approaches.
+    const edges=lane.edges.filter(e=>gap(e.from,zone.center)<zone.radius+1 || gap(e.to,zone.center)<zone.radius+1);
+    if(!edges.length)continue;
+    const enter=edges[0]!.start,exit=edges.at(-1)!.end;
+    if(exit+5>=lane.length)continue;
+    result.push({id:zone.id,enter,exit,priority:lane.kind==='boulevard'&&(turnStart===undefined||turnStart>exit)?2:1});
+  }
+  return result.sort((a,b)=>a.enter-b.enter);
+}
+
+/** Compiles permitted right turns through the actual paved island, without altering lane geometry. */
+export function createJunctionPlans(graph:Lanes) {
+  const regular=graph.lanes.filter(l=>l.kind!=='connector');
+  const connectors=graph.lanes.filter(l=>l.kind==='connector');
+  const zonesByKey=new Map<string,Point[]>();
+  const trips:PavedTurn[]=[];
+  for(const lane of connectors) {
+    const id=lane.id.slice(0,lane.id.lastIndexOf(':'));
+    const hits=graph.crossings.flatMap(c=>{
+      const a=c.a.lane===lane.id?c.a:c.b.lane===lane.id?c.b:null;
+      if(!a)return [];
+      const b=a===c.a?c.b:c.a, road=regular.find(l=>l.id===b.lane);
+      if(!road)return [];
+      const key=`${id}/${corridor(road.id)}`, known=zonesByKey.get(key)??[];
+      known.push(c.position);zonesByKey.set(key,known);
+      return [{via:a.distance,on:b.distance,road}];
+    }).sort((a,b)=>a.via-b.via);
+    for(const entry of hits) {
+      if(entry.road.kind==='boulevard'&&!entry.road.id.endsWith(':1'))continue;
+      const into=turn(entry.road,entry.on,lane,entry.via);
+      if(!into)continue;
+      for(const exit of hits) {
+        if(exit.via<=into.hi+10||corridor(entry.road.id)===corridor(exit.road.id) ||
+            (exit.road.kind==='boulevard'&&!exit.road.id.endsWith(':1')))continue;
+        const out=turn(lane,exit.via,exit.road,exit.on);
+        if(!out||out.lo<=into.hi+3)continue;
+        // Preserve the full incoming/outgoing lanes so cars can spawn and retire away from the junction.
+        const first=along(entry.road,0,into.lo);
+        const middle=[...into.points.slice(1),...along(lane,into.hi,out.lo).slice(1),...out.points.slice(1)];
+        const length=middle.reduce((total,p,i)=>total+gap(p,i===0?first.at(-1)!:middle[i-1]!),0);
+        const path=[...first,...middle,...along(exit.road,out.hi,exit.road.length).slice(1)];
+        trips.push({source:entry.road,start:into.lo,finish:into.lo+length,path});
+        break;
+      }
+    }
+  }
+  const zones=[...zonesByKey].map(([id,points])=>{
+    const center=points.reduce((p,a)=>({x:p.x+a.x/points.length,z:p.z+a.z/points.length}),{x:0,z:0});
+    return {id,center,radius:Math.max(...points.map(p=>gap(center,p)))+6.5};
+  });
+  const plans=new Map<string,TrafficPlan>();
+  for(const lane of regular) plans.set(lane.id,{lane,gates:relevantGates(lane,zones)});
+  for(const [i,t] of trips.entries()) {
+    const lane=buildTrafficLane({id:`turn:${i}`,kind:t.source.kind,points:t.path});
+    plans.set(lane.id,{lane,gates:relevantGates(lane,zones,t.start),turn:{approach:t.source.id,start:t.start,end:t.finish}});
+  }
+  // Adjacent small intersections can share a stopping footprint. Reserve such
+  // groups together instead of letting two cars reserve opposite ends.
+  const ids=new Map<string,string>();
+  function root(id:string):string {const next=ids.get(id);return next?root(next):id;}
+  for(const plan of plans.values()) for(let i=1;i<plan.gates.length;i++) {
+    const before=plan.gates[i-1]!,after=plan.gates[i]!;
+    if(before.exit+7<after.enter)continue;
+    const a=root(before.id),b=root(after.id);
+    if(a!==b)ids.set(b,a);
+  }
+  for(const [id,plan] of plans) {
+    const groups=new Map<string,JunctionGate>();
+    for(const gate of plan.gates) {
+      const key=root(gate.id),first=groups.get(key);
+      groups.set(key,first?{...first,exit:Math.max(first.exit,gate.exit),priority:Math.min(first.priority,gate.priority)}:{...gate,id:key});
+    }
+    plans.set(id,{...plan,gates:[...groups.values()]});
+  }
+  return plans;
+}
+
+export type JunctionApproach = {
+  readonly actor: string;
+  readonly serial: number;
+  readonly gate: JunctionGate;
+  readonly progress: number;
+  readonly exitOpen: boolean;
+};
+
+/** One reservation per junction. Buffered exits and a starvation bound keep queues moving. */
+export function createJunctionControl() {
+  const owners=new Map<string,JunctionApproach>();
+  const requestTime=new Map<string,{gate:string;time:number}>();
+  let time=0,granted=0,cleared=0;
+  return {
+    step(approaches:readonly JunctionApproach[], active:ReadonlyMap<string,number>, dt:number) {
+      time+=dt;
+      for(const [id,owner] of owners) {
+        const progress=active.get(owner.actor);
+        const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-2&&
+          approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&!a.exitOpen);
+        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-31 || blockedBeforeEntry) {
+          owners.delete(id);
+          if(progress!==undefined&&progress>owner.gate.exit+3)cleared++;
+        }
+      }
+      const waiting=new Map<string,JunctionApproach[]>();
+      for(const a of approaches) {
+        if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>19)continue;
+        if(requestTime.get(a.actor)?.gate!==a.gate.id)requestTime.set(a.actor,{gate:a.gate.id,time});
+        if(!a.exitOpen||owners.has(a.gate.id))continue;
+        const line=waiting.get(a.gate.id)??[];
+        line.push(a);waiting.set(a.gate.id,line);
+      }
+      for(const actor of requestTime.keys()) if(!active.has(actor))requestTime.delete(actor);
+      for(const [id,line] of waiting) {
+        const age=(a:JunctionApproach)=>time-requestTime.get(a.actor)!.time;
+        // An older wait takes precedence after five seconds, otherwise main through traffic goes first.
+        line.sort((a,b)=>Number(age(b)>5)-Number(age(a)>5) ||
+          ((age(a)>5&&age(b)>5)?age(b)-age(a):b.gate.priority-a.gate.priority) ||
+          a.gate.enter-a.progress-(b.gate.enter-b.progress) || a.serial-b.serial);
+        const first=line[0]!;
+        owners.set(id,first);requestTime.delete(first.actor);granted++;
+      }
+    },
+    owns: (actor:string,id:string)=>owners.get(id)?.actor===actor,
+    snapshot:()=>({granted,cleared,owners:[...owners].map(([id,a])=>({id,actor:a.actor}))}),
+  };
+}
+
+export function junctionExitIsOpen(lane: TrafficLane, gate:JunctionGate,
+  obstacles:readonly (Point&{halfWidth:number;halfLength:number})[]) {
+  // Check room for a full vehicle beyond the conflict area, not merely its first free point.
+  const exit=sampleLane(lane,gate.exit+2);
+  return obstacles.every(p=>{
+    const x=p.x-exit.x,z=p.z-exit.z;
+    const ahead=x*exit.dx+z*exit.dz, lateral=Math.abs(z*exit.dx-x*exit.dz);
+    return lateral>1.3+p.halfWidth || ahead+p.halfLength<0 || ahead-p.halfLength>8;
+  });
+}
+
+export function createJunctionInspection(plans:ReadonlyMap<string,TrafficPlan>) {
+  const junction='crossing:301/boulevard';
+  const turning=[...plans.values()].find(p=>p.turn?.approach==='boulevard:west:1'&&p.gates.some(g=>g.id===junction));
+  const through=plans.get('boulevard:east:0');
+  if(!turning||!through)return null;
+  const gate=turning.gates.find(g=>g.id===junction)!, other=through.gates.find(g=>g.id===junction);
+  if(!other)return null;
+  const candidate=(lane:TrafficLane,progress:number,variant:number)=>{
+    const {x,z,dx,dz}=sampleLane(lane,progress);
+    return {lane,progress,x,z,dx,dz,variant};
+  };
+  return {player:sampleLane(turning.lane,gate.exit+5),gate,
+    candidates:[candidate(through.lane,other.enter-16,0),candidate(turning.lane,gate.enter-16,1)]};
+}

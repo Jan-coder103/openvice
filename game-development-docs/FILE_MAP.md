@@ -48,6 +48,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/boating.ts | Defines boat berth boundaries |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/traffic/lanes.ts | Connects directed tile lanes |
+| src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/traffic.ts | Plans local traffic motion |
 | src/traffic/residency.ts | Owns active traffic actors |
 | src/world/district.ts | Places stable neighborhood lots |
@@ -90,8 +91,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
+| tests/junctions.test.mjs | Verifies junction reservation policy |
 | tests/traffic.test.mjs | Verifies local traffic ownership |
 | tests/browser/traffic.spec.mjs | Verifies streamed playable traffic |
+| tests/browser/junctions.spec.mjs | Verifies real queued turns |
 | tests/browser/prop-impacts.spec.mjs | Verifies roadside prop lifecycle |
 | tests/props.test.mjs | Verifies prop metadata contracts |
 | tests/browser/props.spec.mjs | Verifies runtime registry initialization |

@@ -117,3 +117,6 @@ F034 evidence (R042,R050): the existing knockable props release owned physics an
 
 
 F035/F036 evidence (R013,R039): stable directed lane edges follow the island through tile seams. Bounded nearby traffic follows them from actual Rapier poses, avoids occupied spawn points, and unloads collision and art when distant and offscreen. Intersection behavior remains F037. See [PROGRESS.md](PROGRESS.md) for verification.
+
+
+F037 evidence (R013): real northeast traffic preserves the same waiting vehicle while its exit is blocked, lets a through vehicle clear, and completes two paved turns after the player clears the exit. Test coverage also exercises turn geometry, exclusive ownership, rear clearance and deterministic aging. See [PROGRESS.md](PROGRESS.md).

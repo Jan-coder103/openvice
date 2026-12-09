@@ -1,7 +1,7 @@
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
-import { createLocalTraffic } from './traffic/residency';
+import { createLocalTraffic, getJunctionInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -54,7 +54,10 @@ async function start(): Promise<void> {
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
-  if (inspectionBridge) {
+  const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
+  if (junctionInspection) {
+    playerSpawn = { x: junctionInspection.player.x, y: ISLAND_SPAWN.y, z: junctionInspection.player.z };
+  } else if (inspectionBridge) {
     playerSpawn = { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
       y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
   } else if (inspectionStart === 'harbor') {
@@ -92,7 +95,7 @@ async function start(): Promise<void> {
   const profileMode = overview ? null : query.get('profile');
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'traffic');
+    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || junctionInspection !== null);
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
@@ -130,7 +133,7 @@ async function start(): Promise<void> {
       player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
-    const traffic = trafficEnabled ? createLocalTraffic(physics,scene) : null;
+    const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null) : null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];

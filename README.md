@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-The island is playable on foot, in vacant parked cars and by boat, with local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
+The island is playable on foot, swimming, in vacant parked cars and by boat, with local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
 
 ## Local development
 
@@ -62,7 +62,13 @@ The standard scene draws nearby litter in High quality and streams stationary em
 
 Walk to the west side of the T-dock's wide end, or inspect with `/?inspect=1&start=boat`. Press E when **Board boat** appears. W applies forward thrust, S applies reverse thrust to slow or back up, and A/D steer the rudder. The boat keeps drifting and coasting when controls are released. Camera and minimap follow its heading.
 
-Return alongside the same boarding point, parallel to the dock, and nearly stop before pressing E to exit. Open-water exit is refused while swimming is unavailable. Shore, dock and outer water limits block the hull. The unoccupied boat is moored; walking far away unloads it, and returning restores a fresh boat. Missing art uses a visible fallback. Stop/start resets the boat with the rest of the world.
+Return alongside the same boarding point, parallel to the dock, and nearly stop before pressing E for the supported dock exit. Away from the dock, nearly stop and press E to swim if there is clear water beside the boat. Moving, obstructed and out-of-bounds water exits are refused. Swim back beside the hull and press E to reboard. Shore, dock and outer water limits block the hull. The unoccupied boat is moored; walking far away unloads it, and returning restores a fresh boat. Missing art uses a visible fallback. Stop/start resets the boat with the rest of the world.
+
+## Swimming (F042)
+
+Walk into the sea from a natural beach or bank. WASD swims in the same north-up directions; release to float. Swimming has a fixed speed and Shift does not increase it. Approach a clear natural shore to walk ashore automatically. Built quay and dock rails stay solid. The boat's supported dock exit remains available; a nearly stopped boat also allows checked open-water exits and reboarding. The player uses a prone model pose, or a horizontal capsule if its model is unavailable. Outer water boundaries remain solid.
+
+Inspect the existing beach at `/?inspect=1&start=beach&backend=webgl2`, or the boat at `/?inspect=1&start=boat&backend=webgl2`.
 
 ## Main scene lifecycle (F005)
 
@@ -133,7 +139,7 @@ Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving f
 
 Hold physical W/A/S/D positions to walk the blue capsule up/left/down/right relative to the current view. Diagonals have the same intended speed as cardinal movement (provisional 4 m/s); opposite directions cancel and release stops horizontal motion. Rapier supplies gravity, floor/obstacle contacts and wall sliding. The original F008 test enclosure was replaced in F014 by island shoreline and bridge limits. Stop/start resets the scene and player spawn.
 
-The original marker still drops on the island, away from the boulevard. No models or external artwork are loaded for this geometry. The F009 camera follows the interpolated capsule position with fixed north-up orientation (world north is -Z, east is +X). `?inspect=1` includes player poses and character counts. Swimming, jumping, vehicles, streaming and animations remain later work.
+The original marker still drops on the island, away from the boulevard. No models or external artwork are loaded for this geometry. The F009 camera follows the interpolated capsule position with fixed north-up orientation (world north is -Z, east is +X). `?inspect=1` includes player poses and character counts. Swimming is integrated in F042; jumping remains future work.
 
 ## Walking camera (F009)
 
@@ -143,7 +149,7 @@ Follow uses the same interpolated position as the capsule with no extra smoothin
 
 ## World identity (F010)
 
-Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 5, seed `island-v1`). Tiles have stable keys such as `main-exterior@5:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
+Every main scene session has a fresh world context backed by the same immutable `main-exterior` definition (currently revision 6, seed `island-v1`). Tiles have stable keys such as `main-exterior@6:-1,0`. World north is -Z and east +X; the grid starts at (0,0). Each cell includes its minimum edges and excludes its maximum edges, so a coordinate exactly on a seam has one owner. Negative positions use floor division.
 
 F011 used 10 m foundation cells. F014 streams 20 m cells for the authored island; final hardware budgets remain open. Increment the definition revision when changing seed, cell size or coordinate convention. `?inspect=1` includes the player's tile from the current fixed-step pose, world namespace/revision and context disposal state. Stopping clears that tile; restarting the same definition recreates the same IDs. Context validity and world definitions live in `src/world/index.ts`; adapter resources remain owned by the main session. Foundation streaming is described below; interior transitions remain F061.
 
@@ -172,7 +178,7 @@ The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome 
 
 ## First island layout (F014–F018)
 
-The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. The fishing boat is accessible from the west side of the pier head; swimming and traffic remain later work.
+The main scene now streams an original Florida Keys-inspired island. Walk with WASD. The island has a four-lane boulevard with shoulders and a green median, two tiers of local roads on each side in the wider northeast, eight staggered main crossings, curved local roads and short cul-de-sacs, a beach, a small cut-in harbor and bridges at both ends. The bridges lead to short protected landings. Asphalt streets, dirt access lanes and flush sidewalks follow the authored layout. The harbor sidewalk joins the quay, and a marked crossing connects the marina office. The gas station, supermarket, marina office, pastel homes and corner shops are exterior-only. Walk from the quay onto the railed timber dock with `/?inspect=1&start=dock`. Wet sand and turquoise shallows follow the existing coast. The fishing boat is accessible from the west side of the pier head; natural shores permit swimming.
 
 Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&start=west` / `/?inspect=1&start=east` to walk from a bridge approach in the main game. `/?inspect=1&start=harbor` starts by the quay. The overview is not a benchmark. The F013 reference measurements above used the older foundation, not this island.
 

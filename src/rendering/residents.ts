@@ -9,7 +9,7 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
-  type VisualPose = ResidentPose & { footY?: number };
+  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
     lastTime?:number; pose?:VisualPose};
   const residents = new Map<string,Instance>();
@@ -73,8 +73,11 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
 
   function move(actor:Instance,pose:VisualPose){
     actor.pose=pose;
-    actor.root.position.set(pose.x,pose.footY??.026,pose.z);
-    actor.root.rotation.y=pose.yaw;
+    // F042 reuses the existing rig in a prone surface pose.
+    const offset = pose.swimming ? .85 : 0;
+    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,pose.footY??.026,
+      pose.z - Math.cos(pose.yaw) * offset);
+    actor.root.rotation.set(pose.swimming ? Math.PI / 2 : 0, pose.yaw, 0, 'YXZ');
     if(!actor.mixer||!art)return;
     const mixer=actor.mixer;
     if(actor.motion!==pose.motion){

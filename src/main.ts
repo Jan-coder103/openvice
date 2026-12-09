@@ -14,7 +14,7 @@ import { buildMinimapImage, createMinimap, createStartupView } from './ui/index'
 import { createDebugOverlay } from './debug/index';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
-import { createWalkingController, PLAYER_HALF_EXTENTS } from './player/index';
+import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
 import type { Bounds } from './world/island';
@@ -25,8 +25,9 @@ import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
 import { initialDrivingState, stepDriving } from './vehicles/driving';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
+import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { stepBoating } from './vehicles/boating';
-import { BOAT_ID, BOAT_BERTH, BOAT_BOARDING, BOAT_HALF, BOAT_PLACEMENT, FISHING_BOAT, WATER_LIMITS, canDockBoat } from './world/boating';
+import { BOAT_ID, BOAT_BERTH, BOAT_BOARDING, BOAT_HALF, BOAT_PLACEMENT, FISHING_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat } from './world/boating';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
@@ -47,7 +48,7 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 5,
+  const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
@@ -131,7 +132,7 @@ async function start(): Promise<void> {
       motor: DrivingState; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'] };
     const driven = new Map<string, Driven>();
     type Boat = { body: ReturnType<typeof physics.createDrivingBody>; vehicle: ReturnType<typeof createVehicleInstance>;
-      motor: DrivingState; art: { dispose(): void }; limits: ReturnType<typeof physics.createCuboid>[] };
+      motor: DrivingState; art: { dispose(): void } };
     let boat: Boat | null = null;
     let aboard = false;
     let mounted: { site: ParkingSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
@@ -140,10 +141,16 @@ async function start(): Promise<void> {
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
     let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
+    const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
+      createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
+        isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
+        isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
+      });
     try {
+      for (const limit of WATER_LIMITS) physics.createCuboid({ kind: 'fixed', ...limit });
       marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: -35 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
-      player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, playerSpawn);
+      player = makePlayer(playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
     const residents = residentsEnabled ? createResidents(scene.addResident) : null;
@@ -217,7 +224,6 @@ async function start(): Promise<void> {
       if (aboard) throw new Error('An occupied boat cannot unload.');
       boat.vehicle.dispose();
       physics.removeBody(boat.body);
-      for (const limit of boat.limits) physics.removeBody(limit);
       boat.art.dispose();
       boat = null;
     }
@@ -225,21 +231,23 @@ async function start(): Promise<void> {
       if (!includeScenery) return;
       const p = getPlayerPose().position;
       const distance = Math.hypot(p.x - BOAT_BERTH.x, p.z - BOAT_BERTH.z);
-      if (boat) { if (!aboard && distance > 80) releaseBoat(); return; }
+      if (boat) {
+        const live = boatPose().position;
+        if (!aboard && distance > 80 && Math.hypot(p.x - live.x, p.z - live.z) > 80
+          && !isPropInView(live, scene.getGroundViewBounds())) releaseBoat();
+        return;
+      }
       if (distance > 60) return;
       const body = physics.createDrivingBody({ position: { ...BOAT_BERTH, y: BOAT_BERTH.y + BOAT_HALF.y },
         halfExtents: BOAT_HALF, yaw: BOAT_PLACEMENT.yaw, mass: 1100 });
-      const limits: ReturnType<typeof physics.createCuboid>[] = [];
       try {
         physics.setDrivingActive(body, false);
-        for (const limit of WATER_LIMITS) limits.push(physics.createCuboid({ kind: 'fixed', ...limit }));
-        boat = { body, limits, art: scene.addVehicle(BOAT_PLACEMENT, FISHING_BOAT.size),
+        boat = { body, art: scene.addVehicle(BOAT_PLACEMENT, FISHING_BOAT.size),
           motor: initialDrivingState(BOAT_PLACEMENT.yaw),
           vehicle: createVehicleInstance(BOAT_ID, FISHING_BOAT, {
             position: BOAT_PLACEMENT.position, yaw: BOAT_PLACEMENT.yaw }) };
       } catch (error) {
         physics.removeBody(body);
-        for (const limit of limits) physics.removeBody(limit);
         throw error;
       }
     }
@@ -289,6 +297,7 @@ async function start(): Promise<void> {
     };
     const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
       [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
+    let shorelineBarrierCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
@@ -298,8 +307,10 @@ async function start(): Promise<void> {
         return {
           activate() {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
+            let vehicleBarrier: ReturnType<typeof physics.createStaticTriangleMesh> | null = null;
             let visual: ReturnType<typeof scene.addIslandTile>;
             try {
+              if (data.vehicleBarrier) { vehicleBarrier = physics.createStaticTriangleMesh(data.vehicleBarrier, true); shorelineBarrierCount++; }
               for (const { id, shape } of data.parkedColliders ?? []) {
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
@@ -311,6 +322,7 @@ async function start(): Promise<void> {
               ]);
             } catch (error: unknown) {
               for (const { id } of carSites) { removeParkedHull(id); parkedHullShapes.delete(id); }
+              if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
               if (body) physics.removeBody(body);
               throw error;
             }
@@ -331,7 +343,7 @@ async function start(): Promise<void> {
                 removeParkedHull(id);
                 parkedHullShapes.delete(id);
               }
-              try { if (body) physics.removeBody(body); } finally { visual.dispose(); }
+              try { if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; } if (body) physics.removeBody(body); } finally { visual.dispose(); }
             } };
           },
           dispose() { /* Detached mesh data is collected after tile release. */ },
@@ -447,17 +459,41 @@ async function start(): Promise<void> {
     function nearbyBoat(): boolean {
       if (!boat || mounted || aboard) return false;
       const p = player.getPose().position;
+      if (player.getSnapshot().locomotion === 'swimming') {
+        const pose = boatPose();
+        return canLeaveBoat(physics.getDrivingVelocity(boat.body))
+          && boatWaterCandidates().some(spot => Math.hypot(spot.x - p.x, spot.z - p.z) < 1.4)
+          && physics.canReachBody(p, { ...pose.position, y: p.y }, boat.body);
+      }
       return Math.hypot(p.x - BOAT_BOARDING.x, p.z - BOAT_BOARDING.z) < 1.4
         && canDockBoat(boatPose().position, yawOf(boatPose()), physics.getDrivingVelocity(boat.body));
     }
+    function boatWaterCandidates() {
+      const pose = boatPose();
+      return vehicleExitCandidates(FISHING_BOAT,
+        { position: [pose.position.x, pose.position.y, pose.position.z], yaw: yawOf(pose) }, 1);
+    }
     function interactWithVehicle(): void {
       if (aboard && boat) {
-        const radius = PLAYER_HALF_EXTENTS.x;
-        if (!canDockBoat(boatPose().position, yawOf(boatPose()), physics.getDrivingVelocity(boat.body))
-          || !streaming.isReady(tilesIn(around(BOAT_BOARDING, radius + .15)))) { noSafeExit = true; return; }
-        const position = physics.findCharacterStand(BOAT_BOARDING, PLAYER_HALF_EXTENTS);
-        if (!position || surfaceAt(position) !== 'wood') { noSafeExit = true; return; }
-        const walker = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position);
+        let position: PhysicsPose['position'] | null = null;
+        let swimming = false;
+        if (canDockBoat(boatPose().position, yawOf(boatPose()), physics.getDrivingVelocity(boat.body))
+          && streaming.isReady(tilesIn(around(BOAT_BOARDING, .5)))) {
+          position = physics.findCharacterStand(BOAT_BOARDING, PLAYER_HALF_EXTENTS);
+          if (position && surfaceAt(position) !== 'wood') position = null;
+        }
+        if (!position && canLeaveBoat(physics.getDrivingVelocity(boat.body))) {
+          for (const spot of boatWaterCandidates()) {
+            const candidate = { ...spot, y: SWIM_CENTER_Y };
+            if (!isSwimmingWater(spot) || !streaming.isReady(tilesIn(around(spot, .5)))
+              || !physics.isCharacterClear(candidate, PLAYER_HALF_EXTENTS)) continue;
+            position = candidate;
+            swimming = true;
+            break;
+          }
+        }
+        if (!position) { noSafeExit = true; return; }
+        const walker = makePlayer(position, swimming);
         if (!boat.vehicle.vacate('driver', VEHICLE_DRIVER)) { walker.dispose(); return; }
         physics.setDrivingActive(boat.body, false);
         player = walker;
@@ -492,7 +528,7 @@ async function start(): Promise<void> {
             surfaceAt({ x: spot.x + x!, z: spot.z + z! }) === 'water')) continue;
           const position = physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS);
           if (!position) continue;
-          const walker = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position);
+          const walker = makePlayer(position);
           if (!vehicle.vacate('driver', VEHICLE_DRIVER)) { walker.dispose(); continue; }
           physics.setDrivingActive(car.body, false);
           player = walker;
@@ -620,14 +656,14 @@ async function start(): Promise<void> {
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
         traffic: traffic?.snapshot() ?? null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
-        parkedHullCount: parkedHulls.size,
+        parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         interaction: { mounted: aboard ? BOAT_ID : mounted?.site.id ?? null, noSafeExit },
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
           ...physics.getDrivingVelocity(boat.body), dockable: canDockBoat(boatPose().position,
             yawOf(boatPose()), physics.getDrivingVelocity(boat.body)) } : null,
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position) })),
-        player: { disposed: !mounted && !aboard && player.getSnapshot().disposed,
+        player: { locomotion: mounted || aboard ? 'seated' : player.getSnapshot().locomotion, disposed: !mounted && !aboard && player.getSnapshot().disposed,
           groundSurface: !mounted && !aboard && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !mounted && !aboard && player.getSnapshot().disposed ? null : getPlayerPose(),
           renderedPose: !mounted && !aboard && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
@@ -639,14 +675,15 @@ async function start(): Promise<void> {
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
       const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
       const moving = velocity && (Math.hypot(velocity.vx, velocity.vz) > .85 || Math.abs(velocity.yawRate) > .35);
-      const message = aboard ? noSafeExit ? 'Return alongside the dock and stop to exit'
-        : 'WASD · Boat · S reverse thrust · E dock/exit'
+      const message = aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
+        : 'WASD · Boat · S reverse thrust · E dock/swim'
         : nearbyBoat() ? 'E · Board boat'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
         : noSafeExit ? 'Engine disabled · No safe place to exit' : 'Engine disabled · E · Exit vehicle'
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
-        : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle' : '';
+        : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle'
+        : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : '';
       if (vehicleHint.textContent !== message) {
         vehicleHint.textContent = message;
         vehicleHint.hidden = !message;
@@ -695,7 +732,7 @@ async function start(): Promise<void> {
           damage: parked.get(site.id)!.getDamage() };
       }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted && !aboard, {
-        motion: playerMotion, yaw: playerYaw,
+        motion: playerMotion, yaw: playerYaw, swimming: !mounted && !aboard && player.getSnapshot().locomotion === 'swimming',
         seconds: Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS,
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted || aboard));

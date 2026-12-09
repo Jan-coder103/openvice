@@ -46,6 +46,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/scenery.ts | Fits registered island scenery |
 | src/world/ambient.ts | Selects nearby ambient detail |
 | src/world/boating.ts | Defines boat berth boundaries |
+| src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
 | src/rendering/residents.ts | Owns independent animated rigs |
@@ -70,7 +71,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/shadows.ts | Owns shared sun shadows |
 | src/world/surface-finish.ts | Classifies authored surface finishes |
 | src/physics/index.ts | Owns physics simulation resources |
-| src/player/index.ts | Controls fixed step walking |
+| src/player/index.ts | Controls walking swimming transitions |
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
 | src/vehicles/boating.ts | Models separate water dynamics |
@@ -97,6 +98,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/camera.test.mjs | Verifies shared camera projection |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
+| tests/swimming.test.mjs | Verifies swimming transition safety |
+| tests/browser/swimming.spec.mjs | Verifies playable swimming lifecycle |
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/junctions.test.mjs | Verifies junction reservation policy |

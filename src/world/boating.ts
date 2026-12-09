@@ -19,7 +19,7 @@ export const BOAT_PLACEMENT: SceneryPlacement = {
 };
 
 /** Transfer over the retained safety rail only at this supported boarding spot.
- * Require the boat alongside, parallel and almost stopped; never exit into water. */
+ * Require the boat alongside, parallel and almost stopped for a supported dock exit. */
 export function canDockBoat(pose: { readonly x: number; readonly z: number }, yaw: number,
   velocity: { readonly vx: number; readonly vz: number; readonly yawRate: number }): boolean {
   return Math.hypot(pose.x - BOAT_BERTH.x, pose.z - BOAT_BERTH.z) <= 1.1
@@ -34,3 +34,9 @@ export const WATER_LIMITS = [
   { position: { x: 0, y: .5, z: ISLAND_BOUNDS.min.z }, halfExtents: { x: 600, y: 2, z: .2 } },
   { position: { x: 0, y: .5, z: ISLAND_BOUNDS.max.z }, halfExtents: { x: 600, y: 2, z: .2 } },
 ] as const;
+
+/** R041: use the same conservative speed and yaw limits for water transfers. */
+export function canLeaveBoat(velocity: { readonly vx: number; readonly vz: number; readonly yawRate: number }): boolean {
+  return [velocity.vx, velocity.vz, velocity.yawRate].every(Number.isFinite)
+    && Math.hypot(velocity.vx, velocity.vz) <= .45 && Math.abs(velocity.yawRate) <= .15;
+}

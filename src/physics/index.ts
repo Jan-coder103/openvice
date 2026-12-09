@@ -26,12 +26,14 @@ export interface PhysicsSimulation {
   createImpactProp(definition: PropDefinition, position: PhysicsPose['position'], yaw: number): PhysicsBody;
   isPropActive(body: PhysicsBody): boolean;
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
-  createStaticTriangleMesh(mesh: StaticTriangleMesh): PhysicsBody;
+  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
+  setCharacterSwimming(body: PhysicsBody, swimming: boolean, surfaceY: number): void;
+  isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
-  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position']): PhysicsPose['position'] | null;
+  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
@@ -133,7 +135,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
-    createStaticTriangleMesh({ vertices, indices }) {
+    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false) {
       assertActive();
       if (vertices.length < 9 || vertices.length % 3 || indices.length < 3 || indices.length % 3
         || !vertices.every(Number.isFinite) || !indices.every(index => index < vertices.length / 3)) {
@@ -141,7 +143,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       }
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
       try {
-        world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED), body);
+        world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)
+          .setCollisionGroups(vehiclesOnly ? 0x0004fffd : 0xffffffff), body);
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body) });
         return id;
@@ -156,7 +159,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         .setTranslation(position.x, position.y, position.z));
       try {
         world.createCollider(RAPIER.ColliderDesc.capsule(halfExtents.y - halfExtents.x, halfExtents.x)
-          .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0), body);
+          .setCollisionGroups(0x0002ffff).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0), body);
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body), character: true });
         return id;
@@ -168,6 +171,25 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (![velocity.x, velocity.z].every(Number.isFinite)) throw new Error('Invalid character velocity.');
       const current = entry.body.linvel();
       entry.body.setLinvel({ x: velocity.x, y: current.y, z: velocity.z }, true);
+    },
+    setCharacterSwimming(id, swimming, surfaceY) {
+      const entry = entryFor(id);
+      if (!entry.character) throw new Error('Body is not a character.');
+      if (!Number.isFinite(surfaceY)) throw new Error('Invalid swimming height.');
+      entry.body.setGravityScale(swimming ? 0 : 1, true);
+      if (swimming) {
+        const velocity = entry.body.linvel();
+        entry.body.setLinvel({ ...velocity, y: Math.max(-2, Math.min(2,
+          (surfaceY - entry.body.translation().y) * 12)) }, true);
+      }
+    },
+    isCharacterClear(position, half, exclude) {
+      assertActive();
+      if (![position.x,position.y,position.z,half.x,half.y,half.z].every(Number.isFinite)
+        || half.x <= 0 || half.y <= half.x || half.x !== half.z) throw new Error('Invalid character clearance.');
+      const body = exclude ? entryFor(exclude).body : undefined;
+      return !world.intersectionWithShape(position, {x:0,y:0,z:0,w:1},
+        new RAPIER.Capsule(half.y - half.x, half.x), undefined, 0x0002ffff, undefined, body);
     },
     removeBody(id) {
       const entry = entryFor(id);
@@ -183,16 +205,23 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
           ![...entries.values()].some(entry => entry.character && entry.body.handle === collider.parent()?.handle));
       return hit?.collider.parent()?.handle === expected.handle;
     },
-    findCharacterStand(position, half) {
+    findCharacterStand(position, half, exclude) {
       assertActive();
       // The playable island's walkable collision datum is y=0. Do not
       // choose an elevated obstacle, a gap in support, or water instead.
       const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
-        RAPIER.QueryFilterFlags.ONLY_FIXED);
+        RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
       if (!support || support.timeOfImpact < .12) return null;
       const center = { ...position, y: .22 - support.timeOfImpact + half.y + .035 };
       const capsule = new RAPIER.Capsule(half.y - half.x, half.x);
-      return world.intersectionWithShape(center, { x: 0, y: 0, z: 0, w: 1 }, capsule) ? null : center;
+      if (exclude) {
+        const body = entryFor(exclude).body, from = { ...body.translation(), y: center.y };
+        if (world.castShape(from, {x:0,y:0,z:0,w:1},
+          {x:center.x-from.x,y:0,z:center.z-from.z}, capsule, .01, 1, true,
+          undefined, 0x0002ffff, undefined, body)) return null;
+      }
+      return world.intersectionWithShape(center, { x: 0, y: 0, z: 0, w: 1 }, capsule,
+        undefined, 0x0002ffff, undefined, exclude ? entryFor(exclude).body : undefined) ? null : center;
     },
     step() {
       assertActive();

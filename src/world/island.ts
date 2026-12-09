@@ -52,6 +52,7 @@ export interface IslandMesh {
   readonly finish?: Float32Array;
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
   readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
+  readonly vehicleBarrier?: { readonly vertices: Float32Array; readonly indices: Uint32Array };
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
 }
 
@@ -103,6 +104,7 @@ const sectionEdges = [...ISLAND_SECTIONS.map(s => s[0]), HARBOR.mouthWest, HARBO
 const breaks = (lo: number, hi: number) => [lo, ...sectionEdges.filter(x => x > lo && x < hi), hi];
 const surfaces: Surface[] = [];
 const barriers: Barrier[] = [];
+const vehicleBarriers: Barrier[] = [];
 function strip(lo: number, hi: number, start: (x: number) => number, end: (x: number) => number,
   shade: Shade, y: number, ground?: true, curved = false): void {
   if (hi <= lo) return;
@@ -142,13 +144,16 @@ strip(HARBOR.mouthWest,HARBOR.mouthEast,
   x => sampleIsland(x).uncutBay - 3, bay,'harborWater',-0.09);
 strip(HARBOR.mouthWest,HARBOR.mouthEast,bay,offset(bay,QUAY_WIDTH),'quay',0.035);
 const { west: dockWest, east: dockEast, headWest, headEast, tip, shoulder } = DOCK;
-// Only the pier's mouth opens the existing shore barrier. The deck takes over
-// support and containment from the same boundary, including through tile seams.
-const shoreEdges = [...sectionEdges, dockWest, dockEast].sort((a,b) => a - b);
+// Natural coast permits swimming. The built quay and dock retain their rails;
+// separate shoreline collision continues to contain vehicles through tile seams.
+const shoreEdges = [...sectionEdges, HARBOR.mouthWest, HARBOR.mouthEast, dockWest, dockEast].sort((a,b) => a - b);
 for (let i = 1; i < shoreEdges.length; i++) {
   const a = shoreEdges[i - 1]!, b = shoreEdges[i]!;
-  if (a !== dockWest || b !== dockEast) barriers.push([p(a,bay(a)),p(b,bay(b))]);
-  barriers.push([p(a,ocean(a)),p(b,ocean(b))]);
+  vehicleBarriers.push([p(a,ocean(a)),p(b,ocean(b))]);
+  // F042 opens natural coast for characters; retain vehicle containment and built rails.
+  if (a >= HARBOR.mouthWest && b <= HARBOR.mouthEast && (a !== dockWest || b !== dockEast)) {
+    barriers.push([p(a,bay(a)),p(b,bay(b))]);
+  } else if (a !== dockWest || b !== dockEast) vehicleBarriers.push([p(a,bay(a)),p(b,bay(b))]);
 }
 strip(dockWest, dockEast, () => shoulder, bay, 'timber', .058, true);
 rect(headWest, headEast, tip, shoulder, 'timber', .058, true);
@@ -652,6 +657,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const finish: number[] = [];
+  const vehicleVertices: number[] = [], vehicleIndices: number[] = [];
+  if (physics) for (const [a,b] of vehicleBarriers) {
+    const segment = clipSegment(a,b,bounds);
+    if (!segment) continue;
+    const [u,v] = segment, start = vehicleVertices.length / 3;
+    vehicleVertices.push(u.x,-.35,u.z,v.x,-.35,v.z,u.x,1.25,u.z,v.x,1.25,v.z);
+    vehicleIndices.push(start,start+1,start+2,start+1,start+3,start+2);
+  }
   const fallbacks = new Map<string, { positions: number[]; colors: number[]; finish?: number[] }>();
   const vertexIds=new Map<string,number>();
   const vertex=(v: Point,y: number) => {
@@ -750,6 +763,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
     ...(parkedColliders.length ? { parkedColliders } : {}),
+    ...(vehicleIndices.length ? {vehicleBarrier:{vertices:new Float32Array(vehicleVertices),indices:new Uint32Array(vehicleIndices)}} : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
 }
 

@@ -97,7 +97,7 @@ export interface MainSceneSnapshot {
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
   readonly disposed: boolean;
-  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean };
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -122,6 +122,7 @@ interface SurfaceVisual {
 interface IslandSurface extends SurfaceVisual {
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
+  readonly vehicleBarrier?: StaticTriangleMesh;
 }
 
 export type VehicleHitbox = { readonly id: string } & (
@@ -131,7 +132,7 @@ export type VehicleHitbox = { readonly id: string } & (
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: { motion: ResidentMotion; yaw: number; seconds: number }): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: { motion: ResidentMotion; yaw: number; seconds: number; swimming?: boolean }): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
@@ -189,7 +190,7 @@ export async function createMainScene(
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
   const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
   playerRig?.setVisible(false);
-  let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerVisible = !options.overview;
+  let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
@@ -484,7 +485,7 @@ export async function createMainScene(
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
     const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
-      gait: { motion: ResidentMotion; yaw: number; seconds: number } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
+      gait: { motion: ResidentMotion; yaw: number; seconds: number; swimming?: boolean } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
@@ -493,10 +494,13 @@ export async function createMainScene(
       if (player && playerPose) {
         playerVisible = walkerVisible && !overviewMesh;
         playerMotion = gait.motion;
+        playerSwimming = gait.swimming ?? false;
         playerYaw = gait.yaw;
         playerRig?.setVisible(playerVisible);
         playerRig?.move({ ...gait, x: playerPose.position.x, z: playerPose.position.z,
-          footY: playerPose.position.y - options.player!.halfExtents.y });
+          motion: playerSwimming ? 'idle' : gait.motion,
+          footY: playerSwimming ? playerPose.position.y - .1 : playerPose.position.y - options.player!.halfExtents.y });
+        player.rotation.set(playerSwimming ? Math.PI / 2 : 0, playerSwimming ? gait.yaw : 0, 0, 'YXZ');
         player.visible = playerRig?.state() !== 'ready';
         playerAnchor.visible = playerVisible;
         playerAnchor.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
@@ -584,7 +588,19 @@ export async function createMainScene(
         const mesh = createSurface(data);
         // Authored walls, roofs and rails live in the tile mesh and shade their own ground.
         mesh.castShadow = true;
-        terrain.set(mesh, data.collider);
+        let collider = data.collider;
+        if (data.vehicleBarrier) {
+          const base = collider?.vertices.length ?? 0;
+          const vertices = new Float32Array(base + data.vehicleBarrier.vertices.length);
+          if (collider) vertices.set(collider.vertices);
+          vertices.set(data.vehicleBarrier.vertices, base);
+          const count = collider?.indices.length ?? 0;
+          const indices = new Uint32Array(count + data.vehicleBarrier.indices.length);
+          if (collider) indices.set(collider.indices);
+          indices.set(data.vehicleBarrier.indices.map(i => i + base / 3), count);
+          collider = {vertices, indices};
+        }
+        terrain.set(mesh, collider);
         if (data.positions.length) terrainGroup.add(mesh);
         const plants = vegetation?.addTile(plantings);
         const pieces = new Map<string, Mesh>();
@@ -597,8 +613,8 @@ export async function createMainScene(
           fallbackMeshes.add(part);
         }
         const staticTile = scenery?.addTile(placements, pieces);
-        if (collisionLayer && data.collider) {
-          const line = meshOutline(data.collider, collisionLayer.material);
+        if (collisionLayer && collider) {
+          const line = meshOutline(collider, collisionLayer.material);
           collisionLayer.tiles.set(mesh, line);
           collisionLayer.group.add(line);
         }
@@ -629,7 +645,7 @@ export async function createMainScene(
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
-          motion: playerMotion, yaw: playerYaw, visible: playerVisible && !disposed },
+          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,

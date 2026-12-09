@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-Phase 0 is complete and Phase 1 has begun. F005 adds a persistent 3D main scene, render loop, resizing and start/stop controls over the reviewed asset registry and typed foundation. F006 adds fixed-step Rapier simulation and F007 adds typed WASD input actions; F008 makes a capsule player walk and collide in the main scene. F009 adds a configurable north-up walking camera that follows the player. F010 adds world definitions and stable tile addressing in each scene session. F011 streams the foundation ground with bounded tile ownership and protected collision. All project work and documentation use English. The owner discusses design in German. Rapier 3D and Three.js WebGPURenderer are pinned and pass dependency integration checks. Firefox/Chrome scene startup and WebGL 2 fallback are checked. The owner's Firefox integrated-GPU baseline is recorded in F013; WebGPU was unavailable in that Firefox run, and the owner's Chrome comparison is deferred. Full-world performance budgets remain open. See [issue #1](https://github.com/Jan-coder103/openvice/issues/1) and the decision log.
+The island is playable on foot, in vacant parked cars and by boat, with local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
 
 ## Local development
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The page initializes the asset registry, Three.js and Rapier, then displays the main scene. Stop scene releases its graphics and physics resources; Start scene creates a fresh session. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported. F003 checks production startup/reload in Playwright Firefox and branded Google Chrome; exact browser versions and backend limitations are recorded in PROGRESS.md.
+Open the local URL printed by Vite. The page initializes the asset registry, Three.js and Rapier, then opens the game at viewport size. In **Developer tools**, Stop scene releases its graphics and physics resources; Start scene creates a fresh session. This requires JavaScript and WebAssembly; no hosted game server or external assets are needed. Firefox is the primary target and Chrome is also supported. F003 checks production startup/reload in Playwright Firefox and branded Google Chrome; exact browser versions and backend limitations are recorded in PROGRESS.md.
 
 ```sh
 npm run check       # typecheck, dependency/startup tests, production build
@@ -23,7 +23,7 @@ npm run preview     # serve the production build locally after building
 
 Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
 
-Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, an original ground plane/origin marker, basic lighting and an elevated north-up walking perspective camera. The existing marker falls onto a matching physical floor using a provisional 60 Hz simulation independent of rendered FPS. Walking camera values remain adjustable and the designed island belongs to F014; this scene does not establish gameplay performance. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, the authored island and an elevated north-up walking camera. The simulation runs at a fixed 60 Hz independently of rendering. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
 
 ## CI and browser smoke checks (F003)
 
@@ -44,11 +44,11 @@ The HTML report in ignored `playwright-report/` includes JSON attachments with b
 
 ## Walking, driving camera and minimap (F019/F029)
 
-Use WASD to walk. The bottom-left minimap is north-up on foot and the yellow dot marks your position. While driving, the camera smoothly follows the car’s facing direction and the minimap uses the same angle. Reversing keeps the car’s facing direction. Exiting smoothly restores north-up; walking controls remain W north, D east. The whole island stays visible as the minimap rotates.
+Use WASD to walk or hold either **Shift** to sprint. The player uses the same animated resident model as pedestrians; collision still uses the original capsule, which doubles as a fallback if the model fails to load. The bottom-left minimap is north-up on foot and the yellow dot marks your position. Press **M** or click the minimap to open the full north-up island map. Close it with **M**, **Esc** or the Close button. While driving, the camera smoothly follows the car’s facing direction and the minimap uses the same angle. Reversing keeps the car’s facing direction. Exiting smoothly restores north-up; walking controls remain W north, D east. The whole island stays visible as the minimap rotates.
 
 ## Graphics quality (F022)
 
-**Auto** is the normal gameplay default. Sustained load first hides small cosmetic props (Balanced), then lowers the 3D drawing resolution (Low). It restores quality when frames remain fast. Roads, buildings, dock rails, walking and collision do not change. Choose a fixed preset under **Graphics quality** to override it, or add `?quality=high`, `?quality=balanced` or `?quality=low` to compare. F3 shows the current tier. Inspection and profiling default to High for comparability; explicitly use `?inspect=1&quality=auto` to observe changes.
+**Auto** is the normal gameplay default. Sustained load first hides small cosmetic props (Balanced), then lowers the 3D drawing resolution (Low). It restores quality when frames remain fast. Roads, buildings, dock rails, walking and collision do not change. Choose a fixed preset under **Developer tools → Graphics quality** to override it, or add `?quality=high`, `?quality=balanced` or `?quality=low` to compare. F3 shows the current tier. Inspection and profiling default to High for comparability; explicitly use `?inspect=1&quality=auto` to observe changes.
 
 ## Street detail and parked vehicles (F023–F025)
 
@@ -62,7 +62,7 @@ Return alongside the same boarding point, parallel to the dock, and nearly stop 
 
 ## Main scene lifecycle (F005)
 
-The main page runs the persistent scene automatically. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
+The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
 
 Use `/?backend=webgl2` to force the main scene's fallback backend, and `/?inspect=1` for opt-in lifecycle evidence (frame count, dimensions, pixel ratio and renderer-tracked bytes). The default page has no continuous diagnostic output. These lifecycle checks are separate from the F3 menu and profiler. The existing `?smoke=auto`/`?smoke=webgl2` parameters still run an additional disposable pixel probe on the same page; `backend` selects the persistent scene backend independently.
 
@@ -121,7 +121,7 @@ Node integration tests cover equal 30/60 FPS trajectories, contact settling, int
 
 ## Input actions (F007)
 
-While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Hold multiple directions together; release clears each action independently. These actions control the blue capsule player. The original orange marker remains a separate falling physics object. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
+While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Either Shift key holds sprint. Hold multiple directions together; release clears each action independently. These actions control the player capsule and its animated visual. The original orange marker remains a separate falling physics object. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
 
 Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving focus into an editor, losing window focus, hiding the page or stopping the scene clears held actions; press again after returning. Each scene owns and removes its keyboard listeners. The pure action state and copied snapshot contract allow later devices to supply actions without exposing keyboard events or simulation timing. Touch/gamepad controls and a rebinding interface remain future work.
 
@@ -154,7 +154,7 @@ At most 64 cells are resident, four preparations run concurrently, and each fram
 
 ## Diagnostics and benchmarking (F012/F013)
 
-Press **F3** or click **Diagnostics (F3)** beside the scene controls if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them.
+Press **F3** or click **Diagnostics (F3)** in **Developer tools** if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them.
 
 - `/?profile=1` opens the manual profiler. Start recording, move around, and stop to download JSON.
 - `/?profile=benchmark` warms up and walks a fixed four-leg route in the main world. The result appears automatically.

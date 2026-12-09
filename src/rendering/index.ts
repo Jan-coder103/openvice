@@ -1,5 +1,5 @@
 import { createResidentLayer } from './residents.ts';
-import type { ResidentVisual } from '../pedestrians/index';
+import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
@@ -110,6 +110,7 @@ export interface MainSceneSnapshot {
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
   readonly disposed: boolean;
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -119,6 +120,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
+  readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
   readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
     readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number };
@@ -134,9 +136,14 @@ interface IslandSurface extends SurfaceVisual {
   readonly collider: StaticTriangleMesh | null;
 }
 
+export type VehicleHitbox = { readonly id: string } & (
+  { readonly mesh: StaticTriangleMesh } |
+  { readonly halfExtents: PhysicsPose['position']; readonly pose: PhysicsPose }
+);
+
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: { motion: ResidentMotion; yaw: number; seconds: number }): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
@@ -150,6 +157,8 @@ export interface MainScene {
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
+  vehicleHitboxesEnabled(): boolean;
+  setVehicleHitboxes(outlines: readonly VehicleHitbox[]): void;
   getSnapshot(): MainSceneSnapshot;
   dispose(): Promise<void>;
 }
@@ -182,7 +191,11 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
-  const residentLayer = options.residents && options.vegetationAssets ? createResidentLayer(scene,options.vegetationAssets) : undefined;
+  const residentLayer = (options.residents || options.player) && options.vegetationAssets
+    ? createResidentLayer(scene,options.vegetationAssets) : undefined;
+  const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
+  playerRig?.setVisible(false);
+  let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
@@ -231,10 +244,12 @@ export async function createMainScene(
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
   const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
   const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
+  const playerAnchor = new Group();
   if (player && options.player) {
-    player.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
-    player.visible = !overviewMesh;
-    scene.add(player);
+    playerAnchor.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
+    playerAnchor.visible = !overviewMesh;
+    playerAnchor.add(player);
+    scene.add(playerAnchor);
   }
   const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
   const terrain = new Map<Mesh, StaticTriangleMesh | null>();
@@ -253,6 +268,8 @@ export async function createMainScene(
   } | undefined;
   let hitboxLayer: {
     lines: readonly LineSegments[];
+    vehicleGeometry?: EdgesGeometry;
+    vehicles: Map<string, { mesh?: StaticTriangleMesh; line: LineSegments }>;
     geometries: readonly (EdgesGeometry | WireframeGeometry)[];
     material: LineBasicMaterial;
   } | undefined;
@@ -274,6 +291,11 @@ export async function createMainScene(
   const disposeHitboxes = (): void => {
     if (!hitboxLayer) return;
     hitboxLayer.lines.forEach(line => line.removeFromParent());
+    for (const { line, mesh } of hitboxLayer.vehicles.values()) {
+      line.removeFromParent();
+      if (mesh) line.geometry.dispose();
+    }
+    hitboxLayer.vehicleGeometry?.dispose();
     hitboxLayer.geometries.forEach(geometry => geometry.dispose());
     hitboxLayer.material.dispose();
     hitboxLayer = undefined;
@@ -308,12 +330,42 @@ export async function createMainScene(
       if (player && playerGeometry) {
         const capsule = new WireframeGeometry(playerGeometry);
         const playerOutline = new LineSegments(capsule, material);
-        player.add(playerOutline);
+        playerAnchor.add(playerOutline);
         geometries.push(capsule);
         lines.push(playerOutline);
       }
       for (const line of lines) line.renderOrder = 2;
-      hitboxLayer = { lines, geometries, material };
+      hitboxLayer = { lines, geometries, material, vehicles: new Map() };
+    }
+  };
+  const setVehicleHitboxes: MainScene['setVehicleHitboxes'] = outlines => {
+    const layer = hitboxLayer;
+    if (!layer) return;
+    const active = new Map(outlines.map(outline => [outline.id, outline]));
+    for (const [id, cached] of layer.vehicles) {
+      const current = active.get(id);
+      if (current && cached.mesh === ('mesh' in current ? current.mesh : undefined)) continue;
+      cached.line.removeFromParent();
+      if (cached.mesh) cached.line.geometry.dispose();
+      layer.vehicles.delete(id);
+    }
+    for (const outline of outlines) {
+      let line = layer.vehicles.get(outline.id)?.line;
+      if (!line) {
+        const mesh = 'mesh' in outline ? outline.mesh : undefined;
+        line = mesh ? meshOutline(mesh, layer.material)
+          : new LineSegments(layer.vehicleGeometry ??= new EdgesGeometry(obstacleGeometry), layer.material);
+        line.renderOrder = 2;
+        scene.add(line);
+        layer.vehicles.set(outline.id, mesh ? { line, mesh } : { line });
+      }
+      if (!('mesh' in outline)) {
+        const { position, rotation } = outline.pose;
+        const { x, y, z } = outline.halfExtents;
+        line.position.set(position.x, position.y, position.z);
+        line.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+        line.scale.set(x * 2, y * 2, z * 2);
+      }
     }
   };
   let initialized = false;
@@ -402,15 +454,23 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true): void => {
+    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
+      gait: { motion: ResidentMotion; yaw: number; seconds: number } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
       if (player && playerPose) {
-        player.visible = walkerVisible && !overviewMesh;
-        player.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+        playerVisible = walkerVisible && !overviewMesh;
+        playerMotion = gait.motion;
+        playerYaw = gait.yaw;
+        playerRig?.setVisible(playerVisible);
+        playerRig?.move({ ...gait, x: playerPose.position.x, z: playerPose.position.z,
+          footY: playerPose.position.y - options.player!.halfExtents.y });
+        player.visible = playerRig?.state() !== 'ready';
+        playerAnchor.visible = playerVisible;
+        playerAnchor.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
         follow(playerPose.position);
       }
       renderer.render(scene, overviewMesh ? overviewCamera : camera);
@@ -418,7 +478,8 @@ export async function createMainScene(
     };
     renderFrame();
     return {
-      backend, renderFrame, dispose, setDebugVisibility, setCameraTarget: follow,
+      backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
+      vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -426,7 +487,7 @@ export async function createMainScene(
         resize();
       },
       addResident(id) {
-        if(!residentLayer||disposed)throw Error('Resident art unavailable.');
+        if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id);
       },
       residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
@@ -534,6 +595,8 @@ export async function createMainScene(
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
         gpuBytes: renderer.info.memory.total, disposed, terrainTiles: terrain.size,
+        playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
+          motion: playerMotion, yaw: playerYaw, visible: playerVisible && !disposed },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,
@@ -541,7 +604,9 @@ export async function createMainScene(
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
-        hitboxVisuals: hitboxLayer?.lines.length ?? 0,
+        hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
+        vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>
+          [id, entry.mesh ? 'mesh' : 'box'] as const)),
         lighting: { ...lighting, direction: { ...lighting.direction } },
         camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),

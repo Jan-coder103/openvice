@@ -134,6 +134,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
+| tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
+| tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
 | playwright.config.mjs | Configures production browser checks |
 | .github/workflows/check.yml | Runs automated foundation checks |

@@ -160,6 +160,10 @@ export function createLocalTraffic(
         scene.moveVehicle(actor.id,[pose.position.x,pose.position.y-actor.halfHeight,pose.position.z],yawOf(pose));
       }
     },
+    hitboxes(alpha: number) {
+      return Array.from(actors.values(), actor => ({ id: actor.id, pose: physics.getPose(actor.body, alpha),
+        halfExtents: { x: actor.halfWidth, y: actor.halfHeight, z: actor.halfLength } }));
+    },
     snapshot() {
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
         id:actor.id, lane:actor.site.lane.id, progress:actor.progress,

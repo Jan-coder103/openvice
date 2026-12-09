@@ -239,3 +239,18 @@ test('F017 the walking capsule crosses the quay and tile seam, stops at both rai
     assert.equal(surfaceAt(quay), 'concrete');
   } finally { sim.dispose(); }
 });
+
+test('all boulevard crossings show main-road pavement on top of the local ribbon', () => {
+  for (const x of JUNCTIONS) {
+    const z = sampleIsland(x).spine;
+    const mesh = buildIslandMesh(cell(Math.floor(x / 20) * 20, Math.floor(z / 20) * 20));
+    const heights = triangles(mesh).flatMap(t => {
+      const cross = (a, b) => (t[b] - t[a]) * (z - t[a + 2]) - (t[b + 2] - t[a + 2]) * (x - t[a]);
+      const sides = [cross(0, 3), cross(3, 6), cross(6, 0)];
+      return (sides.every(k => k >= -1e-6) || sides.every(k => k <= 1e-6)) ? [t[1]] : [];
+    });
+    assert.ok(heights.some(y => Math.abs(y - .029) < 1e-6), `missing connector at ${x}`);
+    assert.ok(Math.abs(Math.max(...heights) - .039) < 1e-6, `the boulevard must be on top at ${x}`);
+    assert.equal(surfaceAt({ x, z }), 'asphalt');
+  }
+});

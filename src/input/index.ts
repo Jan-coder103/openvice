@@ -1,5 +1,5 @@
 /** R027/R035: logical actions contain no keys, engine handles or simulation timing. */
-export type InputAction = 'moveUp' | 'moveDown' | 'moveLeft' | 'moveRight';
+export type InputAction = 'moveUp' | 'moveDown' | 'moveLeft' | 'moveRight' | 'sprint';
 export type InputSnapshot = Readonly<Record<InputAction, boolean>>;
 export interface ActionState {
   setPressed(action: InputAction, pressed: boolean): void;
@@ -12,18 +12,19 @@ export function createActionState(): ActionState {
   return {
     setPressed(action, down) { if (down) pressed.add(action); else pressed.delete(action); },
     getSnapshot: () => Object.freeze({ moveUp: pressed.has('moveUp'), moveDown: pressed.has('moveDown'),
-      moveLeft: pressed.has('moveLeft'), moveRight: pressed.has('moveRight') }),
+      moveLeft: pressed.has('moveLeft'), moveRight: pressed.has('moveRight'), sprint: pressed.has('sprint') }),
     reset: () => pressed.clear(),
   };
 }
 
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, InputAction>> = Object.freeze({
-  KeyW: 'moveUp', KeyS: 'moveDown', KeyA: 'moveLeft', KeyD: 'moveRight',
+  KeyW: 'moveUp', KeyS: 'moveDown', KeyA: 'moveLeft', KeyD: 'moveRight', ShiftLeft: 'sprint', ShiftRight: 'sprint',
 });
 
 export interface KeyboardInput {
   getSnapshot(): InputSnapshot;
   takeInteract(): boolean;
+  reset(): void;
   dispose(): void;
 }
 
@@ -32,6 +33,7 @@ export function createKeyboardInput(
   target: Window,
   page: Document,
   bindings: Readonly<Record<string, InputAction>> = DEFAULT_KEY_BINDINGS,
+  suspended = () => false,
 ): KeyboardInput {
   const mapping = new Map(Object.entries(bindings));
   const held = new Set<string>();
@@ -53,7 +55,7 @@ export function createKeyboardInput(
     }
   };
   const blocked = (event: KeyboardEvent): boolean => event.defaultPrevented || event.ctrlKey || event.metaKey
-    || event.altKey || event.isComposing || page.hidden || editable(event);
+    || event.altKey || event.isComposing || page.hidden || suspended() || editable(event);
   const keydown = (event: KeyboardEvent): void => {
     if (disposed) return;
     if (blocked(event)) { reset(); return; }
@@ -86,6 +88,7 @@ export function createKeyboardInput(
   page.addEventListener('compositionstart', reset);
   return {
     getSnapshot: () => state.getSnapshot(),
+    reset,
     takeInteract() { const queued = interact; interact = false; return queued; },
     dispose() {
       if (disposed) return;

@@ -105,9 +105,9 @@ test('F030 a crash also damages the contacted empty parked car', async ({ page }
   await expect(status).toHaveAttribute('data-state', 'running');
   const read = () => page.locator('#scene-diagnostics').evaluate(el => JSON.parse(el.textContent));
   await page.evaluate(() => window.hitParkedCar(['KeyE']));
-  // The bays are staggered; align the moving van with the next car's lane.
-  await page.evaluate(() => window.hitParkedCar(['KeyW', 'KeyD']));
-  await page.evaluate(() => window.hitParkedCar(['KeyW', 'KeyD']));
+  // The bays are staggered; steer driver-left to align with the next car's lane.
+  await page.evaluate(() => window.hitParkedCar(['KeyW', 'KeyA']));
+  await page.evaluate(() => window.hitParkedCar(['KeyW', 'KeyA']));
   let state = await read();
   const target = s => s.parked.find(c => c.id === 'parked:7');
   for (let i = 0; i < 30 && target(state).damage.integrity === 1; i++) {

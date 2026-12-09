@@ -3,6 +3,7 @@ import type { InputSnapshot } from '../input/index';
 import type { PhysicsSimulation } from '../physics/index';
 
 export const WALK_SPEED = 4;
+export const SPRINT_SPEED = 6.5;
 export const PLAYER_HALF_EXTENTS = Object.freeze({ x: 0.35, y: 0.9, z: 0.35 });
 
 /** R006/R035: player movement intent; collision implementation belongs to physics. */
@@ -12,7 +13,7 @@ export function createWalkingController(
   stepSeconds: number,
   position: PhysicsPose['position'],
 ): {
-  step(actions: InputSnapshot): void;
+  step(actions: Omit<InputSnapshot, 'sprint'> & { readonly sprint?: boolean }): void;
   getPose(alpha?: number): PhysicsPose;
   getSnapshot(): { readonly disposed: boolean };
   dispose(): void;
@@ -32,7 +33,7 @@ export function createWalkingController(
       const horizontal = Number(actions.moveRight) - Number(actions.moveLeft);
       const forward = Number(actions.moveUp) - Number(actions.moveDown);
       const length = Math.max(1, Math.hypot(horizontal, forward));
-      const speed = WALK_SPEED / length;
+      const speed = (actions.sprint ? SPRINT_SPEED : WALK_SPEED) / length;
       physics.setCharacterVelocity(body, {
         x: (horizontal * right.x + forward * up.x) * speed,
         z: (horizontal * right.z + forward * up.z) * speed,

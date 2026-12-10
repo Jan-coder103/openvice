@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import type { SegmentHit } from '../combat/index.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
 import { addDrivingBody, commandDrivingBody } from './vehicle.ts';
@@ -47,6 +48,7 @@ export interface PhysicsSimulation {
   setDrivingActive(body: PhysicsBody, active: boolean): void;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
+  traceCombat(from: PhysicsPose['position'], to: PhysicsPose['position'], exclude: PhysicsBody | undefined, knock: boolean): SegmentHit | null;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
   dispose(): void;
 }
@@ -288,6 +290,33 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       }
       return world.intersectionWithShape(center, { x: 0, y: 0, z: 0, w: 1 }, capsule,
         undefined, 0x0002ffff, undefined, exclude ? entryFor(exclude).body : undefined) ? null : center;
+    },
+    traceCombat(from,to,exclude,knock){
+      assertActive();
+      const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z};
+      if(![from.x,from.y,from.z,direction.x,direction.y,direction.z].every(Number.isFinite)
+        || Math.hypot(direction.x,direction.y,direction.z)<1e-5)return null;
+      const hit=world.castRay(new RAPIER.Ray(from,direction),1,true,undefined,undefined,undefined,
+        exclude ? entryFor(exclude).body : undefined);
+      if(!hit)return null;
+      const t=hit.timeOfImpact, point={x:from.x+t*direction.x,y:from.y+t*direction.y,z:from.z+t*direction.z};
+      let moved=false;
+      if(knock){
+        const handle=hit.collider.parent()?.handle;
+        for(const [id,prop] of props){
+          const body=entryFor(id).body;
+          if(body.handle!==handle)continue;
+          if(!prop.active){prop.active=true;body.setBodyType(RAPIER.RigidBodyType.Dynamic,true);}
+          const length=Math.hypot(direction.x,direction.z);
+          if(length>0){
+            const strength=prop.definition.massKg*.95, center=body.worldCom();
+            body.applyImpulseAtPoint({x:direction.x/length*strength,y:0,z:direction.z/length*strength},
+              {...center,y:center.y+prop.definition.collider.halfExtents[1]*.5},true);
+          }
+          moved=true;break;
+        }
+      }
+      return {point,prop:moved};
     },
     step() {
       assertActive();

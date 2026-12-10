@@ -56,6 +56,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
 | tests/resident-reactions.test.mjs | Verifies solid pedestrian reactions |
 | tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |
+| tests/combat.test.mjs | Tests arcade combat behavior |
+| tests/browser/combat.spec.mjs | Verifies integrated pointer combat |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |
@@ -103,6 +105,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
 | src/assets/index.ts | Validates reviewed model metadata |
+
+| src/combat/index.ts | Advances arcade loadout actions |
+| src/input/combat.ts | Owns pointer and wheel |
+| src/ui/combat.ts | Presents wheel and crosshair |
+| src/ui/combat.css | Styles original loadout overlay |
+| src/rendering/combat-art.ts | Renders equipment and effects |
 
 ## Automated checks
 

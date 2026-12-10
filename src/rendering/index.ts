@@ -1,3 +1,5 @@
+import { createCombatArt } from './combat-art.ts';
+import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
 import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
 import type { VehicleTransferSample } from '../vehicles/transfer';
@@ -100,6 +102,7 @@ const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, 
 interface PlayerGait {
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
+  readonly weapon?: CombatSlot; readonly weaponVisuals?: CombatVisuals;
 }
 
 export interface MainSceneSnapshot {
@@ -153,6 +156,7 @@ export interface MainScene {
   updateDayNight(milliseconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
+  pickGround(clientX:number,clientY:number):GroundPoint|null;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
@@ -180,6 +184,7 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
+    readonly combat?:boolean;
   readonly airfieldMarkings?: readonly AirfieldMarking[];
   readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
@@ -201,6 +206,7 @@ export async function createMainScene(
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const vehicleDamage = createVehicleDamageLayer(scene);
+  const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const background = new Color(warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -481,6 +487,7 @@ export async function createMainScene(
     for (const handle of vehicleHandles) handle.dispose();
     scenery?.dispose();
     vehicleDamage.dispose();
+    combatArt?.dispose();
     airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
@@ -572,6 +579,8 @@ export async function createMainScene(
         follow(playerPose.position);
       }
       // The sun window follows the camera it shades, before the pass it feeds.
+      combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
+        ? {position:playerPose.position,yaw:gait.yaw,slot:gait.weapon} : undefined);
       if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
       else if (sample) {
         sun.target.position.set(0, 0, 0);
@@ -742,6 +751,17 @@ export async function createMainScene(
         } };
       },
       getGroundViewBounds: groundViewBounds,
+      pickGround(clientX,clientY){
+        const bounds=renderer.domElement.getBoundingClientRect();
+        if(disposed||bounds.width<=0||bounds.height<=0||clientX<bounds.left||clientX>bounds.right
+          ||clientY<bounds.top||clientY>bounds.bottom)return null;
+        camera.updateMatrixWorld();
+        const ray=new Vector3((clientX-bounds.left)/bounds.width*2-1,1-(clientY-bounds.top)/bounds.height*2,0)
+          .unproject(camera).sub(camera.position).normalize();
+        if(!Number.isFinite(ray.y)||ray.y>=-.01)return null;
+        const cast=camera.position.clone().addScaledVector(ray,-camera.position.y/ray.y);
+        return {x:cast.x,z:cast.z};
+      },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
         gpuBytes: renderer.info.memory.total, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,

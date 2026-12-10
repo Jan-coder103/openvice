@@ -58,7 +58,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F049 | 6 | Day night cycle | R043 | Four 120-second lighting poses with two-second eased transitions, low warm dawn/dusk, readable moonlight and weaker night shadows. |
 | [x] | F050 | 6 | Solid pedestrians and local reactions | R018,R051 | Pedestrians run away from an encroaching car, walk away after walking contact, and fall, get up and run after a sprint collision. |
 | [x] | F051 | 7 | Occupied vehicle takeover | R047 | A supported side exit and reachable stopped car allow control of the same chassis. The displaced driver falls, gets up and runs away. Taxi rides retain dedicated input. |
-| [ ] | F052 | 7 | Weapons and combat | R052 | Owner-approved combat scope works with collision and damage. |
+| [x] | F052 | 7 | Weapons and combat | R052 | Original wheel selects hands, pistol or snowball; mouse heading and aimed pace/spread, first-hit scenery interaction and visible throw are verified. No NPC weapon responses or police. |
 | [ ] | F053 | 7 | Health HUD | R044,R052 | Health reflects combat state; no initial HUD regression. |
 | [ ] | F054 | 7 | Police and wanted system | R052 | Owner-approved escalation and reset behavior works. |
 | [ ] | F055 | 7 | Audio integration | R053 | Licensed owner-supplied sounds play and release resources. |

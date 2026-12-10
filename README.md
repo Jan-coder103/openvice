@@ -102,6 +102,10 @@ Pedestrians have solid collision. They walk away after walking contact; sprint c
 
 Press **E** near a reachable, nearly stopped NPC car to take it over. The driver falls by a clear side door, gets up, and flees; if neither side is safe the takeover is rejected. **E** still hails or boards a taxi normally. **Shift+E** explicitly takes over an idle taxi if it has no passenger or active stop. Try the ordinary-car interaction in the main island with `/?inspect=1&start=takeover`.
 
+## Loadout and aiming (F052)
+
+On foot, hold **Q** to open the weapon wheel. Choose empty hands, a pistol or a snowball by pointing and releasing **Q**, clicking, or using the arrow keys and **Enter**. With the pistol equipped, the character faces the mouse. **Left click** fires or throws; hold **right click** with the pistol to tighten the crosshair and walk slower. A shot stops at the first collision and can move existing interactive scenery; NPC combat, police and ammo management are not part of this first pass. Opening the full map or a vehicle transfer interrupts gameplay input.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

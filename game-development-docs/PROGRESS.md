@@ -104,3 +104,7 @@
 ### F050 pedestrian reactions (R018,R051, D-080)
 
 Solid streamed residents walk away after walking contact; sprint contact produces a fall, grounded pause, get-up, and run. A vehicle predicted to encroach on the resident's sidewalk prompts a run without a fall. The supported dry-ground reactions and shared rig/fallback stay local; no new random events (now deferred as F070). Targeted Node and main-world browser evidence verifies actual Rapier player contact, both walking/sprint outcomes, the fallback when the rig is unavailable, procedural rig recovery, a sidewalk approach versus passing/receding traffic, and resource cleanup.
+
+### F052 loadout and pointer actions (R052, D-082)
+
+Normal on-foot play starts with empty hands; Q opens a three-way original loadout wheel. The pistol follows the screen pointer via the walking camera, uses a tighter reticle and lower pace while the right button is held, and stops at the first blocking body. The player can also throw visible snowballs with no character damage. Existing approved breakaway props can move on a shot; resident/police reactions, weapon damage to characters and ammo remain outside scope. Fixed comparison/benchmark and vehicle ownership are unchanged.

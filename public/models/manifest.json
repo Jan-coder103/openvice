@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "description": "Reviewed model metadata for the runtime asset registry and redistribution checks.",
-  "recordedOn": "2026-12-09",
+  "recordedOn": "2026-12-10",
   "models": [
     {
       "id": "ambulance-van-29919a",
@@ -2113,6 +2113,248 @@
         "decision": "D-033",
         "evidencePath": "asset-licenses/README.md",
         "sha256": "d97106f178e467a64c70c4a584b5ebf8b8c481723477fa67c4ac69e286408ef9"
+      }
+    },
+    {
+      "id": "codex-sport-motorbike",
+      "path": "models/vehicles/land/codex-sport-motorbike.glb",
+      "category": "vehicles/land",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 40928,
+      "sha256": "86258fc86023ba3a2baacd350447f21a50ff1380cce43c76349f5f26402728d5",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "sport-motorbike created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "86258fc86023ba3a2baacd350447f21a50ff1380cce43c76349f5f26402728d5"
+      }
+    },
+    {
+      "id": "codex-compact-sedan",
+      "path": "models/vehicles/land/codex-compact-sedan.glb",
+      "category": "vehicles/land",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 56272,
+      "sha256": "146e24cdf4648f54d9b4027623e3ebd7619eb76164739deb55aa3edd8b602f9f",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "compact-sedan created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "146e24cdf4648f54d9b4027623e3ebd7619eb76164739deb55aa3edd8b602f9f"
+      }
+    },
+    {
+      "id": "codex-sports-coupe",
+      "path": "models/vehicles/land/codex-sports-coupe.glb",
+      "category": "vehicles/land",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 58204,
+      "sha256": "6aea5a34d63c053ab633bad04c21d020d8bdc81fb3ffb1a4d2359553305b9ebc",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "sports-coupe created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "6aea5a34d63c053ab633bad04c21d020d8bdc81fb3ffb1a4d2359553305b9ebc"
+      }
+    },
+    {
+      "id": "codex-supercar",
+      "path": "models/vehicles/land/codex-supercar.glb",
+      "category": "vehicles/land",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 62372,
+      "sha256": "95872b2236d719bc9a579ed883ab5b6f966f429d89900beb5171b639a3b6968a",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "supercar created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "95872b2236d719bc9a579ed883ab5b6f966f429d89900beb5171b639a3b6968a"
+      }
+    },
+    {
+      "id": "codex-motor-scooter",
+      "path": "models/vehicles/land/codex-motor-scooter.glb",
+      "category": "vehicles/land",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 38836,
+      "sha256": "317bb41e01f03b5d7548f5d6f953970cc88bd8067ab7a811cfc38f39b90f568b",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "motor-scooter created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "317bb41e01f03b5d7548f5d6f953970cc88bd8067ab7a811cfc38f39b90f568b"
+      }
+    },
+    {
+      "id": "codex-jet-ski",
+      "path": "models/vehicles/water/codex-jet-ski.glb",
+      "category": "vehicles/water",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 15340,
+      "sha256": "bf71c274d7050b17f0d6146145b58a69321a28ed522f183e36ca67e29a1387f4",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "jet-ski created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "bf71c274d7050b17f0d6146145b58a69321a28ed522f183e36ca67e29a1387f4"
+      }
+    },
+    {
+      "id": "codex-police-station",
+      "path": "models/buildings/codex-police-station.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 121764,
+      "sha256": "44decf267c832af6ba0f51f5dde7e2a639e2660756259c9c1c21e29dfe9dd417",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "police-station created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "44decf267c832af6ba0f51f5dde7e2a639e2660756259c9c1c21e29dfe9dd417"
+      }
+    },
+    {
+      "id": "codex-big-mall",
+      "path": "models/buildings/codex-big-mall.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 132520,
+      "sha256": "64fa3c288c8f02f629a2201e7b8b4517ac16f69f18bc4d045bd18046ba6baab1",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "big-mall created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "64fa3c288c8f02f629a2201e7b8b4517ac16f69f18bc4d045bd18046ba6baab1"
+      }
+    },
+    {
+      "id": "codex-supermarket",
+      "path": "models/buildings/codex-supermarket.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 137076,
+      "sha256": "e1b10b727ca89d3c9a882413eede60d954ac19601c049f7ad190d48d13d25372",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "supermarket created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "e1b10b727ca89d3c9a882413eede60d954ac19601c049f7ad190d48d13d25372"
+      }
+    },
+    {
+      "id": "codex-stilt-beach-house",
+      "path": "models/buildings/codex-stilt-beach-house.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 49940,
+      "sha256": "773aa8278698b64f5c31f2bdbb49da243f62776c6dc0a18e060759c9c891af46",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "stilt-beach-house created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "773aa8278698b64f5c31f2bdbb49da243f62776c6dc0a18e060759c9c891af46"
+      }
+    },
+    {
+      "id": "codex-mangrove-tree",
+      "path": "models/vegetation/codex-mangrove-tree.glb",
+      "category": "vegetation",
+      "originalPath": "scripts/models/original-models.mjs",
+      "bytes": 66048,
+      "sha256": "1f552fde7ac28dcc7ffa47c98e2d271b21972547af53ec23605348355b71f839",
+      "creator": "Codex",
+      "source": "https://github.com/Jan-coder103/openvice/blob/codex/original-models/scripts/models/original-models.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "mangrove-tree created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-codex-authored-owner-approved",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-10",
+        "decision": "D-085",
+        "evidencePath": "asset-licenses/2026-12-10-codex-models.md",
+        "sha256": "1f552fde7ac28dcc7ffa47c98e2d271b21972547af53ec23605348355b71f839"
       }
     }
   ]

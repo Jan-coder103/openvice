@@ -11,7 +11,8 @@ export interface ModelAsset {
   readonly licenseUrl: 'https://creativecommons.org/licenses/by/4.0/';
   readonly attribution: string;
   readonly licenseEvidence: 'embedded-metadata-and-provider-policy'
-    | 'owner-provided-polyfork-origin-and-provider-policy';
+    | 'owner-provided-polyfork-origin-and-provider-policy'
+    | 'original-codex-authored-owner-approved';
   readonly modified: boolean;
   readonly redistribution: Readonly<{
     status: 'approved';
@@ -82,7 +83,8 @@ function parseModel(value: unknown): ModelAsset {
     throw new Error(`Unsupported or unverified asset license: ${id}.`);
   }
   if (model.licenseEvidence !== 'embedded-metadata-and-provider-policy'
-    && model.licenseEvidence !== 'owner-provided-polyfork-origin-and-provider-policy') {
+    && model.licenseEvidence !== 'owner-provided-polyfork-origin-and-provider-policy'
+    && model.licenseEvidence !== 'original-codex-authored-owner-approved') {
     throw new Error(`Missing recognized license evidence: ${id}.`);
   }
   const review = record(model.redistribution);

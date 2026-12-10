@@ -216,3 +216,15 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 | public/models/vehicles/air/.gitkeep | Preserves aircraft asset directory |
 
 Bulk GLBs are indexed by the model manifest rather than individual file rows.
+
+## Original model authoring
+
+| Path | Four-word purpose |
+|---|---|
+| scripts/models/original-models.mjs | Authors original model geometry |
+| scripts/models/export-original-models.mjs | Exports original binary models |
+| scripts/models/review.html | Previews generated exported models |
+| scripts/models/capture-review.mjs | Captures model review images |
+| asset-licenses/2026-12-10-codex-models.md | Records original model provenance |
+| tests/original-models.test.mjs | Validates original exported geometry |
+| asset-licenses/previews/codex-models.jpg | Shows reviewed original exports |

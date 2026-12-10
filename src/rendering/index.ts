@@ -1,3 +1,4 @@
+import { createDeliveryMarker } from './delivery-marker.ts';
 import { createSignalArt } from './signals.ts';
 import type { SignalVisual } from '../traffic/signals';
 import { createPoliceArt } from './police-art.ts';
@@ -162,6 +163,7 @@ export interface MainScene {
   updateDayNight(milliseconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
+  setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
@@ -194,6 +196,7 @@ export async function createMainScene(
     readonly obstacles?: readonly SceneBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
+    readonly deliveries?:boolean;
   readonly airfieldMarkings?: readonly AirfieldMarking[];
   readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
@@ -216,6 +219,7 @@ export async function createMainScene(
   const scene = new Scene();
   const vehicleDamage = createVehicleDamageLayer(scene);
   const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
+  const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const background = new Color(warm ? '#268d9b' : '#218c9e');
@@ -500,6 +504,7 @@ export async function createMainScene(
     vehicleDamage.dispose();
     combatArt?.dispose();
     policeArt?.dispose();
+    deliveryMarker?.dispose();
     signalArt?.dispose();
     airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
@@ -605,6 +610,7 @@ export async function createMainScene(
     };
     renderFrame();
     return {
+      setDeliveryMarker: point=>deliveryMarker?.update(point),
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,

@@ -247,3 +247,7 @@ A street light, rail fence and wheelie bin stand on the grass beyond the parked:
 ## Wanted level (F054)
 
 The upper-left stars show an active police response. One star can come from an actual pedestrian knockdown by your car, an aircraft theft, a car theft a nearby civilian witnesses, or ten pistol shots in ten seconds. A shot that hits an NPC starts at two stars. A cruiser begins responding from outside the camera view after roughly 20 seconds of play. A faint ground cone shows where a cruiser or officer can see; solid walls block the view. Losing sight starts the search and one star fades each 30 seconds out of sight. During the search, the blue ring on the minimap and **M** map marks the last sighting or incident. Inspect ordinary play with `/?inspect=1&police=1`; add `&start=helicopter` for the aircraft entry fixture.
+
+## Harbor delivery (F057/F058)
+
+Follow the purple diamond to the supermarket, then press **E** on foot to collect the parcel. The diamond moves to the marina office. Press **E** there for **$150**; any route or mode of transport is fine. Use **Cancel delivery** to start over. The balance is under the minimap, **M** opens the full map, and restarting the scene clears both cash and the completed job. Open `/?inspect=1&start=delivery&missions=1` to try the same mission from its pickup.

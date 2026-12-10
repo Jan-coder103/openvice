@@ -66,7 +66,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F069 | 7 | Increased local traffic density | R013,R016,R039,R045,R059 | Increase useful traffic encounters above the initial four-car cap without visible spawning or routine gridlock; compare same-route counts, queues and frame timings on the target laptop. |
 | [~] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053,R059 | Living world is playable without missions; agreed benchmarks pass. |
 | [x] | F057 | 8 | Economy and money rewards | R030,R054 | Zero-start session wallet accepts each completion once; show cash and reward notice. Spending is deferred. |
-| [ ] | F058 | 8 | Reusable mission framework | R030,R054 | Data-driven mission lifecycle and cleanup verified. |
+| [x] | F058 | 8 | Reusable mission framework | R030,R054 | The optional supermarket-to-marina parcel job supports cancel/retry and pays $150 only once per session. Markers and cleanup verified. |
 | [ ] | F059 | 8 | Repeatable theft delivery missions | R030 | Vehicle acquisition/delivery rewards correctly; free roam stays optional. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |
 | [ ] | F061 | 9 | Interior world context transitions | R048 | Exterior unloads safely and restores stable world on exit. |

@@ -10,7 +10,7 @@ A recognizable Florida-inspired setting: colorful buildings, water, beaches, boa
 Support walking, swimming, cars, motorcycles, boats, helicopters, planes and taxi travel as a passenger. Initially implement basic controls, then traffic with its own behavior, then pedestrians walking, standing with phones, jogging and sitting on benches. Later add vehicle entry animations, NPC reactions and random events. Environmental interaction is an early feature. Alligators are a desired environmental feature; behavior remains undecided.
 
 ## Gameplay loop (proposed)
-Explore -> find an optional activity or vehicle -> drive, interact or cause mayhem -> receive consequences or rewards -> return to free exploration. Repeatable delivery missions should be data-driven so new variations can be added without editing the mission engine. Money uses, later police/combat expansion and save persistence remain open. No economy or missions in the initial sandbox.
+Explore -> find an optional activity or vehicle -> drive, interact or cause mayhem -> receive consequences or rewards -> return to free exploration. Repeatable delivery missions should be data-driven so new variations can be added without editing the mission engine. Spending, later police/combat expansion and save persistence remain open. The initial standalone sandbox remains available without accepting missions.
 
 ## Platform
 Desktop browser first, officially targeting Firefox and Chrome; Firefox is the primary development/test browser. Safari support is deferred until testing is possible. Mobile support is a future milestone; use input abstractions and scalable quality from the start. Single-player only; no multiplayer or required server. Public GitHub project with extensibility for contributors; code is MIT licensed; third-party asset distribution terms remain open. Target ordinary laptops with integrated GPUs, without requiring a dedicated GPU or CPU-only software rendering. Aim for 60 FPS with stable 30 FPS acceptable, adaptive quality and early profiling on the owner’s laptop; exact specifications, resolution and performance remain unverified.
@@ -27,3 +27,7 @@ Knockable streetlights, fences and bins are early configurable physics props. Sm
 ## First wanted response (F054)
 
 The first report points the cruiser to the incident, not to the hidden player. Each responder’s forward field of view is presented from the island camera as faint, obstacle-clipped ground cones. The HUD distinguishes dispatch, an incoming cruiser, a sighting and a search. The blue ring on both maps marks the most recent sighting, or the reported area if no sighting has happened. Searching stars pulse unless reduced motion is enabled. After the wanted level clears, the officer returns and the cruiser departs when the road is clear. No arrest or damage from police in this pass.
+
+## First optional delivery (F057/F058)
+
+Look for the purple diamond near the supermarket. Pick up a parcel with E and take it to the marina office by any route or mode of travel. Hand it over on foot with E for $150. No timer or inventory management. Cancel from the objective panel to return to the initial offer. Cash and the completion are session-only. Spending and repeatable vehicle jobs are future work.

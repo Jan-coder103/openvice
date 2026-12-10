@@ -125,9 +125,36 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
       searchMarkers[0].style.setProperty('--marker-scale', String(markerScale));
       for(const m of searchMarkers)m.style.translate=`${x*100}% ${z*100}%`;
     }
-    caption.textContent=mapCaption+(point?' · Blue ring: last seen':'');
+    captionUpdate();
   }
   const mapCaption=caption.textContent;
+  let missionName='';
+  let missionMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
+  function captionUpdate() {
+    caption.textContent=mapCaption+(searchPoint?' · Blue ring: last seen':'')+
+      (missionName?' · Purple diamond: '+missionName:'');
+  }
+  let missionPoint: Point | null = null;
+  function setMissionPoint(point:Point|null,name='') {
+    if (point===missionPoint && name===missionName) return;
+    missionName=name;
+    missionPoint=point;
+    if (!missionMarkers && point) {
+      missionMarkers=[document.createElement('span'),document.createElement('span')];
+      for(const m of missionMarkers){m.className='game-minimap__mission';m.setAttribute('aria-hidden','true');}
+      layer.insertBefore(missionMarkers[0],marker);
+      largeMap.insertBefore(missionMarkers[1],largeMarker);
+    }
+    if (missionMarkers) {
+      for(const m of missionMarkers)m.hidden=point===null;
+      if(point){
+        const {x,z}=projectToMinimap(point,bounds);
+        missionMarkers[0].style.setProperty('--marker-scale', String(markerScale));
+        for(const m of missionMarkers)m.style.translate=`${x*100}% ${z*100}%`;
+      }
+    }
+    captionUpdate();
+  }
   dialog.append(heading, caption, largeMap);
 
   const shell = document.createElement('div');
@@ -160,6 +187,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     markerScale=1/scale;
     marker.style.setProperty('--marker-scale', String(markerScale));
     searchMarkers?.[0].style.setProperty('--marker-scale', String(markerScale));
+    missionMarkers?.[0].style.setProperty('--marker-scale', String(markerScale));
     map.dataset.yaw = String(yaw);
     map.dataset.mode = driving ? 'driving' : 'walking';
     map.setAttribute('aria-label', `${driving ? 'Heading-up' : 'North-up'} island minimap; yellow dot is your position.`);
@@ -168,7 +196,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   };
   update(initialPosition);
   host.append(shell, dialog);
-  return { update, setSearchPoint, isOpen: () => dialog.open, dispose() {
+  return { update, setSearchPoint, setMissionPoint, isOpen: () => dialog.open, dispose() {
     window.removeEventListener('keydown', toggle);
     close.removeEventListener('click', dismiss);
     trigger.removeEventListener('click', open);

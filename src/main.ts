@@ -1,3 +1,6 @@
+import { createDeliveries } from './gameplay/deliveries.ts';
+import { createDeliveryView } from './ui/delivery.ts';
+import { ISLAND_DELIVERIES } from './world/deliveries.ts';
 import { createWallet } from './gameplay/wallet.ts';
 import { createWalletView } from './ui/wallet.ts';
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
@@ -140,6 +143,8 @@ async function start(): Promise<void> {
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
   } else if (inspectionStart === 'pedestrians') {
     playerSpawn = { x: 7, y: ISLAND_SPAWN.y, z: sampleIsland(7).spine + 14 };
+  } else if (inspectionStart === 'delivery' && query.get('missions') === '1') {
+    playerSpawn = { ...ISLAND_DELIVERIES[0]!.pickup, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'crossing') {
     const x = 218;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).spine - 16 };
@@ -190,6 +195,7 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      deliveries: economyEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -573,6 +579,9 @@ async function start(): Promise<void> {
     const wallet = economyEnabled ? createWallet() : null;
     const walletView = wallet ? createWalletView(host) : null;
     if (wallet && walletView) walletView.update(wallet.snapshot());
+    const deliveries = wallet ? createDeliveries(ISLAND_DELIVERIES,wallet.credit) : null;
+    let cancelDelivery = false;
+    const deliveryView = deliveries ? createDeliveryView(host,()=>{ cancelDelivery=true; }) : null;
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
@@ -676,6 +685,13 @@ async function start(): Promise<void> {
     const flightReady = (x: number, z: number, radius: number) => streaming.isReady(tilesIn(around({ x, z }, radius)));
     function canBoardOnFoot(): boolean {
       return !seated() && player.getSnapshot().locomotion === 'walking';
+    }
+    function nearbyDelivery(position: PhysicsPose['position']) {
+      if (!deliveries || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
+      const nearby=deliveries.nearby(position);
+      if (!nearby || !flightReady(nearby.stop.x,nearby.stop.z,.4) ||
+        physics.traceSight(position,{ ...nearby.stop,y:position.y },[player.physicsBody()])) return null;
+      return nearby;
     }
     function tryTakeover(explicit: boolean): boolean {
       if (!traffic || !residents || !canBoardOnFoot()) return false;
@@ -1020,8 +1036,12 @@ async function start(): Promise<void> {
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
-      if (input.takeInteract() && !overview && profileMode !== 'benchmark')
-        observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+      if (cancelDelivery) { deliveries?.cancel(); cancelDelivery=false; }
+      if (input.takeInteract() && !overview && profileMode !== 'benchmark') {
+        const point = getPlayerPose().position;
+        if (!(nearbyDelivery(point) && deliveries?.interact(point)))
+          observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+      }
       if(police){
         const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
           (mounted ? driven.get(mounted.site.id)?.body : undefined) ??
@@ -1108,6 +1128,7 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
+        deliveries: deliveries?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
@@ -1135,7 +1156,9 @@ async function start(): Promise<void> {
       const takeover = canBoardOnFoot() ? traffic?.takeoverCandidates(pose.position)[0] : null;
       const takeoverTaxi = !takeover && taxiAction && canBoardOnFoot() ? traffic?.takeoverCandidates(pose.position,true)[0] : null;
       if (takeoverDenied !== takeover?.id && takeoverDenied !== takeoverTaxi?.id) takeoverDenied=null;
-      const message = taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
+      const delivery = nearbyDelivery(pose.position);
+      const message = delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+        : taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
         : traffic?.taxiExitPending() ? 'Taxi · Finding a safe stop' : 'Taxi passenger · E to request a stop'
         : flight.hint(pose.position, canBoardOnFoot(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
         : 'WASD · Boat · S reverse thrust · E dock/swim'
@@ -1221,6 +1244,12 @@ async function start(): Promise<void> {
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
       if (wallet && walletView) walletView.update(wallet.snapshot());
+      if (deliveries) {
+        const objective=deliveries.objective();
+        deliveryView?.update(objective);
+        minimap?.setMissionPoint(objective?.stop ?? null, objective?.stop.name);
+        scene.setDeliveryMarker(objective && flightReady(objective.stop.x,objective.stop.z,.4) ? objective.stop : null);
+      }
     };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
@@ -1296,6 +1325,7 @@ async function start(): Promise<void> {
         debug.dispose();
         healthView?.dispose();
         walletView?.dispose();
+        deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
         input.dispose();

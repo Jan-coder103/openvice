@@ -58,6 +58,25 @@ for (const failure of ['http', 'unapproved']) {
   });
 }
 
+test('main startup reports an unavailable physics binary', async ({ page }) => {
+  await page.route('**/assets/rapier_wasm3d_bg-*.wasm', route => route.abort());
+  await page.goto('/?backend=webgl2');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('#status')).toContainText('Startup failed.');
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('#world-view canvas')).toHaveCount(0);
+});
+
+test('physics binary initializes without a streaming MIME type', async ({ page }, testInfo) => {
+  await page.route('**/assets/rapier_wasm3d_bg-*.wasm', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ status: response.status(), contentType: 'application/octet-stream', body: await response.body() });
+  });
+  await page.goto('/?backend=webgl2');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
+  await requireMainScene(page, testInfo);
+});
+
 test('unavailable GPU reports probe failure while startup remains ready', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

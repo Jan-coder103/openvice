@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import { checkAssets } from './scripts/check-assets.mjs';
+import { externalRapierWasm } from './scripts/external-rapier-wasm.mjs';
 
 let publicDir;
 export default defineConfig({
-  plugins: [{
+  plugins: [externalRapierWasm(), {
     name: 'reviewed-public-assets',
     apply: 'build',
     configResolved(config) {

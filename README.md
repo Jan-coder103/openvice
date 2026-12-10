@@ -21,9 +21,9 @@ npm audit           # current registry advisories for the complete dependency tr
 npm run preview     # serve the production build locally after building
 ```
 
-Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
+Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Production output is in ignored `dist/`; deploy all of it over HTTP(S), including the hashed WebAssembly file. Serving `.wasm` as `application/wasm` enables streaming compilation; Rapier falls back to ordinary compilation if the server uses another MIME type.
 
-Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, the authored island and an elevated north-up walking camera. The simulation runs at a fixed 60 Hz independently of rendering. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, the authored island and an elevated north-up walking camera. The simulation runs at a fixed 60 Hz independently of rendering. Production builds load Rapier's WebAssembly separately after verifying that it matches the binary embedded in the pinned compatibility package; development retains the package's original embedded path. The model files are supplied by Polyfork; see model credits and licensing below.
 
 ## CI and browser smoke checks (F003)
 

@@ -179,6 +179,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
+| scripts/external-rapier-wasm.mjs | Externalizes verified physics binary |
+| tests/external-rapier-wasm.test.mjs | Verifies physics binary extraction |
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |

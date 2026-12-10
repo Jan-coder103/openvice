@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
@@ -74,10 +74,10 @@ export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], f
 
 export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade']) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
-  type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number };
+  type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number };
   type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
-    new Vector3(...pose.position), new Quaternion(0, Math.sin(pose.yaw / 2), 0, Math.cos(pose.yaw / 2)),
+    new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(0, pose.yaw, pose.lean ?? 0, 'YXZ')),
     new Vector3(1, 1, 1));
   const assets = new Map<SceneryModel, Cache>();
   const entries = new Map<string, Entry>();
@@ -99,7 +99,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     instance.visible = !placement.optional || optionalVisible;
     const transform = entry.transform ?? placement;
     instance.position.set(...transform.position);
-    instance.rotation.y = transform.yaw;
+    instance.rotation.set(0, transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
     instance.scale.set(...placement.scale);
     for (const part of parts) {
       // Even count-one meshes own removable instance resources; identical
@@ -145,6 +145,18 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         const bytes = await response.arrayBuffer();
         if (abort.signal.aborted) return;
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
+        // Original vehicles face -Z; gameplay vehicle poses face +Z.
+        if (model === 'codex-sport-motorbike') scene.rotateY(Math.PI);
+        // Original lens colors must not imply three simultaneous active lamps.
+        if (model === 'traffic-light-5e5ae6') scene.traverse(object => {
+          const mesh = object as Mesh;
+          if (!mesh.isMesh) return;
+          const positions = mesh.geometry.getAttribute('position'), colors = mesh.geometry.getAttribute('color');
+          if (!colors) return;
+          for (let i=0;i<positions.count;i++) if (Math.abs(positions.getX(i))<.121 &&
+            positions.getY(i)>2.17 && positions.getY(i)<3.05 && positions.getZ(i)>.138 && positions.getZ(i)<.153)
+            colors.setXYZ(i,.008,.012,.014);
+        });
         const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');
@@ -198,12 +210,12 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       const entry = entries.get(id);
       if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:') && !id.startsWith('air:') && !id.startsWith('police:')) return;
       const before = entry.transform;
-      const unmoved = before && before.yaw === transform.yaw && before.position.every((n, i) => n === transform.position[i]);
+      const unmoved = before && before.yaw === transform.yaw && before.lean === transform.lean && before.position.every((n, i) => n === transform.position[i]);
       if (unmoved && before.spin === transform.spin) return;
       entry.transform = transform;
       if (entry.instance) {
         entry.instance.position.set(...transform.position);
-        entry.instance.rotation.y = transform.yaw;
+        entry.instance.rotation.set(0, transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
         rotateParts(entry, entry.transform?.spin ?? 0);
       }
       const pieces = fallbacks.get(id);

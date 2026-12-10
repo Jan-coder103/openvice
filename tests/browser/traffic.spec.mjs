@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 for(const missing of [false,true]) test(`F035/F036 local traffic ${missing?'keeps moving with fallback art':'crosses tiles and despawns offscreen'}`,async({page})=>{
- test.setTimeout(120000);
+ test.setTimeout(360000);
  await page.setViewportSize({width:1000,height:680});
  if(missing) await page.route(/(?:family-minivan-924de0|suburban-pickup-truck-d15ea2|boxy-delivery-van-a3ceae)\.glb$/,route=>route.abort());
  const errors=[];
@@ -31,19 +31,22 @@ for(const missing of [false,true]) test(`F035/F036 local traffic ${missing?'keep
 
  const seen=new Map();
  let crossing;
+ let peakTraffic=0;
  let state;
  for(let i=0;i<130;i++){
   await advance(1,[],1000/8);
   state=await read();
-  expect(state.traffic.live.length).toBeLessThanOrEqual(4);
+  peakTraffic=Math.max(peakTraffic,state.traffic.live.length);
+  expect(state.traffic.live.length).toBeLessThanOrEqual(state.traffic.limit);
   for(const car of state.traffic.live){
    const {x,z}=car.pose.position, tile=`${Math.floor(x/20)},${Math.floor(z/20)}`;
    const first=seen.get(car.id);
    if(!first){seen.set(car.id,{tile,progress:car.progress});continue;}
    if(first.tile!==tile && car.progress-first.progress>14) crossing=car;
   }
-  if(crossing && (missing ? state.scenery.fallbackPieces>0 : state.scenery.placed.some(id=>id.startsWith('traffic:')))) break;
+  if(peakTraffic>4 && crossing && (missing ? state.scenery.fallbackPieces>0 : state.scenery.placed.some(id=>id.startsWith('traffic:')))) break;
  }
+ expect(peakTraffic).toBeGreaterThan(4);
  expect(crossing).toBeTruthy();
  const {x,z}=crossing.pose.position;
  const owner=state.streaming.tiles.find(tile=>tile.id.endsWith(`:${Math.floor(x/20)},${Math.floor(z/20)}`));

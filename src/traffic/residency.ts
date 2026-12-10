@@ -1,3 +1,4 @@
+import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
 import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
 import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen } from './junctions.ts';
@@ -5,7 +6,7 @@ import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts
 import { createTaxiRide, isTaxiStopped, canStopTaxiAt, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
 import { LAND_CARS } from '../world/parking.ts';
-import { surfaceAt } from '../world/island.ts';
+import { surfaceAt, sampleIsland } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { PhysicsSimulation, PhysicsBody } from '../physics/index';
 import type { MainScene } from '../rendering/index';
@@ -22,6 +23,15 @@ let candidates: ReturnType<typeof createTrafficCandidates> | undefined;
 let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
+export function getSignalInspection() {
+  const plans = plansForIsland(), fixture = getJunctionInspection()!;
+  const side = [...plans.values()].find(p => p.gates.some(g => g.id === fixture.gate.id &&
+    signalMovement(sampleLane(p.lane,g.enter-3.4).dx,sampleLane(p.lane,g.enter-3.4).dz) === 'side'))!;
+  const gate = side.gates.find(g => g.id === fixture.gate.id)!;
+  const progress = gate.enter-16, p = sampleLane(side.lane,progress);
+  return { player: {x:295,z:sampleIsland(295).spine},
+    candidates: [...fixture.candidates,{lane:side.lane,progress,...p,variant:2}] };
+}
 export function getTaxiInspection() {
   plansForIsland();
   const lane = lanes!.lanes.find(lane => lane.id === 'south:west')!;
@@ -48,12 +58,17 @@ export function createLocalTraffic(
   inspection = false,
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
   takeoverInspection = false,
+  signalsEnabled = false,
+  signalInspection = false,
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
-  const select = candidates, plans = plansForIsland(), control = createJunctionControl();
+  const select = candidates, plans = plansForIsland();
+  const signals = signalsEnabled ? createSignalControl() : null;
+  const heads = signals ? createSignalHeads(lanes!,plans) : [];
+  const control = createJunctionControl(a => signals?.allows(a.gate.id,a.movement ?? 'main') ?? true);
   const turns = [...plans.values()].filter(plan=>plan.turn);
   const taxiInspection = taxiMode === 'inspection';
-  let initial = takeoverInspection ? [getTakeoverInspection().candidate]
+  let initial = signalInspection ? [...getSignalInspection().candidates] : takeoverInspection ? [getTakeoverInspection().candidate]
     : taxiInspection ? [getTaxiInspection().candidate]
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
@@ -156,6 +171,9 @@ export function createLocalTraffic(
 
   return {
     footprint: FOOTPRINT,
+    signalVisuals(player: Point, view: Bounds) {
+      return heads.filter(head => signalIsRelevant(head,player,view)).map(head => ({...head,color:signals!.color(head.junction,head.movement)}));
+    },
     takeoverCandidates(player: PhysicsPose['position'], allowTaxi = false) {
       return [...actors.values()].flatMap(actor=>{
         const candidate = eligibleForTakeover(actor,player,allowTaxi);
@@ -181,7 +199,7 @@ export function createLocalTraffic(
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
         if (!actor.taxi?.hasPassenger() && isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
       }
-      if (inspection || taxiInspection || takeoverInspection) {
+      if (inspection || taxiInspection || takeoverInspection || signalInspection) {
         warming=initial;
         for(const site of initial) if(ready(site)&&clear(site,blockers,takeoverInspection)) { spawn(site); initial=initial.filter(p=>p!==site); }
         warming=initial;
@@ -218,6 +236,7 @@ export function createLocalTraffic(
         for (const actor of actors.values()) physics.setDrivingVelocity(actor.body,{vx:0,vz:0,yawRate:0});
         return;
       }
+      signals?.step(dt,new Set(control.snapshot().owners.map(o=>o.id)));
       const poses = [...actors.values()].map(actor=>({actor,pose:physics.getPose(actor.body)}));
       const active=new Map<string,number>(), requests:JunctionApproach[]=[];
       const inputs=poses.map(({actor,pose})=>{
@@ -238,7 +257,9 @@ export function createLocalTraffic(
             return lateral>1.1+o.halfWidth || ahead<=0 || ahead>Math.max(0,gate.enter-actor.progress+1);
           });
           actor.exitOpen=junctionExitIsOpen(actor.site.lane,gate,obstacles);
-          if(headOfLine)requests.push({actor:actor.id,serial:actor.serial,gate,progress:actor.progress,exitOpen:actor.exitOpen});
+          if(headOfLine)requests.push({actor:actor.id,serial:actor.serial,gate,progress:actor.progress,exitOpen:actor.exitOpen,
+            ...(signals && SIGNAL_JUNCTIONS.some(id=>id===gate.id) ? {commitDistance:3.4} : {}),
+            movement:signalMovement(sampleLane(actor.site.lane,gate.enter-3.4).dx,sampleLane(actor.site.lane,gate.enter-3.4).dz)});
         }else actor.exitOpen=undefined;
         return {actor,pose,plan,gate,obstacles};
       });
@@ -314,12 +335,13 @@ export function createLocalTraffic(
         halfExtents: { x: actor.halfWidth, y: actor.halfHeight, z: actor.halfLength } }));
     },
     snapshot() {
-      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
+      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), signals:signals?.snapshot() ?? [], live:[...actors.values()].map(actor=>({
         id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress,
-        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen, taxi:actor.taxi?.snapshot(),
+        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
+        signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };
     },
-    dispose() { for (const actor of actors.values()) release(actor); warming = []; },
+    dispose() { for (const actor of actors.values()) release(actor); warming = []; control.step([],new Map(),0); },
   };
 }

@@ -85,5 +85,6 @@ function run(fps){
 }
 
 test('F036 real Rapier traffic keeps fixed-step parity, bounded residency and cleanup',()=>{
+ assert(TRAFFIC_CAP>4, 'F069 must allow more traffic than the original cap');
  assert.deepEqual(run(30),run(60));
 });

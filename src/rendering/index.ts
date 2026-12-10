@@ -1,3 +1,5 @@
+import { createSignalArt } from './signals.ts';
+import type { SignalVisual } from '../traffic/signals';
 import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
@@ -104,6 +106,7 @@ const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, 
 interface PlayerGait {
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
+  readonly riding?: { readonly lean: number };
   readonly weapon?: CombatSlot; readonly weaponVisuals?: CombatVisuals;
 }
 
@@ -115,6 +118,7 @@ export interface MainSceneSnapshot {
   readonly pixelRatio: number;
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
+  readonly signalArt: ReturnType<ReturnType<typeof createSignalArt>['snapshot']> | null;
   readonly materialTextureBytes: number;
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
@@ -168,11 +172,12 @@ export interface MainScene {
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
-  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number): void;
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
+  setTrafficSignals(heads: readonly SignalVisual[]): void;
   vehicleHitboxesEnabled(): boolean;
   shadowsEnabled(): boolean;
   /** Ground whose casters can shade the visible ground, or null without a shadow pass. */
@@ -198,7 +203,7 @@ export async function createMainScene(
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
+    readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -210,6 +215,7 @@ export async function createMainScene(
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const vehicleDamage = createVehicleDamageLayer(scene);
+  const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const background = new Color(warm ? '#268d9b' : '#218c9e');
@@ -494,6 +500,7 @@ export async function createMainScene(
     vehicleDamage.dispose();
     combatArt?.dispose();
     policeArt?.dispose();
+    signalArt?.dispose();
     airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
@@ -559,26 +566,27 @@ export async function createMainScene(
       if (player && playerPose) {
         const handoff = gait.transfer;
         playerTransfer = handoff ?? null;
-        playerVisible = (walkerVisible || handoff !== undefined) && !overviewMesh;
+        playerVisible = (walkerVisible || gait.riding !== undefined || handoff !== undefined) && !overviewMesh;
         playerMotion = handoff ? 'idle' : gait.motion;
         playerSwimming = gait.swimming ?? false;
         playerYaw = handoff?.yaw ?? gait.yaw;
         const avatarSwimming = !handoff && playerSwimming;
+        const riding = !handoff ? gait.riding : undefined;
         const { position } = playerPose;
         const halfHeight = options.player!.halfExtents.y;
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
-        const footY = handoff?.y ?? (avatarSwimming ? position.y - .1 : position.y - halfHeight);
+        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight);
         playerRig?.setVisible(playerVisible);
         playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
           motion: avatarSwimming ? 'idle' : playerMotion, footY });
         // The visible fallback follows the animation; F3 still follows the
         // actual capsule only, never a seated or presentation-only figure.
         const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
-        const scaleY = 1 - .34 * (fallbackPose?.bend ?? 0);
+        const scaleY = riding ? .68 : 1 - .34 * (fallbackPose?.bend ?? 0);
         player.scale.set(1, scaleY, 1);
         player.rotation.set(avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
-          avatarSwimming || handoff ? playerYaw : 0, 0, 'YXZ');
-        player.position.set(x, handoff ? footY + halfHeight * scaleY : position.y, z);
+          avatarSwimming || handoff || riding ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
+        player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y, z);
         player.visible = playerVisible && playerRig?.state() !== 'ready';
         playerAnchor.visible = walkerVisible && !overviewMesh;
         playerAnchor.position.set(position.x, position.y, position.z);
@@ -598,6 +606,7 @@ export async function createMainScene(
     renderFrame();
     return {
       setPoliceVisuals: art=>policeArt?.update(art),
+      setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
       updateDayNight(milliseconds) {
         if (!cycle || disposed) return;
@@ -676,9 +685,9 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      moveVehicle(id, position, yaw, spin) {
+      moveVehicle(id, position, yaw, spin, lean) {
         if (disposed) return;
-        scenery?.moveVehicle(id, { position, yaw, ...(spin === undefined ? {} : { spin }) });
+        scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }), ...(spin === undefined ? {} : { spin }) });
         const roof = taxiRoofSigns.get(id);
         if (roof) {
           roof.sign.position.set(position[0],position[1] + roof.height,position[2]);
@@ -771,7 +780,7 @@ export async function createMainScene(
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
-        gpuBytes: renderer.info.memory.total, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
+        gpuBytes: renderer.info.memory.total, signalArt: signalArt?.snapshot() ?? null, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',

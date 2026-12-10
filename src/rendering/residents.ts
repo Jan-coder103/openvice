@@ -20,7 +20,7 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
-  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
+  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
     lastTime?:number; pose?:VisualPose; transferBones?: Partial<Record<TransferBone, Bone>>;
     unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
@@ -168,7 +168,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
     actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift,
       pose.z - Math.cos(pose.yaw) * offset);
-    actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, 0, 'YXZ');
+    actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');
     if(!actor.mixer||!art)return;
     // Restore the clip pose before each sample, including interrupted overlays.
     // Repeated renders at the same timestamp therefore cannot accumulate bone rotations.
@@ -186,6 +186,15 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     actor.lastTime=pose.seconds;
     if(reaction)applyReaction(actor,reaction);
     else if(pose.transfer)applyTransfer(actor,pose.transfer);
+    else if(pose.riding){
+      const turn=overlay(actor);
+      turn('Spine',X,.28); turn('Spine1',X,.18);
+      turn('LeftUpLeg',X,-1.05); turn('RightUpLeg',X,-1.05);
+      turn('LeftUpLeg',Z,-.18); turn('RightUpLeg',Z,.18);
+      turn('LeftLeg',X,1.35); turn('RightLeg',X,1.35);
+      turn('LeftArm',X,-.85); turn('RightArm',X,-.85);
+      turn('LeftForeArm',Y,-.4); turn('RightForeArm',Y,.4);
+    }
   }
 
   async function load(){

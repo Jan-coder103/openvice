@@ -10,7 +10,10 @@ export const LAND_CARS = [
   { id: 'pickup', medium: 'land', model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6], seats },
   { id: 'delivery-van', medium: 'land', model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6], seats },
 ] as const satisfies readonly VehicleDefinition<'land'>[];
-type Car = typeof LAND_CARS[number];
+/** F043 uses its own handling; it never enters the ordinary traffic catalog. */
+export const SPORT_BIKE = { id: 'sport-bike', medium: 'land', model: 'codex-sport-motorbike',
+  size: [.97, 1.38, 2.10], seats: [{ id: 'driver', role: 'driver' }] } as const satisfies VehicleDefinition<'land'>;
+type Car = typeof LAND_CARS[number] | typeof SPORT_BIKE;
 export type ParkingModel = Car['model'];
 type Point = { readonly x: number; readonly z: number };
 export interface ParkingSite {
@@ -48,9 +51,10 @@ export function createParkingPlan(seed: string) {
   const plants = createVegetationPlanner(seed);
   const scenery = createSceneryPlan(seed);
   const sites: ParkingSite[] = [];
-  for (const [region, anchor] of [-333,-294,-79,83,195,216,240,266,300,326].entries()) {
-    const definition = LAND_CARS[region % LAND_CARS.length]!;
-    const [width, , length] = definition.size.map(d => d * scale);
+  for (const [region, anchor] of [-333,-294,-79,83,195,216,240,266,300,326,316].entries()) {
+    const definition = region === 10 ? SPORT_BIKE : LAND_CARS[region % LAND_CARS.length]!;
+    const siteScale = region === 10 ? 1 : scale;
+    const [width, , length] = definition.size.map(d => d * siteScale);
     const halfWidth = width! / 2, halfLength = length! / 2;
     search: for (const offset of [0,-2,2,-4,4,-6,6,-8,8,10,-10]) {
       const x = anchor + offset;
@@ -81,8 +85,8 @@ export function createParkingPlan(seed: string) {
               || sites.some(site => overlaps(site.bounds, buffer))
               || plants(sample).some(plant => overlaps(plant.clearance, buffer))
               || scenery.inTile(sample).some(item => overlaps(item.bounds, buffer))) continue;
-            const pose: VehiclePose = { position: [x, bodyY, z], yaw: side < 0 ? yaw + Math.PI : yaw };
-            sites.push({ id: `parked:${region + 1}`, definition, pose, scale, pad,
+            const pose: VehiclePose = { position: [x, bodyY, z], yaw: (side < 0 ? yaw + Math.PI : yaw) + (region === 10 ? Math.PI : 0) };
+            sites.push({ id: `parked:${region + 1}`, definition, pose, scale: siteScale, pad,
               body: rectangle(x,z,yaw,halfWidth,halfLength), bounds, approach });
             break search;
           }

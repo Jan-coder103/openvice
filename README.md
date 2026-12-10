@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-The island is playable on foot, swimming, in vacant parked cars and by boat, with local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
+The island is playable on foot, swimming, in cars, on a sport motorcycle, by boat and aircraft, with taxis, local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
 
 ## Local development
 
@@ -21,9 +21,9 @@ npm audit           # current registry advisories for the complete dependency tr
 npm run preview     # serve the production build locally after building
 ```
 
-Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Vite needs no custom configuration for this bootstrap; production output is in ignored `dist/`. Deployments should serve those files over HTTP(S).
+Individual commands: `npm run typecheck`, `npm test`, `npm run build`. Commit the lockfile with dependency changes and use `npm ci` for repeatable installs. Dependencies use exact versions. Production output is in ignored `dist/`; deploy all of it over HTTP(S), including the hashed WebAssembly file. Serving `.wasm` as `application/wasm` enables streaming compilation; Rapier falls back to ordinary compilation if the server uses another MIME type.
 
-Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, the authored island and an elevated north-up walking camera. The simulation runs at a fixed 60 Hz independently of rendering. Rapier embeds its WASM, producing a large bundle currently tracked in P-011. The model files are supplied by Polyfork; see model credits and licensing below.
+Normal startup creates a WebGPURenderer main scene with automatic WebGL 2 fallback, the authored island and an elevated north-up walking camera. The simulation runs at a fixed 60 Hz independently of rendering. Production builds load Rapier's WebAssembly separately after verifying that it matches the binary embedded in the pinned compatibility package; development retains the package's original embedded path. The model files are supplied by Polyfork; see model credits and licensing below.
 
 ## CI and browser smoke checks (F003)
 
@@ -57,6 +57,16 @@ Use WASD to walk or hold either **Shift** to sprint. The player uses the same an
 ## Street detail and parked vehicles (F023–F025)
 
 The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan, or add `&car=parked:8` to inspect the pickup approach. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting. Hard crashes leave visible wear; serious damage produces smoke and reduces engine power until the car cannot accelerate. Braking and safe exit still work. Damage stays with a resident car across entry/exit and resets when an ordinary distant car respawns.
+
+## Traffic signals (F068)
+
+The boulevard crossings near x=218 and x=301 have working traffic lights and white stop lines. NPC traffic waits for green and room beyond the junction. Green permits entry when the existing reservation is available; cars already committed continue through amber/red. An all-red interval holds until they clear. Other junctions keep their existing priority rules. The signals remain visible at every quality tier, with a simple lit fallback if the model fails to load. They do not add fines or change player or police controls.
+
+Inspect the same island at `/?inspect=1&start=signals&backend=webgl2`. Three actual cars demonstrate side-road passage, boulevard waiting and release. `/?inspect=1&start=junction&signals=1&backend=webgl2` retains the player-blocked exit fixture with signals enabled. Legacy inspections omit signals unless requested; ordinary play enables them. Audio and increased traffic density remain separate features.
+
+## Sport motorcycle (F043)
+
+One original sport bike is parked beside the northern local road near x=316, z=-193. Inspect the same island at `/?inspect=1&start=motorcycle`. Walk within reach and press **E** to mount. **W** accelerates, **S** brakes then backs slowly, and **A/D** steers. The bike responds faster than cars, limits turning at speed and visually banks into corners. The rider remains visible. Slow down before **E** to dismount onto supported clear ground; reentry keeps the same bike and damage. Missing bike or rider art uses visible fallbacks. This first arcade pass has no wheel animation, wheelies or rider ejection.
 
 ## Fishing boat (F031)
 
@@ -143,6 +153,10 @@ npm run check:assets  # validate all managed public assets and shipping evidence
 ```
 
 The Vite build plugin runs this check before public files are copied, so both `npm run build` and direct `vite build` reject unregistered files, changed hashes, unapproved metadata, missing model files, credits/evidence and public symlinks. `npm run check` and CI include it through the build. New files need individual review and registration; instructions are in [asset-licenses/README.md](asset-licenses/README.md). Existing D-033 approval retains its evidence limitations, including the eight models without embedded notices. Automated validation checks approval records and file identity; it does not establish new legal permission.
+
+## Audio catalog (F055 pending)
+
+The owner supplied 17 Freesound recordings and confirmed each was checked as **CC0 1.0**. They are sorted under [`public/audio/`](public/audio/) and indexed with hashes and media metadata in [`manifest.json`](public/audio/manifest.json). The review basis and per-file inventory are recorded in [the audio intake note](asset-licenses/2026-12-10-freesound-audio.md). Individual Freesound page URLs were not included with the drop. The files are cataloged for future use; playback and runtime loading remain pending in F055.
 
 ## Source boundaries
 

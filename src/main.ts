@@ -1,11 +1,13 @@
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
+import { createAudioSession } from './audio/index.ts';
+import type { AudioSession } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createHealthView } from './ui/health.ts';
 import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
 import { createCombatInput } from './input/combat.ts';
 import { createCombatView } from './ui/combat.ts';
-import { chooseDayNight } from './rendering/day-night.ts';
+import { chooseDayNight, sampleDayNight } from './rendering/day-night.ts';
 import { createWildlife, WILDLIFE_START } from './wildlife/index';
 import { createVehicleTransfer } from './vehicles/transfer';
 import type { TransferPoint, TransferVehicle } from './vehicles/transfer';
@@ -22,12 +24,12 @@ import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
-import { createLocalTraffic, getJunctionInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
+import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
-import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading } from './rendering/index';
+import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import { createDebugOverlay } from './debug/index';
@@ -35,7 +37,7 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
 import { createParkingPlan } from './world/parking';
@@ -43,6 +45,7 @@ import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
 import { initialDrivingState, stepDriving } from './vehicles/driving';
+import { stepMotorcycle, motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { stepBoating } from './vehicles/boating';
@@ -52,6 +55,7 @@ import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
 import { createQualityView, qualityLabel } from './ui/quality';
+import { createAudioControls } from './ui/audio';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -75,7 +79,7 @@ async function start(): Promise<void> {
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
-  const previewCar = query.get('inspect') === '1' ? query.get('car') ?? 'parked:6' : 'parked:6';
+  const previewCar = query.get('inspect') === '1' ? query.get('car') ?? (inspectionStart === 'motorcycle' ? 'parked:11' : 'parked:6') : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
   const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
@@ -100,7 +104,8 @@ async function start(): Promise<void> {
     }),
   }] : [];
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
-  const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
+  const signalInspection = inspectionStart === 'signals';
+  const junctionInspection = signalInspection ? getSignalInspection() : inspectionStart === 'junction' ? getJunctionInspection() : null;
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
@@ -139,7 +144,7 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'props' && parkingPreview) {
     const p=parkingPreview.pose;
     playerSpawn={x:p.position[0]+Math.cos(p.yaw)*2,y:ISLAND_SPAWN.y,z:p.position[2]-Math.sin(p.yaw)*2};
-  } else if (inspectionStart === 'parking' && parkingPreview) {
+  } else if ((inspectionStart === 'parking' || inspectionStart === 'motorcycle') && parkingPreview) {
     playerSpawn = { ...parkingPreview.approach, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'wildlife') {
     playerSpawn = { ...WILDLIFE_START, y: ISLAND_SPAWN.y };
@@ -165,6 +170,7 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection);
+  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
@@ -178,7 +184,8 @@ async function start(): Promise<void> {
   const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -247,7 +254,7 @@ async function start(): Promise<void> {
     }) : null;
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
-      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection) : null;
+      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
@@ -291,7 +298,7 @@ async function start(): Promise<void> {
     }
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350 })[site.definition.id];
+    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -836,10 +843,15 @@ async function start(): Promise<void> {
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
     let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
+    let audio: AudioSession | null = null;
+    let audioControls: ReturnType<typeof createAudioControls> | null = null;
+    let doorCloseAtStep = 0, engineStartAtStep = 0;
+    let collisionSoundCooldown = 0, ambienceRefresh = 0;
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
       if (mode === 'boat') y = boatPose().position.y + .53;
+      else if (mode === 'road' && mounted?.site.definition.id === 'sport-bike') y -= .22;
       else if (mode === 'road' || mode === 'air') y += .18;
       else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
       return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
@@ -847,11 +859,24 @@ async function start(): Promise<void> {
     function animationTime(alpha = 0) { return Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS; }
     function observeSeatChange(action: () => void): void {
       const old = seatMode();
+      const previousVehicle = mounted?.site.definition.id;
       const before = transferPoint(getPlayerPose());
       action();
       const mode = seatMode();
       const kind = mode ?? old;
       if (mode !== old && kind) {
+        const step = physics.getSnapshot().steps;
+        doorCloseAtStep = 0;
+        engineStartAtStep = 0;
+        if (mode === 'road' && old === null) {
+          if (mounted?.site.definition.id !== 'sport-bike') {
+            audio?.play('carDoorOpening', .45);
+            doorCloseAtStep = step + 27;
+          }
+          if (mounted) engineStartAtStep = step + 43;
+        } else if (mode === null && old === 'road' && previousVehicle !== 'sport-bike') {
+          audio?.play('carDoorOpening', .45);
+        }
         combatInput?.clear();
         if (!mode) {
           const { position } = player.getPose();
@@ -877,7 +902,8 @@ async function start(): Promise<void> {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
         const locked = physics.getSnapshot().steps < (adopted.get(car.site.id)?.unlockStep ?? 0);
-        const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
+        const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
+        const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: locked ? 0 : Number(actions.moveUp), brake: locked ? 1 : Number(actions.moveDown),
           steer: locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning,
@@ -894,6 +920,15 @@ async function start(): Promise<void> {
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       physics.step();
+      const stepped = physics.getSnapshot().steps;
+      if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
+        audio.play('carDoorClosing', .4);
+        doorCloseAtStep = 0;
+      }
+      if (audio && engineStartAtStep > 0 && stepped >= engineStartAtStep) {
+        if (mounted && seatMode() === 'road') audio.play('engineStartup', .42);
+        engineStartAtStep = 0;
+      }
       if(police&&car&&residents){
         const impact=physics.getDrivingImpact(car.body);
         const position=drivenPose(car).position;
@@ -909,6 +944,15 @@ async function start(): Promise<void> {
             healthCooldown=.65;
             healthView?.update(health.snapshot());
           }
+        }
+      }
+      collisionSoundCooldown = Math.max(0, collisionSoundCooldown - PHYSICS_STEP_SECONDS);
+      if (audio && collisionSoundCooldown === 0) {
+        const collisionBody = car?.body ?? (aboard ? boat?.body : undefined);
+        const collisionSpeed = collisionBody ? physics.getDrivingImpact(collisionBody).speed : 0;
+        if (collisionSpeed >= 3.2) {
+          audio.play('collision', .62);
+          collisionSoundCooldown = .55;
         }
       }
       playerMotion = 'idle';
@@ -931,6 +975,10 @@ async function start(): Promise<void> {
             const position=player.getPose().position;
             if(combat.fire(position,ground,trigger.aiming,combatCast)){
               playerYaw=pointerHeading(position,ground)??playerYaw;
+              if (combat.slot() === 'pistol') {
+                audio?.play('gunShot', .58);
+                if (combat.snapshot().last?.blocked) audio?.play('bulletImpact', .42);
+              }
               if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
             }
           }
@@ -973,6 +1021,28 @@ async function start(): Promise<void> {
           traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
         police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
       }
+      if (audio) {
+        const walking = !seated() && player.getSnapshot().locomotion === 'walking'
+          && (playerMotion === 'walk' || playerMotion === 'run');
+        audio.setLoop('footsteps', walking ? 'footsteps' : null, playerMotion === 'run' ? .68 : .52);
+        const response = police?.snapshot();
+        audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);
+        ambienceRefresh -= PHYSICS_STEP_SECONDS;
+        if (ambienceRefresh <= 0) {
+          ambienceRefresh = .5;
+          const position = getPlayerPose().position;
+          const town = position.x >= TOWN.west && position.x <= TOWN.east && surfaceAt(position) !== 'water';
+          const nearbySurfaces = [
+            [18,0],[-18,0],[0,18],[0,-18],[13,13],[13,-13],[-13,13],[-13,-13],
+          ].map(([dx,dz]) => surfaceAt({x:position.x+dx!,z:position.z+dz!}));
+          const coastal = surfaceAt(position) === 'sand' || nearbySurfaces.some(surface => surface === 'sand' || surface === 'water');
+          audio.setLoop('ambience:traffic', town ? 'traffic' : null, .12);
+          audio.setLoop('ambience:waves', coastal ? 'waves' : null, .14);
+          audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
+          const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
+          audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+        }
+      }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
@@ -992,6 +1062,10 @@ async function start(): Promise<void> {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
     const selectAmbient = createAmbientSelector(ambientSites);
+    if (profileMode !== 'benchmark' && !overview) {
+      audio = createAudioSession();
+      audioControls = createAudioControls(host, audio);
+    }
     let nextAmbientUpdate = -Infinity;
     let ambientPosition = getPlayerPose().position;
     let ambientSpeed = 0;
@@ -1033,7 +1107,9 @@ async function start(): Promise<void> {
           ...physics.getDrivingVelocity(boat.body), dockable: canDockBoat(boatPose().position,
             yawOf(boatPose()), physics.getDrivingVelocity(boat.body)) } : null,
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
-          ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position) })),
+          ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
+          kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
+          lean: car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(drivenPose(car))) : 0 })),
         player: { locomotion: seated() ? 'seated' : player.getSnapshot().locomotion, disposed: !seated() && player.getSnapshot().disposed,
           groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
@@ -1084,7 +1160,8 @@ async function start(): Promise<void> {
       for (const car of driven.values()) {
         const carPose = drivenPose(car, timing.alpha);
         const { x,y,z } = carPose.position;
-        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose));
+        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose), undefined,
+          car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0);
       }
       if (boat) {
         const pose = boatPose(timing.alpha);
@@ -1092,6 +1169,8 @@ async function start(): Promise<void> {
       }
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
+      if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,scene.getGroundViewBounds())
+        .filter(head => streaming.isReady(tilesIn(around(head,.4)))));
       if(police){
         scene.setPoliceVisuals(police.render(timing.alpha));
         const state=police.snapshot();
@@ -1124,9 +1203,11 @@ async function start(): Promise<void> {
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
       const direction=resolveAim(pose.position)??playerYaw;
+      const riding = mounted?.site.definition.id === 'sport-bike';
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds, ...(handoff ? { transfer: handoff } : {}),
+        seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
+        ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
@@ -1195,6 +1276,8 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        audioControls?.dispose();
+        audio?.dispose();
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
         document.removeEventListener('visibilitychange', resetQuality);

@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AUDIO_CLIPS, createAudioSession } from '../src/audio/index.ts';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+class FakeVoice {
+  src = '';
+  volume = 1;
+  loop = false;
+  currentTime = 0;
+  preload = 'auto';
+  paused = true;
+  loads = 0;
+  listeners = new Map();
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+  load() { this.loads++; }
+  removeAttribute(name) { if (name === 'src') this.src = ''; }
+  addEventListener(name, callback) {
+    const listeners = this.listeners.get(name) ?? new Set();
+    listeners.add(callback); this.listeners.set(name, listeners);
+  }
+  removeEventListener(name, callback) { this.listeners.get(name)?.delete(callback); }
+  finish() { for (const callback of this.listeners.get('ended') ?? []) callback(); }
+}
+
+function audioFixture() {
+  const voices = [];
+  const session = createAudioSession({ createVoice: () => {
+    const voice = new FakeVoice(); voices.push(voice); return voice;
+  } });
+  return { session, voices };
+}
+
+test('F055 loops are lazy, idempotent and released when stopped', () => {
+  const { session, voices } = audioFixture();
+  session.setLoop('feet', 'footsteps', .5);
+  assert.equal(voices.length, 0, 'media waits for an input gesture');
+  session.unlock();
+  assert.equal(voices.length, 1);
+  assert.equal(voices[0].loop, true);
+  assert.equal(voices[0].src, AUDIO_CLIPS.footsteps);
+  assert.equal(voices[0].volume, .325);
+  session.setLoop('feet', 'footsteps', .8);
+  assert.equal(voices.length, 1, 'same loop updates instead of stacking');
+  assert.equal(voices[0].volume, .52);
+  session.setLoop('feet', null);
+  assert.equal(session.snapshot().activeLoops, 0);
+  assert.equal(voices[0].paused, true);
+  assert.equal(voices[0].src, '');
+  assert.equal(voices[0].loads, 1);
+  session.dispose();
+});
+
+test('F055 one-shots overlap, respect master settings and release on end or dispose', () => {
+  const { session, voices } = audioFixture();
+  session.unlock();
+  session.play('gunShot', .5);
+  session.play('collision', .8);
+  assert.equal(voices.length, 2);
+  assert.equal(voices[0].loop, false);
+  session.setVolume(.2);
+  assert.equal(voices[0].volume, .1);
+  assert.ok(Math.abs(voices[1].volume - .16) < 1e-12);
+  session.setMuted(true);
+  assert.deepEqual(voices.map(voice => voice.volume), [0, 0]);
+  session.setMuted(false);
+  assert.ok(Math.abs(voices[0].volume - .1) < 1e-12);
+  assert.ok(Math.abs(voices[1].volume - .16) < 1e-12);
+  voices[0].finish();
+  assert.equal(session.snapshot().activeOneShots, 1);
+  session.dispose();
+  assert.equal(session.snapshot().activeOneShots, 0);
+  assert.equal(voices[1].paused, true);
+  assert.equal(voices[1].src, '');
+});
+
+test('F055 failed loops back off until another input gesture', async () => {
+  const voices = [];
+  let attempts = 0;
+  const session = createAudioSession({ createVoice: () => {
+    const voice = new FakeVoice();
+    voice.play = () => ++attempts === 1 ? Promise.reject(new Error('media unavailable')) : Promise.resolve();
+    voices.push(voice);
+    return voice;
+  } });
+  session.setLoop('night', 'night', .1);
+  session.unlock();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.snapshot().activeLoops, 0);
+  for (let i = 0; i < 100; i++) session.setLoop('night', 'night', .1);
+  assert.equal(voices.length, 1, 'a failed source does not churn at fixed-step frequency');
+  session.unlock();
+  assert.equal(voices.length, 2);
+  assert.equal(session.snapshot().activeLoops, 1);
+  session.dispose();
+});
+
+test('F055 voice counts stay bounded', () => {
+  const { session, voices } = audioFixture();
+  session.unlock();
+  for (let i = 0; i < 10; i++) session.setLoop(`loop-${i}`, 'siren', .1);
+  for (let i = 0; i < 20; i++) session.play('collision');
+  assert.equal(session.snapshot().activeLoops, 8);
+  assert.equal(session.snapshot().activeOneShots, 12);
+  assert.equal(voices.length, 20);
+  session.dispose();
+  assert.equal(voices.filter(voice => !voice.paused || voice.src !== '').length, 0);
+});
+
+test('F055 runtime cues resolve to reviewed assets and skip the multi-impact clip', async () => {
+  const manifest = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
+  const registered = new Set(manifest.assets.map(asset => `/${asset.path}`));
+  for (const path of Object.values(AUDIO_CLIPS)) assert.ok(registered.has(path), path);
+  assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/effects/impacts/bullet_impacts.wav'), false);
+  assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/ambience/weather/raining_background.wav'), false);
+});

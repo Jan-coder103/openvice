@@ -40,12 +40,17 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
+| src/audio/index.ts | Owns streamed game audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |
 | src/police/wanted.ts | Tracks wanted level timing |
 | src/rendering/police-art.ts | Renders police cone overlays |
 | src/ui/wanted.ts | Presents wanted status indicators |
 | src/ui/wanted.css | Styles wanted status indicators |
+| src/ui/audio.ts | Controls master sound settings |
+| src/ui/audio.css | Styles accessible audio control |
+| tests/audio.test.mjs | Tests audio playback cleanup |
+| tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
 | tests/police.test.mjs | Verifies police response rules |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
 | src/world/index.ts | Manages world tile residency |
@@ -72,6 +77,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/junctions.ts | Plans and gates intersections |
+| src/traffic/signals.ts | Times and places signals |
+| src/rendering/signals.ts | Renders streamed signal indicators |
 | src/traffic/traffic.ts | Plans local traffic motion |
 | src/traffic/residency.ts | Owns active traffic actors |
 | src/world/district.ts | Places stable neighborhood lots |
@@ -104,6 +111,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/plane.ts | Models arcade plane dynamics |
 | src/rendering/airfield.ts | Batches visual airfield markings |
 | src/vehicles/driving.ts | Models arcade driving motion |
+| src/vehicles/motorcycle.ts | Models distinct motorcycle handling |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
 | src/physics/vehicle.ts | Creates planar driving chassis |
@@ -140,6 +148,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/junctions.test.mjs | Verifies junction reservation policy |
+| tests/signals.test.mjs | Verifies signal admission safety |
+| tests/signal-art.test.mjs | Verifies signal visual ownership |
+| tests/browser/signals.spec.mjs | Verifies playable signal behavior |
 | tests/traffic.test.mjs | Verifies local traffic ownership |
 | tests/browser/traffic.spec.mjs | Verifies streamed playable traffic |
 | tests/browser/junctions.spec.mjs | Verifies real queued turns |
@@ -151,6 +162,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/boating.test.mjs | Verifies boating and docking |
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
+| tests/motorcycle.test.mjs | Verifies motorcycle handling ownership |
+| tests/browser/motorcycle.spec.mjs | Verifies playable motorcycle lifecycle |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |
 | tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |
@@ -166,6 +179,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
+| scripts/external-rapier-wasm.mjs | Externalizes verified physics binary |
+| tests/external-rapier-wasm.test.mjs | Verifies physics binary extraction |
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
@@ -211,7 +226,7 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 |---|---|
 | public/models/manifest.json | Inventories reviewed model metadata |
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
-| asset-licenses/README.md | Records model licensing evidence |
+| asset-licenses/README.md | Records asset licensing evidence |
 | asset-licenses/2026-12-09-model-intake.md | Records added model evidence |
 | public/models/vehicles/air/.gitkeep | Preserves aircraft asset directory |
 
@@ -228,3 +243,12 @@ Bulk GLBs are indexed by the model manifest rather than individual file rows.
 | asset-licenses/2026-12-10-codex-models.md | Records original model provenance |
 | tests/original-models.test.mjs | Validates original exported geometry |
 | asset-licenses/previews/codex-models.jpg | Shows reviewed original exports |
+
+## Audio catalog and evidence
+
+| Path | Four-word purpose |
+|---|---|
+| public/audio/manifest.json | Indexes reviewed audio metadata |
+| asset-licenses/2026-12-10-freesound-audio.md | Records audio license evidence |
+
+Bulk audio files are indexed by the audio manifest rather than individual file rows.

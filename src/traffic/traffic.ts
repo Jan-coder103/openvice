@@ -2,7 +2,8 @@ import { sampleLane } from './lanes.ts';
 import type { TrafficLane } from './lanes.ts';
 import type { Point, Bounds } from '../world/island.ts';
 
-export const TRAFFIC_CAP = 4;
+// Keep density bounded while allowing more than the original four local cars.
+export const TRAFFIC_CAP = 6;
 const AREA_SIZE = 80;
 export type TrafficCandidate = {
   readonly lane: TrafficLane; readonly progress: number; readonly variant: number;

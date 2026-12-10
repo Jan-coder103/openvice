@@ -34,7 +34,7 @@ test('parked sites are stable, separated, linked to sidewalks and owned by one c
 test('each approved parking model fits the bounded collider envelope and remains grounded', async () => {
   const registry = createAssetRegistry(JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url))));
   const definitions = new Map(createParkingPlan(seed).sites.map(p => [p.definition.id,p.definition]));
-  assert.equal(definitions.size, 3);
+  assert.equal(definitions.size, 4);
   for (const car of definitions.values()) {
     const record = registry.getModel(car.model);
     assert.equal(record.category, 'vehicles/land');

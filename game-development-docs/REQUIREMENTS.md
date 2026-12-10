@@ -16,14 +16,14 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R010 | N09 | Engine basics and player control first | F005, F008 |
 | R011 | N09,D005 | Empty stable road/building map before decorative greens; seeded generation allowed | F014, F016 |
 | R012 | N09 | Procedural bushes/trees to reduce disk storage | F020 |
-| R013 | N09 | Cars with independent traffic logic before NPCs | F035, F036, F037 |
+| R013 | N09 | Cars with independent traffic logic before NPCs | F035, F036, F037, F068 |
 | R014 | N09 | NPC walking, phone idle, jogging, sitting on benches | F038, F039 |
 | R015 | N09,N12 | Detail later; story last | Phases 6–9 |
 | R016 | N10 | 60 FPS target, stable 30 FPS acceptable | F013, F021, F056 |
 | R017 | N11 | Physics largely independent of rendering FPS | F006 |
 | R018 | N12 | Later vehicle entry animations, NPC reactions and separately scoped random events | F048, F050, F070 |
 | R019 | N13 | Good visual quality despite simpler models | F018, F041 |
-| R020 | N14 | Later texture/material upgrades on initial models | F004, F040 |
+| R020 | N14 | Later texture/material upgrades on initial models | F004, F040, F068 |
 | R021 | N15 | Adaptive FPS safety net removes optional small details such as grass/trash | F022 |
 | R022 | N15 | At high speeds defer small details; lazy loading when slow/stopped | F023 |
 | R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional profiler and extra metrics | F012, F013 |
@@ -48,7 +48,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
 | R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle | F018, F049 |
 | R044 | D017 | Small bottom-left minimap north-up walking and heading-up driving; full north-up map on M or minimap click; separate player health footer | F019, F029, F053 |
-| R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F056 |
+| R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |
 | R047 | D016 | Vacant vehicles first; later NPC removal and takeover | F026, F051 |
 | R048 | D021 | Exterior first; interiors after missions with exterior unloading and separate contexts | F010, F061, F062 |
@@ -128,3 +128,5 @@ F041 progress evidence (R003,R019,R061, D-071): one shared WebGPU shadow pass re
 F042 (R006,R037,R041, D-073): walking/swimming transitions, fixed-step flotation and normalized swim movement are integrated into the main island. Slow boat exits prefer supported docking, then require clear resident in-bounds water; swimmers can reboard the same hull. Quay/dock rails, car/boat shoreline containment, finite water limits and owned cleanup are retained. Verification is recorded in PROGRESS.md; F041/F067 remain in progress under the owner's explicit deferral.
 
 F043 (R007,R018,R037,R040,R042, D-086): the original sport bike resumes the previously asset-deferred motorcycle scope. One appended main-island bay uses distinct fixed-step handling, an upright narrow Rapier proxy, cosmetic banking and a visible rider. Reuse shared occupancy, damage, safe exit/reentry, camera and tile ownership. Verification is recorded in PROGRESS.md; tuning remains provisional.
+
+F068 (R013,R020,R045, D-087): selected existing boulevard junctions use registered traffic-light art, visible stop lines and fixed-step phases. AI admission requires green plus the existing exclusive reservation and clear exit. Committed traffic clears before conflicting release; unsignalized priority, the four-car cap and existing routes remain unchanged. Functional fallback and resource ownership apply at every quality tier. Verification is recorded in PROGRESS.md; F069 owns traffic density.

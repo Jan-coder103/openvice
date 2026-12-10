@@ -22,12 +22,12 @@ import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
-import { createLocalTraffic, getJunctionInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
+import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
-import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading } from './rendering/index';
+import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import { createDebugOverlay } from './debug/index';
@@ -101,7 +101,8 @@ async function start(): Promise<void> {
     }),
   }] : [];
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
-  const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
+  const signalInspection = inspectionStart === 'signals';
+  const junctionInspection = signalInspection ? getSignalInspection() : inspectionStart === 'junction' ? getJunctionInspection() : null;
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
@@ -166,6 +167,7 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection);
+  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
@@ -179,7 +181,8 @@ async function start(): Promise<void> {
   const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -248,7 +251,7 @@ async function start(): Promise<void> {
     }) : null;
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
-      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection) : null;
+      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
@@ -1098,6 +1101,8 @@ async function start(): Promise<void> {
       }
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
+      if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,scene.getGroundViewBounds())
+        .filter(head => streaming.isReady(tilesIn(around(head,.4)))));
       if(police){
         scene.setPoliceVisuals(police.render(timing.alpha));
         const state=police.snapshot();

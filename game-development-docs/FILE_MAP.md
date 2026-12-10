@@ -72,6 +72,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/junctions.ts | Plans and gates intersections |
+| src/traffic/signals.ts | Times and places signals |
+| src/rendering/signals.ts | Renders streamed signal indicators |
 | src/traffic/traffic.ts | Plans local traffic motion |
 | src/traffic/residency.ts | Owns active traffic actors |
 | src/world/district.ts | Places stable neighborhood lots |
@@ -141,6 +143,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/junctions.test.mjs | Verifies junction reservation policy |
+| tests/signals.test.mjs | Verifies signal admission safety |
+| tests/signal-art.test.mjs | Verifies signal visual ownership |
+| tests/browser/signals.spec.mjs | Verifies playable signal behavior |
 | tests/traffic.test.mjs | Verifies local traffic ownership |
 | tests/browser/traffic.spec.mjs | Verifies streamed playable traffic |
 | tests/browser/junctions.spec.mjs | Verifies real queued turns |

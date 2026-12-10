@@ -58,6 +58,12 @@ Use WASD to walk or hold either **Shift** to sprint. The player uses the same an
 
 The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan, or add `&car=parked:8` to inspect the pickup approach. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting. Hard crashes leave visible wear; serious damage produces smoke and reduces engine power until the car cannot accelerate. Braking and safe exit still work. Damage stays with a resident car across entry/exit and resets when an ordinary distant car respawns.
 
+## Traffic signals (F068)
+
+The boulevard crossings near x=218 and x=301 have working traffic lights and white stop lines. NPC traffic waits for green and room beyond the junction. Green permits entry when the existing reservation is available; cars already committed continue through amber/red. An all-red interval holds until they clear. Other junctions keep their existing priority rules. The signals remain visible at every quality tier, with a simple lit fallback if the model fails to load. They do not add fines or change player or police controls.
+
+Inspect the same island at `/?inspect=1&start=signals&backend=webgl2`. Three actual cars demonstrate side-road passage, boulevard waiting and release. `/?inspect=1&start=junction&signals=1&backend=webgl2` retains the player-blocked exit fixture with signals enabled. Legacy inspections omit signals unless requested; ordinary play enables them. Audio and increased traffic density remain separate features.
+
 ## Sport motorcycle (F043)
 
 One original sport bike is parked beside the northern local road near x=316, z=-193. Inspect the same island at `/?inspect=1&start=motorcycle`. Walk within reach and press **E** to mount. **W** accelerates, **S** brakes then backs slowly, and **A/D** steers. The bike responds faster than cars, limits turning at speed and visually banks into corners. The rider remains visible. Slow down before **E** to dismount onto supported clear ground; reentry keeps the same bike and damage. Missing bike or rider art uses visible fallbacks. This first arcade pass has no wheel animation, wheelies or rider ejection.

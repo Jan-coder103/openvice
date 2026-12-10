@@ -1,3 +1,5 @@
+import { createSignalArt } from './signals.ts';
+import type { SignalVisual } from '../traffic/signals';
 import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
@@ -116,6 +118,7 @@ export interface MainSceneSnapshot {
   readonly pixelRatio: number;
   readonly qualityTier: QualityTier;
   readonly gpuBytes: number;
+  readonly signalArt: ReturnType<ReturnType<typeof createSignalArt>['snapshot']> | null;
   readonly materialTextureBytes: number;
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
@@ -174,6 +177,7 @@ export interface MainScene {
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
+  setTrafficSignals(heads: readonly SignalVisual[]): void;
   vehicleHitboxesEnabled(): boolean;
   shadowsEnabled(): boolean;
   /** Ground whose casters can shade the visible ground, or null without a shadow pass. */
@@ -199,7 +203,7 @@ export async function createMainScene(
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
+    readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -211,6 +215,7 @@ export async function createMainScene(
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const vehicleDamage = createVehicleDamageLayer(scene);
+  const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const background = new Color(warm ? '#268d9b' : '#218c9e');
@@ -495,6 +500,7 @@ export async function createMainScene(
     vehicleDamage.dispose();
     combatArt?.dispose();
     policeArt?.dispose();
+    signalArt?.dispose();
     airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
@@ -600,6 +606,7 @@ export async function createMainScene(
     renderFrame();
     return {
       setPoliceVisuals: art=>policeArt?.update(art),
+      setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
       updateDayNight(milliseconds) {
         if (!cycle || disposed) return;
@@ -773,7 +780,7 @@ export async function createMainScene(
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
       getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
-        gpuBytes: renderer.info.memory.total, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
+        gpuBytes: renderer.info.memory.total, signalArt: signalArt?.snapshot() ?? null, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',

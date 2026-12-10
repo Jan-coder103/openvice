@@ -147,6 +147,16 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
         // Original vehicles face -Z; gameplay vehicle poses face +Z.
         if (model === 'codex-sport-motorbike') scene.rotateY(Math.PI);
+        // Original lens colors must not imply three simultaneous active lamps.
+        if (model === 'traffic-light-5e5ae6') scene.traverse(object => {
+          const mesh = object as Mesh;
+          if (!mesh.isMesh) return;
+          const positions = mesh.geometry.getAttribute('position'), colors = mesh.geometry.getAttribute('color');
+          if (!colors) return;
+          for (let i=0;i<positions.count;i++) if (Math.abs(positions.getX(i))<.121 &&
+            positions.getY(i)>2.17 && positions.getY(i)<3.05 && positions.getZ(i)>.138 && positions.getZ(i)<.153)
+            colors.setXYZ(i,.008,.012,.014);
+        });
         const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');

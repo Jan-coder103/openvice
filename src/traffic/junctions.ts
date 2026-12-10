@@ -132,10 +132,13 @@ export type JunctionApproach = {
   readonly gate: JunctionGate;
   readonly progress: number;
   readonly exitOpen: boolean;
+  readonly movement?: 'main' | 'side';
+  /** Lit approaches commit at the center stop position, before the front enters. */
+  readonly commitDistance?: number;
 };
 
 /** One reservation per junction. Buffered exits and a starvation bound keep queues moving. */
-export function createJunctionControl() {
+export function createJunctionControl(mayEnter: (approach: JunctionApproach) => boolean = () => true) {
   const owners=new Map<string,JunctionApproach>();
   const requestTime=new Map<string,{gate:string;time:number}>();
   let time=0,granted=0,cleared=0;
@@ -144,8 +147,8 @@ export function createJunctionControl() {
       time+=dt;
       for(const [id,owner] of owners) {
         const progress=active.get(owner.actor);
-        const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-2&&
-          approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&!a.exitOpen);
+        const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
+          (!mayEnter(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !mayEnter(a))));
         if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-31 || blockedBeforeEntry) {
           owners.delete(id);
           if(progress!==undefined&&progress>owner.gate.exit+3)cleared++;
@@ -155,7 +158,7 @@ export function createJunctionControl() {
       for(const a of approaches) {
         if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>19)continue;
         if(requestTime.get(a.actor)?.gate!==a.gate.id)requestTime.set(a.actor,{gate:a.gate.id,time});
-        if(!a.exitOpen||owners.has(a.gate.id))continue;
+        if(!a.exitOpen||!mayEnter(a)||owners.has(a.gate.id))continue;
         const line=waiting.get(a.gate.id)??[];
         line.push(a);waiting.set(a.gate.id,line);
       }

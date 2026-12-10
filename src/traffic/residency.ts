@@ -31,18 +31,30 @@ export function getTaxiInspection() {
     player: { x: x + 7 * dz, z: z - 7 * dx } };
 }
 
+/** F051: a reachable, ordinary local car and sidewalk start on the authored island. */
+export function getTakeoverInspection() {
+  plansForIsland();
+  const lane = lanes!.lanes.find(lane => lane.id === 'north:west')!;
+  const progress = 190;
+  const { x, z, dx, dz } = sampleLane(lane, progress);
+  return { candidate: { lane, progress, x, z, dx, dz, variant: 1 },
+    player: { x: x - 2.3 * dz - 1.05 * dx, z: z + 2.3 * dx - 1.05 * dz } };
+}
+
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
   physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody'>,
   scene: Pick<MainScene, 'addVehicle' | 'moveVehicle'>,
   inspection = false,
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
+  takeoverInspection = false,
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
   const select = candidates, plans = plansForIsland(), control = createJunctionControl();
   const turns = [...plans.values()].filter(plan=>plan.turn);
   const taxiInspection = taxiMode === 'inspection';
-  let initial = taxiInspection ? [getTaxiInspection().candidate]
+  let initial = takeoverInspection ? [getTakeoverInspection().candidate]
+    : taxiInspection ? [getTaxiInspection().candidate]
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
     const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
@@ -59,6 +71,7 @@ export function createLocalTraffic(
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
   let previousCenter: Point | undefined;
+  let transferred = 0;
 
   let taxiActor: Actor | null = null;
   function spawn(site: TrafficCandidate) {
@@ -96,9 +109,17 @@ export function createLocalTraffic(
     });
   }
 
-  function clear(site: TrafficCandidate, blockers: readonly Obstacle[]) {
+  function clear(site: TrafficCandidate, blockers: readonly Obstacle[], closeFixture = false) {
     if (planFor(site)?.gates.some(g=>site.progress>g.enter-6&&site.progress<g.exit+10)) return false;
-    return blockers.every(p=>Math.hypot(site.x-p.x,site.z-p.z)>FOOTPRINT+p.halfLength) &&
+    const model = LAND_CARS[site.variant]!;
+    return blockers.every(p=>{
+      if (!closeFixture) return Math.hypot(site.x-p.x,site.z-p.z)>FOOTPRINT+p.halfLength;
+      // Inspection only: admit the staged car beside, but never overlapping, the player.
+      const x = p.x-site.x, z = p.z-site.z;
+      const radius = Math.max(p.halfWidth,p.halfLength) + .1;
+      return Math.abs(x*site.dz-z*site.dx)>model.size[0]*SCALE/2+radius ||
+        Math.abs(x*site.dx+z*site.dz)>model.size[2]*SCALE/2+radius;
+    }) &&
       [...actors.values()].every(actor=>{
         const {position:p} = physics.getPose(actor.body);
         const limit = actor.site.lane.id === site.lane.id ? 19 : 6.5;
@@ -120,17 +141,49 @@ export function createLocalTraffic(
     return 'hail' as const;
   }
 
+  function eligibleForTakeover(actor: Actor, player: PhysicsPose['position'], allowTaxi: boolean) {
+    // The marked cab keeps its dedicated ride interaction unless explicitly requested,
+    // and a passenger or a reserved stop always belongs to the taxi session.
+    if (actor.taxi && (!allowTaxi || actor.taxi.hasPassenger() || actor.taxi.stop() !== null)) return null;
+    if (!isTaxiStopped(physics.getDrivingVelocity(actor.body))) return null;
+    const pose = physics.getPose(actor.body), { position } = pose;
+    const distance = Math.hypot(position.x-player.x,position.z-player.z);
+    if (!Number.isFinite(distance) || !Number.isFinite(player.y) || distance >= VEHICLE_ENTRY_RADIUS || Math.abs(position.y-player.y) > 1.15 ||
+      !physics.canReachBody(player,{...position,y:player.y},actor.body)) return null;
+    return { id: actor.id, body: actor.body, pose, distance, definition: LAND_CARS[actor.site.variant]!,
+      scale:SCALE, halfExtents:{x:actor.halfWidth,y:actor.halfHeight,z:actor.halfLength} };
+  }
+
   return {
     footprint: FOOTPRINT,
+    takeoverCandidates(player: PhysicsPose['position'], allowTaxi = false) {
+      return [...actors.values()].flatMap(actor=>{
+        const candidate = eligibleForTakeover(actor,player,allowTaxi);
+        return candidate ? [candidate] : [];
+      }).sort((a,b)=>a.distance-b.distance || a.id.localeCompare(b.id));
+    },
+    takeOver(id: string, player: PhysicsPose['position'], allowTaxi = false) {
+      const actor = actors.get(id);
+      const candidate = actor && eligibleForTakeover(actor,player,allowTaxi);
+      if (!actor || !candidate) return null;
+      // Move, rather than duplicate, ownership of both the existing hull and its visible model.
+      actors.delete(id);
+      if (actor === taxiActor) taxiActor = null;
+      actor.taxi?.dispose();
+      transferred++;
+      const active = new Map([...actors.values()].map(other=>[other.id,other.progress]));
+      control.step([],active,0);
+      return {...candidate,visual:actor.visual};
+    },
     update(player: Point, view: Bounds, alpha: number, time: number,
       blockers: readonly Obstacle[], ready: (point: Point) => boolean) {
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
         if (!actor.taxi?.hasPassenger() && isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
       }
-      if (inspection || taxiInspection) {
+      if (inspection || taxiInspection || takeoverInspection) {
         warming=initial;
-        for(const site of initial) if(ready(site)&&clear(site,blockers)) { spawn(site); initial=initial.filter(p=>p!==site); }
+        for(const site of initial) if(ready(site)&&clear(site,blockers,takeoverInspection)) { spawn(site); initial=initial.filter(p=>p!==site); }
         warming=initial;
         return;
       }
@@ -161,6 +214,10 @@ export function createLocalTraffic(
       halfWidth:actor.halfWidth,halfLength:actor.halfLength,
     })),
     beforeStep(blockers: readonly Obstacle[], dt: number) {
+      if (takeoverInspection) {
+        for (const actor of actors.values()) physics.setDrivingVelocity(actor.body,{vx:0,vz:0,yawRate:0});
+        return;
+      }
       const poses = [...actors.values()].map(actor=>({actor,pose:physics.getPose(actor.body)}));
       const active=new Map<string,number>(), requests:JunctionApproach[]=[];
       const inputs=poses.map(({actor,pose})=>{
@@ -256,8 +313,8 @@ export function createLocalTraffic(
         halfExtents: { x: actor.halfWidth, y: actor.halfHeight, z: actor.halfLength } }));
     },
     snapshot() {
-      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
-        id:actor.id, lane:actor.site.lane.id, progress:actor.progress,
+      return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
+        id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress,
         turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen, taxi:actor.taxi?.snapshot(),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };

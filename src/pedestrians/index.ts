@@ -4,7 +4,8 @@ import type { Bounds, Point } from '../world/island.ts';
 export const RESIDENT_CAP = 6;
 export type ResidentMotion = 'idle' | 'walk' | 'run';
 export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
-export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; reaction?: ResidentReactionPose };
+export const DRIVER_PULL_SECONDS = .26;
+export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; reaction?: ResidentReactionPose };
 export const RESIDENT_RADIUS = .29;
 export const RESIDENT_HALF_HEIGHT = .78;
 export const RESIDENT_FALL_SECONDS = .42;
@@ -98,7 +99,8 @@ export function sampleResident(path: ResidentPath, progress: number, direction: 
 type Actor = { id: string; path: ResidentPath | null; position: ResidentPose; previous: ResidentPose;
   progress: number; direction: number; pauseUntil: number; phase: number; canJog: boolean; visual: ResidentVisual;
   body?: ResidentBody; recovering?: { since: number; away: Point }; fleeing?: { until: number; away: Point; run: boolean };
-  cooldown?: number; fixture?: boolean; returning?: boolean };
+  cooldown?: number; fixture?: boolean; returning?: boolean;
+  pull?: { from: Point & { footY: number }; since: number } };
 type Site = {path: ResidentPath; progress:number; p:Point};
 let index: ReadonlyMap<string,readonly Site[]> | undefined;
 const cell = (x:number) => Math.floor(x/64);
@@ -192,7 +194,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
       threats: ResidentThreats) {
     const idle = () => { const {reaction:_,...pose}=a.position; a.position={...pose,motion:'idle',seconds:seconds+a.phase}; };
     if (a.recovering) {
-      const elapsed=seconds-a.recovering.since;
+      const elapsed=Math.max(0,seconds-a.recovering.since);
       if (elapsed < RESIDENT_FALL_SECONDS+RESIDENT_DOWN_SECONDS) {
         keyPose(a,'fall',Math.min(1,elapsed/RESIDENT_FALL_SECONDS)); return;
       }
@@ -297,27 +299,46 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
       }
     },
     canEjectDriver() { return [...actors.values()].filter(a=>!a.path).length < DRIVER_RESERVE; },
-    ejectDriver(point: Point, awayFrom: Point) {
-      if (!this.canEjectDriver()) return false;
+    prepareDriver(point: Point, awayFrom: Point, seat: Point & { footY: number }) {
+      if ([...actors.values()].filter(actor=>!actor.path).length >= DRIVER_RESERVE) return null;
       const a=spawn({...point,yaw:0,motion:'idle',seconds},null,0,1);
-      if(!a)return false;
-      reaction(a,normalized(point.x-awayFrom.x,point.z-awayFrom.z));
-      a.previous=a.position;
-      a.body?.move(a.position); a.visual.move(a.position);
-      return true;
+      if(!a)return null;
+      return {
+        start() {
+          reaction(a,normalized(point.x-awayFrom.x,point.z-awayFrom.z));
+          a.recovering!.since += DRIVER_PULL_SECONDS * .75;
+          a.pull={from:seat,since:seconds};
+          a.previous=a.position;
+          a.body?.move(a.position);
+        },
+        dispose(){release(a);},
+      };
     },
     render(alpha:number){
       for(const a of actors.values()){
         const {previous:p,position:q}=a;
         const reaction=p.reaction?.stage === q.reaction?.stage && p.reaction && q.reaction ?
           {...q.reaction,progress:p.reaction.progress+(q.reaction.progress-p.reaction.progress)*alpha} : q.reaction;
-        a.visual.move({...q,x:p.x+(q.x-p.x)*alpha,z:p.z+(q.z-p.z)*alpha,seconds:p.seconds+(q.seconds-p.seconds)*alpha,
-          ...(reaction ? { reaction } : {})});
+        let x=p.x+(q.x-p.x)*alpha,z=p.z+(q.z-p.z)*alpha;
+        let footY: number | undefined;
+        if(a.pull){
+          const elapsed=seconds-a.pull.since - (q.seconds - p.seconds)*(1-alpha);
+          const t=Math.max(0,Math.min(1,elapsed/DRIVER_PULL_SECONDS));
+          if(t===1)delete a.pull;
+          else {
+            const eased=t*t*(3-2*t);
+            x=a.pull.from.x+(x-a.pull.from.x)*eased;
+            z=a.pull.from.z+(z-a.pull.from.z)*eased;
+            footY=.026+a.pull.from.footY*(1-eased);
+          }
+        }
+        a.visual.move({...q,x,z,seconds:p.seconds+(q.seconds-p.seconds)*alpha,
+          ...(footY===undefined?{}:{footY}),...(reaction ? { reaction } : {})});
       }
     },
     protectedPoints: () => [...actors.values()].map(a=>a.position),
-    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body})=>({
-      id,path:path?.id??null,solid:body!==undefined,...position}))};},
+    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body,pull})=>({
+      id,path:path?.id??null,solid:body!==undefined,...(!path?{driver:true,pulling:pull!==undefined}:{}),...position}))};},
     dispose(){for(const actor of actors.values()) release(actor);},
   };
 }

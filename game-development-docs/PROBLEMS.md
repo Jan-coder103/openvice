@@ -1,5 +1,7 @@
 # Open problems
 
+F069 (in progress): the local traffic cap is provisionally six rather than four. Deterministic Rapier checks reach the new cap and preserve 30/60 FPS simulation parity and cleanup. Chrome's main-world traffic test reached its greater-than-four assertion but timed out at 120 seconds during the subsequent offscreen-despawn route; its fallback run was interrupted. A comparable target-laptop route measuring encounters, queue behavior and frame-time percentiles has not been run. The existing `profile=benchmark` route disables traffic, so it cannot establish F069 acceptance; collect a matched ordinary-play route with traffic enabled before marking F069 complete. No performance gain or absence of gridlock is claimed.
+
 Phase 0 bootstrap, boundary, asset and browser checks pass; WebGPU host limitations are recorded in P-003. The owner Firefox integrated-GPU baseline is recorded in PROGRESS.md; Chrome comparison is deferred in P-002. Most entries remain planning risks; P-011 records an observed build warning. F008 adds main-world walking and obstacle/boundary collision; F009 implements north-up walking follow and F029 adds shared smooth driving/minimap orientation with provisional tuning; F010 adds stable grid identity and context separation; F011 adds bounded flat-foundation streaming; later island/vehicle streaming safety and full-world performance budgets remain pending.
 
 | ID | Priority | Problem / risk | Next action | Status |

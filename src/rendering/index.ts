@@ -1,3 +1,5 @@
+import { createPoliceArt } from './police-art.ts';
+import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
@@ -162,7 +164,7 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
-  addResident(id: string): ResidentVisual;
+  addResident(id: string, uniform?: 'police'): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
@@ -170,6 +172,7 @@ export interface MainScene {
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
+  setPoliceVisuals(art: PoliceVisuals): void;
   vehicleHitboxesEnabled(): boolean;
   shadowsEnabled(): boolean;
   /** Ground whose casters can shade the visible ground, or null without a shadow pass. */
@@ -185,6 +188,7 @@ export async function createMainScene(
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
     readonly combat?:boolean;
+    readonly police?:boolean;
   readonly airfieldMarkings?: readonly AirfieldMarking[];
   readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
@@ -206,6 +210,7 @@ export async function createMainScene(
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const vehicleDamage = createVehicleDamageLayer(scene);
+  const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const background = new Color(warm ? '#268d9b' : '#218c9e');
   scene.background = background;
@@ -488,6 +493,7 @@ export async function createMainScene(
     scenery?.dispose();
     vehicleDamage.dispose();
     combatArt?.dispose();
+    policeArt?.dispose();
     airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
@@ -591,6 +597,7 @@ export async function createMainScene(
     };
     renderFrame();
     return {
+      setPoliceVisuals: art=>policeArt?.update(art),
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
       updateDayNight(milliseconds) {
         if (!cycle || disposed) return;
@@ -616,9 +623,9 @@ export async function createMainScene(
         return wildlifeLayer.add(site);
       },
       wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
-      addResident(id) {
+      addResident(id, uniform) {
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
-        return residentLayer.add(id);
+        return residentLayer.add(id,false,uniform);
       },
       residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
       addProp(definition) {

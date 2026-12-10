@@ -56,6 +56,7 @@ export function createFlightSession(physics: PhysicsSimulation, scene: MainScene
   return {
     active: () => pilot !== null,
     id: () => pilot?.config.id ?? null,
+    pilotBody: () => pilot?.body,
     criticalFootprint: () => pilot ? footprint(pilot.config) : 0,
     pose(alpha = 1): PhysicsPose | null {
       return pilot ? asPose(interpolateAircraft(pilot.previous, pilot.state, alpha), 1.12) : null;

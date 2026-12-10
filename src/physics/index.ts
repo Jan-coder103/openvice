@@ -49,6 +49,8 @@ export interface PhysicsSimulation {
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getWalkerRoadImpact(body: PhysicsBody): number;
+  traceSight(from: PhysicsPose['position'], to: PhysicsPose['position'], ignore: readonly PhysicsBody[]): PhysicsPose['position'] | null;
+  isRoadSpawnClear(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
   traceCombat(from: PhysicsPose['position'], to: PhysicsPose['position'], exclude: PhysicsBody | undefined, knock: boolean): SegmentHit | null;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
   dispose(): void;
@@ -309,6 +311,21 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       });
       return impact;
     },
+    isRoadSpawnClear(position,half,yaw){
+      assertActive();
+      return !world.intersectionWithShape(position,yawRotation(yaw),new RAPIER.Cuboid(half.x,half.y,half.z));
+    },
+    traceSight(from,to,ignore){
+      assertActive();
+      const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z};
+      if(Math.hypot(direction.x,direction.y,direction.z)<1e-5)return null;
+      const ignored=ignore.map(id=>entryFor(id).body.handle);
+      const hit=world.castRay(new RAPIER.Ray(from,direction),1,true,undefined,undefined,undefined,undefined,
+        collider=>!ignored.includes(collider.parent()?.handle ?? -1));
+      if(!hit)return null;
+      const t=hit.timeOfImpact;
+      return {x:from.x+t*direction.x,y:from.y+t*direction.y,z:from.z+t*direction.z};
+    },
     traceCombat(from,to,exclude,knock){
       assertActive();
       const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z};
@@ -334,7 +351,9 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
           moved=true;break;
         }
       }
-      return {point,prop:moved};
+      const resident = knock ? [...entries].find(([,candidate]) => candidate.resident &&
+        candidate.body.handle === hit.collider.parent()?.handle)?.[0] : undefined;
+      return {point,prop:moved,...(resident ? { resident } : {})};
     },
     step() {
       assertActive();

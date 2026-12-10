@@ -1,0 +1,42 @@
+.game-wanted {
+  position: absolute;
+  z-index: 4;
+  inset: max(.6rem, env(safe-area-inset-top)) auto auto max(.6rem, env(safe-area-inset-left));
+  padding: .38rem .72rem;
+  border: 1px solid #6c91aa88;
+  border-radius: .65rem;
+  background: #10232be8;
+  color: #e7f2f7;
+  text-align: left;
+  font: 600 .78rem/1.2 system-ui, sans-serif;
+  pointer-events: none;
+}
+.game-wanted[hidden] { display: none; }
+.game-wanted__stars {
+  display: block;
+  margin-bottom: .12rem;
+  color: #ffe4a0;
+  font-size: 1.36rem;
+  letter-spacing: .12em;
+}
+.game-wanted[data-phase="Searching"] .game-wanted__stars { animation: wanted-search 1.25s ease-in-out infinite alternate; }
+@keyframes wanted-search { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .game-wanted[data-phase="Searching"] .game-wanted__stars { animation: none; opacity: .7; }
+}
+.game-minimap__search {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.game-minimap__search::before {
+  content: '';
+  position: absolute;
+  width: .8rem;
+  height: .8rem;
+  border: 2px dashed #88e2ff;
+  border-radius: 50%;
+  translate: -50% -50%;
+  scale: var(--marker-scale, 1);
+  box-shadow: 0 0 .24rem #143760;
+}

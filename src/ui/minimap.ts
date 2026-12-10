@@ -107,6 +107,27 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const largeMarker = document.createElement('span');
   largeMarker.className = marker.className;
   largeMap.append(largeImage, largeMarker);
+  let searchMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
+  let searchPoint: Point | null = null;
+  let markerScale=1;
+  function setSearchPoint(point:Point|null) {
+    if(point?.x===searchPoint?.x && point?.z===searchPoint?.z)return;
+    searchPoint=point;
+    if(!searchMarkers){
+      searchMarkers=[document.createElement('span'),document.createElement('span')];
+      for(const m of searchMarkers){m.className='game-minimap__search';m.setAttribute('aria-hidden','true');}
+      layer.insertBefore(searchMarkers[0],marker);
+      largeMap.insertBefore(searchMarkers[1],largeMarker);
+    }
+    for(const m of searchMarkers)m.hidden=point===null;
+    if(point){
+      const {x,z}=projectToMinimap(point,bounds);
+      searchMarkers[0].style.setProperty('--marker-scale', String(markerScale));
+      for(const m of searchMarkers)m.style.translate=`${x*100}% ${z*100}%`;
+    }
+    caption.textContent=mapCaption+(point?' · Blue ring: last seen':'');
+  }
+  const mapCaption=caption.textContent;
   dialog.append(heading, caption, largeMap);
 
   const shell = document.createElement('div');
@@ -136,7 +157,9 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     const { degrees, scale } = minimapRotation(yaw, bounds);
     layer.style.transform = `rotate(${degrees}deg) scale(${scale})`;
     northArrow.style.rotate = `${degrees}deg`;
-    marker.style.setProperty('--marker-scale', String(1 / scale));
+    markerScale=1/scale;
+    marker.style.setProperty('--marker-scale', String(markerScale));
+    searchMarkers?.[0].style.setProperty('--marker-scale', String(markerScale));
     map.dataset.yaw = String(yaw);
     map.dataset.mode = driving ? 'driving' : 'walking';
     map.setAttribute('aria-label', `${driving ? 'Heading-up' : 'North-up'} island minimap; yellow dot is your position.`);
@@ -145,7 +168,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   };
   update(initialPosition);
   host.append(shell, dialog);
-  return { update, isOpen: () => dialog.open, dispose() {
+  return { update, setSearchPoint, isOpen: () => dialog.open, dispose() {
     window.removeEventListener('keydown', toggle);
     close.removeEventListener('click', dismiss);
     trigger.removeEventListener('click', open);

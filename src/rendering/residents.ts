@@ -1,4 +1,4 @@
-import { AnimationMixer, Box3, CapsuleGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { AnimationMixer, Box3, BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import type { AnimationClip, Bone, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
 import type { ResidentMotion, ResidentPose, ResidentVisual } from '../pedestrians/index';
@@ -29,6 +29,16 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   const abort = new AbortController();
   const geometry = new CapsuleGeometry(.22,1.08,4,8);
   const material = new MeshStandardMaterial({color:'#82756e',roughness:.9});
+  let uniformArt: {cap:CylinderGeometry; brim:BoxGeometry; badge:BoxGeometry; navy:MeshStandardMaterial; silver:MeshStandardMaterial}|undefined;
+  function officerUniform(root:Group){
+    const kit=uniformArt??={cap:new CylinderGeometry(.145,.153,.09,12),
+      brim:new BoxGeometry(.25,.025,.17),badge:new BoxGeometry(.12,.12,.02),
+      navy:new MeshStandardMaterial({color:'#162d51',roughness:.71}),
+      silver:new MeshStandardMaterial({color:'#9dd7f6',roughness:.43})};
+    const cap=new Mesh(kit.cap,kit.navy), brim=new Mesh(kit.brim,kit.navy), badge=new Mesh(kit.badge,kit.silver);
+    cap.position.y=1.727;brim.position.set(0,1.694,.14);badge.position.set(-.12,1.29,.19);
+    root.add(cap,brim,badge);
+  }
   let state:'unrequested'|'loading'|'ready'|'unavailable'='unrequested';
   let art:Art|undefined;
   function clearRig(actor:Instance){
@@ -207,9 +217,10 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   }
 
   return {
-    add(id:string, externalFallback=false): ResidentVisual & { move(pose: VisualPose): void;
+    add(id:string, externalFallback=false, uniform?:'police'): ResidentVisual & { move(pose: VisualPose): void;
       setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
+      if(uniform==='police')officerUniform(root);
       fallback.position.y=.76;
       fallback.castShadow=fallback.receiveShadow=true;
       fallback.visible=!externalFallback;
@@ -233,6 +244,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       if(art)release(art.root);
       art=undefined;
       geometry.dispose();material.dispose();
+      if(uniformArt) for(const resource of Object.values(uniformArt))resource.dispose();
     },
   };
 }

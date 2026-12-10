@@ -17,6 +17,7 @@ import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
+import type { RoomBox } from '../world/interiors.ts';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
 import { sampleDayNight } from './day-night.ts';
@@ -194,6 +195,7 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
+    readonly roomBoxes?: readonly RoomBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
     readonly deliveries?:boolean;
@@ -222,17 +224,20 @@ export async function createMainScene(
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
-  const background = new Color(warm ? '#268d9b' : '#218c9e');
+  const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
   let cameraYaw = 0;
   const follow = (target: PhysicsPose['position'], yaw = cameraYaw): void => {
-    cameraPlacement = getWalkingCameraPlacement(target, cameraConfig, yaw);
+    const focus = options.roomBoxes
+      ? { x: target.x * .58, y: target.y, z: target.z * .43 }
+      : target;
+    cameraPlacement = getWalkingCameraPlacement(focus, cameraConfig, yaw);
     cameraYaw = yaw;
     camera.position.set(cameraPlacement.position.x, cameraPlacement.position.y, cameraPlacement.position.z);
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
-  follow(cameraPlacement.target);
+  follow(options.player?.position ?? cameraPlacement.target);
   const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
@@ -242,7 +247,7 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
-  const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const vegetation = options.vegetationAssets && !options.roomBoxes ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
@@ -318,7 +323,7 @@ export async function createMainScene(
   const marker = new Mesh(markerGeometry, markerMaterial);
   marker.position.y = 8;
   marker.castShadow = true;
-  marker.visible = !overviewMesh;
+  marker.visible = !overviewMesh && !options.roomBoxes;
   scene.add(marker, sun, fill);
   const obstacleGeometry = new BoxGeometry(1, 1, 1);
   const obstacleMaterial = new MeshStandardMaterial({ color: '#b5a58b', roughness: 1 });
@@ -327,6 +332,19 @@ export async function createMainScene(
     mesh.position.set(box.position.x, box.position.y, box.position.z);
     mesh.scale.set(box.halfExtents.x * 2, box.halfExtents.y * 2, box.halfExtents.z * 2);
     mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  const roomMaterials = new Map<string, MeshStandardMaterial>();
+  for (const box of options.roomBoxes ?? []) {
+    let material = roomMaterials.get(box.color);
+    if (!material) {
+      material = new MeshStandardMaterial({ color: box.color, roughness: .88 });
+      roomMaterials.set(box.color, material);
+    }
+    const mesh = new Mesh(obstacleGeometry, material);
+    const { position: p, halfExtents: h } = box;
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.scale.set(h.x * 2, h.y * 2, h.z * 2);
     scene.add(mesh);
   }
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
@@ -399,6 +417,7 @@ export async function createMainScene(
       const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false });
       const tiles = new Map<Mesh, LineSegments>();
       for (const box of options.obstacles ?? []) group.add(boxOutline(box, geometry, material));
+      for (const box of options.roomBoxes ?? []) if (box.solid) group.add(boxOutline(box, geometry, material));
       for (const [tile, collider] of terrain) {
         if (!collider) continue;
         const line = meshOutline(collider, material);
@@ -522,6 +541,7 @@ export async function createMainScene(
     finishes?.dispose();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
+    for (const material of roomMaterials.values()) material.dispose();
     playerGeometry?.dispose();
     playerMaterial.dispose();
     markerGeometry.dispose();

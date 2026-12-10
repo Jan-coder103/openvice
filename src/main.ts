@@ -1,3 +1,7 @@
+import { createInteriorSession } from './gameplay/interior-session.ts';
+import { nearestEntrance } from './world/interiors.ts';
+import type { Interior } from './world/interiors.ts';
+import { ISLAND_INTERIORS } from './world/island-interiors.ts';
 import { createVehicleJobs, JOB_OFFER_RADIUS } from './gameplay/vehicle-jobs.ts';
 import { islandVehicleJobs } from './world/vehicle-jobs.ts';
 import { createDeliveries } from './gameplay/deliveries.ts';
@@ -167,6 +171,9 @@ async function start(): Promise<void> {
     const [left, right] = inspectionBuilding.approach;
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
   }
+  const doorInspection = ISLAND_INTERIORS.find(room => inspectionStart === 'door-' + room.id);
+  if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
+  const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
@@ -195,8 +202,41 @@ async function start(): Promise<void> {
       ? 'high' : 'auto');
   // Benchmarks use a fixed preset; quality changes invalidate them.
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
-  const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
+  const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
+  const allowInteriors = !overview && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
+  const createPlaythrough = () => {
+    const wallet = economyEnabled ? createWallet() : null;
+    return {
+      wallet,
+      health: !overview && profileMode !== 'benchmark' ? createPlayerHealth() : null,
+      deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit) : null,
+      vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
+        ? createVehicleJobs(jobRoutes, wallet.credit) : null,
+      stolen: new Set<string>(),
+      daylight: 0,
+      audioSettings: { muted: false, volume: .65 },
+    };
+  };
+  let playthrough = createPlaythrough();
+  type Location = { room: Interior; returnTo: PhysicsPose['position'] };
+  let currentRoom: Location | null = null;
+  let arrival: PhysicsPose['position'] | null = null;
+  let changingWorld = false;
+  const fade = document.createElement('div');
+  fade.className = 'world-fade';
+  fade.setAttribute('aria-hidden', 'true');
+  host.append(fade);
   const lifecycle = createSessionLifecycle(async () => {
+    const progress = playthrough, returnPoint = arrival;
+    if (currentRoom) return createInteriorSession({
+      host, room: currentRoom.room, assets, health: progress.health, wallet: progress.wallet,
+      forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
+      suspended: () => changingWorld, onExit: () => { void changeWorld(null); }, onError: failScene,
+      ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
+    });
+    const playerSpawn = returnPoint ?? initialSpawn;
+    const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
     const scene = await createMainScene(host, {
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
@@ -559,6 +599,13 @@ async function start(): Promise<void> {
         await streaming.waitForLoads();
         initial = relevance();
       }
+      if (returnPoint) {
+        physics.step(); // Publish the just-prepared static collision data before the support query.
+        const stand = physics.findCharacterStand(returnPoint, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+        if (!stand) throw new Error('No safe exterior door landing.');
+        player.dispose();
+        player = makePlayer(stand);
+      }
     } catch (error: unknown) {
       try { await streaming.dispose(); } finally {
         player.dispose(); physics.dispose(); world.dispose(); await scene.dispose();
@@ -567,32 +614,27 @@ async function start(): Promise<void> {
     }
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
     const input = createKeyboardInput(window, document, undefined,
-      () => (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
+      () => changingWorld || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
     const wantedView=police?createWantedView(host):null;
-    const stolen=new Set<string>();
+    const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
       if(!police)return false;
       const playerBody=player.physicsBody();
       return residents?.witnesses().some(({point,body})=>Math.hypot(point.x-position.x,point.z-position.z)<=5 &&
         !physics.traceSight(point,{...position,y:1.30},[body,playerBody]))??false;
     }
-    const health = minimap && profileMode!=='benchmark' ? createPlayerHealth() : null;
     const healthView = health ? createHealthView(host) : null;
     if(health && healthView)healthView.update(health.snapshot());
-    const wallet = economyEnabled ? createWallet() : null;
     const walletView = wallet ? createWalletView(host) : null;
     if (wallet && walletView) walletView.update(wallet.snapshot());
-    const deliveries = wallet ? createDeliveries(ISLAND_DELIVERIES,wallet.credit) : null;
-    const vehicleJobs = wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
-      ? createVehicleJobs(jobRoutes,wallet.credit) : null;
     let cancelDelivery = false;
     const deliveryView = deliveries ? createDeliveryView(host,()=>{ cancelDelivery=true; }) : null;
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
-    const canUseCombat = () => !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !changingWorld && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,input.reset);
@@ -693,6 +735,15 @@ async function start(): Promise<void> {
     function canBoardOnFoot(): boolean {
       return !seated() && player.getSnapshot().locomotion === 'walking';
     }
+    function nearbyInterior(position: PhysicsPose['position']) {
+      if (!allowInteriors || !canBoardOnFoot() || transfer.active(animationTime()) ||
+          minimap?.isOpen() || combatInput?.wheelOpen() || !flightReady(position.x, position.z, .5)) return;
+      const room = nearestEntrance(ISLAND_INTERIORS, position);
+      if (!room || physics.traceSight(position, { ...room.entrance, y: position.y }, [player.physicsBody()])) return;
+      return room;
+    }
+    const doorBlocked = () => deliveries?.objective()?.kind === 'dropoff' || !!vehicleJobs?.active() ||
+      (police?.snapshot().stars ?? 0) > 0;
     function nearbyDelivery(position: PhysicsPose['position']) {
       if (!deliveries || vehicleJobs?.active() || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
       const nearby=deliveries.nearby(position);
@@ -939,6 +990,7 @@ async function start(): Promise<void> {
       }
     }
     const clock = createFixedStepClock(() => {
+      if (changingWorld) return false;
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
       const actions = profiler?.getMovement() ?? input.getSnapshot();
@@ -1081,9 +1133,20 @@ async function start(): Promise<void> {
         const offer = nearbyVehicleOffer(point);
         if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
-          const handover=readyVehicleHandover();
-          observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
-          if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
+          const room = nearbyInterior(point);
+          if (room && !doorBlocked()) {
+            const returnTo = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+            if (returnTo) {
+              input.reset();
+              if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
+              if (audio) progress.audioSettings = { muted: audio.isMuted(), volume: audio.getVolume() };
+              void changeWorld({ room, returnTo });
+            }
+          } else if (!room) {
+            const handover=readyVehicleHandover();
+            observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+            if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
+          }
         }
       }
       if(police){
@@ -1136,6 +1199,8 @@ async function start(): Promise<void> {
     const selectAmbient = createAmbientSelector(ambientSites);
     if (profileMode !== 'benchmark' && !overview) {
       audio = createAudioSession();
+      audio.setMuted(progress.audioSettings.muted);
+      audio.setVolume(progress.audioSettings.volume);
       audioControls = createAudioControls(host, audio);
     }
     let nextAmbientUpdate = -Infinity;
@@ -1204,9 +1269,13 @@ async function start(): Promise<void> {
       const delivery = nearbyDelivery(pose.position);
       const offer = nearbyVehicleOffer(pose.position);
       const readyHandover=readyVehicleHandover();
+      const room = nearbyInterior(pose.position);
       const message = readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+        : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
+          ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
+          : 'E · Enter ' + room.name
         : taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
         : traffic?.taxiExitPending() ? 'Taxi · Finding a safe stop' : 'Taxi passenger · E to request a stop'
         : flight.hint(pose.position, canBoardOnFoot(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
@@ -1414,8 +1483,45 @@ async function start(): Promise<void> {
       },
     };
   });
+  async function changeWorld(next: Location | null): Promise<void> {
+    if (changingWorld || hidden || destroyed || next === currentRoom) return;
+    changingWorld = true;
+    const previous = currentRoom;
+    const token = ++transition;
+    const valid = () => token === transition && !hidden && !destroyed;
+    const arrive = (target: Location | null, outside: Location | null) => {
+      currentRoom = target;
+      arrival = target ? null : outside?.returnTo ?? null;
+      return lifecycle.start();
+    };
+    fade.dataset.covered = 'true';
+    view.showSceneState('starting');
+    try {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        await new Promise(resolve => setTimeout(resolve, 150));
+      if (!valid()) return;
+      await lifecycle.stop();
+      if (!valid()) return;
+      let session;
+      try {
+        session = await arrive(next, previous);
+      } catch (error) {
+        if (!valid()) return;
+        console.warn('Openvice door transfer rolled back:', error);
+        session = await arrive(previous, next);
+      }
+      if (session && valid()) view.showSceneState('running', session.backend);
+    } catch (error) {
+      if (valid()) failScene(error);
+    } finally {
+      if (valid()) {
+        changingWorld = false;
+        delete fade.dataset.covered;
+      }
+    }
+  }
   async function startScene(): Promise<void> {
-    if (!ready || hidden || destroyed) return;
+    if (!ready || hidden || destroyed || changingWorld) return;
     const token = ++transition;
     view.showSceneState('starting');
     try {
@@ -1432,6 +1538,11 @@ async function start(): Promise<void> {
   }
   async function stopScene(): Promise<void> {
     const token = ++transition;
+    currentRoom = null;
+    arrival = null;
+    playthrough = createPlaythrough();
+    changingWorld = false;
+    delete fade.dataset.covered;
     try {
       await lifecycle.stop();
       if (token === transition && !destroyed) view.showSceneState('stopped');
@@ -1455,6 +1566,7 @@ async function start(): Promise<void> {
   import.meta.hot?.dispose(() => {
     destroyed = true;
     unbind();
+    fade.remove();
     window.removeEventListener('pagehide', pageHide);
     window.removeEventListener('pageshow', pageShow);
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));

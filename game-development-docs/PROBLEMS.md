@@ -4,6 +4,8 @@ F069 follow-up: the six-car cap passed focused browser regressions and short mat
 
 F056 baseline follow-up: short normal-gameplay laptop routes recorded p99 frame intervals of 27.9–38.7 ms and a single 224.4 ms aircraft-route maximum; see PROGRESS.md for the workload, separate diagnostic counters and sample limits. Active police pursuit and repeated runs remain unmeasured. The car route hit an obstacle after 7.6 m/s, while the separate plane run reached 34 m/s. Investigate the shadow contribution and repeat representative routes before claiming a performance gate passes.
 
+F041 follow-up: three recent fixed-route runs met D-071's provisional limits, but short ordinary-play coastal comparisons still showed worse p99 with shadows than without them. Two experimental changes (a smaller shadow map and a slower refresh) were not adopted: the first blurred fine shadows without consistent gains and the second did not improve p99. See PROGRESS.md for measurements; keep F041 open pending a measured improvement under representative play.
+
 Phase 0 bootstrap, boundary, asset and browser checks pass; WebGPU host limitations are recorded in P-003. The owner Firefox integrated-GPU baseline is recorded in PROGRESS.md; Chrome comparison is deferred in P-002. Most entries remain planning risks; P-011 records an observed build warning. F008 adds main-world walking and obstacle/boundary collision; F009 implements north-up walking follow and F029 adds shared smooth driving/minimap orientation with provisional tuning; F010 adds stable grid identity and context separation; F011 adds bounded flat-foundation streaming; later island/vehicle streaming safety and full-world performance budgets remain pending.
 
 | ID | Priority | Problem / risk | Next action | Status |

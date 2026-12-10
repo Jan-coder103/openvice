@@ -40,6 +40,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
+| src/gameplay/wallet.ts | Owns unique session rewards |
+| src/ui/wallet.ts | Displays balance and payouts |
+| src/ui/wallet.css | Styles compact cash footer |
+| tests/wallet.test.mjs | Verifies safe reward transactions |
 | src/audio/index.ts | Owns streamed game audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |

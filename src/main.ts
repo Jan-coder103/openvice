@@ -1,3 +1,5 @@
+import { createWallet } from './gameplay/wallet.ts';
+import { createWalletView } from './ui/wallet.ts';
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
 import { createAudioSession } from './audio/index.ts';
 import type { AudioSession } from './audio/index.ts';
@@ -164,6 +166,8 @@ async function start(): Promise<void> {
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
+  const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || query.get('missions') === '1');
   const combatEnabled=!overview && profileMode!=='benchmark';
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const policeEnabled = includeScenery && combatEnabled &&
@@ -566,6 +570,9 @@ async function start(): Promise<void> {
     const health = minimap && profileMode!=='benchmark' ? createPlayerHealth() : null;
     const healthView = health ? createHealthView(host) : null;
     if(health && healthView)healthView.update(health.snapshot());
+    const wallet = economyEnabled ? createWallet() : null;
+    const walletView = wallet ? createWalletView(host) : null;
+    if (wallet && walletView) walletView.update(wallet.snapshot());
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
@@ -1043,6 +1050,7 @@ async function start(): Promise<void> {
           audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
         }
       }
+      wallet?.step(PHYSICS_STEP_SECONDS);
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
@@ -1099,6 +1107,7 @@ async function start(): Promise<void> {
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
+        wallet: wallet?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
@@ -1211,6 +1220,7 @@ async function start(): Promise<void> {
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
+      if (wallet && walletView) walletView.update(wallet.snapshot());
     };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
@@ -1285,6 +1295,7 @@ async function start(): Promise<void> {
         profiler?.dispose();
         debug.dispose();
         healthView?.dispose();
+        walletView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
         input.dispose();

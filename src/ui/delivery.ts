@@ -1,6 +1,8 @@
 import type { createDeliveries } from '../gameplay/deliveries.ts';
 import './delivery.css';
-type Objective = ReturnType<ReturnType<typeof createDeliveries>['objective']>;
+type Parcel = NonNullable<ReturnType<ReturnType<typeof createDeliveries>['objective']>>;
+type Vehicle = Readonly<{ kind:'vehicle-offer'|'vehicle-pickup'|'vehicle-dropoff'; title:string; message:string }>;
+type Objective = Parcel | Vehicle | null;
 
 export function createDeliveryView(host: HTMLElement, requestCancel: () => void) {
   const panel = document.createElement('aside');
@@ -16,18 +18,23 @@ export function createDeliveryView(host: HTMLElement, requestCancel: () => void)
   cancel.addEventListener('click',requestCancel);
   panel.append(summary,cancel);
   host.append(panel);
-  let previous: Objective | undefined;
+  let previous = '';
   return {
     update(objective: Objective) {
-      if (objective === previous) return;
-      previous = objective;
+      const parcel=objective && 'delivery' in objective ? objective : null;
+      const title=objective ? 'title' in objective ? objective.title : objective.delivery.title : '';
+      const message=parcel ? parcel.kind === 'pickup' ? `Pick up: ${parcel.stop.name} · $${parcel.delivery.reward}`
+        : `Deliver the parcel to the ${parcel.stop.name.toLowerCase()}`
+        : objective && 'message' in objective ? objective.message : '';
+      const key=[objective?.kind,title,message].join('|');
+      if(key===previous)return;
+      previous=key;
       panel.hidden = !objective;
       if (!objective) return;
-      panel.dataset.stage = objective.kind;
-      heading.textContent = objective.delivery.title;
-      goal.textContent = objective.kind === 'pickup' ? `Pick up: ${objective.stop.name} · $${objective.delivery.reward}`
-        : `Deliver the parcel to the ${objective.stop.name.toLowerCase()}`;
-      cancel.hidden = objective.kind !== 'dropoff';
+      panel.dataset.stage=objective.kind;
+      heading.textContent=title;
+      goal.textContent=message;
+      cancel.hidden=!['dropoff','vehicle-pickup','vehicle-dropoff'].includes(objective.kind);
     },
     dispose() { cancel.removeEventListener('click',requestCancel); panel.remove(); },
   };

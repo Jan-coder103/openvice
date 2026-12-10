@@ -251,3 +251,7 @@ The upper-left stars show an active police response. One star can come from an a
 ## Harbor delivery (F057/F058)
 
 Follow the purple diamond to the supermarket, then press **E** on foot to collect the parcel. The diamond moves to the marina office. Press **E** there for **$150**; any route or mode of transport is fine. Use **Cancel delivery** to start over. The balance is under the minimap, **M** opens the full map, and restarting the scene clears both cash and the completed job. Open `/?inspect=1&start=delivery&missions=1` to try the same mission from its pickup.
+
+## Repeatable vehicle jobs (F059)
+
+Look for the purple job marker near the beach parking bays. On foot, press **E** to accept and enter the assigned vehicle with **E**. Follow the updated marker, stop in the drop-off area, and press **E** to hand off safely for **$200**. No timer. Cancel in the objective panel or roam freely. A disabled or lost car ends the job without pay. Fresh parked cars become available again through normal island streaming. Try `/?inspect=1&start=vehicle-job&missions=1` to begin beside the first offer.

@@ -1,3 +1,5 @@
+import { createVehicleJobs, JOB_OFFER_RADIUS } from './gameplay/vehicle-jobs.ts';
+import { islandVehicleJobs } from './world/vehicle-jobs.ts';
 import { createDeliveries } from './gameplay/deliveries.ts';
 import { createDeliveryView } from './ui/delivery.ts';
 import { ISLAND_DELIVERIES } from './world/deliveries.ts';
@@ -84,6 +86,7 @@ async function start(): Promise<void> {
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
+  const jobRoutes = parking ? islandVehicleJobs(parking.sites) : [];
   const previewCar = query.get('inspect') === '1' ? query.get('car') ?? (inspectionStart === 'motorcycle' ? 'parked:11' : 'parked:6') : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
@@ -143,6 +146,8 @@ async function start(): Promise<void> {
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
   } else if (inspectionStart === 'pedestrians') {
     playerSpawn = { x: 7, y: ISLAND_SPAWN.y, z: sampleIsland(7).spine + 14 };
+  } else if (inspectionStart === 'vehicle-job' && query.get('missions') === '1' && jobRoutes[0]) {
+    playerSpawn = { ...jobRoutes[0].offer,y:ISLAND_SPAWN.y };
   } else if (inspectionStart === 'delivery' && query.get('missions') === '1') {
     playerSpawn = { ...ISLAND_DELIVERIES[0]!.pickup, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'crossing') {
@@ -580,6 +585,8 @@ async function start(): Promise<void> {
     const walletView = wallet ? createWalletView(host) : null;
     if (wallet && walletView) walletView.update(wallet.snapshot());
     const deliveries = wallet ? createDeliveries(ISLAND_DELIVERIES,wallet.credit) : null;
+    const vehicleJobs = wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
+      ? createVehicleJobs(jobRoutes,wallet.credit) : null;
     let cancelDelivery = false;
     const deliveryView = deliveries ? createDeliveryView(host,()=>{ cancelDelivery=true; }) : null;
     let healthCooldown=0;
@@ -687,11 +694,32 @@ async function start(): Promise<void> {
       return !seated() && player.getSnapshot().locomotion === 'walking';
     }
     function nearbyDelivery(position: PhysicsPose['position']) {
-      if (!deliveries || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
+      if (!deliveries || vehicleJobs?.active() || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
       const nearby=deliveries.nearby(position);
       if (!nearby || !flightReady(nearby.stop.x,nearby.stop.z,.4) ||
         physics.traceSight(position,{ ...nearby.stop,y:position.y },[player.physicsBody()])) return null;
       return nearby;
+    }
+    function vehicleOffer(point: { x:number; z:number }) {
+      if (!vehicleJobs || vehicleJobs.active() || deliveries?.objective()?.kind === 'dropoff') return;
+      return vehicleJobs.nearest(point,job=>!driven.has(job.siteId) &&
+        !parked.get(job.siteId)?.getDamage().disabled);
+    }
+    function nearbyVehicleOffer(position: PhysicsPose['position']) {
+      if (!canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return;
+      const offer=vehicleOffer(position);
+      if (!offer || !parkedHulls.has(offer.siteId) || !flightReady(offer.offer.x,offer.offer.z,.4) ||
+        Math.hypot(position.x-offer.offer.x,position.z-offer.offer.z)>JOB_OFFER_RADIUS ||
+        physics.traceSight(position,{...offer.offer,y:position.y},[player.physicsBody()])) return;
+      return offer;
+    }
+    function readyVehicleHandover() {
+      const current=mounted ? driven.get(mounted.site.id) : undefined;
+      if (!current || !vehicleJobs?.active()) return null;
+      const position=drivenPose(current).position;
+      const {vx,vz,yawRate}=physics.getDrivingVelocity(current.body);
+      if (!vehicleJobs.canHandover(current.body.id,position,Math.hypot(vx,vz),yawRate)) return null;
+      return {id:current.body.id,position};
     }
     function tryTakeover(explicit: boolean): boolean {
       if (!traffic || !residents || !canBoardOnFoot()) return false;
@@ -854,6 +882,7 @@ async function start(): Promise<void> {
         const witnessed=firstEntry&&theftWitness(position);
         const car = startDriving(site);
         mounted = { site, vehicle, pose: mountedPose(car) };
+        vehicleJobs?.boarded(site.id,car.body.id);
         if(firstEntry)stolen.add(site.id);
         if(witnessed)police?.wanted.report('witnessed-theft',position);
         player.dispose();
@@ -1036,11 +1065,26 @@ async function start(): Promise<void> {
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
-      if (cancelDelivery) { deliveries?.cancel(); cancelDelivery=false; }
-      if (input.takeInteract() && !overview && profileMode !== 'benchmark') {
+      const attempt=vehicleJobs?.active();
+      if (attempt?.vehicle !== null && attempt?.vehicle !== undefined) {
+        const car=driven.get(attempt.job.siteId);
+        if (car?.body.id!==attempt.vehicle) vehicleJobs?.fail('Vehicle lost. Pick another job.');
+        else if (parked.get(attempt.job.siteId)?.getDamage().disabled)
+          vehicleJobs?.fail('Vehicle disabled. Pick another job.');
+      }
+      vehicleJobs?.step(PHYSICS_STEP_SECONDS);
+      // A cancellation and a queued E in the same step must not re-open the job.
+      const cancelled=cancelDelivery;
+      if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
+      if (input.takeInteract() && !cancelled && !overview && profileMode !== 'benchmark') {
         const point = getPlayerPose().position;
-        if (!(nearbyDelivery(point) && deliveries?.interact(point)))
+        const offer = nearbyVehicleOffer(point);
+        if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
+        else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
+          const handover=readyVehicleHandover();
           observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+          if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
+        }
       }
       if(police){
         const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
@@ -1129,6 +1173,7 @@ async function start(): Promise<void> {
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
         deliveries: deliveries?.snapshot() ?? null,
+        vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
@@ -1157,7 +1202,11 @@ async function start(): Promise<void> {
       const takeoverTaxi = !takeover && taxiAction && canBoardOnFoot() ? traffic?.takeoverCandidates(pose.position,true)[0] : null;
       if (takeoverDenied !== takeover?.id && takeoverDenied !== takeoverTaxi?.id) takeoverDenied=null;
       const delivery = nearbyDelivery(pose.position);
-      const message = delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+      const offer = nearbyVehicleOffer(pose.position);
+      const readyHandover=readyVehicleHandover();
+      const message = readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
+        : offer ? 'E · Accept vehicle job'
+        : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
         : taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
         : traffic?.taxiExitPending() ? 'Taxi · Finding a safe stop' : 'Taxi passenger · E to request a stop'
         : flight.hint(pose.position, canBoardOnFoot(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
@@ -1246,9 +1295,26 @@ async function start(): Promise<void> {
       if (wallet && walletView) walletView.update(wallet.snapshot());
       if (deliveries) {
         const objective=deliveries.objective();
-        deliveryView?.update(objective);
-        minimap?.setMissionPoint(objective?.stop ?? null, objective?.stop.name);
-        scene.setDeliveryMarker(objective && flightReady(objective.stop.x,objective.stop.z,.4) ? objective.stop : null);
+        const job=vehicleJobs?.active();
+        const offer=vehicleOffer(pose.position);
+        const car=job ? driven.get(job.job.siteId) : undefined;
+        const assigned=car && job?.vehicle===car.body.id;
+        const boarded=assigned && mounted?.site.id===car.site.id;
+        const objectiveStop=job ? boarded ? job.job.dropoff : assigned ?
+          { ...drivenPose(car).position,name:'Assigned vehicle' } : job.job.offer : offer?.offer;
+        const choosingVehicle = !!objectiveStop && (!objective ||
+          Math.hypot(pose.position.x-objectiveStop.x,pose.position.z-objectiveStop.z) <
+          Math.hypot(pose.position.x-objective.stop.x,pose.position.z-objective.stop.z));
+        const showCar=job || choosingVehicle;
+        const notice=vehicleJobs?.notice();
+        if (job) deliveryView?.update({kind:boarded?'vehicle-dropoff':'vehicle-pickup',title:job.job.title,
+          message:boarded?'Stop in the marked area and press E to deliver.':assigned?'Return to the assigned vehicle.':'Get into the marked vehicle.'});
+        else if (notice) deliveryView?.update({kind:'vehicle-offer',title:'Job ended',message:notice});
+        else if (offer && choosingVehicle) deliveryView?.update({kind:'vehicle-offer',title:offer.title,message:`Accept vehicle job · $${offer.reward}`});
+        else deliveryView?.update(objective);
+        const stop=showCar?objectiveStop:objective?.stop;
+        minimap?.setMissionPoint(stop ?? null, stop?.name);
+        scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
       }
     };
     const prepareView = () => {

@@ -2,6 +2,8 @@
 
 F069 follow-up: the six-car cap passed focused browser regressions and short matched laptop comparisons recorded in PROGRESS.md. At the signalized crossing, the six-car run's initial 18-second frame interval p99 was 37.9 ms versus 28.4 ms with four, and one car waited 35.5 seconds before moving. This is a limited observation, not an island-wide gridlock or performance assessment. F056 should profile longer representative routes and investigate the frame-time tail; the historical `profile=benchmark` route disables traffic.
 
+F056 baseline follow-up: short normal-gameplay laptop routes recorded p99 frame intervals of 27.9–38.7 ms and a single 224.4 ms aircraft-route maximum; see PROGRESS.md for the workload, separate diagnostic counters and sample limits. Active police pursuit and repeated runs remain unmeasured. The car route hit an obstacle after 7.6 m/s, while the separate plane run reached 34 m/s. Investigate the shadow contribution and repeat representative routes before claiming a performance gate passes.
+
 Phase 0 bootstrap, boundary, asset and browser checks pass; WebGPU host limitations are recorded in P-003. The owner Firefox integrated-GPU baseline is recorded in PROGRESS.md; Chrome comparison is deferred in P-002. Most entries remain planning risks; P-011 records an observed build warning. F008 adds main-world walking and obstacle/boundary collision; F009 implements north-up walking follow and F029 adds shared smooth driving/minimap orientation with provisional tuning; F010 adds stable grid identity and context separation; F011 adds bounded flat-foundation streaming; later island/vehicle streaming safety and full-world performance budgets remain pending.
 
 | ID | Priority | Problem / risk | Next action | Status |

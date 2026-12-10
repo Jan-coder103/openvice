@@ -22,9 +22,11 @@ test('F030 real island crashes show damage and smoke, preserve health across sea
   });
   const read = () => page.locator('#scene-diagnostics').evaluate(el => JSON.parse(el.textContent));
   const advance = (n, ...codes) => page.evaluate(([n,codes]) => window.damageFrames(n,codes), [n,codes]);
-  const car = s => s.parked.find(c => c.id === 'parked:8');
+  // This real road route permits enough acceleration for a smoking impact.
+  // The former parked:8 route now contacts scenery at low speed instead.
+  const car = s => s.parked.find(c => c.id === 'parked:1');
   const speed = s => Math.hypot(s.driving[0].vx, s.driving[0].vz);
-  await page.goto('/?inspect=1&start=parking&car=parked:8&backend=webgl2&quality=high');
+  await page.goto('/?inspect=1&start=parking&car=parked:1&backend=webgl2&quality=high');
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
   if (await status.getAttribute('data-state') === 'failed') {
@@ -35,7 +37,7 @@ test('F030 real island crashes show damage and smoke, preserve health across sea
   await advance(2);
   expect(car(await read()).damage.integrity).toBe(1);
   await advance(2, 'KeyE');
-  expect((await read()).interaction.mounted).toBe('parked:8');
+  expect((await read()).interaction.mounted).toBe('parked:1');
   let state = await read();
   for (let i = 0; i < 50 && !car(state).damage.smoking; i++) {
     await advance(8, 'KeyW');
@@ -43,13 +45,13 @@ test('F030 real island crashes show damage and smoke, preserve health across sea
   }
   expect(car(state).damage.smoking).toBe(true);
   expect(car(state).damage.accelerationScale).toBeLessThan(1);
-  expect(state.vehicleDamage.worn).toContain('parked:8');
-  expect(state.vehicleDamage.smoking).toContain('parked:8');
+  expect(state.vehicleDamage.worn).toContain('parked:1');
+  expect(state.vehicleDamage.smoking).toContain('parked:1');
   expect(state.vehicleDamage.instances).toBeLessThanOrEqual(state.parked.length * 9);
   await page.screenshot({ path: testInfo.outputPath('crash-smoke.png') });
   await page.getByRole('combobox', { name: 'Graphics quality', exact: true }).selectOption('low');
   await advance(2);
-  expect((await read()).vehicleDamage.smoking).toContain('parked:8');
+  expect((await read()).vehicleDamage.smoking).toContain('parked:1');
   state = await read();
   for (let i = 0; i < 100 && speed(state) > .6; i++) {
     await advance(1, 'KeyS'); state = await read();
@@ -62,7 +64,7 @@ test('F030 real island crashes show damage and smoke, preserve health across sea
   expect(state.player.groundSurface).not.toBe('water');
   expect(car(state).damage).toEqual(health);
   await advance(2, 'KeyE');
-  expect((await read()).interaction.mounted).toBe('parked:8');
+  expect((await read()).interaction.mounted).toBe('parked:1');
   expect(car(await read()).damage).toEqual(health);
   await page.locator('#stop-scene').click();
   await expect(status).toHaveAttribute('data-state', 'stopped');

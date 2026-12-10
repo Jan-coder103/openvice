@@ -54,7 +54,7 @@ F050/F051: collision radii, vehicle prediction and panic durations are provision
 
 F052/F053: the arcade spread, aiming pace and impact-health response are provisional. The loadout affects only scenery, and HP 0 does not yet introduce death/respawn or any weapon-driven NPC behavior. The original positional aim and HUD are desktop-first; mobile combat control remains future scope.
 
-F030 regression observation while verifying F053: the legacy parked:8 straight-drive smoke scenario records a crash but does not reach the smoke assertion on Chromium 159 SwiftShader, on both unchanged main (`2815866`) and the feature branch. Its test and runtime are unchanged. The separate parked-car damage case and new real-crash player-health case pass.
+F030 regression observation while verifying F053: the legacy parked:8 straight-drive smoke scenario recorded a low-speed crash but did not reach the smoke threshold on Chromium 159 SwiftShader. Resolved by switching the browser fixture to the real parked:1 road route: the original smoke, wear, seat transfer and cleanup checks pass in headed Chrome and Firefox, without modifying runtime damage rules. The parked:8 route reached 4.56 m/s and retained 0.923 integrity after impact. See PROGRESS.md.
 
 F054: the initial unit uses the existing paved network plus bounded dry-ground detours. A blocked cruiser may deploy its officer early; there is no off-map, overflow or airborne response. Sight occlusion uses solid world colliders rather than purely decorative foliage. Cone rendering and route costs on target integrated graphics remain to be checked at F056; software Chromium results are not laptop FPS evidence.
 

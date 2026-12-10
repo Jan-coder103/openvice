@@ -75,6 +75,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
 | src/vehicles/boating.ts | Models separate water dynamics |
+| src/vehicles/aircraft.ts | Models arcade helicopter motion |
+| src/vehicles/flight-session.ts | Manages resident aircraft ownership |
+| src/world/helipad.ts | Places marked helicopter pads |
+| src/rendering/airfield.ts | Batches visual airfield markings |
 | src/vehicles/driving.ts | Models arcade driving motion |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
@@ -149,6 +153,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
+| tests/helicopter.test.mjs | Verifies arcade helicopter motion |
+| tests/browser/aircraft.spec.mjs | Verifies main world flight |
 | playwright.config.mjs | Configures production browser checks |
 | .github/workflows/check.yml | Runs automated foundation checks |
 

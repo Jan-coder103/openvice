@@ -50,7 +50,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [~] | F067 | 6 | Neighborhood and vegetation infill | R011,R020,R045,R059 | Fill visibly empty road frontages with additional houses and varied planting; preserve entrances, sidewalks, sight lines, streaming and collision. Compare matching views and profile the richer island. |
 | [x] | F042 | 6 | Swimming and open-water boat exit | R006,R037,R041 | Enter and leave water safely. A sufficiently slow boat can be exited into clear water; reject obstructed or unsafe exits and preserve the existing dock exit. |
 | [ ] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. |
-| [ ] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
+| [x] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
 | [ ] | F045 | 6 | Plane flight | R008 | Takeoff, flight, landing and streaming verified. |
 | [ ] | F046 | 6 | Passenger taxi mode | R009 | Ride as passenger without taking driver controls. |
 | [ ] | F047 | 6 | Alligators and wildlife | R002,R004 | Owner-approved wildlife scope works in local simulation; use the registered shore crab for suitable shoreline encounters. A model for an alligator is not in the supplied inventory. |

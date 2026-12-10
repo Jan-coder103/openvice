@@ -1,3 +1,5 @@
+import { createAirfieldMarkings } from './airfield.ts';
+import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
@@ -142,7 +144,7 @@ export interface MainScene {
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number]): { dispose(): void };
-  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
@@ -160,7 +162,8 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
-    readonly player?: SceneBox;
+  readonly airfieldMarkings?: readonly AirfieldMarking[];
+  readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
     readonly originalMaterials?: boolean;
@@ -193,6 +196,7 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
+  const airfield = options.airfieldMarkings?.length ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings) : null;
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
@@ -430,6 +434,7 @@ export async function createMainScene(
     for (const handle of vehicleHandles) handle.dispose();
     scenery?.dispose();
     vehicleDamage.dispose();
+    airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
     ambient?.dispose();
@@ -565,8 +570,8 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      moveVehicle(id, position, yaw) {
-        if (!disposed) scenery?.moveVehicle(id, { position, yaw });
+      moveVehicle(id, position, yaw, spin) {
+        if (!disposed) scenery?.moveVehicle(id, { position, yaw, ...(spin === undefined ? {} : { spin }) });
       },
       setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {

@@ -1,3 +1,8 @@
+import { createFlightSession } from './vehicles/flight-session';
+import type { AirframeConfig } from './vehicles/flight-session';
+import { stepHelicopter } from './vehicles/aircraft';
+import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
+  HELIPADS, HELIPAD_MARKINGS, intersectsHelipad, helipadAt } from './world/helipad';
 import { createResidents } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
@@ -59,6 +64,14 @@ async function start(): Promise<void> {
   const previewCar = query.get('inspect') === '1' ? query.get('car') ?? 'parked:6' : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
+  const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
+    (query.get('inspect') !== '1' || inspectionStart === 'helicopter');
+  const landmarks = flightEnabled ? HELIPADS.map(p => ({ ...p, label: 'H' as const })) : [];
+  const airframes: readonly AirframeConfig[] = flightEnabled ? [{
+    id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
+    controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on H to exit',
+    step: (state, input, dt, canMoveTo) => stepHelicopter(state, input, dt, { landingAt: helipadAt, canMoveTo }),
+  }] : [];
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
   if (junctionInspection) {
@@ -68,6 +81,8 @@ async function start(): Promise<void> {
       y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
   } else if (inspectionStart === 'harbor') {
     playerSpawn = HARBOR.inspectionSpawn;
+  } else if (inspectionStart === 'helicopter' && flightEnabled) {
+    playerSpawn = { ...HELICOPTER_APPROACH, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'boat') {
     playerSpawn = { ...BOAT_BOARDING, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'dock') {
@@ -121,6 +136,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      ...(flightEnabled ? { airfieldMarkings: HELIPAD_MARKINGS } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -139,6 +155,7 @@ async function start(): Promise<void> {
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
+    const flight = createFlightSession(physics, scene, airframes);
     let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
     const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
@@ -207,6 +224,8 @@ async function start(): Promise<void> {
       return { position: { ...pose.position, y: pose.position.y + PLAYER_HALF_EXTENTS.y }, rotation: pose.rotation };
     }
     const getPlayerPose = (alpha?: number) => {
+      const airborne = flight.pose(alpha);
+      if (airborne) return airborne;
       if (aboard && boat) {
         const pose = physics.getPose(boat.body, alpha);
         return { ...pose, position: { ...pose.position, y: .92 } };
@@ -315,7 +334,8 @@ async function start(): Promise<void> {
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
               }
-              visual = scene.addIslandTile(data, vegetationFor?.(tile.bounds), [
+              const plants = vegetationFor?.(tile.bounds);
+              visual = scene.addIslandTile(data, flightEnabled ? plants?.filter(p => !intersectsHelipad(p.clearance)) : plants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
                 ...carSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
@@ -354,7 +374,7 @@ async function start(): Promise<void> {
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = () => {
       const player = getPlayerPose().position;
-      return [{ ...player, halfWidth: .45, halfLength: .5 },
+      return [...(flight.active() && player.y > 4 ? [] : [{ ...player, halfWidth: .45, halfLength: .5 }]),
         ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6 })),
         ...interactiveProps.map(prop => {
           const [x,y,z] = prop.definition.collider.halfExtents;
@@ -380,7 +400,7 @@ async function start(): Promise<void> {
         }
       }
       const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
-      return combined(trafficTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, car || aboard ? Math.max(radius, 5.2) : radius)), origins,
+      return combined(trafficTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
     const relevance = (viewBounds = scene.getGroundViewBounds()) => {
@@ -388,15 +408,18 @@ async function start(): Promise<void> {
         min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
         max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
       const protectedTiles = criticalTiles(1.1);
-      const wanted = combined(protectedTiles,tilesIn(expand(2)));
-      const retained = combined(protectedTiles,tilesIn(expand(4)));
+      const center = getPlayerPose().position;
+      const distance = (tile: ReturnType<typeof world.getTile>) =>
+        Math.hypot(tile.bounds.min.x + tile.bounds.max.x - 2 * center.x, tile.bounds.min.z + tile.bounds.max.z - 2 * center.z);
+      const visible = tilesIn(expand(2));
+      if (flight.active()) visible.sort((a,b) => distance(a) - distance(b));
+      const wanted = combined(protectedTiles, visible);
+      if (flight.active()) wanted.splice(tileBudget);
+      const retained = combined(wanted,tilesIn(expand(4)));
       // Off-screen casters shade the visible ground. Admit them nearest to the
       // player first; visible and protected work keeps the tile budget for itself.
       const casters = scene.getShadowCasterBounds(viewBounds);
       if (casters) {
-        const position = getPlayerPose().position;
-        const distance = (tile: ReturnType<typeof world.getTile>) =>
-          Math.hypot(tile.bounds.min.x + tile.bounds.max.x - 2 * position.x, tile.bounds.min.z + tile.bounds.max.z - 2 * position.z);
         const extra = tilesIn(casters).filter(tile => !wanted.some(w => w.id === tile.id)).sort((a, b) => distance(a) - distance(b));
         for (const tile of extra) {
           if (wanted.length >= tileBudget) break;
@@ -428,9 +451,9 @@ async function start(): Promise<void> {
       }
       throw error;
     }
-    const input = createKeyboardInput(window, document, undefined, () => minimap?.isOpen() ?? false);
+    const input = createKeyboardInput(window, document, undefined, () => minimap?.isOpen() ?? false, flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds)), playerSpawn, input.reset);
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
@@ -473,7 +496,24 @@ async function start(): Promise<void> {
       return vehicleExitCandidates(FISHING_BOAT,
         { position: [pose.position.x, pose.position.y, pose.position.z], yaw: yawOf(pose) }, 1);
     }
+    const flightReady = (x: number, z: number, radius: number) => streaming.isReady(tilesIn(around({ x, z }, radius)));
+    function canBoardFlight(): boolean {
+      return !mounted && !aboard && !flight.active() && player.getSnapshot().locomotion === 'walking';
+    }
     function interactWithVehicle(): void {
+      if (flight.active()) {
+        const stand = flight.tryExit((spot, body) => flightReady(spot.x, spot.z, .5) && surfaceAt(spot) !== 'water'
+          ? physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS, body) : null);
+        noSafeExit = !stand;
+        if (stand) player = makePlayer(stand);
+        return;
+      }
+      if (canBoardFlight() && flight.board(player.getPose().position)) {
+        player.dispose();
+        input.reset();
+        noSafeExit = false;
+        return;
+      }
       if (aboard && boat) {
         let position: PhysicsPose['position'] | null = null;
         let swimming = false;
@@ -563,8 +603,11 @@ async function start(): Promise<void> {
       // A +yaw rotates local +Z toward the driver's left.
       const steer = Number(actions.moveLeft) - Number(actions.moveRight);
       const car = mounted ? driven.get(mounted.site.id) : undefined;
-      const walkingFrom = !mounted && !aboard ? player.getPose().position : null;
-      if (car) {
+      const walkingFrom = !mounted && !aboard && !flight.active() ? player.getPose().position : null;
+      if (flight.active()) {
+        flight.step({ throttle: Number(actions.moveUp) - Number(actions.moveDown), turn: steer,
+          lift: Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint) }, PHYSICS_STEP_SECONDS, flightReady);
+      } else if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
         const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
@@ -608,7 +651,7 @@ async function start(): Promise<void> {
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
       if (input.takeInteract() && !overview && profileMode !== 'benchmark') interactWithVehicle();
-      cameraHeading.step(mounted || aboard ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
+      cameraHeading.step(mounted || aboard || flight.active() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
     });
@@ -657,16 +700,17 @@ async function start(): Promise<void> {
         traffic: traffic?.snapshot() ?? null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
-        interaction: { mounted: aboard ? BOAT_ID : mounted?.site.id ?? null, noSafeExit },
+        interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit },
+        aircraft: flight.snapshot(),
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
           ...physics.getDrivingVelocity(boat.body), dockable: canDockBoat(boatPose().position,
             yawOf(boatPose()), physics.getDrivingVelocity(boat.body)) } : null,
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position) })),
-        player: { locomotion: mounted || aboard ? 'seated' : player.getSnapshot().locomotion, disposed: !mounted && !aboard && player.getSnapshot().disposed,
-          groundSurface: !mounted && !aboard && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
-          pose: !mounted && !aboard && player.getSnapshot().disposed ? null : getPlayerPose(),
-          renderedPose: !mounted && !aboard && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
+        player: { locomotion: mounted || aboard || flight.active() ? 'seated' : player.getSnapshot().locomotion, disposed: !mounted && !aboard && !flight.active() && player.getSnapshot().disposed,
+          groundSurface: !mounted && !aboard && !flight.active() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
+          pose: !mounted && !aboard && !flight.active() && player.getSnapshot().disposed ? null : getPlayerPose(),
+          renderedPose: !mounted && !aboard && !flight.active() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
         renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
     };
@@ -675,7 +719,7 @@ async function start(): Promise<void> {
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
       const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
       const moving = velocity && (Math.hypot(velocity.vx, velocity.vz) > .85 || Math.abs(velocity.yawRate) > .35);
-      const message = aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
+      const message = flight.hint(pose.position, canBoardFlight(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
         : 'WASD · Boat · S reverse thrust · E dock/swim'
         : nearbyBoat() ? 'E · Board boat'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
@@ -683,7 +727,7 @@ async function start(): Promise<void> {
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle'
-        : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : '';
+        : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : '');
       if (vehicleHint.textContent !== message) {
         vehicleHint.textContent = message;
         vehicleHint.hidden = !message;
@@ -709,6 +753,7 @@ async function start(): Promise<void> {
         const pose = boatPose(timing.alpha);
         scene.moveVehicle(BOAT_ID, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
+      flight.render(timing.alpha);
       traffic?.render(timing.alpha);
       if (scene.vehicleHitboxesEnabled()) {
         const outlines: VehicleHitbox[] = [];
@@ -718,7 +763,7 @@ async function start(): Promise<void> {
         for (const car of driven.values()) outlines.push({ id: car.site.id,
           halfExtents: car.halfExtents, pose: physics.getPose(car.body, timing.alpha) });
         if (boat) outlines.push({ id: BOAT_ID, halfExtents: BOAT_HALF, pose: physics.getPose(boat.body, timing.alpha) });
-        scene.setVehicleHitboxes(outlines.concat(traffic?.hitboxes(timing.alpha) ?? []));
+        scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? []));
       }
       residents?.render(timing.alpha);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
@@ -731,18 +776,20 @@ async function start(): Promise<void> {
           size: site.definition.size.map(n => n * site.scale) as [number, number, number],
           damage: parked.get(site.id)!.getDamage() };
       }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
-      scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted && !aboard, {
-        motion: playerMotion, yaw: playerYaw, swimming: !mounted && !aboard && player.getSnapshot().locomotion === 'swimming',
+      scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !mounted && !aboard && !flight.active(), {
+        motion: playerMotion, yaw: playerYaw, swimming: !mounted && !aboard && !flight.active() && player.getSnapshot().locomotion === 'swimming',
         seconds: Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS,
       });
-      minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted || aboard));
+      minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), Boolean(mounted || aboard || flight.active()));
     };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
-      scene.setCameraTarget(getPlayerPose(timing.alpha).position, cameraHeading.getYaw(timing.alpha));
+      const target = getPlayerPose(timing.alpha).position;
+      scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : target, cameraHeading.getYaw(timing.alpha));
       updateBoat();
       const bounds = scene.getGroundViewBounds();
+      flight.update(target, bounds, flightReady);
       updateProps(bounds);
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
@@ -801,6 +848,7 @@ async function start(): Promise<void> {
         mounted = null;
         aboard = false;
         releaseBoat();
+        flight.dispose();
         try {
           try {
             try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }

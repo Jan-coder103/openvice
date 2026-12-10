@@ -22,8 +22,9 @@ export function createWalkingController(
   position: PhysicsPose['position'],
   swimming?: SwimmingEnvironment,
 ): {
-  step(actions: Omit<InputSnapshot, 'sprint'> & { readonly sprint?: boolean }): void;
+  step(actions: Omit<InputSnapshot, 'sprint'> & { readonly sprint?: boolean }, pace?:number): void;
   getPose(alpha?: number): PhysicsPose;
+  physicsBody(): ReturnType<PhysicsSimulation['createCharacter']>;
   getSnapshot(): { readonly disposed: boolean; readonly locomotion: 'walking' | 'swimming' };
   dispose(): void;
 } {
@@ -38,7 +39,7 @@ export function createWalkingController(
   let disposed = false;
   const assertActive = (): void => { if (disposed) throw new Error('Walking controller disposed.'); };
   return {
-    step(actions) {
+    step(actions, pace=1) {
       assertActive();
       const horizontal = Number(actions.moveRight) - Number(actions.moveLeft);
       const forward = Number(actions.moveUp) - Number(actions.moveDown);
@@ -66,12 +67,13 @@ export function createWalkingController(
         }
         physics.setCharacterSwimming(body, inWater, SWIM_CENTER_Y);
       }
-      const speed = (inWater ? SWIM_SPEED : actions.sprint ? SPRINT_SPEED : WALK_SPEED);
+      const speed = inWater ? SWIM_SPEED : pace<1 ? WALK_SPEED*pace : actions.sprint ? SPRINT_SPEED : WALK_SPEED;
       physics.setCharacterVelocity(body, {
         x: dx * speed,
         z: dz * speed,
       });
     },
+    physicsBody(){assertActive();return body;},
     getPose(alpha) { assertActive(); return physics.getPose(body, alpha); },
     getSnapshot: () => ({ disposed, locomotion: inWater ? 'swimming' : 'walking' }),
     dispose() {

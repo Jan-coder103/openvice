@@ -1,3 +1,8 @@
+import { createPlayerHealth, impactHealthCost } from './player/health.ts';
+import { createHealthView } from './ui/health.ts';
+import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
+import { createCombatInput } from './input/combat.ts';
+import { createCombatView } from './ui/combat.ts';
 import { chooseDayNight } from './rendering/day-night.ts';
 import { createWildlife, WILDLIFE_START } from './wildlife/index';
 import { createVehicleTransfer } from './vehicles/transfer';
@@ -150,6 +155,7 @@ async function start(): Promise<void> {
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
+  const combatEnabled=!overview && profileMode!=='benchmark';
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection);
@@ -166,7 +172,7 @@ async function start(): Promise<void> {
   const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled, wildlife: wildlifeEnabled, ...(dayNight ? { dayNight } : {}),
+      residents: residentsEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -525,9 +531,28 @@ async function start(): Promise<void> {
       }
       throw error;
     }
-    const input = createKeyboardInput(window, document, undefined, () => minimap?.isOpen() ?? false, flight.active);
+    let combatInput: ReturnType<typeof createCombatInput>|null=null;
+    const input = createKeyboardInput(window, document, undefined,
+      () => (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
+    const health = minimap && profileMode!=='benchmark' ? createPlayerHealth() : null;
+    const healthView = health ? createHealthView(host) : null;
+    if(health && healthView)healthView.update(health.snapshot());
+    let healthCooldown=0;
+    const combat = combatEnabled ? createCombatSession() : null;
+    const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
+    const canUseCombat = () => !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+      && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
+    const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
+    if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,input.reset);
+    const combatCast: Parameters<NonNullable<typeof combat>['step']>[1] = (from,to,knock) =>
+      physics.traceCombat(from,to,seated() ? undefined : player.physicsBody(),knock);
+    const resolveAim = (point: {x:number;z:number}):number|null => {
+      if(combat?.slot()!=='pistol'||!canUseCombat()||combatInput?.wheelOpen())return null;
+      const cursor=combatInput?.point(), ground=cursor && scene.pickGround(cursor.x,cursor.y);
+      return ground?pointerHeading(point,ground):null;
+    };
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
@@ -786,7 +811,7 @@ async function start(): Promise<void> {
       else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
       return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
     };
-    const animationTime = (alpha = 0) => Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS;
+    function animationTime(alpha = 0) { return Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS; }
     function observeSeatChange(action: () => void): void {
       const old = seatMode();
       const before = transferPoint(getPlayerPose());
@@ -794,6 +819,7 @@ async function start(): Promise<void> {
       const mode = seatMode();
       const kind = mode ?? old;
       if (mode !== old && kind) {
+        combatInput?.clear();
         if (!mode) {
           const { position } = player.getPose();
           const dx = position.x - before.x, dz = position.z - before.z;
@@ -806,6 +832,7 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
       const actions = profiler?.getMovement() ?? input.getSnapshot();
+      const aiming = combatInput?.aim() ?? false;
       // A +yaw rotates local +Z toward the driver's left.
       const steer = Number(actions.moveLeft) - Number(actions.moveRight);
       const car = mounted ? driven.get(mounted.site.id) : undefined;
@@ -830,16 +857,40 @@ async function start(): Promise<void> {
           steer,
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
-      } else if (!mounted && !taxiPose()) player.step(actions);
+      } else if (!mounted && !taxiPose()) player.step(actions,aiming?AIM_PACE:1);
       if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
       physics.step();
+      if(health){
+        healthCooldown=Math.max(0,healthCooldown-PHYSICS_STEP_SECONDS);
+        if(healthCooldown===0){
+          const impact=car ? physics.getDrivingImpact(car.body).speed
+            : walkingFrom && player.getSnapshot().locomotion==='walking' ? physics.getWalkerRoadImpact(player.physicsBody()) : 0;
+          if(health.damage(impactHealthCost(impact,Boolean(car)))>0){
+            healthCooldown=.65;
+            healthView?.update(health.snapshot());
+          }
+        }
+      }
       playerMotion = 'idle';
       if (walkingFrom) {
         const position = player.getPose().position;
         const dx = position.x - walkingFrom.x, dz = position.z - walkingFrom.z;
         if (Math.hypot(dx, dz) > .005) {
           playerYaw = Math.atan2(dx, dz);
-          playerMotion = 'sprint' in actions && actions.sprint ? 'run' : 'walk';
+          playerMotion = !aiming && 'sprint' in actions && actions.sprint ? 'run' : 'walk';
+        }
+      }
+      if (combat && combatInput) {
+        combat.step(PHYSICS_STEP_SECONDS,combatCast);
+        if(walkingFrom && canUseCombat()){
+          const aim=resolveAim(player.getPose().position);
+          if(aim!==null)playerYaw=aim;
+          const trigger=combatInput.takeShot();
+          const ground=trigger && scene.pickGround(trigger.point.x,trigger.point.y);
+          if(trigger && ground){
+            const position=player.getPose().position;
+            if(combat.fire(position,ground,trigger.aiming,combatCast))playerYaw=pointerHeading(position,ground)??playerYaw;
+          }
         }
       }
       traffic?.afterStep();
@@ -849,7 +900,7 @@ async function start(): Promise<void> {
           const {right,up}=scene.getGroundDirections();
           const across=Number(actions.moveRight)-Number(actions.moveLeft), along=Number(actions.moveUp)-Number(actions.moveDown);
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
-            sprint: 'sprint' in actions && actions.sprint === true };
+            sprint: !aiming && 'sprint' in actions && actions.sprint === true };
         })() : undefined;
         const vehicles = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
           ...drivenPose(car).position, ...physics.getDrivingVelocity(car.body),
@@ -924,6 +975,8 @@ async function start(): Promise<void> {
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
+        health: health?.snapshot()??null,
+        combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boat ? { ...boat.vehicle.snapshot(), pose: boatPose(),
@@ -1013,9 +1066,12 @@ async function start(): Promise<void> {
       }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       const seconds = animationTime(timing.alpha);
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
+      combatInput?.sync();
+      const direction=resolveAim(pose.position)??playerYaw;
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
-        motion: playerMotion, yaw: playerYaw, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
+        motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(handoff ? { transfer: handoff } : {}),
+        ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
     };
@@ -1083,10 +1139,12 @@ async function start(): Promise<void> {
       async dispose() {
         loop.stop();
         transfer.clear();
+        combatInput?.dispose();combatView?.dispose();combat?.dispose();
         document.removeEventListener('visibilitychange', resetQuality);
         qualityView?.dispose();
         profiler?.dispose();
         debug.dispose();
+        healthView?.dispose();
         minimap?.dispose();
         input.dispose();
         vehicleHint.remove();

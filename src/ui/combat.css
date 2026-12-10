@@ -1,0 +1,99 @@
+.combat-wheel[hidden], .combat-reticle[hidden] { display: none; }
+.combat-wheel {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  background: #0512188c;
+  touch-action: none;
+  user-select: none;
+}
+.combat-wheel-dial {
+  position: relative;
+  width: min(23rem, 88vw, 82dvh);
+  aspect-ratio: 1;
+  color: #e6f4f0;
+}
+.combat-wheel-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.combat-wheel-ring path {
+  fill: #10262de8;
+  stroke: #91b5af80;
+  stroke-width: 1.5;
+}
+.combat-wheel-ring .is-equipped { stroke: #84ecd1; stroke-width: 2; }
+.combat-wheel-ring .is-highlighted { fill: #216368; stroke: #b4f7e3; stroke-width: 2.5; }
+.combat-wheel-hub {
+  position: absolute;
+  inset: 33%;
+  display: grid;
+  gap: .12em;
+  place-content: center;
+  min-width: 0;
+  border-radius: 50%;
+  border: 1px solid #587b79;
+  background: #0c2026;
+  text-align: center;
+  pointer-events: none;
+}
+.combat-wheel-hub small {
+  color: #9de7d3;
+  font: 600 clamp(.5rem, 2vmin, .7rem)/1.6 system-ui, sans-serif;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.combat-wheel-hub strong { font: 650 clamp(.62rem, 2.7vmin, .9rem)/1.2 system-ui, sans-serif; }
+.combat-wheel .combat-wheel-option {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  gap: .12rem;
+  width: max-content;
+  min-width: 13%;
+  min-height: 13%;
+  border: 1px solid transparent;
+  padding: .2rem .28rem;
+  background: transparent;
+  color: inherit;
+  transform: translate(-50%, -50%);
+  font: 600 clamp(.6rem, 2.5vmin, .85rem)/1 system-ui, sans-serif;
+}
+.combat-wheel-option.is-highlighted, .combat-wheel-option[aria-pressed="true"] { color: #a4ffea; }
+.combat-wheel-option:focus-visible { outline: 2px solid #ffe3b5; outline-offset: 3px; }
+.combat-wheel-option svg {
+  width: clamp(1.05rem, 5vmin, 2rem);
+  aspect-ratio: 1;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.combat-reticle {
+  --combat-reticle-gap: 13px;
+  position: fixed;
+  z-index: 1;
+  width: 2px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.combat-reticle.is-aiming { --combat-reticle-gap: 5px; }
+.combat-reticle span {
+  position: absolute;
+  height: 2px;
+  width: 6px;
+  border-radius: 1px;
+  background: #fbfffe;
+  box-shadow: 0 0 0 1px #0f191ddd;
+}
+.combat-reticle [data-arm="left"] { right: var(--combat-reticle-gap); top: 0; }
+.combat-reticle [data-arm="right"] { left: var(--combat-reticle-gap); top: 0; }
+.combat-reticle [data-arm="top"], .combat-reticle [data-arm="bottom"] { width: 2px; height: 6px; left: 0; }
+.combat-reticle [data-arm="top"] { bottom: var(--combat-reticle-gap); }
+.combat-reticle [data-arm="bottom"] { top: var(--combat-reticle-gap); }

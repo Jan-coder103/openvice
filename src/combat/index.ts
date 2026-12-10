@@ -1,0 +1,84 @@
+export type CombatSlot = 'hands' | 'pistol' | 'snowball';
+export type CombatPoint = { readonly x:number; readonly y:number; readonly z:number };
+export type GroundPoint = Pick<CombatPoint,'x'|'z'>;
+export type SegmentHit = { readonly point:CombatPoint; readonly prop:boolean };
+export type CombatCast = (from:CombatPoint,to:CombatPoint,knock:boolean)=>SegmentHit|null;
+export const AIM_PACE = .57;
+export const CROSSHAIR_SPREAD = Object.freeze({ hip:.13, aim:.038 });
+const RANGE = 36;
+const THROW_RANGE = 15;
+const MAX_VISIBLE = 8;
+const mix=(from:CombatPoint,to:CombatPoint,t:number):CombatPoint=>({
+  x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,z:from.z+(to.z-from.z)*t,
+});
+
+export function pointerHeading(from:GroundPoint,to:GroundPoint):number|null{
+  const x=to.x-from.x,z=to.z-from.z;
+  return Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x,z)>.12 ? Math.atan2(x,z) : null;
+}
+
+type Trace = { from:CombatPoint; to:CombatPoint; expires:number; prop:boolean; blocked:boolean };
+type Puff = { point:CombatPoint; expires:number; snow:boolean };
+type Ball = { from:CombatPoint; to:CombatPoint; point:CombatPoint; elapsed:number; duration:number };
+
+export function createCombatSession(){
+  let selected:CombatSlot='hands', time=0, serial=0, launches=0, impacts=0;
+  const readyAt={pistol:0,snowball:0};
+  let last: { slot:'pistol'|'snowball'; aimed:boolean; heading:number; offset:number; point:CombatPoint;
+    end:CombatPoint; blocked:boolean; prop:boolean } | null=null;
+  const shotLines:Trace[]=[], puffs:Puff[]=[], balls:Ball[]=[];
+  const keep=<T>(list:T[],value:T)=>{ if(list.length===MAX_VISIBLE)list.shift();list.push(value); };
+  return {
+    select(slot:CombatSlot){selected=slot;},
+    slot:()=>selected,
+    fire(player:CombatPoint, pointer:GroundPoint, aimed:boolean, cast:CombatCast) {
+      if(selected==='hands' || time<readyAt[selected])return false;
+      const heading=pointerHeading(player,pointer);
+      if(heading===null)return false;
+      if(selected==='pistol'){
+        // Repeatable arcade spread, in radians of the in-game heading only.
+        const variation=((++serial*.618033988749895)%1)*2-1;
+        const offset=variation*(aimed?CROSSHAIR_SPREAD.aim:CROSSHAIR_SPREAD.hip);
+        const angle=heading+offset;
+        const from={x:player.x+Math.sin(heading)*.32,y:player.y+.23,z:player.z+Math.cos(heading)*.32};
+        const to={x:from.x+Math.sin(angle)*RANGE,y:from.y,z:from.z+Math.cos(angle)*RANGE};
+        const hit=cast(from,to,true), end=hit?.point??to;
+        keep(shotLines,{from,to:end,expires:time+.11,prop:hit?.prop??false,blocked:hit!==null});
+        if(hit)keep(puffs,{point:end,expires:time+.18,snow:false});
+        last={slot:selected,aimed,heading,offset,point:from,end,blocked:hit!==null,prop:hit?.prop??false};
+        readyAt.pistol=time+.19;
+      }else{
+        const distance=Math.min(THROW_RANGE,Math.hypot(pointer.x-player.x,pointer.z-player.z));
+        const from={x:player.x+Math.sin(heading)*.35,y:player.y+.48,z:player.z+Math.cos(heading)*.35};
+        const to={x:player.x+Math.sin(heading)*distance,y:.12,z:player.z+Math.cos(heading)*distance};
+        keep(balls,{from,to,point:from,elapsed:0,duration:.46+distance*.029});
+        last={slot:selected,aimed:false,heading,offset:0,point:from,end:to,blocked:false,prop:false};
+        readyAt.snowball=time+.47;
+      }
+      launches++;
+      return true;
+    },
+    step(dt:number,cast:CombatCast){
+      time+=dt;
+      while(shotLines[0]&&shotLines[0].expires<=time)shotLines.shift();
+      for(let i=puffs.length-1;i>=0;i--)if(puffs[i]!.expires<=time)puffs.splice(i,1);
+      for(let i=balls.length-1;i>=0;i--){
+        const ball=balls[i]!;
+        const t=Math.min(1,(ball.elapsed+=dt)/ball.duration);
+        const arc=mix(ball.from,ball.to,t);
+        const point={...arc,y:arc.y+5*t*(1-t)};
+        const hit=cast(ball.point,point,false);
+        if(hit || t===1){
+          keep(puffs,{point:hit?.point??point,expires:time+.25,snow:true});
+          balls.splice(i,1);impacts++;
+        }else ball.point=point;
+      }
+    },
+    visuals(){return { traces:shotLines, balls:balls.map(ball=>ball.point), puffs,
+      time };},
+    snapshot(){return {slot:selected,launches,snowImpacts:impacts,liveSnowballs:balls.length,last};},
+    dispose(){shotLines.length=0;balls.length=0;puffs.length=0;},
+  };
+}
+
+export type CombatVisuals = ReturnType<ReturnType<typeof createCombatSession>['visuals']>;

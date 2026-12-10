@@ -21,3 +21,7 @@ F004 adds schema-2 approval records, the runtime metadata registry and automated
 The current validator accepts CC BY 4.0 GLBs and the two recorded evidence bases only. A different license, asset format or review basis needs an explicit policy/code update rather than a permissive default. Unsupported, missing or pending approval blocks startup and build. A license string alone never approves redistribution.
 
 The build checks every file in `public/`: approved models, the manifest and shipping attribution are allowed, as are empty `.gitkeep` placeholders. Other files (including textures outside the model folder), changed model bytes, missing files, missing credits/evidence and symlinks are rejected. This protects the managed public-asset pipeline; code dependencies and assets embedded through source code still require normal contribution/license review. The checker does not contact license servers, decide copyright questions or prove source-page availability.
+
+## Original Codex models (2026-12-10)
+
+The catalog also includes eleven original models created by Codex with Three.js, bringing the total to 107. The owner selected CC BY 4.0 for these model files, superseding the initial MIT request. They use distinct original-author evidence rather than Polyfork provenance. See [model details and reproduction](2026-12-10-codex-models.md), D-085, the manifest and shipping credits. Generator code remains MIT.

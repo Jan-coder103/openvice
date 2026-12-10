@@ -392,3 +392,47 @@ https://creativecommons.org/licenses/by/4.0/
 models/props/garden/wooden-bench-661da4.glb
 Wooden Bench by Polyfork (https://polyfork.dev/asset/wooden-bench-661da4), CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/land/codex-sport-motorbike.glb
+sport-motorbike created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/land/codex-compact-sedan.glb
+compact-sedan created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/land/codex-sports-coupe.glb
+sports-coupe created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/land/codex-supercar.glb
+supercar created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/land/codex-motor-scooter.glb
+motor-scooter created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/water/codex-jet-ski.glb
+jet-ski created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/codex-police-station.glb
+police-station created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/codex-big-mall.glb
+big-mall created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/codex-supermarket.glb
+supermarket created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/codex-stilt-beach-house.glb
+stilt-beach-house created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/
+
+models/vegetation/codex-mangrove-tree.glb
+mangrove-tree created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+https://creativecommons.org/licenses/by/4.0/

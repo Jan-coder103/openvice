@@ -40,6 +40,17 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
+| src/gameplay/wallet.ts | Owns unique session rewards |
+| src/ui/wallet.ts | Displays balance and payouts |
+| src/ui/wallet.css | Styles compact cash footer |
+| tests/wallet.test.mjs | Verifies safe reward transactions |
+| src/gameplay/deliveries.ts | Advances optional delivery objectives |
+| src/world/deliveries.ts | Authors island delivery stops |
+| src/rendering/delivery-marker.ts | Draws active delivery waypoint |
+| src/ui/delivery.ts | Presents optional delivery objectives |
+| src/ui/delivery.css | Styles mission and waypoints |
+| tests/deliveries.test.mjs | Verifies delivery lifecycle rules |
+| tests/browser/delivery.spec.mjs | Plays through harbor delivery |
 | src/audio/index.ts | Owns streamed game audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |

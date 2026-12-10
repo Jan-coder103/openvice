@@ -1,0 +1,46 @@
+.game-delivery {
+  position: absolute;
+  z-index: 3;
+  left: max(.6rem, env(safe-area-inset-left));
+  top: max(.6rem, env(safe-area-inset-top));
+  max-width: min(13.5rem, 55vw);
+  border: 1px solid #769cac;
+  border-radius: .55rem;
+  padding: .45rem .62rem;
+  background: #10232bf2;
+  color: #e7f2f7;
+  font: .78rem/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}
+.game-wanted:not([hidden]) ~ .game-delivery { top: max(4.5rem, calc(env(safe-area-inset-top) + 3.9rem)); }
+.game-delivery strong { color: #dcbbff; display: block; }
+.game-delivery button {
+  pointer-events: auto;
+  margin-top: .35rem;
+  padding: .18rem .4rem;
+  border: 1px solid #769cac;
+  border-radius: .28rem;
+  background: #253943;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.game-delivery button:focus-visible { outline: 2px solid #dcbbff; outline-offset: 2px; }
+.game-minimap__mission {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.game-minimap__mission::before {
+  content: '';
+  position: absolute;
+  width: .56rem;
+  height: .56rem;
+  border: 1px solid #37225a;
+  border-radius: 2px;
+  background: #e3c4ff;
+  box-shadow: 0 0 .23rem #371d6c;
+  translate: -50% -50%;
+  rotate: 45deg;
+  scale: var(--marker-scale, 1);
+}

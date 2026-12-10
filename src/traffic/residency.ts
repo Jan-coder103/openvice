@@ -2,6 +2,8 @@ import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
 import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen } from './junctions.ts';
 import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
+import { createTaxiRide, isTaxiStopped, canStopTaxiAt, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
+import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
 import { LAND_CARS } from '../world/parking.ts';
 import { surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
@@ -20,17 +22,28 @@ let candidates: ReturnType<typeof createTrafficCandidates> | undefined;
 let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
+export function getTaxiInspection() {
+  plansForIsland();
+  const lane = lanes!.lanes.find(lane => lane.id === 'south:west')!;
+  const progress = 416;
+  const { x, z, dx, dz } = sampleLane(lane, progress);
+  return { candidate: { lane, progress, x, z, dx, dz, variant: 0 },
+    player: { x: x + 7 * dz, z: z - 7 * dx } };
+}
 
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
-  physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity'>,
+  physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody'>,
   scene: Pick<MainScene, 'addVehicle' | 'moveVehicle'>,
   inspection = false,
+  taxiMode: 'off' | 'normal' | 'inspection' = 'off',
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
   const select = candidates, plans = plansForIsland(), control = createJunctionControl();
   const turns = [...plans.values()].filter(plan=>plan.turn);
-  let initial = inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
+  const taxiInspection = taxiMode === 'inspection';
+  let initial = taxiInspection ? [getTaxiInspection().candidate]
+    : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
     const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
       plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110);
@@ -40,12 +53,14 @@ export function createLocalTraffic(
   type Actor = {
     id: string; site: TrafficCandidate; body: PhysicsBody; visual: ReturnType<typeof scene.addVehicle>;
     halfWidth: number; halfHeight: number; halfLength: number;
+    taxi?: ReturnType<typeof createTaxiRide>;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
   };
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
   let previousCenter: Point | undefined;
 
+  let taxiActor: Actor | null = null;
   function spawn(site: TrafficCandidate) {
     const id = `traffic:${++serial}`, car = LAND_CARS[site.variant]!;
     const size = car.size.map(value=>value*SCALE) as [number,number,number];
@@ -53,15 +68,21 @@ export function createLocalTraffic(
     const {x,z,dx,dz} = site, yaw = Math.atan2(dx,dz);
     const body = physics.createDrivingBody({position:{x,y:HEIGHT+halfHeight,z},
       halfExtents:{x:halfWidth,y:halfHeight,z:halfLength},yaw,mass:[1750,1950,2350][site.variant]!});
+    const taxi = taxiMode !== 'off' && site.variant === 0 && !taxiActor
+      ? createTaxiRide(id, { position: [x, HEIGHT + halfHeight, z], yaw }) : undefined;
     try {
       const visual = scene.addVehicle({ id, model:car.model, position:[x,HEIGHT,z], yaw, scale:[SCALE,SCALE,SCALE],
-        bounds:{min:{x:x-FOOTPRINT,z:z-FOOTPRINT},max:{x:x+FOOTPRINT,z:z+FOOTPRINT}} },size);
-      actors.set(id,{id,site,body,visual,halfWidth,halfHeight,halfLength,before:site,progress:site.progress,serial});
-    } catch (error) { physics.removeBody(body); throw error; }
+        bounds:{min:{x:x-FOOTPRINT,z:z-FOOTPRINT},max:{x:x+FOOTPRINT,z:z+FOOTPRINT}} },size,taxi ? 'taxi' : undefined);
+      const actor: Actor = {id,site,body,visual,halfWidth,halfHeight,halfLength,...(taxi ? { taxi } : {}),before:site,progress:site.progress,serial};
+      actors.set(id,actor);
+      if (taxi) taxiActor = actor;
+    } catch (error) { taxi?.dispose(); physics.removeBody(body); throw error; }
   }
 
   function release(actor: Actor) {
     actors.delete(actor.id);
+    if (actor === taxiActor) taxiActor = null;
+    actor.taxi?.dispose();
     try { physics.removeBody(actor.body); } finally { actor.visual.dispose(); }
     removed++;
   }
@@ -85,15 +106,29 @@ export function createLocalTraffic(
       }) && fits(site);
   }
 
+  function taxiAction(player: PhysicsPose['position']) {
+    const actor = taxiActor;
+    if (!actor?.taxi || actor.taxi.hasPassenger() || actor.site.lane.length - actor.progress < 16) return null;
+    const { position } = physics.getPose(actor.body);
+    const distance = Math.hypot(position.x - player.x, position.z - player.z);
+    if (distance > TAXI_HAIL_RADIUS) return null;
+    const gates = planFor(actor.site)?.gates ?? [];
+    if (distance < VEHICLE_ENTRY_RADIUS && isTaxiStopped(physics.getDrivingVelocity(actor.body))
+      && canStopTaxiAt(actor.progress,gates)
+      && physics.canReachBody(player,{ ...position, y: player.y },actor.body)) return 'board' as const;
+    if (actor.taxi.stop() !== null) return 'waiting' as const;
+    return 'hail' as const;
+  }
+
   return {
     footprint: FOOTPRINT,
     update(player: Point, view: Bounds, alpha: number, time: number,
       blockers: readonly Obstacle[], ready: (point: Point) => boolean) {
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
-        if (isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
+        if (!actor.taxi?.hasPassenger() && isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
       }
-      if (inspection) {
+      if (inspection || taxiInspection) {
         warming=initial;
         for(const site of initial) if(ready(site)&&clear(site,blockers)) { spawn(site); initial=initial.filter(p=>p!==site); }
         warming=initial;
@@ -111,7 +146,10 @@ export function createLocalTraffic(
       const site = warming.find(p=>ready(p) && clear(p,blockers) && Math.hypot(p.x-player.x,p.z-player.z)>=34 &&
         (p.x < view.min.x-10 || p.x > view.max.x+10 || p.z < view.min.z-10 || p.z > view.max.z+10));
       if (!site) return;
-      const planned=withTurn(site);
+      // A taxi takes an existing slot, rather than relying on the random mix
+      // to happen to produce a minivan nearby or increasing the cap.
+      const offeredTaxi = taxiMode === 'normal' && !taxiActor ? { ...site, variant: 0 } : null;
+      const planned = offeredTaxi && clear(offeredTaxi,blockers) ? offeredTaxi : withTurn(site);
       spawn(clear(planned,blockers)?planned:site);
       warming = warming.filter(p=>p!==site);
       nextSpawn = time+.55;
@@ -123,6 +161,7 @@ export function createLocalTraffic(
       const active=new Map<string,number>(), requests:JunctionApproach[]=[];
       const inputs=poses.map(({actor,pose})=>{
         actor.before=pose.position;
+        actor.taxi?.tick(dt);
         active.set(actor.id,actor.progress);
         const plan=planFor(actor.site);
         const obstacles=[...blockers];
@@ -145,7 +184,10 @@ export function createLocalTraffic(
       control.step(requests,active,dt);
       for(const {actor,pose,gate,plan,obstacles} of inputs){
         const slow=plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
-        const stop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
+        const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
+        const taxiStop=actor.taxi?.stop() ?? undefined;
+        const stop=gateStop === undefined ? taxiStop
+          : taxiStop === undefined ? gateStop : Math.min(taxiStop,gateStop);
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
           yawOf(pose),physics.getDrivingVelocity(actor.body),obstacles,dt,{stop,slow}));
       }
@@ -154,6 +196,51 @@ export function createLocalTraffic(
       for (const actor of actors.values()) actor.progress = advanceTrafficProgress(actor.site.lane,actor.progress,
         actor.before,physics.getPose(actor.body).position);
     },
+    taxiPose(alpha?: number) {
+      const actor = taxiActor;
+      return actor?.taxi?.hasPassenger() ? physics.getPose(actor.body, alpha) : null;
+    },
+    taxiAction,
+    interactWithTaxi(player: PhysicsPose['position']) {
+      const actor = taxiActor, action = taxiAction(player);
+      if (!actor?.taxi || !action) return null;
+      if (action === 'board' && actor.taxi.board()) return 'boarded' as const;
+      if (action === 'hail') {
+        const { vx, vz } = physics.getDrivingVelocity(actor.body);
+        const stop = taxiStopTarget(actor.progress,Math.hypot(vx,vz),actor.site.lane.length,planFor(actor.site)?.gates ?? []);
+        if (actor.taxi.hail(stop)) return 'hailed' as const;
+      }
+      return null;
+    },
+    requestTaxiExit() {
+      const actor = taxiActor;
+      if (!actor?.taxi?.hasPassenger()) return;
+      const { vx, vz } = physics.getDrivingVelocity(actor.body);
+      actor.taxi.requestExit(taxiStopTarget(actor.progress,Math.hypot(vx,vz),actor.site.lane.length,planFor(actor.site)?.gates ?? []));
+    },
+    taxiExitPending() { return taxiActor?.taxi?.exitPending() ?? false; },
+    taxiDropoff() {
+      const actor = taxiActor;
+      if (!actor?.taxi?.hasPassenger() || !isTaxiStopped(physics.getDrivingVelocity(actor.body))) return null;
+      const stop = actor.taxi.stop();
+      if (stop === null ? actor.site.lane.length - actor.progress > 3.6 : actor.progress < stop - .35) return null;
+      if (!canStopTaxiAt(actor.progress,planFor(actor.site)?.gates ?? [])) return null;
+      const pose = physics.getPose(actor.body);
+      return vehicleExitCandidates(LAND_CARS[0], {
+        position: [pose.position.x, pose.position.y, pose.position.z], yaw: yawOf(pose),
+      },SCALE);
+    },
+    canReachTaxi(from: PhysicsPose['position']) {
+      const actor = taxiActor;
+      if (!actor) return false;
+      const { position } = physics.getPose(actor.body);
+      return physics.canReachBody(from, { ...position, y: from.y },actor.body);
+    },
+    leaveTaxi() {
+      const actor = taxiActor;
+      return actor?.taxi?.leave(actor.progress) ?? false;
+    },
+    cancelTaxiExit() { taxiActor?.taxi?.cancelExit(); },
     render(alpha: number) {
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body,alpha);
@@ -167,7 +254,7 @@ export function createLocalTraffic(
     snapshot() {
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, junctions:control.snapshot(), live:[...actors.values()].map(actor=>({
         id:actor.id, lane:actor.site.lane.id, progress:actor.progress,
-        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
+        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen, taxi:actor.taxi?.snapshot(),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };
     },

@@ -155,6 +155,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
+| src/traffic/taxi.ts | Models passenger taxi ownership |
+| tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/browser/taxi.spec.mjs | Verifies playable taxi rides |
 | tests/plane.test.mjs | Verifies arcade plane motion |
 | tests/helicopter.test.mjs | Verifies arcade helicopter motion |
 | tests/browser/aircraft.spec.mjs | Verifies main world flight |
@@ -171,6 +174,6 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
 | asset-licenses/README.md | Records model licensing evidence |
 | asset-licenses/2026-12-09-model-intake.md | Records added model evidence |
-| public/models/vehicles/air/.gitkeep | Preserves future aircraft directory |
+| public/models/vehicles/air/.gitkeep | Preserves aircraft asset directory |
 
 Bulk GLBs are indexed by the model manifest rather than individual file rows.

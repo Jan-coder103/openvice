@@ -55,7 +55,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F046 | 6 | Passenger taxi mode | R009 | Ride as passenger without taking driver controls. |
 | [x] | F047 | 6 | First shoreline wildlife | R002,R004 | One registered shore crab scuttles on the beach and one registered crocodile idles and walks on the adjacent dry bank. Verify exact clips, bounded residency and teardown. This is the owner-approved first pass; a distinct alligator remains deferred. |
 | [x] | F048 | 6 | Vehicle entry animations | R018 | Animations synchronize with occupancy state. |
-| [ ] | F049 | 6 | Day night cycle | R043 | Lighting changes continuously without breaking visibility. |
+| [x] | F049 | 6 | Day night cycle | R043 | Four 120-second lighting poses with two-second eased transitions, low warm dawn/dusk, readable moonlight and weaker night shadows. |
 | [ ] | F050 | 6 | NPC reactions and random events | R018 | Approved reactions/events occur locally and clean up. |
 | [ ] | F051 | 7 | Occupied vehicle takeover | R047 | NPC removal and transfer of control work with valid states. |
 | [ ] | F052 | 7 | Weapons and combat | R052 | Owner-approved combat scope works with collision and damage. |

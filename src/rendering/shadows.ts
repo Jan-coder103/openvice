@@ -8,6 +8,8 @@ export interface ShadowSnapshot {
   readonly enabled: boolean;
   readonly mapWidth: number;
   readonly mapHeight: number;
+  /** Scheduled map draws in the day/night renderer, absent on the fixed reference. */
+  readonly refreshes?: number;
   /** Metres per texel across and along the sun direction; zero before the first frame. */
   readonly texelWidth: number;
   readonly texelHeight: number;
@@ -26,9 +28,10 @@ export interface ShadowSnapshot {
  * sun through it; unlit, already graded terrain multiplies out only the baked
  * direct term, so a surface turned away from the sun is never darkened twice.
  */
-export function createSunShadow(sun: DirectionalLight, direction: SunVector, enabled: () => boolean) {
+export function createSunShadow(sun: DirectionalLight, direction: SunVector, enabled: () => boolean, timed = false) {
   const node = nodeObject(shadow(sun));
   sun.castShadow = true;
+  sun.shadow.autoUpdate = !timed;
   // Lit materials reuse this node, so every receiver shares one pass and one map.
   // @types/three 0.187.0 omits the implemented per-shadow node override.
   (sun.shadow as typeof sun.shadow & { shadowNode?: Node }).shadowNode = node;
@@ -49,21 +52,45 @@ export function createSunShadow(sun: DirectionalLight, direction: SunVector, ena
   const grade = () => hidden.mul(blend).add(blend.oneMinus()).div(shown.mul(blend).add(blend.oneMinus()));
   const lifted = positionWorld.add(vec3(0, SHADOW_PLAN.lift, 0));
 
+  const inside = (a: GroundBounds, b: GroundBounds): boolean =>
+    a.min.x >= b.min.x && a.min.z >= b.min.z && a.max.x <= b.max.x && a.max.z <= b.max.z;
   let current: ReturnType<typeof planShadowWindow> | undefined;
+  let fitted: GroundBounds | undefined, previousDirection: SunVector | undefined;
+  let lastRefresh = -Infinity, refreshes = 0, dirty = true;
   return {
     /** Multiplies baked vertex color: 1 in sunlight, the fill-only ratio in shadow. */
-    grade,
+    grade, visibility,
+    invalidate(refit = false): void {
+      dirty = true;
+      if (refit) previousDirection = undefined;
+    },
     /** Unlit receivers lift their lookup instead of offsetting along a missing normal. */
     receive(material: NodeMaterial): void { material.receivedShadowPositionNode = lifted; },
-    /** Follow the visible ground with a window fitted once per frame. */
-    fit(view: GroundBounds): void {
-      current = planShadowWindow(view, direction);
+    /** The timed path retains a padded window and bounds refresh latency for moving casters. */
+    fit(view: GroundBounds, activeDirection = direction, milliseconds = 0): void {
+      const wasFitted = fitted;
+      if (timed && (!fitted || !inside(view, fitted))) {
+        fitted = { min: { x: view.min.x - 2, z: view.min.z - 2 },
+          max: { x: view.max.x + 2, z: view.max.z + 2 } };
+      }
+      const changed = !timed || fitted !== wasFitted || activeDirection !== previousDirection;
+      if (timed && (dirty || changed || milliseconds - lastRefresh >= 32)) {
+        // Direction, newly resident geometry and window changes get a fresh map immediately.
+        // Moving/animated casters can wait at most one 32 ms interval plus frame scheduling.
+        sun.shadow.needsUpdate = true;
+        lastRefresh = milliseconds;
+        dirty = false;
+        refreshes++;
+      }
+      if (!changed) return;
+      previousDirection = activeDirection;
+      current = planShadowWindow(fitted ?? view, activeDirection);
       const { target } = current;
       const distance = (current.near + current.far) / 2;
       sun.target.position.set(target.x, target.y, target.z);
       sun.target.updateMatrixWorld();
-      sun.position.set(target.x + direction.x * distance, target.y + direction.y * distance,
-        target.z + direction.z * distance);
+      sun.position.set(target.x + activeDirection.x * distance, target.y + activeDirection.y * distance,
+        target.z + activeDirection.z * distance);
       const camera = sun.shadow.camera;
       camera.left = current.left;
       camera.right = current.right;
@@ -74,7 +101,7 @@ export function createSunShadow(sun: DirectionalLight, direction: SunVector, ena
       camera.updateProjectionMatrix();
     },
     snapshot: (): ShadowSnapshot => ({ enabled: enabled(), mapWidth: SHADOW_PLAN.mapWidth,
-      mapHeight: SHADOW_PLAN.mapHeight, texelWidth: current?.texelWidth ?? 0, texelHeight: current?.texelHeight ?? 0,
+      mapHeight: SHADOW_PLAN.mapHeight, ...(timed ? { refreshes } : {}), texelWidth: current?.texelWidth ?? 0, texelHeight: current?.texelHeight ?? 0,
       window: current ? { width: current.right - current.left, height: current.top - current.bottom,
         near: current.near, far: current.far, centre: { ...current.target } } : null }),
     dispose(): void {

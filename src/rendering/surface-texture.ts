@@ -5,6 +5,7 @@ import {
 import type { BufferGeometry, Material } from 'three/webgpu';
 import { attribute, diffuseColor, materialColor, positionWorld, texture, vec2, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
+import type { TerrainLight } from './terrain-light.ts';
 import type { SunShadow } from './shadows.ts';
 
 export const FINISH_SIZE = 128;
@@ -77,7 +78,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster';
@@ -99,7 +100,7 @@ export function createSurfaceFinishes(shadows?: SunShadow) {
   const upgraded = new Set<string>();
   let disposed = false;
   const terrainMaterial = new MeshBasicNodeMaterial({ vertexColors: true });
-  const grade = shadows?.grade();
+  const grade = lighting?.grade() ?? shadows?.grade();
   if (shadows) shadows.receive(terrainMaterial);
   // The shadow pass borrows a caster's colorNode alpha, so custom shading
   // belongs in the output hook it never reads.

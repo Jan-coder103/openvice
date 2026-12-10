@@ -46,7 +46,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R040 | D013 | Accessible semi-realistic arcade handling: mass, inertia, throttle oversteer where appropriate, speed/braking understeer and less grip on dirt | F015, F027, F028 |
 | R041 | D015 | Early boats with shared lifecycle and distinct drift/coasting/propulsion | F017, F024, F031, F042 |
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
-| R043 | D011 | Fixed colorful morning/evening light; day/night later | F018, F049 |
+| R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle | F018, F049 |
 | R044 | D017 | Small bottom-left minimap north-up walking and heading-up driving; full north-up map on M or minimap click; health HUD later | F019, F029, F053 |
 | R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F056 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |

@@ -84,7 +84,7 @@ async function audioFixture(t) {
   await mkdir(join(options.evidenceRoot, 'asset-licenses'), { recursive: true });
   await writeFile(join(options.publicDir, audioPath), bytes);
   await writeFile(join(options.evidenceRoot, 'game-development-docs/DECISIONS.md'),
-    'D-033 fixture approval. D-088 fixture approval.');
+    'D-033 fixture approval. D-088 fixture approval. D-090 fixture playback approval.');
   await writeFile(join(options.evidenceRoot, 'asset-licenses/2026-12-10-freesound-audio.md'),
     `D-088 owner-confirmed CC0 1.0: ${audioPath} ${sha256}`);
   await writeFile(join(options.publicDir, 'audio/manifest.json'), JSON.stringify({
@@ -97,7 +97,8 @@ async function audioFixture(t) {
       licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
       reviewBasis: 'owner-confirmed-manual-review',
       evidencePath: 'asset-licenses/2026-12-10-freesound-audio.md',
-      scope: 'catalog-only; playback remains pending in F055',
+      scope: 'catalog-plus-selected-runtime-playback',
+      runtimeDecision: 'D-090',
     },
     assets: [{
       id: 'unit',
@@ -172,7 +173,7 @@ test('packaging accepts a D-089 lossless audio trim', async t => {
     sha256: trimmedSha256,
   }];
   await writeFile(manifestPath, JSON.stringify(manifest));
-  await writeFile(decisionsPath, 'D-033 fixture approval. D-088 fixture approval. D-089 fixture approval.');
+  await writeFile(decisionsPath, 'D-033 fixture approval. D-088 fixture approval. D-089 fixture approval. D-090 fixture playback approval.');
   await writeFile(evidencePath,
     `D-088 CC0 1.0; D-089 lossless trim ${audio.path} ${original.sha256} ${trimmedSha256}`);
   assert.equal(await checkAssets(options), 1);
@@ -183,6 +184,15 @@ test('packaging rejects audio without reviewed CC0 approval', async t => {
   const manifestPath = join(options.publicDir, 'audio/manifest.json');
   const audioManifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   audioManifest.review.license = 'CC-BY-4.0';
+  await writeFile(manifestPath, JSON.stringify(audioManifest));
+  await assert.rejects(checkAssets(options), /Invalid reviewed audio manifest/);
+});
+
+test('packaging rejects missing runtime audio approval', async t => {
+  const options = await audioFixture(t);
+  const manifestPath = join(options.publicDir, 'audio/manifest.json');
+  const audioManifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  delete audioManifest.review.runtimeDecision;
   await writeFile(manifestPath, JSON.stringify(audioManifest));
   await assert.rejects(checkAssets(options), /Invalid reviewed audio manifest/);
 });

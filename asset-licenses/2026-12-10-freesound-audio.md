@@ -6,7 +6,7 @@ The project owner supplied these 17 audio files and confirmed that every file ca
 
 No Freesound sound IDs or source-page URLs were included with the supplied folder. A subset of files contains embedded titles, artist strings or dates, which are copied into the catalog as file metadata; these fields are not treated as verified source-page identities. The intake therefore does not invent individual source links or creator identities. File tags remain unchanged. CC0 does not require attribution; the retained tags are provenance clues, not a substitute for source-page URLs.
 
-At intake, files were moved byte-for-byte from `new sound files/` into `public/audio/`; no trimming, conversion, normalization, or metadata editing was performed. Categories indicate intended use only. D-089 subsequently replaces the rain WAV with a sample-preserving 20% duration trim. This remains a catalog-only intake for F055: no playback code, runtime loading, or audio behavior was added, and F055 remains pending.
+At intake, files were moved byte-for-byte from `new sound files/` into `public/audio/`; no trimming, conversion, normalization, or metadata editing was performed. Categories indicate intended use only. D-089 subsequently replaces the rain WAV with a sample-preserving 20% duration trim. This D-088 record documents catalog intake; D-090 separately approves selected runtime playback for F055. The owner-confirmed license review and file hashes remain the basis for shipped bytes.
 
 License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The trimmed 19.78 MiB rain WAV is the largest file; the whole collection is 47.56 MiB.
 

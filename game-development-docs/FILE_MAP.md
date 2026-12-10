@@ -40,12 +40,17 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
+| src/audio/index.ts | Owns streamed game audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |
 | src/police/wanted.ts | Tracks wanted level timing |
 | src/rendering/police-art.ts | Renders police cone overlays |
 | src/ui/wanted.ts | Presents wanted status indicators |
 | src/ui/wanted.css | Styles wanted status indicators |
+| src/ui/audio.ts | Controls master sound settings |
+| src/ui/audio.css | Styles accessible audio control |
+| tests/audio.test.mjs | Tests audio playback cleanup |
+| tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
 | tests/police.test.mjs | Verifies police response rules |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
 | src/world/index.ts | Manages world tile residency |

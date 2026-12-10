@@ -1,11 +1,13 @@
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
+import { createAudioSession } from './audio/index.ts';
+import type { AudioSession } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createHealthView } from './ui/health.ts';
 import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
 import { createCombatInput } from './input/combat.ts';
 import { createCombatView } from './ui/combat.ts';
-import { chooseDayNight } from './rendering/day-night.ts';
+import { chooseDayNight, sampleDayNight } from './rendering/day-night.ts';
 import { createWildlife, WILDLIFE_START } from './wildlife/index';
 import { createVehicleTransfer } from './vehicles/transfer';
 import type { TransferPoint, TransferVehicle } from './vehicles/transfer';
@@ -35,7 +37,7 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
 import { createParkingPlan } from './world/parking';
@@ -53,6 +55,7 @@ import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
 import { createQualityView, qualityLabel } from './ui/quality';
+import { createAudioControls } from './ui/audio';
 import './style.css';
 
 // R032: composition root wires ports; engine implementation stays in its adapter.
@@ -840,6 +843,10 @@ async function start(): Promise<void> {
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
     let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
+    let audio: AudioSession | null = null;
+    let audioControls: ReturnType<typeof createAudioControls> | null = null;
+    let doorCloseAtStep = 0, engineStartAtStep = 0;
+    let collisionSoundCooldown = 0, ambienceRefresh = 0;
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
@@ -852,11 +859,24 @@ async function start(): Promise<void> {
     function animationTime(alpha = 0) { return Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS; }
     function observeSeatChange(action: () => void): void {
       const old = seatMode();
+      const previousVehicle = mounted?.site.definition.id;
       const before = transferPoint(getPlayerPose());
       action();
       const mode = seatMode();
       const kind = mode ?? old;
       if (mode !== old && kind) {
+        const step = physics.getSnapshot().steps;
+        doorCloseAtStep = 0;
+        engineStartAtStep = 0;
+        if (mode === 'road' && old === null) {
+          if (mounted?.site.definition.id !== 'sport-bike') {
+            audio?.play('carDoorOpening', .45);
+            doorCloseAtStep = step + 27;
+          }
+          if (mounted) engineStartAtStep = step + 43;
+        } else if (mode === null && old === 'road' && previousVehicle !== 'sport-bike') {
+          audio?.play('carDoorOpening', .45);
+        }
         combatInput?.clear();
         if (!mode) {
           const { position } = player.getPose();
@@ -900,6 +920,15 @@ async function start(): Promise<void> {
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       physics.step();
+      const stepped = physics.getSnapshot().steps;
+      if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
+        audio.play('carDoorClosing', .4);
+        doorCloseAtStep = 0;
+      }
+      if (audio && engineStartAtStep > 0 && stepped >= engineStartAtStep) {
+        if (mounted && seatMode() === 'road') audio.play('engineStartup', .42);
+        engineStartAtStep = 0;
+      }
       if(police&&car&&residents){
         const impact=physics.getDrivingImpact(car.body);
         const position=drivenPose(car).position;
@@ -915,6 +944,15 @@ async function start(): Promise<void> {
             healthCooldown=.65;
             healthView?.update(health.snapshot());
           }
+        }
+      }
+      collisionSoundCooldown = Math.max(0, collisionSoundCooldown - PHYSICS_STEP_SECONDS);
+      if (audio && collisionSoundCooldown === 0) {
+        const collisionBody = car?.body ?? (aboard ? boat?.body : undefined);
+        const collisionSpeed = collisionBody ? physics.getDrivingImpact(collisionBody).speed : 0;
+        if (collisionSpeed >= 3.2) {
+          audio.play('collision', .62);
+          collisionSoundCooldown = .55;
         }
       }
       playerMotion = 'idle';
@@ -937,6 +975,10 @@ async function start(): Promise<void> {
             const position=player.getPose().position;
             if(combat.fire(position,ground,trigger.aiming,combatCast)){
               playerYaw=pointerHeading(position,ground)??playerYaw;
+              if (combat.slot() === 'pistol') {
+                audio?.play('gunShot', .58);
+                if (combat.snapshot().last?.blocked) audio?.play('bulletImpact', .42);
+              }
               if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
             }
           }
@@ -979,6 +1021,28 @@ async function start(): Promise<void> {
           traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
         police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
       }
+      if (audio) {
+        const walking = !seated() && player.getSnapshot().locomotion === 'walking'
+          && (playerMotion === 'walk' || playerMotion === 'run');
+        audio.setLoop('footsteps', walking ? 'footsteps' : null, playerMotion === 'run' ? .68 : .52);
+        const response = police?.snapshot();
+        audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);
+        ambienceRefresh -= PHYSICS_STEP_SECONDS;
+        if (ambienceRefresh <= 0) {
+          ambienceRefresh = .5;
+          const position = getPlayerPose().position;
+          const town = position.x >= TOWN.west && position.x <= TOWN.east && surfaceAt(position) !== 'water';
+          const nearbySurfaces = [
+            [18,0],[-18,0],[0,18],[0,-18],[13,13],[13,-13],[-13,13],[-13,-13],
+          ].map(([dx,dz]) => surfaceAt({x:position.x+dx!,z:position.z+dz!}));
+          const coastal = surfaceAt(position) === 'sand' || nearbySurfaces.some(surface => surface === 'sand' || surface === 'water');
+          audio.setLoop('ambience:traffic', town ? 'traffic' : null, .12);
+          audio.setLoop('ambience:waves', coastal ? 'waves' : null, .14);
+          audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
+          const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
+          audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+        }
+      }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
@@ -998,6 +1062,10 @@ async function start(): Promise<void> {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
     const selectAmbient = createAmbientSelector(ambientSites);
+    if (profileMode !== 'benchmark' && !overview) {
+      audio = createAudioSession();
+      audioControls = createAudioControls(host, audio);
+    }
     let nextAmbientUpdate = -Infinity;
     let ambientPosition = getPlayerPose().position;
     let ambientSpeed = 0;
@@ -1208,6 +1276,8 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        audioControls?.dispose();
+        audio?.dispose();
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
         document.removeEventListener('visibilitychange', resetQuality);

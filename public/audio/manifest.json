@@ -8,7 +8,8 @@
     "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "reviewBasis": "owner-confirmed-manual-review",
     "evidencePath": "asset-licenses/2026-12-10-freesound-audio.md",
-    "scope": "catalog-only; playback remains pending in F055",
+    "scope": "catalog-plus-selected-runtime-playback",
+    "runtimeDecision": "D-090",
     "modifications": [
       {
         "decision": "D-089",

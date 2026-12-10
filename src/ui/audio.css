@@ -1,0 +1,20 @@
+.game-audio-controls {
+  position: absolute;
+  inset: auto .6rem 2.4rem auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .35rem .5rem;
+  border: 1px solid #6c9895;
+  border-radius: .45rem;
+  color: #eef6ee;
+  background: #102e35ee;
+  font: .8rem/1.2 system-ui, sans-serif;
+}
+.game-audio-controls label { white-space: nowrap; }
+.game-audio-controls__mute {
+  padding: .2rem .45rem;
+  font-size: .8rem;
+}
+.game-audio-controls input[type='range'] { width: 5.5rem; accent-color: #b6edcf; }

@@ -75,10 +75,12 @@ async function checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed })
     || review?.licenseUrl !== audioLicenseUrl
     || review?.reviewBasis !== 'owner-confirmed-manual-review'
     || review?.evidencePath !== audioReviewPath
-    || review?.scope !== 'catalog-only; playback remains pending in F055') {
+    || review?.scope !== 'catalog-plus-selected-runtime-playback'
+    || review?.runtimeDecision !== 'D-090') {
     throw new Error('Invalid reviewed audio manifest or D-088 approval.');
   }
   if (!decisions.includes('D-088')) throw new Error('Missing audio review decision: D-088.');
+  if (!decisions.includes('D-090')) throw new Error('Missing audio playback decision: D-090.');
   const evidenceFile = join(evidenceRoot, audioReviewPath);
   const evidenceStat = await lstat(evidenceFile);
   if (!evidenceStat.isFile()) throw new Error('Missing audio review evidence: D-088.');

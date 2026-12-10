@@ -59,9 +59,13 @@ for(const missing of [false,true]) test(`F038/F039 sidewalk residents ${missing?
   expect(state.residents.art.rigs).toBeGreaterThanOrEqual(2);
   expect(photo).toBe(true);
   const old=state.residents.despawned;
-  for(let i=0;i<180;i++){
-   await advance(1,['KeyS']);
-   state=await read();
+  // The straight old route can now meet a solid actor or wall. Take a real
+  // detour east before continuing south, then assert actual distance eviction.
+  for(const key of ['KeyS','KeyD','KeyS','KeyD']){
+   for(let i=0;i<12 && state.residents.despawned===old;i++){
+    await advance(5,[key]);
+    state=await read();
+   }
    if(state.residents.despawned>old)break;
   }
   expect(state.residents.despawned).toBeGreaterThan(old);

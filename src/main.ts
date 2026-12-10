@@ -10,7 +10,7 @@ import { PLANE, PLANE_ID, PLANE_SCALE, PLANE_APPROACH, PLANE_SPAWN, PLANE_RUNWAY
 import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad, helipadAt } from './world/helipad';
-import { createResidents } from './pedestrians/index';
+import { createResidents, getResidentReactionInspection, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
@@ -95,8 +95,11 @@ async function start(): Promise<void> {
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
   const taxiInspection = inspectionStart === 'taxi';
+  const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection() : undefined;
   if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
+  } else if (reactionInspection) {
+    playerSpawn = { ...reactionInspection.player, y: ISLAND_SPAWN.y };
   } else if (junctionInspection) {
     playerSpawn = { x: junctionInspection.player.x, y: ISLAND_SPAWN.y, z: junctionInspection.player.z };
   } else if (inspectionBridge) {
@@ -147,7 +150,7 @@ async function start(): Promise<void> {
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection);
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'pedestrians');
+    (query.get('inspect') !== '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined);
   const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));
@@ -200,7 +203,29 @@ async function start(): Promise<void> {
       player = makePlayer(playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
-    const residents = residentsEnabled ? createResidents(scene.addResident) : null;
+    const residentHalf = { x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS };
+    const residents = residentsEnabled ? createResidents(scene.addResident,{
+      ...(reactionInspection ? { fixture: reactionInspection } : {}),
+      body(point) {
+        const stand = physics.findCharacterStand(point,residentHalf);
+        if (!stand) return null;
+        const body = physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
+        let floor = stand.y-RESIDENT_HALF_HEIGHT;
+        return {
+          move(pose) {
+            const prone = pose.reaction !== undefined && (pose.reaction.stage === 'get-up' || pose.reaction.progress >= .5);
+            physics.moveResidentBody(body,{x:pose.x,y:floor+(prone?RESIDENT_RADIUS+.08:RESIDENT_HALF_HEIGHT),z:pose.z},prone);
+          },
+          clear(p) {
+            const next=physics.findCharacterStand(p,residentHalf,body,false);
+            if(next)floor=next.y-RESIDENT_HALF_HEIGHT;
+            return next !== null;
+          },
+          touchesPlayer:()=>physics.residentTouchesPlayer(body),
+          dispose:()=>physics.removeBody(body),
+        };
+      },
+    }) : null;
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal') : null;
@@ -440,7 +465,8 @@ async function start(): Promise<void> {
         }
       }
       const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
-      return combined(trafficTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
+      const residentTiles = residents?.protectedPoints().flatMap(point=>tilesIn(around(point,RESIDENT_RADIUS))) ?? [];
+      return combined(trafficTiles,residentTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
     const relevance = (viewBounds = scene.getGroundViewBounds()) => {
@@ -752,7 +778,19 @@ async function start(): Promise<void> {
       }
       traffic?.afterStep();
       if (taxiPose()) leaveTaxiWhenStopped();
-      residents?.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady);
+      if (residents) {
+        const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {
+          const {right,up}=scene.getGroundDirections();
+          const across=Number(actions.moveRight)-Number(actions.moveLeft), along=Number(actions.moveUp)-Number(actions.moveDown);
+          return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
+            sprint: 'sprint' in actions && actions.sprint === true };
+        })() : undefined;
+        const vehicles = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
+          ...drivenPose(car).position, ...physics.getDrivingVelocity(car.body),
+          halfWidth:car.halfExtents.x,halfLength:car.halfExtents.z,
+        }))];
+        residents.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady,{...(walker?{walker}:{}),vehicles});
+      }
       wildlife?.step(PHYSICS_STEP_SECONDS,wildlifeReady);
       const impacts = new Map<string, number>();
       for (const actor of driven.values()) {

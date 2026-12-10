@@ -56,7 +56,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F047 | 6 | First shoreline wildlife | R002,R004 | One registered shore crab scuttles on the beach and one registered crocodile idles and walks on the adjacent dry bank. Verify exact clips, bounded residency and teardown. This is the owner-approved first pass; a distinct alligator remains deferred. |
 | [x] | F048 | 6 | Vehicle entry animations | R018 | Animations synchronize with occupancy state. |
 | [x] | F049 | 6 | Day night cycle | R043 | Four 120-second lighting poses with two-second eased transitions, low warm dawn/dusk, readable moonlight and weaker night shadows. |
-| [ ] | F050 | 6 | NPC reactions and random events | R018 | Approved reactions/events occur locally and clean up. |
+| [x] | F050 | 6 | Solid pedestrians and local reactions | R018,R051 | Pedestrians run away from an encroaching car, walk away after walking contact, and fall, get up and run after a sprint collision. |
 | [ ] | F051 | 7 | Occupied vehicle takeover | R047 | NPC removal and transfer of control work with valid states. |
 | [ ] | F052 | 7 | Weapons and combat | R052 | Owner-approved combat scope works with collision and damage. |
 | [ ] | F053 | 7 | Health HUD | R044,R052 | Health reflects combat state; no initial HUD regression. |
@@ -73,7 +73,10 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F062 | 9 | First enterable building interiors | R048 | Interior access works after missions; owner approves content. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+| [ ] | F070 | 11 | Local random events | R018 | Deferred standalone scope at the end of the queue. Owner defines events before implementation; bound and clean up active events. |
 
+
+F070 preserves the random-event portion of the former F050 combined entry. The owner deferred it to the end of the queue and approved only the specific pedestrian reactions for F050. Later reactions and event designs require separate approval.
 
 ## Playtest follow-ups (owner-approved queue, 2026-12-09)
 

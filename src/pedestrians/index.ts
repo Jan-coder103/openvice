@@ -3,7 +3,43 @@ import type { Bounds, Point } from '../world/island.ts';
 
 export const RESIDENT_CAP = 6;
 export type ResidentMotion = 'idle' | 'walk' | 'run';
-export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number };
+export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
+export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; reaction?: ResidentReactionPose };
+export const RESIDENT_RADIUS = .29;
+export const RESIDENT_HALF_HEIGHT = .78;
+export const RESIDENT_FALL_SECONDS = .42;
+export const RESIDENT_DOWN_SECONDS = .33;
+export const RESIDENT_GET_UP_SECONDS = .66;
+const DRIVER_RESERVE = 2;
+
+export interface ResidentBody {
+  move(pose: ResidentPose): void;
+  clear(point: Point): boolean;
+  touchesPlayer(): boolean;
+  dispose(): void;
+}
+export interface ResidentVehicleHazard extends Point {
+  readonly vx: number; readonly vz: number; readonly halfWidth: number; readonly halfLength: number;
+}
+export interface ResidentThreats {
+  readonly walker?: Point & { readonly dx: number; readonly dz: number; readonly sprint: boolean };
+  readonly vehicles?: readonly ResidentVehicleHazard[];
+}
+
+/** A moving car must actually reach the resident's sidewalk, not merely pass nearby in its lane. */
+export function approachingVehicle(point: Point, car: ResidentVehicleHazard): boolean {
+  const speed = Math.hypot(car.vx, car.vz);
+  if (speed < 1.5) return false;
+  const dx = car.vx / speed, dz = car.vz / speed;
+  const x = point.x - car.x, z = point.z - car.z;
+  const forward = x * dx + z * dz;
+  if (forward < .15 || forward > car.halfLength + Math.min(7, speed * 1.05)
+    || Math.abs(x * dz - z * dx) > car.halfWidth + .55) return false;
+  const edge = Math.max(0, forward - car.halfLength);
+  // Do not react to a road car whose predicted footprint never encroaches on a sidewalk.
+  return [edge, forward].some(length => [-car.halfWidth, 0, car.halfWidth].some(side =>
+    surfaceAt({ x: car.x + dx * length + dz * side, z: car.z + dz * length - dx * side }) === 'concrete'));
+}
 export interface ResidentVisual {
   move(pose: ResidentPose): void;
   dispose(): void;
@@ -59,8 +95,10 @@ export function sampleResident(path: ResidentPath, progress: number, direction: 
   return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,yaw:Math.atan2(direction*(b.x-a.x),direction*(b.z-a.z))};
 }
 
-type Actor = { id: string; path: ResidentPath; position: ResidentPose; previous: ResidentPose;
-  progress: number; direction: number; pauseUntil: number; phase: number; canJog: boolean; visual: ResidentVisual };
+type Actor = { id: string; path: ResidentPath | null; position: ResidentPose; previous: ResidentPose;
+  progress: number; direction: number; pauseUntil: number; phase: number; canJog: boolean; visual: ResidentVisual;
+  body?: ResidentBody; recovering?: { since: number; away: Point }; fleeing?: { until: number; away: Point; run: boolean };
+  cooldown?: number; fixture?: boolean; returning?: boolean };
 type Site = {path: ResidentPath; progress:number; p:Point};
 let index: ReadonlyMap<string,readonly Site[]> | undefined;
 const cell = (x:number) => Math.floor(x/64);
@@ -73,20 +111,163 @@ function makeIndex(){
   return bins;
 }
 
-export function createResidents(attach: (id:string)=>ResidentVisual){
+export function getResidentReactionInspection() {
+  const reference = { x: -40, z: 0 };
+  const sites = getResidentPaths().flatMap(path => {
+    const result: { path: ResidentPath; progress: number; player: Point }[] = [];
+    for (let progress = 8; progress < path.length - 8; progress += 2) {
+      const site = sampleResident(path, progress, 1), player = sampleResident(path, progress - 3.2, 1);
+      const dx = site.x - player.x, dz = site.z - player.z;
+      if (Math.min(Math.abs(dx), Math.abs(dz)) < .12) result.push({ path, progress, player });
+    }
+    return result;
+  });
+  return sites.sort((a,b) => distance(a.player,reference) - distance(b.player,reference))[0]!;
+}
+
+type ResidentOptions = {
+  readonly body?: (position: Point) => ResidentBody | null;
+  readonly fixture?: ReturnType<typeof getResidentReactionInspection>;
+};
+
+export function createResidents(attach: (id:string)=>ResidentVisual, options: ResidentOptions = {}) {
   index ??= makeIndex();
   const sites=index, actors=new Map<string,Actor>();
-  let serial=0, removed=0, seconds=0, nextSpawn=0;
-  function release(actor:Actor){actors.delete(actor.id);actor.visual.dispose();removed++;}
+  let serial=0, removed=0, seconds=0, nextSpawn=0, inspectionSpawned=false;
+  function release(actor:Actor){
+    actors.delete(actor.id);
+    try { actor.body?.dispose(); } finally { actor.visual.dispose(); }
+    removed++;
+  }
   function blocked(p:Point,hazards:readonly (Point & {radius:number})[],ignore?:Actor){
     return hazards.some(h=>distance(p,h)<h.radius+.48) ||
       [...actors.values()].some(a=>a!==ignore && distance(p,a.position)<1.15);
   }
+  function spawn(position: ResidentPose, path: ResidentPath | null, progress: number, direction: number, fixture = false) {
+    const body = options.body?.(position);
+    if (options.body && !body) return null;
+    const id = 'resident:' + (serial + 1);
+    try {
+      const visual = attach(id);
+      const actor: Actor = {id,path,progress,direction,position,previous:position,pauseUntil:0,
+        phase:position.seconds,canJog:(serial+1)%3===0,visual,...(body ? { body } : {}),fixture};
+      try { visual.move(position); } catch (error) { visual.dispose(); throw error; }
+      serial++;
+      actors.set(id,actor);
+      return actor;
+    } catch (error) { body?.dispose(); throw error; }
+  }
+  const normalized = (dx: number, dz: number): Point => {
+    const n = Math.hypot(dx,dz);
+    return n > .001 ? { x:dx/n,z:dz/n } : { x:0,z:1 };
+  };
+  function reaction(a: Actor, away: Point) {
+    a.recovering = { since: seconds, away };
+    delete a.fleeing;
+    a.position = { ...a.position, yaw: Math.atan2(-away.x,-away.z), motion:'idle',
+      reaction:{ stage:'fall',progress:0 } };
+  }
+  function keyPose(a: Actor, stage: ResidentReactionPose['stage'], progress: number) {
+    a.position = { ...a.position, motion:'idle', seconds:seconds+a.phase, reaction:{stage,progress} };
+  }
+  function flee(a: Actor, away: Point, run: boolean) {
+    a.fleeing = { away, run, until: seconds + (run ? 2.6 : 1.4) };
+    a.returning = true;
+    a.cooldown = seconds + (run ? 3 : 1.8);
+  }
+  const ground = (p: Point, driver: boolean) => {
+    const surface = surfaceAt(p);
+    return surface === 'concrete' || surface === 'grass' || (driver && surface === 'asphalt');
+  };
+  function moveFree(a: Actor, target: Point, ready: (p: Point) => boolean, speed: number, dt: number) {
+    const step = Math.min(speed*dt,distance(a.position,target));
+    const direction = normalized(target.x-a.position.x,target.z-a.position.z);
+    const next = { x:a.position.x + step*direction.x, z:a.position.z + step*direction.z };
+    if (step < .001 || !ground(next, !a.path) || !ready(next) || a.body?.clear(next) === false
+      || [...actors.values()].some(other => other!==a && distance(next,other.position)<2*RESIDENT_RADIUS)) return false;
+    a.position = {...next,yaw:Math.atan2(direction.x,direction.z),motion:speed>2?'run':'walk',seconds:seconds+a.phase};
+    return true;
+  }
+  function advance(a: Actor, dt: number, hazards: readonly (Point & {radius:number})[], ready: (p:Point)=>boolean,
+      threats: ResidentThreats) {
+    const idle = () => { const {reaction:_,...pose}=a.position; a.position={...pose,motion:'idle',seconds:seconds+a.phase}; };
+    if (a.recovering) {
+      const elapsed=seconds-a.recovering.since;
+      if (elapsed < RESIDENT_FALL_SECONDS+RESIDENT_DOWN_SECONDS) {
+        keyPose(a,'fall',Math.min(1,elapsed/RESIDENT_FALL_SECONDS)); return;
+      }
+      const up=(elapsed-RESIDENT_FALL_SECONDS-RESIDENT_DOWN_SECONDS)/RESIDENT_GET_UP_SECONDS;
+      const {away}=a.recovering;
+      if (up<.85) { keyPose(a,'get-up',up); return; }
+      // A walker can stop exactly where the tall capsules touched. Leave a little room
+      // on supported ground before standing rather than getting stuck on that contact.
+      if (a.body?.clear(a.position)===false) {
+        const clear=[.12,.24,.36].map(offset=>({x:a.position.x+away.x*offset,z:a.position.z+away.z*offset}))
+          .find(point=>ground(point,!a.path) && ready(point) && a.body!.clear(point));
+        if(!clear){keyPose(a,'get-up',.85);return;}
+        a.position={...a.position,...clear};
+      }
+      if(up<1){keyPose(a,'get-up',up);return;}
+      delete a.recovering; idle(); flee(a,away,true);
+    }
+    if (!a.fleeing && seconds >= (a.cooldown ?? 0)) {
+      const {walker}=threats;
+      if (walker && a.body?.touchesPlayer() &&
+        (a.position.x-walker.x)*walker.dx+(a.position.z-walker.z)*walker.dz>.015) {
+        const away=normalized(a.position.x-walker.x,a.position.z-walker.z);
+        if (walker.sprint) { reaction(a,away); return; }
+        flee(a,away,false);
+      } else {
+        const car=threats.vehicles?.find(vehicle=>approachingVehicle(a.position,vehicle));
+        if (car) {
+          const cross=(a.position.x-car.x)*car.vz-(a.position.z-car.z)*car.vx;
+          const sign=cross>=0?1:-1;
+          flee(a,normalized(sign*car.vz,-sign*car.vx),true);
+        }
+      }
+    }
+    if (a.fleeing && seconds < a.fleeing.until) {
+      const {away,run}=a.fleeing;
+      const moved=[0,.7,-.7,1.35,-1.35].some(angle => {
+        const x=away.x*Math.cos(angle)-away.z*Math.sin(angle), z=away.z*Math.cos(angle)+away.x*Math.sin(angle);
+        return moveFree(a,{x:a.position.x+x,z:a.position.z+z},ready,run?3.5:1.55,dt);
+      });
+      if(!moved)idle();
+      return;
+    }
+    delete a.fleeing;
+    if (!a.path || a.fixture) { idle(); return; }
+    if (a.returning) {
+      const home=sampleResident(a.path,a.progress,a.direction);
+      if(distance(home,a.position)>.12){if(!moveFree(a,home,ready,1.25,dt))idle();return;}
+      a.returning=false;
+    }
+    const onJog=a.canJog && (seconds+a.phase)%19>=14 && (seconds+a.phase)%19<17;
+    const speed=onJog?2.45:1.28;
+    let progress=Math.min(a.path.length,Math.max(0,a.progress+speed*dt*a.direction));
+    if((progress===0||progress===a.path.length) && a.pauseUntil===0){
+      a.direction*=-1; a.pauseUntil=seconds+.8; progress=a.progress;
+    }
+    let next=sampleResident(a.path,progress,a.direction);
+    let motion:ResidentMotion=onJog?'run':'walk';
+    if(seconds<a.pauseUntil || !ready(next) || blocked(next,hazards,a) || a.body?.clear(next)===false){
+      progress=a.progress; next=sampleResident(a.path,progress,a.direction);motion='idle';
+    }else a.pauseUntil=0;
+    a.progress=progress; a.position={...next,motion,seconds:seconds+a.phase};
+  }
+
   return {
     update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean){
       for(const actor of actors.values()) if([actor.position,actor.previous].every(p=>
         distance(player,p)>87 && !inside(p,view,10))) release(actor);
-      if(actors.size>=RESIDENT_CAP || seconds<nextSpawn) return;
+      if (options.fixture) {
+        const {path,progress}=options.fixture, pose=sampleResident(path,progress,1);
+        if(!inspectionSpawned && ready(pose)){
+          inspectionSpawned=Boolean(spawn({...pose,motion:'idle',seconds:0},path,progress,1,true));
+        }
+        return;
+      }
+      if([...actors.values()].filter(a=>a.path).length>=RESIDENT_CAP || seconds<nextSpawn) return;
       nextSpawn=seconds+.32;
       const eligible:Site[]=[];
       for(let x=cell(player.x-65);x<=cell(player.x+65);x++) for(let z=cell(player.z-65);z<=cell(player.z+65);z++){
@@ -94,50 +275,49 @@ export function createResidents(attach: (id:string)=>ResidentVisual){
           const d=distance(player,site.p);
           if(d>65||d<13||inside(site.p,view,2)||!ready(site.p)||blocked(site.p,hazards)) continue;
           if([...actors.values()].some(a=>distance(a.position,site.p)<8 ||
-            a.path.id===site.path.id)) continue;
+            a.path?.id===site.path.id)) continue;
           eligible.push(site);
         }
       }
-      const site=eligible.sort((a,b)=>distance(a.p,player)-distance(b.p,player))[0];
-      if(!site)return;
-      const {path,progress}=site;
-      const forward=sampleResident(path,Math.min(path.length,progress+5),1);
-      const back=sampleResident(path,Math.max(0,progress-5),-1);
-      const direction=distance(forward,player)<distance(back,player)?1:-1;
-      const id='resident:'+ ++serial;
-      const phase=(serial*3.71)%19;
-      const position={...sampleResident(path,progress,direction),motion:'idle' as const,seconds:phase};
-      const visual=attach(id); visual.move(position);
-      actors.set(id,{id,path,progress,direction,position,previous:position,pauseUntil:0,phase,canJog:serial%3===0,visual});
+      eligible.sort((a,b)=>distance(a.p,player)-distance(b.p,player));
+      for(const {path,progress} of eligible){
+        const forward=sampleResident(path,Math.min(path.length,progress+5),1);
+        const back=sampleResident(path,Math.max(0,progress-5),-1);
+        const direction=distance(forward,player)<distance(back,player)?1:-1;
+        const phase=((serial+1)*3.71)%19;
+        if(spawn({...sampleResident(path,progress,direction),motion:'idle',seconds:phase},path,progress,direction)) break;
+      }
     },
-    step(dt:number,hazards:readonly (Point & {radius:number})[],ready:(point:Point)=>boolean){
+    step(dt:number,hazards:readonly (Point & {radius:number})[],ready:(point:Point)=>boolean, threats: ResidentThreats = {}){
       seconds+=dt;
       for(const a of actors.values()){
         a.previous=a.position;
-        const onJog=a.canJog && (seconds+a.phase)%19>=14 && (seconds+a.phase)%19<17;
-        const speed=onJog?2.45:1.28;
-        let progress=Math.min(a.path.length,Math.max(0,a.progress+speed*dt*a.direction));
-        if((progress===0||progress===a.path.length) && a.pauseUntil===0){
-          a.direction*=-1;
-          a.pauseUntil=seconds+.8;
-          progress=a.progress;
-        }
-        let next=sampleResident(a.path,progress,a.direction);
-        let motion:ResidentMotion=onJog?'run':'walk';
-        if(seconds<a.pauseUntil || !ready(next) || blocked(next,hazards,a)){
-          progress=a.progress; next=sampleResident(a.path,progress,a.direction);motion='idle';
-        }else a.pauseUntil=0;
-        a.progress=progress;
-        a.position={...next,motion,seconds:seconds+a.phase};
+        advance(a,dt,hazards,ready,threats);
+        a.body?.move(a.position);
       }
+    },
+    canEjectDriver() { return [...actors.values()].filter(a=>!a.path).length < DRIVER_RESERVE; },
+    ejectDriver(point: Point, awayFrom: Point) {
+      if (!this.canEjectDriver()) return false;
+      const a=spawn({...point,yaw:0,motion:'idle',seconds},null,0,1);
+      if(!a)return false;
+      reaction(a,normalized(point.x-awayFrom.x,point.z-awayFrom.z));
+      a.previous=a.position;
+      a.body?.move(a.position); a.visual.move(a.position);
+      return true;
     },
     render(alpha:number){
       for(const a of actors.values()){
         const {previous:p,position:q}=a;
-        a.visual.move({...q,x:p.x+(q.x-p.x)*alpha,z:p.z+(q.z-p.z)*alpha,seconds:p.seconds+(q.seconds-p.seconds)*alpha});
+        const reaction=p.reaction?.stage === q.reaction?.stage && p.reaction && q.reaction ?
+          {...q.reaction,progress:p.reaction.progress+(q.reaction.progress-p.reaction.progress)*alpha} : q.reaction;
+        a.visual.move({...q,x:p.x+(q.x-p.x)*alpha,z:p.z+(q.z-p.z)*alpha,seconds:p.seconds+(q.seconds-p.seconds)*alpha,
+          ...(reaction ? { reaction } : {})});
       }
     },
-    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position})=>({id,path:path.id,...position}))};},
+    protectedPoints: () => [...actors.values()].map(a=>a.position),
+    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body})=>({
+      id,path:path?.id??null,solid:body!==undefined,...position}))};},
     dispose(){for(const actor of actors.values()) release(actor);},
   };
 }

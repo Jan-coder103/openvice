@@ -31,12 +31,15 @@ export interface PhysicsSimulation {
   isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
   createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
+  createResidentBody(position: PhysicsPose['position'], radius: number, halfHeight: number): PhysicsBody;
+  moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
+  residentTouchesPlayer(body: PhysicsBody): boolean;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
   setCharacterSwimming(body: PhysicsBody, swimming: boolean, surfaceY: number): void;
   isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
-  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody): PhysicsPose['position'] | null;
+  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
@@ -54,6 +57,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
   type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean;
+    resident?: { radius: number; halfHeight: number; prone: boolean };
     beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
   const events = new RAPIER.EventQueue(true);
   const props = new Map<PhysicsBody, { definition: PropDefinition; active: boolean }>();
@@ -189,6 +193,44 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
+    createResidentBody(position, radius, halfHeight) {
+      assertActive();
+      if (![position.x, position.y, position.z, radius, halfHeight].every(Number.isFinite)
+        || radius <= 0 || halfHeight <= radius) throw new Error('Invalid resident capsule.');
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(position.x, position.y, position.z));
+      try {
+        world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight - radius, radius)
+          .setCollisionGroups(0x0002ffff).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+          .setRestitution(0), body);
+        const id = Object.freeze({ id: ++nextId });
+        entries.set(id, { body, previous: readPose(body), resident: { radius, halfHeight, prone: false } });
+        return id;
+      } catch (error: unknown) { world.removeRigidBody(body); throw error; }
+    },
+    moveResidentBody(id, position, prone) {
+      const entry = entryFor(id), shape = entry.resident;
+      if (!shape) throw new Error('Body is not a resident.');
+      if (prone !== shape.prone) {
+        const halfHeight = prone ? shape.radius + .08 : shape.halfHeight;
+        entry.body.collider(0).setShape(new RAPIER.Capsule(halfHeight - shape.radius, shape.radius));
+        // Change shape and height together so recovery never sweeps a tall capsule out of the ground.
+        entry.body.setTranslation(position, true);
+        shape.prone = prone;
+      }
+      entry.body.setNextKinematicTranslation(position);
+    },
+    residentTouchesPlayer(id) {
+      const entry = entryFor(id);
+      if (!entry.resident) throw new Error('Body is not a resident.');
+      for (const other of entries.values()) if (other.character) {
+        let touching = false;
+        world.contactPair(entry.body.collider(0), other.body.collider(0),
+          manifold => { touching ||= manifold.numSolverContacts() > 0; });
+        if (touching) return true;
+      }
+      return false;
+    },
     setCharacterVelocity(id, velocity) {
       const entry = entryFor(id);
       if (!entry.character) throw new Error('Body is not a character.');
@@ -229,7 +271,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
           ![...entries.values()].some(entry => entry.character && entry.body.handle === collider.parent()?.handle));
       return hit?.collider.parent()?.handle === expected.handle;
     },
-    findCharacterStand(position, half, exclude) {
+    findCharacterStand(position, half, exclude, sweep = true) {
       assertActive();
       // The playable island's walkable collision datum is y=0. Do not
       // choose an elevated obstacle, a gap in support, or water instead.
@@ -238,7 +280,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (!support || support.timeOfImpact < .12) return null;
       const center = { ...position, y: .22 - support.timeOfImpact + half.y + .035 };
       const capsule = new RAPIER.Capsule(half.y - half.x, half.x);
-      if (exclude) {
+      if (exclude && sweep) {
         const body = entryFor(exclude).body, from = { ...body.translation(), y: center.y };
         if (world.castShape(from, {x:0,y:0,z:0,w:1},
           {x:center.x-from.x,y:0,z:center.z-from.z}, capsule, .01, 1, true,

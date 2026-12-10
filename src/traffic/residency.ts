@@ -156,6 +156,10 @@ export function createLocalTraffic(
     },
     warming: () => warming,
     protectedPoints: () => [...actors.values()].map(actor=>physics.getPose(actor.body).position),
+    pedestrianVehicles: () => [...actors.values()].map(actor=>({
+      ...physics.getPose(actor.body).position, ...physics.getDrivingVelocity(actor.body),
+      halfWidth:actor.halfWidth,halfLength:actor.halfLength,
+    })),
     beforeStep(blockers: readonly Obstacle[], dt: number) {
       const poses = [...actors.values()].map(actor=>({actor,pose:physics.getPose(actor.body)}));
       const active=new Map<string,number>(), requests:JunctionApproach[]=[];

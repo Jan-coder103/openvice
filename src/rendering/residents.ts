@@ -3,6 +3,8 @@ import type { AnimationClip, Bone, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
 import type { ResidentMotion, ResidentPose, ResidentVisual } from '../pedestrians/index';
 
+import { reactionCapsuleLift, sampleResidentReaction } from './resident-reaction.ts';
+import type { ReactionArtPose, ResidentReaction } from './resident-reaction.ts';
 import { getTransferArtPose } from './transfer-art.ts';
 import type { ResidentTransferPose } from './transfer-art.ts';
 export type { ResidentTransferPose } from './transfer-art.ts';
@@ -18,10 +20,10 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
-  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; transfer?: ResidentTransferPose };
+  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
     lastTime?:number; pose?:VisualPose; transferBones?: Partial<Record<TransferBone, Bone>>;
-    unposed?: Partial<Record<TransferBone, Quaternion>>; transferApplied?: boolean};
+    unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
   const rotation = new Quaternion();
   const residents = new Map<string,Instance>();
   const abort = new AbortController();
@@ -37,7 +39,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       actor.rig.removeFromParent();
     }
     delete actor.rig; delete actor.mixer; delete actor.motion; delete actor.lastTime;
-    delete actor.transferBones; delete actor.unposed; delete actor.transferApplied;
+    delete actor.transferBones; delete actor.unposed; delete actor.overlayApplied;
     actor.fallback.visible=!actor.externalFallback;
   }
   function detach(actor:Instance){
@@ -79,40 +81,43 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     actor.root.add(rig);
     actor.rig=rig;
     actor.mixer=new AnimationMixer(rig);
-    // Only the player uses the procedural transfer overlay. NPCs retain the existing clip path.
-    if(actor.externalFallback){
-      actor.transferBones={};
-      actor.unposed={};
-      for(const name of TRANSFER_BONES){
-        const bone=rig.getObjectByName(name) as Bone | undefined;
-        if(!bone?.isBone)continue;
-        actor.transferBones[name]=bone;
-        actor.unposed[name]=new Quaternion();
-      }
+    actor.transferBones={};
+    actor.unposed={};
+    for(const name of TRANSFER_BONES){
+      const bone=rig.getObjectByName(name) as Bone | undefined;
+      if(!bone?.isBone)continue;
+      actor.transferBones[name]=bone;
+      actor.unposed[name]=new Quaternion();
     }
     actor.fallback.visible=false;
     if(actor.pose) move(actor,actor.pose);
   }
 
-  function restoreTransfer(actor:Instance){
-    if(!actor.transferApplied)return;
+  function restoreOverlay(actor:Instance){
+    if(!actor.overlayApplied)return;
     for(const name of TRANSFER_BONES){
       const base=actor.unposed?.[name];
       if(base)actor.transferBones?.[name]?.quaternion.copy(base);
     }
-    actor.transferApplied=false;
+    actor.overlayApplied=false;
   }
 
-  function applyTransfer(actor:Instance, transfer:ResidentTransferPose){
+  function overlay(actor:Instance){
     const bones=actor.transferBones;
-    if(!bones)return;
-    const {reach,duck,bend,lean}=getTransferArtPose(transfer);
+    if(!bones)return () => {};
+
     for(const name of TRANSFER_BONES){
       const bone=bones[name];
       if(bone)actor.unposed?.[name]?.copy(bone.quaternion);
     }
-    const turn=(name:TransferBone, axis:Vector3, radians:number) =>
+    actor.overlayApplied=true;
+    return (name:TransferBone, axis:Vector3, radians:number) =>
       bones[name]?.quaternion.premultiply(rotation.setFromAxisAngle(axis,radians));
+  }
+
+  function applyTransfer(actor:Instance, transfer:ResidentTransferPose){
+    const {reach,duck,bend,lean}=getTransferArtPose(transfer);
+    const turn=overlay(actor);
     // The catalog rig faces +Z; at rest the limbs' local axes align with the torso.
     turn('Spine',X,lean*.68);
     turn('Spine1',X,lean*.52);
@@ -126,31 +131,51 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     turn('RightUpLeg',X,-.86*bend+.18*duck);
     turn('LeftLeg',X,1.06*bend+.22*duck);
     turn('RightLeg',X,1.1*bend+.14*duck);
-    actor.transferApplied=true;
+  }
+
+  function applyReaction(actor:Instance, {brace,crouch}:ReactionArtPose){
+    const turn=overlay(actor);
+    turn('Spine',X,.28*crouch);
+    turn('Spine1',X,.13*crouch);
+    turn('Neck',X,-.22*brace);
+    turn('LeftArm',X,-1.03*brace);
+    turn('RightArm',X,-.83*brace);
+    turn('LeftArm',Z,-.15*brace);
+    turn('RightArm',Z,.23*brace);
+    turn('LeftForeArm',Y,-.44*brace);
+    turn('RightForeArm',Y,.38*brace);
+    turn('LeftUpLeg',X,-.91*crouch);
+    turn('RightUpLeg',X,-.67*crouch);
+    turn('LeftLeg',X,1.10*crouch);
+    turn('RightLeg',X,.88*crouch);
   }
 
   function move(actor:Instance,pose:VisualPose){
     actor.pose=pose;
-    // F042 reuses the existing rig in a prone surface pose.
-    const offset = pose.swimming ? .85 : 0;
-    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,pose.footY??.026,
+    // Use the same root pose for the rig and its unskinned fallback.
+    const reaction = !actor.externalFallback && pose.reaction ? sampleResidentReaction(pose.reaction) : undefined;
+    const lift = reaction ? (actor.rig ? reaction.lift : reactionCapsuleLift(reaction.pitch)) : 0;
+    const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
+    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift,
       pose.z - Math.cos(pose.yaw) * offset);
-    actor.root.rotation.set(pose.swimming ? Math.PI / 2 : 0, pose.yaw, 0, 'YXZ');
+    actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, 0, 'YXZ');
     if(!actor.mixer||!art)return;
-    // Restore the clip pose before each sample, including after an interrupted transfer.
-    // The overlay therefore cannot accumulate across repeated renders at the same timestamp.
-    restoreTransfer(actor);
+    // Restore the clip pose before each sample, including interrupted overlays.
+    // Repeated renders at the same timestamp therefore cannot accumulate bone rotations.
+    restoreOverlay(actor);
     const mixer=actor.mixer;
-    if(actor.motion!==pose.motion){
-      const action=mixer.clipAction(art.clips[pose.motion]);
+    const motion= reaction ? 'idle' : pose.motion;
+    if(actor.motion!==motion){
+      const action=mixer.clipAction(art.clips[motion]);
       action.reset().play();
-      action.time=pose.seconds%art.clips[pose.motion].duration;
+      action.time=pose.seconds%art.clips[motion].duration;
       if(actor.motion)mixer.clipAction(art.clips[actor.motion]).crossFadeTo(action,.18,false);
-      actor.motion=pose.motion;
+      actor.motion=motion;
     }
     mixer.update(Math.max(0,pose.seconds-(actor.lastTime??pose.seconds)));
     actor.lastTime=pose.seconds;
-    if(pose.transfer)applyTransfer(actor,pose.transfer);
+    if(reaction)applyReaction(actor,reaction);
+    else if(pose.transfer)applyTransfer(actor,pose.transfer);
   }
 
   async function load(){

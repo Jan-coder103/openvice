@@ -51,7 +51,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
 | src/wildlife/index.ts | Advances local shoreline patrols |
 | src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
+| src/rendering/resident-reaction.ts | Samples shared fall poses |
 | src/rendering/residents.ts | Owns independent animated rigs |
+| tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
+| tests/resident-reactions.test.mjs | Verifies solid pedestrian reactions |
+| tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |

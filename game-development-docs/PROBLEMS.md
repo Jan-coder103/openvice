@@ -43,3 +43,7 @@ F047: distinct alligator art and behavior remain deferred (D-077); the verified 
 F048: the resident has no authored cabin clips or shared door mechanism, so F048 uses original per-rig presentation on the existing aircraft, boat, taxi and parked vehicles. Exact vehicle-specific hand placement and door animation are not part of this pass. No new owner-hardware or native WebGPU numbers are claimed.
 
 F050/F051: collision radii, vehicle prediction and panic durations are provisional arcade tuning. The first ejected-driver pass uses at most two reserved residents; a crowded or unsupported exit can reject takeover. Art does not animate a physical door. Browser checks on headless Chromium establish behavior, not integrated-GPU performance; F041 acceptance is unaffected.
+
+F052/F053: the arcade spread, aiming pace and impact-health response are provisional. The loadout affects only scenery, and HP 0 does not yet introduce death/respawn or any weapon-driven NPC behavior. The original positional aim and HUD are desktop-first; mobile combat control remains future scope.
+
+F030 regression observation while verifying F053: the legacy parked:8 straight-drive smoke scenario records a crash but does not reach the smoke assertion on Chromium 159 SwiftShader, on both unchanged main (`2815866`) and the feature branch. Its test and runtime are unchanged. The separate parked-car damage case and new real-crash player-health case pass.

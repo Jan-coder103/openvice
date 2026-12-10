@@ -27,7 +27,15 @@ test('F019 north-up minimap follows the rendered player and survives session res
   const mapBox = await map.boundingBox();
   const viewBox = await page.locator('#world-view').boundingBox();
   expect(mapBox.x - viewBox.x).toBeLessThan(12);
-  expect(viewBox.y + viewBox.height - mapBox.y - mapBox.height).toBeLessThan(12);
+  const footer = page.getByRole('meter',{name:'Health'});
+  await expect(footer).toHaveAttribute('aria-valuenow','100');
+  const footerBox = await footer.boundingBox();
+  expect(Math.abs(footerBox.y - mapBox.y - mapBox.height)).toBeLessThan(2);
+  expect(Math.abs(footerBox.x - mapBox.x)).toBeLessThan(2);
+  expect(footerBox.width).toBeCloseTo(mapBox.width);
+  expect(viewBox.y + viewBox.height - footerBox.y - footerBox.height).toBeLessThan(12);
+  const trigger = await page.getByRole('button',{name:'Open island map (M)'}).boundingBox();
+  expect(trigger.y+trigger.height).toBeLessThanOrEqual(footerBox.y+1);
   const image = map.locator('img');
   const src = await image.getAttribute('src');
   await expect(image).toHaveJSProperty('complete', true);

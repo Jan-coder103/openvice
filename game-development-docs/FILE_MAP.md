@@ -56,6 +56,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
 | tests/resident-reactions.test.mjs | Verifies solid pedestrian reactions |
 | tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |
+| tests/player-health.test.mjs | Verifies player impact health |
+| tests/browser/health.spec.mjs | Verifies rendered health lifecycle |
 | tests/combat.test.mjs | Tests arcade combat behavior |
 | tests/browser/combat.spec.mjs | Verifies integrated pointer combat |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
@@ -110,6 +112,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/input/combat.ts | Owns pointer and wheel |
 | src/ui/combat.ts | Presents wheel and crosshair |
 | src/ui/combat.css | Styles original loadout overlay |
+| src/player/health.ts | Owns session player health |
+| src/ui/health.ts | Presents player health meter |
+| src/ui/health.css | Styles compact health footer |
 | src/rendering/combat-art.ts | Renders equipment and effects |
 
 ## Automated checks

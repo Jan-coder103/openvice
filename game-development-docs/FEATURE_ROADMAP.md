@@ -59,7 +59,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F050 | 6 | Solid pedestrians and local reactions | R018,R051 | Pedestrians run away from an encroaching car, walk away after walking contact, and fall, get up and run after a sprint collision. |
 | [x] | F051 | 7 | Occupied vehicle takeover | R047 | A supported side exit and reachable stopped car allow control of the same chassis. The displaced driver falls, gets up and runs away. Taxi rides retain dedicated input. |
 | [x] | F052 | 7 | Weapons and combat | R052 | Original wheel selects hands, pistol or snowball; mouse heading and aimed pace/spread, first-hit scenery interaction and visible throw are verified. No NPC weapon responses or police. |
-| [ ] | F053 | 7 | Health HUD | R044,R052 | Health reflects combat state; no initial HUD regression. |
+| [x] | F053 | 7 | Health HUD | R044,R052 | An original minimap footer reflects player health and real vehicle impacts, independent of seats and vehicle wear. No death/respawn or armor in this pass. |
 | [ ] | F054 | 7 | Police and wanted system | R052 | Owner-approved escalation and reset behavior works. |
 | [ ] | F055 | 7 | Audio integration | R053 | Licensed owner-supplied sounds play and release resources. |
 | [ ] | F068 | 7 | Working traffic lights | R013,R020,R045 | Place the registered traffic-light model at selected junctions. Visible phases and stop lines agree with AI behavior; prevent conflicting greens and keep blocked exits clear. |

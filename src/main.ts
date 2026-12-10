@@ -1,3 +1,5 @@
+import { createPlayerHealth, impactHealthCost } from './player/health.ts';
+import { createHealthView } from './ui/health.ts';
 import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
 import { createCombatInput } from './input/combat.ts';
 import { createCombatView } from './ui/combat.ts';
@@ -534,6 +536,10 @@ async function start(): Promise<void> {
       () => (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
+    const health = minimap && profileMode!=='benchmark' ? createPlayerHealth() : null;
+    const healthView = health ? createHealthView(host) : null;
+    if(health && healthView)healthView.update(health.snapshot());
+    let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
     const canUseCombat = () => !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
@@ -854,6 +860,17 @@ async function start(): Promise<void> {
       } else if (!mounted && !taxiPose()) player.step(actions,aiming?AIM_PACE:1);
       if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
       physics.step();
+      if(health){
+        healthCooldown=Math.max(0,healthCooldown-PHYSICS_STEP_SECONDS);
+        if(healthCooldown===0){
+          const impact=car ? physics.getDrivingImpact(car.body).speed
+            : walkingFrom && player.getSnapshot().locomotion==='walking' ? physics.getWalkerRoadImpact(player.physicsBody()) : 0;
+          if(health.damage(impactHealthCost(impact,Boolean(car)))>0){
+            healthCooldown=.65;
+            healthView?.update(health.snapshot());
+          }
+        }
+      }
       playerMotion = 'idle';
       if (walkingFrom) {
         const position = player.getPose().position;
@@ -958,6 +975,7 @@ async function start(): Promise<void> {
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
+        health: health?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
@@ -1126,6 +1144,7 @@ async function start(): Promise<void> {
         qualityView?.dispose();
         profiler?.dispose();
         debug.dispose();
+        healthView?.dispose();
         minimap?.dispose();
         input.dispose();
         vehicleHint.remove();

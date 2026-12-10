@@ -48,6 +48,7 @@ export interface PhysicsSimulation {
   setDrivingActive(body: PhysicsBody, active: boolean): void;
   step(): void;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
+  getWalkerRoadImpact(body: PhysicsBody): number;
   traceCombat(from: PhysicsPose['position'], to: PhysicsPose['position'], exclude: PhysicsBody | undefined, knock: boolean): SegmentHit | null;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
   dispose(): void;
@@ -290,6 +291,23 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       }
       return world.intersectionWithShape(center, { x: 0, y: 0, z: 0, w: 1 }, capsule,
         undefined, 0x0002ffff, undefined, exclude ? entryFor(exclude).body : undefined) ? null : center;
+    },
+    getWalkerRoadImpact(id){
+      const walker=entryFor(id);
+      if(!walker.character)throw new Error('Body is not a character.');
+      let impact=0;
+      world.contactPairsWith(walker.body.collider(0),other=>{
+        const handle=other.parent()?.handle;
+        const driver=[...entries.values()].find(e=>e.driving&&e.body.handle===handle);
+        if(!driver?.beforeVelocity||!driver.body.isDynamic())return;
+        let touching=false;
+        world.contactPair(walker.body.collider(0),other,manifold=>{touching ||= manifold.numSolverContacts()>0;});
+        if(!touching)return;
+        const {x,z}=walker.previous.position,p=driver.previous.position;
+        const dx=x-p.x,dz=z-p.z,length=Math.hypot(dx,dz);
+        if(length>.01)impact=Math.max(impact,(driver.beforeVelocity.x*dx+driver.beforeVelocity.z*dz)/length);
+      });
+      return impact;
     },
     traceCombat(from,to,exclude,knock){
       assertActive();

@@ -96,8 +96,6 @@ async function start(): Promise<void> {
     ?? parking?.sites.find(site => site.id === 'parked:6');
   const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'helicopter' || inspectionStart === 'plane');
-  const landmarks = flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
-    { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : [];
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
     id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
     controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on H to exit',
@@ -205,6 +203,11 @@ async function start(): Promise<void> {
   const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const allowInteriors = !overview && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
+  const landmarks = [
+    ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
+      { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
+    ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: 'IN' as const })) : []),
+  ];
   const createPlaythrough = () => {
     const wallet = economyEnabled ? createWallet() : null;
     return {

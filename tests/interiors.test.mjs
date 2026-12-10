@@ -23,3 +23,21 @@ test('nearby doors are bounded and resolve to the closest stable entrance', () =
   assert.equal(nearDoor({x: DOOR_RANGE, z: 0}, point), true);
   assert.equal(nearDoor({x: 0, z: -DOOR_RANGE-.01}, point), false);
 });
+
+test('both authored rooms keep door and spawn clear on collidable ground', async () => {
+  const { ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
+  const { DISTRICT_BUILDINGS, surfaceAt } = await import('../src/world/island.ts');
+  assert.deepEqual(ISLAND_INTERIORS.map(room => room.id), ['marina', 'supermarket']);
+  for (const room of ISLAND_INTERIORS) {
+    const plot = DISTRICT_BUILDINGS.find(plot => plot.id === room.id);
+    assert.equal(room.entrance.x, plot.center.x);
+    assert.notEqual(surfaceAt(room.entrance), 'water');
+    assert.ok(nearDoor(room.spawn, room.exit));
+    for (const point of [room.spawn, room.exit]) {
+      const intersects = box => Math.abs(point.x - box.position.x) < box.halfExtents.x + .35 &&
+        Math.abs(point.z - box.position.z) < box.halfExtents.z + .35;
+      assert.ok(room.boxes.some(box => box.solid && box.position.y + box.halfExtents.y === 0 && intersects(box)));
+      assert.ok(!room.boxes.some(box => box.solid && box.position.y > 0 && intersects(box)));
+    }
+  }
+});

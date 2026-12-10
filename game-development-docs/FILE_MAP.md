@@ -41,6 +41,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/wallet.ts | Owns unique session rewards |
+| src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
+| src/world/vehicle-jobs.ts | Authors beach vehicle jobs |
+| tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
+| tests/browser/vehicle-jobs.spec.mjs | Plays two vehicle contracts |
 | src/ui/wallet.ts | Displays balance and payouts |
 | src/ui/wallet.css | Styles compact cash footer |
 | tests/wallet.test.mjs | Verifies safe reward transactions |

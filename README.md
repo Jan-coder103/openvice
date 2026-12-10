@@ -229,3 +229,7 @@ The F018 reference uses a fixed warm southwest sun. Compare it against neutral l
 ## Knockable roadside props (F033)
 
 A street light, rail fence and wheelie bin stand on the grass beyond the parked:4 pull-off. Vehicle impacts above their configured thresholds make them topple or move. Inspect with `/?inspect=1&start=props&car=parked:4`. Steer around fallen obstacles to reach the next prop. Low graphics quality keeps them visible and collidable; missing art uses a moving fallback. Stop/start restores the group. Distance reset and eviction remain F034.
+
+## Wanted level (F054)
+
+The upper-left stars show an active police response. One star can come from an actual pedestrian knockdown by your car, an aircraft theft, a car theft a nearby civilian witnesses, or ten pistol shots in ten seconds. A shot that hits an NPC starts at two stars. A cruiser begins responding from outside the camera view after roughly 20 seconds of play. A faint ground cone shows where a cruiser or officer can see; solid walls block the view. Losing sight starts the search and one star fades each 30 seconds out of sight. During the search, the blue ring on the minimap and **M** map marks the last sighting or incident. Inspect ordinary play with `/?inspect=1&police=1`; add `&start=helicopter` for the aircraft entry fixture.

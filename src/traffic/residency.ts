@@ -257,6 +257,7 @@ export function createLocalTraffic(
       for (const actor of actors.values()) actor.progress = advanceTrafficProgress(actor.site.lane,actor.progress,
         actor.before,physics.getPose(actor.body).position);
     },
+    taxiPassengerBody:()=>taxiActor?.taxi?.hasPassenger() ? taxiActor.body : undefined,
     taxiPose(alpha?: number) {
       const actor = taxiActor;
       return actor?.taxi?.hasPassenger() ? physics.getPose(actor.body, alpha) : null;

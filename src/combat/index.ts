@@ -1,7 +1,7 @@
 export type CombatSlot = 'hands' | 'pistol' | 'snowball';
 export type CombatPoint = { readonly x:number; readonly y:number; readonly z:number };
 export type GroundPoint = Pick<CombatPoint,'x'|'z'>;
-export type SegmentHit = { readonly point:CombatPoint; readonly prop:boolean };
+export type SegmentHit = { readonly point:CombatPoint; readonly prop:boolean; readonly resident?: Readonly<{ id:number }> };
 export type CombatCast = (from:CombatPoint,to:CombatPoint,knock:boolean)=>SegmentHit|null;
 export const AIM_PACE = .57;
 export const CROSSHAIR_SPREAD = Object.freeze({ hip:.13, aim:.038 });
@@ -25,7 +25,7 @@ export function createCombatSession(){
   let selected:CombatSlot='hands', time=0, serial=0, launches=0, impacts=0;
   const readyAt={pistol:0,snowball:0};
   let last: { slot:'pistol'|'snowball'; aimed:boolean; heading:number; offset:number; point:CombatPoint;
-    end:CombatPoint; blocked:boolean; prop:boolean } | null=null;
+    end:CombatPoint; blocked:boolean; prop:boolean; npc?:boolean } | null=null;
   const shotLines:Trace[]=[], puffs:Puff[]=[], balls:Ball[]=[];
   const keep=<T>(list:T[],value:T)=>{ if(list.length===MAX_VISIBLE)list.shift();list.push(value); };
   return {
@@ -45,7 +45,7 @@ export function createCombatSession(){
         const hit=cast(from,to,true), end=hit?.point??to;
         keep(shotLines,{from,to:end,expires:time+.11,prop:hit?.prop??false,blocked:hit!==null});
         if(hit)keep(puffs,{point:end,expires:time+.18,snow:false});
-        last={slot:selected,aimed,heading,offset,point:from,end,blocked:hit!==null,prop:hit?.prop??false};
+        last={slot:selected,aimed,heading,offset,point:from,end,blocked:hit!==null,prop:hit?.prop??false,npc:hit?.resident!==undefined};
         readyAt.pistol=time+.19;
       }else{
         const distance=Math.min(THROW_RANGE,Math.hypot(pointer.x-player.x,pointer.z-player.z));

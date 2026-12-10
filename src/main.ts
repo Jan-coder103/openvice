@@ -1,3 +1,5 @@
+import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
+import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createHealthView } from './ui/health.ts';
 import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
@@ -15,7 +17,7 @@ import { PLANE, PLANE_ID, PLANE_SCALE, PLANE_APPROACH, PLANE_SPAWN, PLANE_RUNWAY
 import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad, helipadAt } from './world/helipad';
-import { createResidents, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
+import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
@@ -102,7 +104,9 @@ async function start(): Promise<void> {
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
-  const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection() : undefined;
+  const witnessPath=inspectionStart==='police-witness' ? getResidentPaths().find(path=>String(path.id)==='40') : undefined;
+  const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection()
+    : witnessPath && parkingPreview ? {path:witnessPath,progress:46,player:parkingPreview.approach} : undefined;
   if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
   } else if (takeoverPreview) {
@@ -157,6 +161,8 @@ async function start(): Promise<void> {
   const profileMode = overview ? null : query.get('profile');
   const combatEnabled=!overview && profileMode!=='benchmark';
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
+  const policeEnabled = includeScenery && combatEnabled &&
+    (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection);
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
@@ -172,7 +178,7 @@ async function start(): Promise<void> {
   const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -224,6 +230,7 @@ async function start(): Promise<void> {
         const body = physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
         let floor = stand.y-RESIDENT_HALF_HEIGHT;
         return {
+          token:body,
           move(pose) {
             const prone = pose.reaction !== undefined && (pose.reaction.stage === 'get-up' || pose.reaction.progress >= .5);
             physics.moveResidentBody(body,{x:pose.x,y:floor+(prone?RESIDENT_RADIUS+.08:RESIDENT_HALF_HEIGHT),z:pose.z},prone);
@@ -241,6 +248,7 @@ async function start(): Promise<void> {
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection) : null;
+    const police=policeEnabled?createPolice(physics,scene):null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];
@@ -459,6 +467,7 @@ async function start(): Promise<void> {
         })];
     };
     const residentHazards = () => [
+      ...(police?.blockers().map(p=>({...p,radius:2.55}))??[]),
       ...trafficBlockers().map(p=>({...p,radius:Math.hypot(p.halfWidth,p.halfLength)})),
       ...(traffic?.protectedPoints().map(p=>({...p,radius:2.8}))??[]),
     ];
@@ -480,7 +489,8 @@ async function start(): Promise<void> {
       }
       const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
       const residentTiles = residents?.protectedPoints().flatMap(point=>tilesIn(around(point,RESIDENT_RADIUS))) ?? [];
-      return combined(trafficTiles,residentTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
+      const policeTiles=police?.protectedPoints().flatMap(({point,radius})=>tilesIn(around(point,radius)))??[];
+      return combined(trafficTiles,residentTiles,policeTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
         tilesIn(around(physics.getPose(marker).position, 5)));
     };
     const relevance = (viewBounds = scene.getGroundViewBounds()) => {
@@ -507,8 +517,10 @@ async function start(): Promise<void> {
           retained.push(tile);
         }
       }
-      if (traffic) for (const point of traffic.warming()) {
-        const tiles = tilesIn(around(point,traffic.footprint));
+      const warming=[...(police?.warming().map(point=>({point,radius:POLICE_FOOTPRINT}))??[]),
+        ...(traffic?.warming().map(point=>({point,radius:traffic.footprint}))??[])];
+      for (const {point,radius} of warming) {
+        const tiles = tilesIn(around(point,radius));
         // Reserve whole footprints only, after active actors and the visible view.
         const future = combined(retained,tiles);
         if (future.length > tileBudget) continue;
@@ -536,6 +548,14 @@ async function start(): Promise<void> {
       () => (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
+    const wantedView=police?createWantedView(host):null;
+    const stolen=new Set<string>();
+    function theftWitness(position:PhysicsPose['position']) {
+      if(!police)return false;
+      const playerBody=player.physicsBody();
+      return residents?.witnesses().some(({point,body})=>Math.hypot(point.x-position.x,point.z-position.z)<=5 &&
+        !physics.traceSight(point,{...position,y:1.30},[body,playerBody]))??false;
+    }
     const health = minimap && profileMode!=='benchmark' ? createPlayerHealth() : null;
     const healthView = health ? createHealthView(host) : null;
     if(health && healthView)healthView.update(health.snapshot());
@@ -666,6 +686,7 @@ async function start(): Promise<void> {
         const startX=center.x+(spot.x-center.x)*.34, startZ=center.z+(spot.z-center.z)*.34;
         const driver=residents.prepareDriver(spot,center,{x:startX,z:startZ,footY:candidate.halfExtents.y*.68});
         if(!driver){carOwner.dispose();continue;}
+        const witnessed=theftWitness(position);
         const transferred=traffic.takeOver(site.id,position,explicit);
         if(!transferred){driver.dispose();carOwner.dispose();continue;}
         const motor=initialDrivingState(yaw);
@@ -678,6 +699,7 @@ async function start(): Promise<void> {
         physics.setDrivingVelocity(car.body,motor);
         driver.start();
         mounted={site,vehicle:carOwner,pose:mountedPose(car)};
+        if(witnessed)police?.wanted.report('witnessed-theft',position);
         player.dispose();
         input.reset();
         noSafeExit=false; takeoverDenied=null;
@@ -700,7 +722,13 @@ async function start(): Promise<void> {
         if (stand) player = makePlayer(stand);
         return;
       }
-      if (canBoardOnFoot() && flight.board(player.getPose().position)) {
+      const boardingPoint=canBoardOnFoot()?player.getPose().position:null;
+      if (boardingPoint && flight.board(boardingPoint)) {
+        const id=flight.id()!;
+        if(police&&!stolen.has(id)){
+          stolen.add(id);
+          police.wanted.report('aircraft-theft',boardingPoint);
+        }
         player.dispose();
         input.reset();
         noSafeExit = false;
@@ -791,8 +819,13 @@ async function start(): Promise<void> {
       const vehicle = parked.get(site.id);
       if (!vehicle?.occupy('driver', VEHICLE_DRIVER)) return;
       try {
+        const position=player.getPose().position;
+        const firstEntry=police&&!stolen.has(site.id);
+        const witnessed=firstEntry&&theftWitness(position);
         const car = startDriving(site);
         mounted = { site, vehicle, pose: mountedPose(car) };
+        if(firstEntry)stolen.add(site.id);
+        if(witnessed)police?.wanted.report('witnessed-theft',position);
         player.dispose();
       } catch (error) {
         vehicle.vacate('driver', VEHICLE_DRIVER);
@@ -858,8 +891,15 @@ async function start(): Promise<void> {
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
       } else if (!mounted && !taxiPose()) player.step(actions,aiming?AIM_PACE:1);
-      if (traffic) traffic.beforeStep(trafficBlockers(), PHYSICS_STEP_SECONDS);
+      if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
+      police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       physics.step();
+      if(police&&car&&residents){
+        const impact=physics.getDrivingImpact(car.body);
+        const position=drivenPose(car).position;
+        if(impact.speed>1.15 && residents.roadKnockdown(impact.bodies,position))
+          police.wanted.report('run-over',position);
+      }
       if(health){
         healthCooldown=Math.max(0,healthCooldown-PHYSICS_STEP_SECONDS);
         if(healthCooldown===0){
@@ -889,7 +929,10 @@ async function start(): Promise<void> {
           const ground=trigger && scene.pickGround(trigger.point.x,trigger.point.y);
           if(trigger && ground){
             const position=player.getPose().position;
-            if(combat.fire(position,ground,trigger.aiming,combatCast))playerYaw=pointerHeading(position,ground)??playerYaw;
+            if(combat.fire(position,ground,trigger.aiming,combatCast)){
+              playerYaw=pointerHeading(position,ground)??playerYaw;
+              if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
+            }
           }
         }
       }
@@ -924,6 +967,12 @@ async function start(): Promise<void> {
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
       if (input.takeInteract() && !overview && profileMode !== 'benchmark')
         observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+      if(police){
+        const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
+          (mounted ? driven.get(mounted.site.id)?.body : undefined) ??
+          traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
+        police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
+      }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
@@ -976,6 +1025,7 @@ async function start(): Promise<void> {
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
+        wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
@@ -1042,6 +1092,12 @@ async function start(): Promise<void> {
       }
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
+      if(police){
+        scene.setPoliceVisuals(police.render(timing.alpha));
+        const state=police.snapshot();
+        wantedView?.update(state,state.cruiser!==null);
+        minimap?.setSearchPoint(state.searching?state.lastSeen??state.incident:null);
+      }
       if (scene.vehicleHitboxesEnabled()) {
         const outlines: VehicleHitbox[] = [];
         for (const [id, mesh] of parkedHullShapes) {
@@ -1050,7 +1106,7 @@ async function start(): Promise<void> {
         for (const car of driven.values()) outlines.push({ id: car.site.id,
           halfExtents: car.halfExtents, pose: physics.getPose(car.body, timing.alpha) });
         if (boat) outlines.push({ id: BOAT_ID, halfExtents: BOAT_HALF, pose: physics.getPose(boat.body, timing.alpha) });
-        scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? []));
+        scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? [], police?.hitboxes(timing.alpha)??[]));
       }
       residents?.render(timing.alpha);
       wildlife?.render(timing.alpha);
@@ -1094,6 +1150,7 @@ async function start(): Promise<void> {
       wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
+      police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
       streaming.update(relevance(bounds));
     };
     const loop = startFrameLoop({
@@ -1145,6 +1202,7 @@ async function start(): Promise<void> {
         profiler?.dispose();
         debug.dispose();
         healthView?.dispose();
+        wantedView?.dispose();
         minimap?.dispose();
         input.dispose();
         vehicleHint.remove();
@@ -1156,7 +1214,7 @@ async function start(): Promise<void> {
         flight.dispose();
         try {
           try {
-            try { wildlife?.dispose(); } finally {
+            try { try { police?.dispose(); } finally { wildlife?.dispose(); } } finally {
               try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
             }
           }

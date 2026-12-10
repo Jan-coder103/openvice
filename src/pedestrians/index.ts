@@ -14,6 +14,7 @@ export const RESIDENT_GET_UP_SECONDS = .66;
 const DRIVER_RESERVE = 2;
 
 export interface ResidentBody {
+  readonly token?: Readonly<{ id:number }>;
   move(pose: ResidentPose): void;
   clear(point: Point): boolean;
   touchesPlayer(): boolean;
@@ -297,6 +298,20 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         advance(a,dt,hazards,ready,threats);
         a.body?.move(a.position);
       }
+    },
+    roadKnockdown(bodies: readonly Readonly<{id:number}>[], source: Point) {
+      let struck=false;
+      for(const actor of actors.values()){
+        if(actor.recovering || !actor.body?.token || !bodies.includes(actor.body.token))continue;
+        reaction(actor,normalized(actor.position.x-source.x,actor.position.z-source.z));
+        actor.previous=actor.position;
+        struck=true;
+      }
+      return struck;
+    },
+    witnesses() {
+      return [...actors.values()].flatMap(a=>a.path && !a.recovering && a.body?.token ?
+        [{point:{x:a.position.x,y:1.32,z:a.position.z},body:a.body.token}] : []);
     },
     canEjectDriver() { return [...actors.values()].filter(a=>!a.path).length < DRIVER_RESERVE; },
     prepareDriver(point: Point, awayFrom: Point, seat: Point & { footY: number }) {

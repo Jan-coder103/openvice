@@ -75,6 +75,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
 | src/vehicles/boating.ts | Models separate water dynamics |
+| src/vehicles/aircraft.ts | Models arcade helicopter motion |
+| src/vehicles/flight-session.ts | Manages resident aircraft ownership |
+| src/world/helipad.ts | Places marked helicopter pads |
+| src/world/runway.ts | Defines authored grass airstrip |
+| src/vehicles/plane.ts | Models arcade plane dynamics |
+| src/rendering/airfield.ts | Batches visual airfield markings |
 | src/vehicles/driving.ts | Models arcade driving motion |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
@@ -149,6 +155,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
+| src/traffic/taxi.ts | Models passenger taxi ownership |
+| tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/browser/taxi.spec.mjs | Verifies playable taxi rides |
+| tests/plane.test.mjs | Verifies arcade plane motion |
+| tests/helicopter.test.mjs | Verifies arcade helicopter motion |
+| tests/browser/aircraft.spec.mjs | Verifies main world flight |
 | playwright.config.mjs | Configures production browser checks |
 | .github/workflows/check.yml | Runs automated foundation checks |
 
@@ -162,6 +174,6 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
 | asset-licenses/README.md | Records model licensing evidence |
 | asset-licenses/2026-12-09-model-intake.md | Records added model evidence |
-| public/models/vehicles/air/.gitkeep | Preserves future aircraft directory |
+| public/models/vehicles/air/.gitkeep | Preserves aircraft asset directory |
 
 Bulk GLBs are indexed by the model manifest rather than individual file rows.

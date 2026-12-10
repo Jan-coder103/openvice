@@ -5,7 +5,10 @@ import type { AssetRegistry } from '../assets/index';
 import type { createSurfaceFinishes } from './surface-texture';
 import type { SceneryModel, SceneryPlacement } from '../world/scenery';
 
-type Part = { geometry: BufferGeometry; material: Material };
+const spinAxes = { 'rotor-main': new Vector3(0, 1, 0), 'rotor-tail': new Vector3(1, 0, 0),
+  propeller: new Vector3(0, 0, 1) };
+type Spin = { axis: Vector3; pivot: Vector3; rate: number };
+type Part = { geometry: BufferGeometry; material: Material; spin?: Spin };
 function release(parts: readonly Part[]): void {
   new Set(parts.map(part => part.material)).forEach(m => m.dispose());
   new Set(parts.map(part => part.geometry)).forEach(g => g.dispose());
@@ -29,17 +32,26 @@ function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (sour
   source.updateMatrixWorld(true);
   const groups = new Map<Material, BufferGeometry[]>();
   const originals = new Set<BufferGeometry>();
+  const spinning: { geometry: BufferGeometry; material: Material; spin: Spin }[] = [];
   source.traverse(object => {
     const mesh = object as Mesh;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     originals.add(mesh.geometry);
     const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
     trimFaces(geometry, trim);
+    const pivot = mesh.parent;
+    if (pivot && Object.hasOwn(spinAxes, pivot.name)) {
+      spinning.push({ geometry, material: mesh.material, spin: {
+        axis: spinAxes[pivot.name as keyof typeof spinAxes], pivot: new Vector3().setFromMatrixPosition(pivot.matrixWorld),
+        rate: pivot.name === 'rotor-main' ? 18 : 46,
+      } });
+      return;
+    }
     const existing = groups.get(mesh.material);
     if (existing) existing.push(geometry);
     else groups.set(mesh.material, [geometry]);
   });
-  const result: Part[] = [];
+  const result: Part[] = [...spinning];
   for (const [material, group] of groups) {
     const nonempty = group.filter(geometry => !geometry.index || geometry.index.count > 0);
     group.filter(geometry => !nonempty.includes(geometry)).forEach(geometry => geometry.dispose());
@@ -62,8 +74,8 @@ export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], f
 
 export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade']) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
-  type Transform = { position: SceneryPlacement['position']; yaw: number };
-  type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform };
+  type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number };
+  type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
     new Vector3(...pose.position), new Quaternion(0, Math.sin(pose.yaw / 2), 0, Math.cos(pose.yaw / 2)),
     new Vector3(1, 1, 1));
@@ -72,6 +84,15 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
   const fallbacks = new Map<string, Set<Mesh>>();
   const abort = new AbortController();
   let optionalVisible = true;
+  const spinMatrix = new Matrix4(), pivotOffset = new Vector3();
+  function rotateParts(entry: Entry, phase: number): void {
+    for (const { mesh, spin } of entry.spinners ?? []) {
+      spinMatrix.makeRotationAxis(spin.axis, phase * spin.rate);
+      pivotOffset.copy(spin.pivot).applyMatrix4(spinMatrix).negate().add(spin.pivot);
+      mesh.matrix.copy(spinMatrix.setPosition(pivotOffset));
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
   function attach(entry: Entry, parts: readonly Part[]): void {
     const { placement } = entry;
     const instance = new Group();
@@ -87,8 +108,13 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       mesh.computeBoundingSphere();
       mesh.castShadow = mesh.receiveShadow = true;
       instance.add(mesh);
+      if (part.spin) {
+        mesh.matrixAutoUpdate = false;
+        (entry.spinners ??= []).push({ mesh, spin: part.spin });
+      }
     }
     entry.instance = instance;
+    rotateParts(entry, entry.transform?.spin ?? 0);
     parent.add(instance);
     fallbacks.get(placement.id)?.forEach(fallback => { fallback.visible = false; });
   }
@@ -99,6 +125,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     for (const child of instance.children) (child as InstancedMesh).dispose();
     instance.clear();
     delete entry.instance;
+    delete entry.spinners;
     fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = true; });
   }
   function load({ model, trim }: SceneryPlacement) {
@@ -109,7 +136,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     void (async () => {
       try {
         const modelRecord = registry.getModel(model);
-        if (modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land' && modelRecord.category !== 'vehicles/water'
+        if (modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land' && modelRecord.category !== 'vehicles/water' && modelRecord.category !== 'vehicles/air'
           && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
         const [{ GLTFLoader }, response] = await Promise.all([
           import('three/addons/loaders/GLTFLoader.js'), fetch(registry.getModelUrl(model), { signal: abort.signal }),
@@ -169,16 +196,18 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     },
     moveVehicle(id: string, transform: Transform): void {
       const entry = entries.get(id);
-      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:')) return;
+      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:') && !id.startsWith('air:')) return;
       const before = entry.transform;
-      if (before && before.yaw === transform.yaw && before.position.every((n, i) => n === transform.position[i])) return;
+      const unmoved = before && before.yaw === transform.yaw && before.position.every((n, i) => n === transform.position[i]);
+      if (unmoved && before.spin === transform.spin) return;
       entry.transform = transform;
       if (entry.instance) {
         entry.instance.position.set(...transform.position);
         entry.instance.rotation.y = transform.yaw;
+        rotateParts(entry, entry.transform?.spin ?? 0);
       }
       const pieces = fallbacks.get(id);
-      if (pieces?.size) {
+      if (pieces?.size && !unmoved) {
         // Original fallback vertices are in world coordinates. Transform even
         // when the GLB has not loaded, so a moving collider is never invisible.
         const delta = transformMatrix(transform).multiply(transformMatrix(entry.placement).invert());

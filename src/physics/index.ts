@@ -26,6 +26,9 @@ export interface PhysicsSimulation {
   createImpactProp(definition: PropDefinition, position: PhysicsPose['position'], yaw: number): PhysicsBody;
   isPropActive(body: PhysicsBody): boolean;
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
+  createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): PhysicsBody;
+  moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
+  isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
   createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
@@ -71,6 +74,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     if (!entry.driving) throw new Error('Body is not a driving chassis.');
     return entry;
   };
+  const yawRotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
   return {
     createImpactProp(definition, position, yaw) {
       assertActive();
@@ -134,6 +138,26 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         entries.set(id, { body, previous: readPose(body) });
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
+    },
+    createAircraftBody(position, half, yaw) {
+      assertActive();
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(position.x, position.y, position.z).setRotation(yawRotation(yaw)));
+      try {
+        world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
+        const id = Object.freeze({ id: ++nextId });
+        entries.set(id, { body, previous: readPose(body) });
+        return id;
+      } catch (error) { world.removeRigidBody(body); throw error; }
+    },
+    moveAircraft(id, position, yaw) {
+      const body = entryFor(id).body;
+      body.setNextKinematicTranslation(position);
+      body.setNextKinematicRotation(yawRotation(yaw));
+    },
+    isAircraftClear(id, position, half, yaw) {
+      return !world.intersectionWithShape(position, yawRotation(yaw), new RAPIER.Cuboid(half.x, half.y, half.z),
+        undefined, undefined, undefined, entryFor(id).body);
     },
     createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false) {
       assertActive();

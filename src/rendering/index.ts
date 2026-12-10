@@ -1,3 +1,5 @@
+import { createAirfieldMarkings } from './airfield.ts';
+import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
@@ -141,8 +143,8 @@ export interface MainScene {
   addResident(id: string): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
-  addVehicle(placement: SceneryPlacement, size: readonly [number, number, number]): { dispose(): void };
-  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number): void;
+  addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
@@ -160,7 +162,8 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
-    readonly player?: SceneBox;
+  readonly airfieldMarkings?: readonly AirfieldMarking[];
+  readonly player?: SceneBox;
     readonly walkingCamera?: WalkingCameraConfig;
     readonly neutralLighting?: boolean;
     readonly originalMaterials?: boolean;
@@ -193,6 +196,7 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
+  const airfield = options.airfieldMarkings?.length ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings) : null;
   const vegetation = options.vegetationAssets ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
@@ -207,6 +211,7 @@ export async function createMainScene(
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
+  const taxiRoofSigns = new Map<string, { sign: Mesh<BoxGeometry, MeshBasicMaterial>; height: number }>();
   const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
@@ -430,6 +435,7 @@ export async function createMainScene(
     for (const handle of vehicleHandles) handle.dispose();
     scenery?.dispose();
     vehicleDamage.dispose();
+    airfield?.dispose();
     for (const handle of ambientHandles.values()) handle.dispose();
     ambientHandles.clear();
     ambient?.dispose();
@@ -541,7 +547,7 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      addVehicle(placement, size) {
+      addVehicle(placement, size, marker) {
         if (disposed || !scenery) throw new Error('Vehicle scenery unavailable.');
         const geometry = new BoxGeometry(size[0], size[1], size[2]);
         geometry.translate(0, size[1] / 2, 0);
@@ -551,6 +557,14 @@ export async function createMainScene(
         const fallback = new Mesh(geometry, material);
         fallback.castShadow = fallback.receiveShadow = true;
         terrainGroup.add(fallback);
+        const sign = marker === 'taxi' ? new Mesh(new BoxGeometry(.76,.28,.44),
+          new MeshBasicMaterial({ color: '#ffd642' })) : null;
+        if (sign) {
+          sign.position.set(placement.position[0],placement.position[1] + size[1] + .1,placement.position[2]);
+          sign.rotation.y = placement.yaw;
+          terrainGroup.add(sign);
+          taxiRoofSigns.set(placement.id, { sign, height: size[1] + .1 });
+        }
         const art = scenery.addTile([placement], new Map([[placement.id, fallback]]));
         let removed = false;
         const handle = { dispose() {
@@ -558,6 +572,12 @@ export async function createMainScene(
           removed = true;
           art.dispose();
           fallback.removeFromParent();
+          if (sign) {
+            sign.removeFromParent();
+            sign.geometry.dispose();
+            sign.material.dispose();
+            taxiRoofSigns.delete(placement.id);
+          }
           geometry.dispose();
           material.dispose();
           vehicleHandles.delete(handle);
@@ -565,8 +585,14 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      moveVehicle(id, position, yaw) {
-        if (!disposed) scenery?.moveVehicle(id, { position, yaw });
+      moveVehicle(id, position, yaw, spin) {
+        if (disposed) return;
+        scenery?.moveVehicle(id, { position, yaw, ...(spin === undefined ? {} : { spin }) });
+        const roof = taxiRoofSigns.get(id);
+        if (roof) {
+          roof.sign.position.set(position[0],position[1] + roof.height,position[2]);
+          roof.sign.rotation.y = yaw;
+        }
       },
       setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {

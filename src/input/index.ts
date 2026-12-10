@@ -24,6 +24,7 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, InputAction>> = Objec
 export interface KeyboardInput {
   getSnapshot(): InputSnapshot;
   takeInteract(): boolean;
+  isLiftPressed(): boolean;
   reset(): void;
   dispose(): void;
 }
@@ -34,13 +35,14 @@ export function createKeyboardInput(
   page: Document,
   bindings: Readonly<Record<string, InputAction>> = DEFAULT_KEY_BINDINGS,
   suspended = () => false,
+  flightControls = () => false,
 ): KeyboardInput {
   const mapping = new Map(Object.entries(bindings));
   const held = new Set<string>();
   const state = createActionState();
   let disposed = false;
-  let interact = false, interactHeld = false;
-  const reset = (): void => { held.clear(); state.reset(); interact = interactHeld = false; };
+  let interact = false, interactHeld = false, lift = false;
+  const reset = (): void => { held.clear(); state.reset(); interact = interactHeld = lift = false; };
   const editable = (event: Event): boolean => event.composedPath().some(node => {
     const element = node as Element | null;
     return typeof element?.closest === 'function' && element.closest(
@@ -64,6 +66,11 @@ export function createKeyboardInput(
       event.preventDefault();
       return;
     }
+    if (event.code === 'Space' && flightControls()) {
+      if (!event.repeat) lift = true;
+      event.preventDefault();
+      return;
+    }
     if (!mapping.has(event.code)) return;
     event.preventDefault();
     // Repeats cannot reactivate a key after blur, editing, modifiers or a visibility reset.
@@ -72,6 +79,7 @@ export function createKeyboardInput(
   const keyup = (event: KeyboardEvent): void => {
     if (disposed) return;
     if (event.code === 'KeyE') interactHeld = false;
+    if (event.code === 'Space') lift = false;
     if (held.delete(event.code)) {
       update();
       if (!blocked(event)) event.preventDefault();
@@ -88,6 +96,7 @@ export function createKeyboardInput(
   page.addEventListener('compositionstart', reset);
   return {
     getSnapshot: () => state.getSnapshot(),
+    isLiftPressed: () => lift,
     reset,
     takeInteract() { const queued = interact; interact = false; return queued; },
     dispose() {

@@ -70,6 +70,18 @@ Walk into the sea from a natural beach or bank. WASD swims in the same north-up 
 
 Inspect the existing beach at `/?inspect=1&start=beach&backend=webgl2`, or the boat at `/?inspect=1&start=boat&backend=webgl2`.
 
+## Helicopter (F044)
+
+Open the map with **M** and look for the **H** pads. The helicopter starts at the pad just south of the central boulevard; `/?inspect=1&start=helicopter` opens beside it. Press **E** at the cabin to board. **Space** climbs, **Shift** descends, **W/S** moves forward/back and **A/D** turns. Release the controls to hover. Land on either marked pad, stop and press **E** to walk away. The pilot cannot exit in midair.
+
+## Light plane (F045)
+
+The **RWY** landmark on the island map marks the airstrip; `/?inspect=1&start=plane` opens beside the plane. Board with **E**. Build speed with **W** along the runway and hold **Space** to lift off. **A/D** steers, **S** slows, and **Shift** descends. For landing, line up with the marked strip from either end, slow down, and descend. Stop on the runway before exiting with **E**.
+
+## Taxi passenger (F046)
+
+Look for the yellow roof sign on a minivan. **E** hails a nearby taxi, then **E** boards when it is stopped and within reach. The NPC drives; movement keys do not steer it. Press **E** again to request a safe stop. There is no fare or destination selection yet. Try the same main-world behavior from the nearby sidewalk with `/?inspect=1&start=taxi`.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

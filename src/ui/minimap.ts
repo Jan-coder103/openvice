@@ -1,3 +1,5 @@
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' };
+
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
 
@@ -29,7 +31,8 @@ export function minimapRotation(yaw: number, bounds: Bounds): { degrees: number;
 }
 
 /** A static image, separate from the moving marker and from the 3D renderer. */
-export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], buildings: readonly Bounds[]): string {
+export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], buildings: readonly Bounds[],
+  landmarks: readonly MapLandmark[] = []): string {
   const width = bounds.max.x - bounds.min.x, height = bounds.max.z - bounds.min.z;
   const shapes: string[] = [];
   let kind: MapKind | undefined, path = '';
@@ -46,11 +49,15 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
   for (const { min, max } of buildings) {
     shapes.push(`<rect x="${coord(min.x)}" y="${coord(min.z)}" width="${coord(max.x - min.x)}" height="${coord(max.z - min.z)}" fill="${colors.building}"/>`);
   }
+  for (const { x, z, label } of landmarks) {
+    shapes.push(`<circle cx="${coord(x)}" cy="${coord(z)}" r="13" fill="#233a51" stroke="#f8eaca" stroke-width="2"/>`,
+      `<text x="${coord(x)}" y="${coord(z + 4)}" text-anchor="middle" fill="#fff3d4" font-family="sans-serif" font-weight="bold" font-size="${label === 'H' ? 14 : 9}">${label}</text>`);
+  }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${bounds.min.x} ${bounds.min.z} ${width} ${height}"><rect x="${bounds.min.x}" y="${bounds.min.z}" width="${width}" height="${height}" fill="${colors.water}"/>${shapes.join('')}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void) {
+export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void, landmarks: readonly MapLandmark[] = []) {
   const map = document.createElement('div');
   map.className = 'game-minimap';
   map.setAttribute('role', 'img');
@@ -90,7 +97,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   close.autofocus = true;
   heading.append(title, close);
   const caption = document.createElement('p');
-  caption.textContent = '▲ N · Yellow dot: you';
+  caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
+    + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

@@ -49,6 +49,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
+| src/wildlife/index.ts | Advances local shoreline patrols |
+| src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
 | src/rendering/residents.ts | Owns independent animated rigs |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
@@ -157,6 +159,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
 | tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/wildlife.test.mjs | Checks dry wildlife patrols |
+| tests/browser/wildlife.spec.mjs | Verifies animated shoreline wildlife |
 | tests/browser/taxi.spec.mjs | Verifies playable taxi rides |
 | tests/plane.test.mjs | Verifies arcade plane motion |
 | tests/helicopter.test.mjs | Verifies arcade helicopter motion |

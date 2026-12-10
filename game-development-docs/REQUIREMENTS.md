@@ -7,7 +7,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R001 | N01–02 | GTA-inspired top-down fully 3D world | F005 |
 | R002 | N03–04 | Mainly Polyfork assets; simpler models appropriate to camera distance | F004 |
 | R003 | N05 | Use suitable Three.js lighting and graphics capabilities | F005, F018, F041 |
-| R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 |
+| R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 (first wildlife pass; distinct alligator deferred per D-077) |
 | R005 | N07 | Tile-based load/unload for FPS | F010, F011, F021 |
 | R006 | N08 | Walking and swimming | F008, F042 |
 | R007 | N08 | Cars and motorcycles | F024, F043 |

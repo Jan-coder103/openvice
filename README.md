@@ -82,6 +82,10 @@ The **RWY** landmark on the island map marks the airstrip; `/?inspect=1&start=pl
 
 Look for the yellow roof sign on a minivan. **E** hails a nearby taxi, then **E** boards when it is stopped and within reach. The NPC drives; movement keys do not steer it. Press **E** again to request a safe stop. There is no fare or destination selection yet. Try the same main-world behavior from the nearby sidewalk with `/?inspect=1&start=taxi`.
 
+## Shoreline wildlife (F047)
+
+Look for a sideways-walking shore crab on the sand and a crocodile on the grassy bank of the outer beach, or open `/?inspect=1&start=wildlife` in the same island. Both animals stay ashore and do not change walking, swimming or vehicle behavior.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

@@ -1,3 +1,5 @@
+import { createWildlifeLayer } from './wildlife.ts';
+import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
 import { createAirfieldMarkings } from './airfield.ts';
 import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
@@ -140,6 +142,8 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  addWildlife(site: WildlifeSite): WildlifeVisual;
+  wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addResident(id: string): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
@@ -170,7 +174,7 @@ export async function createMainScene(
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean },
+    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -189,6 +193,7 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
+  const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
   const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
@@ -430,6 +435,7 @@ export async function createMainScene(
     window.removeEventListener('resize', resize);
     disposeCollisions();
     disposeHitboxes();
+    wildlifeLayer?.dispose();
     residentLayer?.dispose();
     vegetation?.dispose();
     for (const handle of vehicleHandles) handle.dispose();
@@ -532,6 +538,11 @@ export async function createMainScene(
         renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS[tier].shadows;
         resize();
       },
+      addWildlife(site) {
+        if (!wildlifeLayer || disposed) throw Error('Wildlife layer unavailable.');
+        return wildlifeLayer.add(site);
+      },
+      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
       addResident(id) {
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id);

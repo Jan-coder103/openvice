@@ -1,3 +1,4 @@
+import { createWildlife, WILDLIFE_START } from './wildlife/index';
 import { createFlightSession } from './vehicles/flight-session';
 import type { AirframeConfig } from './vehicles/flight-session';
 import { stepPlane } from './vehicles/plane';
@@ -121,6 +122,8 @@ async function start(): Promise<void> {
     playerSpawn={x:p.position[0]+Math.cos(p.yaw)*2,y:ISLAND_SPAWN.y,z:p.position[2]-Math.sin(p.yaw)*2};
   } else if (inspectionStart === 'parking' && parkingPreview) {
     playerSpawn = { ...parkingPreview.approach, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'wildlife') {
+    playerSpawn = { ...WILDLIFE_START, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'beach') {
     const x = 285;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).ocean - 8 };
@@ -142,6 +145,8 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection);
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'pedestrians');
+  const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
@@ -150,7 +155,7 @@ async function start(): Promise<void> {
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled,
+      residents: residentsEnabled, wildlife: wildlifeEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -192,6 +197,7 @@ async function start(): Promise<void> {
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
     const residents = residentsEnabled ? createResidents(scene.addResident) : null;
+    const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal') : null;
     const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
@@ -412,6 +418,7 @@ async function start(): Promise<void> {
       ...trafficBlockers().map(p=>({...p,radius:Math.hypot(p.halfWidth,p.halfLength)})),
       ...(traffic?.protectedPoints().map(p=>({...p,radius:2.8}))??[]),
     ];
+    const wildlifeReady = (p: {x:number;z:number},radius:number)=>streaming.isReady(tilesIn(around(p,radius)));
     const residentGroundReady = (p: {x:number;z:number})=>streaming.isReady(tilesIn(around(p,.3)));
     const criticalTiles = (radius: number) => {
       const position = getPlayerPose().position;
@@ -710,6 +717,7 @@ async function start(): Promise<void> {
       traffic?.afterStep();
       if (taxiPose()) leaveTaxiWhenStopped();
       residents?.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady);
+      wildlife?.step(PHYSICS_STEP_SECONDS,wildlifeReady);
       const impacts = new Map<string, number>();
       for (const actor of driven.values()) {
         const impact = physics.getDrivingImpact(actor.body);
@@ -771,6 +779,7 @@ async function start(): Promise<void> {
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
         traffic: traffic?.snapshot() ?? null,
+        wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         parkedHullCount: parkedHulls.size, shorelineBarrierCount,
         interaction: { mounted: flight.id() ?? (aboard ? BOAT_ID : mounted?.site.id ?? null), noSafeExit, taxiPassenger: Boolean(taxiPose()) },
@@ -845,6 +854,7 @@ async function start(): Promise<void> {
         scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? []));
       }
       residents?.render(timing.alpha);
+      wildlife?.render(timing.alpha);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);
@@ -871,6 +881,7 @@ async function start(): Promise<void> {
       flight.update(target, bounds, flightReady);
       updateProps(bounds);
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
+      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       streaming.update(relevance(bounds));
@@ -930,7 +941,9 @@ async function start(): Promise<void> {
         flight.dispose();
         try {
           try {
-            try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+            try { wildlife?.dispose(); } finally {
+              try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+            }
           }
           finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }
         }

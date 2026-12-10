@@ -1,0 +1,127 @@
+import type { AssetRegistry } from '../assets/index.ts';
+import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../core/index.ts';
+import { createDebugOverlay } from '../debug/index.ts';
+import type { createWallet } from './wallet.ts';
+import { createKeyboardInput } from '../input/index.ts';
+import { createPhysicsSimulation } from '../physics/index.ts';
+import type { createPlayerHealth } from '../player/health.ts';
+import { createWalkingController, PLAYER_HALF_EXTENTS } from '../player/index.ts';
+import { createMainScene } from '../rendering/index.ts';
+import { createHealthView } from '../ui/health.ts';
+import { createWalletView } from '../ui/wallet.ts';
+import { createWorldContext } from '../world/index.ts';
+import { interiorDefinition, nearDoor } from '../world/interiors.ts';
+import type { Interior } from '../world/interiors.ts';
+import type { QualityMode } from '../quality/index.ts';
+
+export async function createInteriorSession(options: {
+  host: HTMLElement;
+  room: Interior;
+  assets: AssetRegistry;
+  health: ReturnType<typeof createPlayerHealth> | null;
+  wallet: ReturnType<typeof createWallet> | null;
+  forceWebGL: boolean;
+  quality: QualityMode;
+  suspended(): boolean;
+  onExit(): void;
+  onError(error: unknown): void;
+  inspect?: (data: object) => void;
+}) {
+  const { host, room, wallet, health } = options;
+  const spawn = { ...room.spawn, y: PLAYER_HALF_EXTENTS.y + .035 };
+  const scene = await createMainScene(host, {
+    onError: options.onError, forceWebGL: options.forceWebGL, neutralLighting: true,
+    walkingCamera: { fov: 40, pitchDegrees: 73, distance: 19 },
+    player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
+    vegetationAssets: options.assets, originalMaterials: true, roomBoxes: room.boxes,
+  });
+  const cleanups: (() => void)[] = [];
+  let release = async () => { await scene.dispose(); };
+  try {
+    const physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+    const world = createWorldContext(interiorDefinition(room.id));
+    const publish = () => {
+      if (!options.inspect) return;
+      const p = physics.getSnapshot();
+      const pose = p.disposed ? null : player.getPose();
+      options.inspect({ ...scene.getSnapshot(), physics: p, interior: room.id,
+        world: { ...world.getSnapshot(), playerTile: pose ? world.getTileAt(pose.position) : null },
+        player: { pose }, health: health?.snapshot() ?? null, wallet: wallet?.snapshot() ?? null });
+    };
+    let disposed = false;
+    release = async () => {
+      if (disposed) return;
+      disposed = true;
+      try { for (const cleanup of cleanups.reverse()) cleanup(); }
+      finally {
+        try { physics.dispose(); } finally { world.dispose(); await scene.dispose(); }
+      }
+    };
+    for (const box of room.boxes) {
+      if (box.solid) physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents });
+    }
+    const player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, spawn);
+    cleanups.push(player.dispose);
+    const input = createKeyboardInput(window, document, undefined, options.suspended);
+    cleanups.push(input.dispose);
+    const label = document.createElement('p');
+    label.className = 'interior-location';
+    label.textContent = room.name;
+    const hint = document.createElement('p');
+    hint.id = 'vehicle-hint';
+    hint.setAttribute('role', 'status');
+    const hud = document.createElement('div');
+    hud.className = 'interior-hud';
+    host.append(label, hint, hud);
+    cleanups.push(() => { label.remove(); hint.remove(); hud.remove(); });
+    const healthView = health ? createHealthView(hud) : null;
+    const walletView = wallet ? createWalletView(hud) : null;
+    if (health && healthView) healthView.update(health.snapshot());
+    if (wallet && walletView) walletView.update(wallet.snapshot());
+    cleanups.push(() => { healthView?.dispose(); walletView?.dispose(); });
+    const debug = createDebugOverlay(host, scene.setDebugVisibility);
+    cleanups.push(debug.dispose);
+    scene.setQualityTier(options.quality === 'auto' ? 'balanced' : options.quality);
+    let motion: 'idle' | 'walk' | 'run' = 'idle', yaw = Math.PI;
+    let hasRendered = false;
+    const clock = createFixedStepClock(() => {
+      if (options.suspended()) return false;
+      const before = player.getPose().position;
+      const actions = input.getSnapshot();
+      player.step(actions);
+      physics.step();
+      wallet?.step(PHYSICS_STEP_SECONDS);
+      const after = player.getPose().position;
+      const dx = after.x - before.x, dz = after.z - before.z;
+      motion = Math.hypot(dx, dz) > .005 ? actions.sprint ? 'run' : 'walk' : 'idle';
+      if (motion !== 'idle') yaw = Math.atan2(dx, dz);
+      if (input.takeInteract() && nearDoor(after, room.exit)) { input.reset(); options.onExit(); }
+      return true;
+    });
+    const draw = (time: number, alpha: number) => {
+      const pose = player.getPose(alpha);
+      if (wallet && walletView) walletView.update(wallet.snapshot());
+      const message = nearDoor(player.getPose().position, room.exit) ? 'E · Exit ' + room.name : '';
+      if (!hasRendered || hint.textContent !== message) {
+        hint.textContent = message;
+        hint.hidden = !message;
+      }
+      hasRendered = true;
+      scene.renderFrame(undefined, pose, true, { motion, yaw, seconds: physics.getSnapshot().steps * PHYSICS_STEP_SECONDS });
+      if (debug.active()) debug.update(time, () => {
+        const { backend, triangles, drawCalls } = scene.getSnapshot();
+        return { backend, triangles, drawCalls, activeTiles: 0, pendingLoads: 0, actors: 1, physicsMs: 0, quality: 'Interior' };
+      });
+      publish();
+    };
+    draw(0, 1);
+    const loop = startFrameLoop({ requestFrame: cb => requestAnimationFrame(cb),
+      cancelFrame: id => cancelAnimationFrame(id), render: time => draw(time, clock.advance(time).alpha),
+      onError: options.onError });
+    cleanups.push(loop.stop);
+    return { backend: scene.backend, async dispose() { await release(); publish(); } };
+  } catch (error) {
+    await release();
+    throw error;
+  }
+}

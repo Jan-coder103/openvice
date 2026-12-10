@@ -51,7 +51,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |
 | R047 | D016 | Vacant vehicles first; later NPC removal and takeover | F026, F051 |
-| R048 | D021 | Exterior first; interiors after missions with exterior unloading and separate contexts | F010, F061, F062 |
+| R048 | D021 | Exterior and missions first in development; interiors use separate contexts and unload the exterior | F010, F061, F062, F071 |
 | R049 | D019 | Early data-driven knockable lights, fences, bins and extensible physics props | F032, F033 |
 | R050 | D020 | Ordinary damaged props reset automatically after unloading or delay | F034 |
 | R051 | D022 | Defer detailed NPC behavior decisions; preserve original activity ideas | F038, F039 |

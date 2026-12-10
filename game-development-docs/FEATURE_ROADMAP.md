@@ -68,11 +68,12 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F057 | 8 | Economy and money rewards | R030,R054 | Zero-start session wallet accepts each completion once; show cash and reward notice. Spending is deferred. |
 | [x] | F058 | 8 | Reusable mission framework | R030,R054 | The optional supermarket-to-marina parcel job supports cancel/retry and pays $150 only once per session. Markers and cleanup verified. |
 | [x] | F059 | 8 | Repeatable theft delivery missions | R030 | Two optional beach contracts pay $200 per valid stopped handoff of the assigned car. Cancellation, wrong cars and lost cars do not pay. |
-| [ ] | F061 | 9 | Interior world context transitions | R048 | Exterior unloads safely and restores stable world on exit. |
-| [ ] | F062 | 9 | First enterable building interiors | R048 | Interior access works after missions; owner approves content. |
+| [x] | F061 | 9 | Interior world context transitions | R048 | Walking doors switch between isolated contexts; the island rebuilds with stable IDs and safe frontage return. |
+| [x] | F062 | 9 | First enterable building interiors | R048 | Two owner-approved rooms: marina office and supermarket. Both are free-roam destinations with solid furniture and marked exits. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 | [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+| [ ] | F071 | 11 | Procedural building interiors | R048 | Deferred until after the first authored rooms. Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Scope separately before implementation. |
 | [ ] | F070 | 11 | Local random events | R018 | Deferred standalone scope at the end of the queue. Owner defines events before implementation; bound and clean up active events. |
 
 

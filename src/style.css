@@ -187,3 +187,28 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
 }
 .game-map-dialog__image img { display: block; width: 100%; }
 .game-map-dialog__image .game-minimap__player::before { width: .66rem; height: .66rem; }
+
+.world-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #101f25;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease-in-out;
+}
+.world-fade[data-covered='true'] { opacity: 1; }
+.interior-location {
+  position: absolute;
+  inset: .65rem auto auto .65rem;
+  margin: 0;
+  padding: .3rem .6rem;
+  background: #10232bed;
+  border: 1px solid #6c9895;
+  border-radius: .4rem;
+  font-size: .9rem;
+  pointer-events: none;
+}
+.interior-hud { position: absolute; inset: auto auto .6rem .65rem; width: min(9rem, 27vw); }
+.interior-hud > .game-health--standalone { position: static; width: auto; }
+@media (prefers-reduced-motion: reduce) { .world-fade { transition: none; } }

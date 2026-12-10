@@ -255,3 +255,9 @@ Follow the purple diamond to the supermarket, then press **E** on foot to collec
 ## Repeatable vehicle jobs (F059)
 
 Look for the purple job marker near the beach parking bays. On foot, press **E** to accept and enter the assigned vehicle with **E**. Follow the updated marker, stop in the drop-off area, and press **E** to hand off safely for **$200**. No timer. Cancel in the objective panel or roam freely. A disabled or lost car ends the job without pay. Fresh parked cars become available again through normal island streaming. Try `/?inspect=1&start=vehicle-job&missions=1` to begin beside the first offer.
+
+## Enterable buildings (F061/F062)
+
+Open the island map with **M** and look for the **IN** markers at the marina office and supermarket. Walk up to the entrance and press **E**. Walk back to the green exit mat and press **E** to return outside. Doors are available in free roam, but not during an active job or wanted response. Your cash, health and completed jobs stay with you; local traffic and movable scenery are rebuilt when you return.
+
+To try the same exterior doors directly, use `/?inspect=1&start=door-marina` or `/?inspect=1&start=door-supermarket`.

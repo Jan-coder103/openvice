@@ -48,12 +48,17 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/wallet.ts | Displays balance and payouts |
 | src/ui/wallet.css | Styles compact cash footer |
 | tests/wallet.test.mjs | Verifies safe reward transactions |
+| src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
+| src/world/interiors.ts | Defines namespaced room portals |
+| src/world/island-interiors.ts | Authors two landmark interiors |
 | src/world/deliveries.ts | Authors island delivery stops |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
 | src/ui/delivery.ts | Presents optional delivery objectives |
 | src/ui/delivery.css | Styles mission and waypoints |
+| tests/interiors.test.mjs | Verifies room identity contracts |
 | tests/deliveries.test.mjs | Verifies delivery lifecycle rules |
+| tests/browser/interiors.spec.mjs | Exercises real building doors |
 | tests/browser/delivery.spec.mjs | Plays through harbor delivery |
 | src/audio/index.ts | Owns streamed game audio |
 | src/police/index.ts | Owns local police response |

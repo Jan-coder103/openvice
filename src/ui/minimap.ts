@@ -1,4 +1,4 @@
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -98,7 +98,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   heading.append(title, close);
   const caption = document.createElement('p');
   caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
-    + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '');
+    + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '')
+    + (landmarks.some(p => p.label === 'IN') ? ' · IN: enterable building' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

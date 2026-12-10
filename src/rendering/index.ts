@@ -1,3 +1,7 @@
+import { createWildlifeLayer } from './wildlife.ts';
+import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
+import type { VehicleTransferSample } from '../vehicles/transfer';
+import { getTransferArtPose } from './transfer-art.ts';
 import { createAirfieldMarkings } from './airfield.ts';
 import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
@@ -87,6 +91,11 @@ const LIGHTING = {
 const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, mapHeight: 0,
   texelWidth: 0, texelHeight: 0, window: null });
 
+interface PlayerGait {
+  readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
+  readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
+}
+
 export interface MainSceneSnapshot {
   readonly backend: 'webgpu' | 'webgl2';
   readonly frames: number;
@@ -99,7 +108,7 @@ export interface MainSceneSnapshot {
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
   readonly disposed: boolean;
-  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean };
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean; readonly transfer: VehicleTransferSample | null };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -134,12 +143,14 @@ export type VehicleHitbox = { readonly id: string } & (
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: { motion: ResidentMotion; yaw: number; seconds: number; swimming?: boolean }): void;
+  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
   setQualityTier(tier: QualityTier): void;
+  addWildlife(site: WildlifeSite): WildlifeVisual;
+  wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addResident(id: string): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
@@ -170,7 +181,7 @@ export async function createMainScene(
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
-    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean },
+    readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -189,10 +200,12 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(cameraPlacement.target);
+  const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
   const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
   playerRig?.setVisible(false);
+  let playerTransfer: VehicleTransferSample | null = null;
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
@@ -270,8 +283,7 @@ export async function createMainScene(
   if (player && options.player) {
     playerAnchor.position.set(options.player.position.x, options.player.position.y, options.player.position.z);
     playerAnchor.visible = !overviewMesh;
-    playerAnchor.add(player);
-    scene.add(playerAnchor);
+    scene.add(player, playerAnchor);
   }
   const groundDirections: GroundDirections = { right: { x: 1, z: 0 }, up: { x: 0, z: -1 } };
   const terrain = new Map<Mesh, StaticTriangleMesh | null>();
@@ -430,6 +442,7 @@ export async function createMainScene(
     window.removeEventListener('resize', resize);
     disposeCollisions();
     disposeHitboxes();
+    wildlifeLayer?.dispose();
     residentLayer?.dispose();
     vegetation?.dispose();
     for (const handle of vehicleHandles) handle.dispose();
@@ -491,25 +504,38 @@ export async function createMainScene(
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
     const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
-      gait: { motion: ResidentMotion; yaw: number; seconds: number; swimming?: boolean } = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
+      gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
       }
       if (player && playerPose) {
-        playerVisible = walkerVisible && !overviewMesh;
-        playerMotion = gait.motion;
+        const handoff = gait.transfer;
+        playerTransfer = handoff ?? null;
+        playerVisible = (walkerVisible || handoff !== undefined) && !overviewMesh;
+        playerMotion = handoff ? 'idle' : gait.motion;
         playerSwimming = gait.swimming ?? false;
-        playerYaw = gait.yaw;
+        playerYaw = handoff?.yaw ?? gait.yaw;
+        const avatarSwimming = !handoff && playerSwimming;
+        const { position } = playerPose;
+        const halfHeight = options.player!.halfExtents.y;
+        const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
+        const footY = handoff?.y ?? (avatarSwimming ? position.y - .1 : position.y - halfHeight);
         playerRig?.setVisible(playerVisible);
-        playerRig?.move({ ...gait, x: playerPose.position.x, z: playerPose.position.z,
-          motion: playerSwimming ? 'idle' : gait.motion,
-          footY: playerSwimming ? playerPose.position.y - .1 : playerPose.position.y - options.player!.halfExtents.y });
-        player.rotation.set(playerSwimming ? Math.PI / 2 : 0, playerSwimming ? gait.yaw : 0, 0, 'YXZ');
-        player.visible = playerRig?.state() !== 'ready';
-        playerAnchor.visible = playerVisible;
-        playerAnchor.position.set(playerPose.position.x, playerPose.position.y, playerPose.position.z);
+        playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
+          motion: avatarSwimming ? 'idle' : playerMotion, footY });
+        // The visible fallback follows the animation; F3 still follows the
+        // actual capsule only, never a seated or presentation-only figure.
+        const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
+        const scaleY = 1 - .34 * (fallbackPose?.bend ?? 0);
+        player.scale.set(1, scaleY, 1);
+        player.rotation.set(avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
+          avatarSwimming || handoff ? playerYaw : 0, 0, 'YXZ');
+        player.position.set(x, handoff ? footY + halfHeight * scaleY : position.y, z);
+        player.visible = playerVisible && playerRig?.state() !== 'ready';
+        playerAnchor.visible = walkerVisible && !overviewMesh;
+        playerAnchor.position.set(position.x, position.y, position.z);
         follow(playerPose.position);
       }
       // The sun window follows the camera it shades, before the pass it feeds.
@@ -532,6 +558,11 @@ export async function createMainScene(
         renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS[tier].shadows;
         resize();
       },
+      addWildlife(site) {
+        if (!wildlifeLayer || disposed) throw Error('Wildlife layer unavailable.');
+        return wildlifeLayer.add(site);
+      },
+      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
       addResident(id) {
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id);
@@ -671,7 +702,8 @@ export async function createMainScene(
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
-          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed },
+          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed,
+          transfer: disposed ? null : playerTransfer },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,

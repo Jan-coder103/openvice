@@ -49,6 +49,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
+| src/wildlife/index.ts | Advances local shoreline patrols |
+| src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
 | src/rendering/residents.ts | Owns independent animated rigs |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
@@ -74,6 +76,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/player/index.ts | Controls walking swimming transitions |
 | src/vehicles/index.ts | Owns shared vehicle state |
 | src/vehicles/interaction.ts | Plans vehicle exit positions |
+| src/vehicles/transfer.ts | Interpolates vehicle transfer paths |
+| src/rendering/transfer-art.ts | Samples procedural boarding poses |
 | src/vehicles/boating.ts | Models separate water dynamics |
 | src/vehicles/aircraft.ts | Models arcade helicopter motion |
 | src/vehicles/flight-session.ts | Manages resident aircraft ownership |
@@ -157,10 +161,14 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
 | tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/wildlife.test.mjs | Checks dry wildlife patrols |
+| tests/browser/wildlife.spec.mjs | Verifies animated shoreline wildlife |
 | tests/browser/taxi.spec.mjs | Verifies playable taxi rides |
 | tests/plane.test.mjs | Verifies arcade plane motion |
 | tests/helicopter.test.mjs | Verifies arcade helicopter motion |
 | tests/browser/aircraft.spec.mjs | Verifies main world flight |
+| tests/transfer-art.test.mjs | Verifies procedural boarding poses |
+| tests/vehicle-transfer.test.mjs | Verifies vehicle transfer timing |
 | playwright.config.mjs | Configures production browser checks |
 | .github/workflows/check.yml | Runs automated foundation checks |
 

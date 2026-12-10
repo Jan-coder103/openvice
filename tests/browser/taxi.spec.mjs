@@ -47,6 +47,7 @@ test('F046 rides in the traffic taxi without taking its controls and exits on su
   const boarded = await read();
   expect(boarded.interaction.taxiPassenger).toBe(true);
   expect(boarded.player.locomotion).toBe('seated');
+  expect(boarded.playerArt.transfer?.phase).toBe('enter');
   expect(taxi(boarded).taxi.occupants).toEqual({driver:`npc:${initial.id}`,passenger:'player'});
   expect(boarded.driving).toHaveLength(0);
 
@@ -64,12 +65,14 @@ test('F046 rides in the traffic taxi without taking its controls and exits on su
   await advance(1,['KeyE']);
   const stopping = await read();
   expect(stopping.interaction.taxiPassenger).toBe(true);
+  expect(stopping.playerArt.transfer).toBeNull();
   expect(taxi(stopping).taxi.phase).toBe('dropoff');
   await expect(hint).toHaveText('Taxi · Finding a safe stop');
   for (let i=0; i<10 && (await read()).interaction.taxiPassenger; i++) await advance(3);
   const walking = await read(), stopped = taxi(walking);
   expect(walking.interaction.taxiPassenger).toBe(false);
   expect(walking.player.locomotion).toBe('walking');
+  expect(walking.playerArt.transfer?.phase).toBe('exit');
   expect(walking.player.groundSurface).toBe('concrete');
   expect(stopped.id).toBe(initial.id);
   expect(stopped.taxi.occupants).toEqual({driver:`npc:${initial.id}`});

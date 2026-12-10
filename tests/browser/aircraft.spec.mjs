@@ -43,6 +43,7 @@ test('F044 helicopter boards, crosses a streamed tile, returns, lands and releas
   const origin = s.aircraft[0];
   const homeTile = s.world.playerTile.id;
   expect(s.interaction.mounted).toBe('air:helicopter');
+  expect(s.playerArt.transfer?.phase).toBe('enter');
   expect(s.physics.characters).toBe(0);
   await advance(48, 'Space');
   expect((await read()).aircraft[0].y).toBeGreaterThan(10);
@@ -53,6 +54,7 @@ test('F044 helicopter boards, crosses a streamed tile, returns, lands and releas
   }
   await advance(1, 'KeyE');
   expect((await read()).interaction.mounted).toBe('air:helicopter');
+  expect((await read()).playerArt.transfer).toBeNull();
   for (let i=0; i<10; i++) {
     await advance(8,'KeyW');
     s = await read();

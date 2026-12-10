@@ -21,7 +21,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R015 | N09,N12 | Detail later; story last | Phases 6–9 |
 | R016 | N10 | 60 FPS target, stable 30 FPS acceptable | F013, F021, F056 |
 | R017 | N11 | Physics largely independent of rendering FPS | F006 |
-| R018 | N12 | Later vehicle entry animations, NPC reactions and random events | F048, F050 |
+| R018 | N12 | Later vehicle entry animations, NPC reactions and separately scoped random events | F048, F050, F070 |
 | R019 | N13 | Good visual quality despite simpler models | F018, F041 |
 | R020 | N14 | Later texture/material upgrades on initial models | F004, F040 |
 | R021 | N15 | Adaptive FPS safety net removes optional small details such as grass/trash | F022 |

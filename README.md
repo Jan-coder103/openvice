@@ -96,6 +96,12 @@ Normal play starts at dawn and loops through dawn, day, dusk and a cool, playabl
 
 Compare a fixed harbor camera with `/?inspect=1&start=quay&time=dawn`; change `time` to `day`, `dusk` or `night`. To preview a transition without waiting, try `/?inspect=1&start=quay&time=117&clock=run` (dawn to day) or `time=357&clock=run` (dusk to night). Add `&shadows=original` for the same lighting without real shadows. Existing inspection routes without a time and the automated benchmark retain the original fixed light.
 
+## Pedestrian reactions and occupied cars (F050/F051)
+
+Pedestrians have solid collision. They walk away after walking contact; sprint contact makes them fall, recover, then run. They also sprint away from a car driving toward them onto the sidewalk. Inspect a deterministic resident with `/?inspect=1&start=pedestrian-reactions`.
+
+Press **E** near a reachable, nearly stopped NPC car to take it over. The driver falls by a clear side door, gets up, and flees; if neither side is safe the takeover is rejected. **E** still hails or boards a taxi normally. **Shift+E** explicitly takes over an idle taxi if it has no passenger or active stop. Try the ordinary-car interaction in the main island with `/?inspect=1&start=takeover`.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

@@ -51,7 +51,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
 | src/wildlife/index.ts | Advances local shoreline patrols |
 | src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
+| src/rendering/resident-reaction.ts | Samples shared fall poses |
 | src/rendering/residents.ts | Owns independent animated rigs |
+| tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
+| tests/resident-reactions.test.mjs | Verifies solid pedestrian reactions |
+| tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
 | src/traffic/lanes.ts | Connects directed tile lanes |
@@ -165,6 +169,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
 | tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/traffic-takeover.test.mjs | Verifies traffic ownership handoff |
+| tests/browser/traffic-takeover.spec.mjs | Verifies playable vehicle takeover |
 | tests/wildlife.test.mjs | Checks dry wildlife patrols |
 | tests/browser/wildlife.spec.mjs | Verifies animated shoreline wildlife |
 | tests/browser/taxi.spec.mjs | Verifies playable taxi rides |

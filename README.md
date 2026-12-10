@@ -86,6 +86,10 @@ Look for the yellow roof sign on a minivan. **E** hails a nearby taxi, then **E*
 
 Look for a sideways-walking shore crab on the sand and a crocodile on the grassy bank of the outer beach, or open `/?inspect=1&start=wildlife` in the same island. Both animals stay ashore and do not change walking, swimming or vehicle behavior.
 
+## Vehicle entry and exit animation (F048)
+
+Successful transfers show a short reach, crouch and sit/stand motion using the existing player rig. The vehicle's normal controls and safety checks still apply; requesting a taxi stop or attempting an unsafe exit does not animate an exit. A missing player model uses the same path with the capsule fallback. No new animation download is required.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.

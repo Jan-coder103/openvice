@@ -1,4 +1,6 @@
 import { createWildlife, WILDLIFE_START } from './wildlife/index';
+import { createVehicleTransfer } from './vehicles/transfer';
+import type { TransferPoint, TransferVehicle } from './vehicles/transfer';
 import { createFlightSession } from './vehicles/flight-session';
 import type { AirframeConfig } from './vehicles/flight-session';
 import { stepPlane } from './vehicles/plane';
@@ -253,6 +255,9 @@ async function start(): Promise<void> {
     }
     const taxiPose = (alpha?: number) => traffic?.taxiPose(alpha) ?? null;
     const seated = () => Boolean(mounted || aboard || flight.active() || taxiPose());
+    const seatMode = (): TransferVehicle | null => flight.active() ? 'air'
+      : aboard ? 'boat' : mounted || taxiPose() ? 'road' : null;
+    const transfer = createVehicleTransfer();
     const getPlayerPose = (alpha?: number) => {
       const airborne = flight.pose(alpha);
       if (airborne) return airborne;
@@ -511,8 +516,13 @@ async function start(): Promise<void> {
         const position = physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS);
         if (!position || !traffic?.canReachTaxi(position)) continue;
         const walker = makePlayer(position);
-        if (!traffic.leaveTaxi()) { walker.dispose(); return; }
-        player = walker;
+        let left = false;
+        observeSeatChange(() => {
+          if (!traffic.leaveTaxi()) { walker.dispose(); return; }
+          player = walker;
+          left = true;
+        });
+        if (!left) return;
         taxiExitBlocked = false;
         input.reset();
         return;
@@ -675,6 +685,30 @@ async function start(): Promise<void> {
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
     let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
+    const transferPoint = (pose: PhysicsPose): TransferPoint => {
+      const mode = seatMode();
+      let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
+      if (mode === 'boat') y = boatPose().position.y + .53;
+      else if (mode === 'road' || mode === 'air') y += .18;
+      else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
+      return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
+    };
+    const animationTime = (alpha = 0) => Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS;
+    function observeSeatChange(action: () => void): void {
+      const old = seatMode();
+      const before = transferPoint(getPlayerPose());
+      action();
+      const mode = seatMode();
+      const kind = mode ?? old;
+      if (mode !== old && kind) {
+        if (!mode) {
+          const { position } = player.getPose();
+          const dx = position.x - before.x, dz = position.z - before.z;
+          if (Math.hypot(dx, dz) > .12) playerYaw = Math.atan2(dx, dz);
+        }
+        transfer.begin(mode ? 'enter' : 'exit', kind, animationTime(), before);
+      }
+    }
     const clock = createFixedStepClock(() => {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
@@ -731,7 +765,7 @@ async function start(): Promise<void> {
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
-      if (input.takeInteract() && !overview && profileMode !== 'benchmark') interactWithVehicle();
+      if (input.takeInteract() && !overview && profileMode !== 'benchmark') observeSeatChange(interactWithVehicle);
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       return true;
@@ -865,9 +899,11 @@ async function start(): Promise<void> {
           size: site.definition.size.map(n => n * site.scale) as [number, number, number],
           damage: parked.get(site.id)!.getDamage() };
       }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
+      const seconds = animationTime(timing.alpha);
+      const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
         motion: playerMotion, yaw: playerYaw, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds: Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS,
+        seconds, ...(handoff ? { transfer: handoff } : {}),
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
     };
@@ -927,6 +963,7 @@ async function start(): Promise<void> {
       backend: scene.backend,
       async dispose() {
         loop.stop();
+        transfer.clear();
         document.removeEventListener('visibilitychange', resetQuality);
         qualityView?.dispose();
         profiler?.dispose();

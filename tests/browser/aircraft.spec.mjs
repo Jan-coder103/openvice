@@ -84,3 +84,51 @@ test('F044 helicopter boards, crosses a streamed tile, returns, lands and releas
   expect(s.gpuBytes).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test('F045 plane takes off, streams collision and returns to a safe runway stop', async ({page}) => {
+  test.setTimeout(120_000);
+  const { errors, read, advance } = await setup(page, 'plane');
+  await expect.poll(async () => { await advance(1); return (await read()).scenery.models['single-engine-light-aircraft-24478f']; }).toBe('ready');
+  await expect(page.locator('#vehicle-hint')).toContainText('Enter plane');
+  await advance(1, 'KeyE');
+  const before = await read();
+  expect(before.interaction.mounted).toBe('air:plane');
+  await advance(15, 'Space');
+  expect((await read()).aircraft.find(a => a.id === 'air:plane').grounded).toBe(true);
+  await advance(50, 'KeyW','Space');
+  let s = await read();
+  let plane = s.aircraft.find(a => a.id === 'air:plane');
+  expect(plane.grounded).toBe(false);
+  expect(plane.y).toBeGreaterThan(1);
+  expect(s.world.playerTile.id).not.toBe(before.world.playerTile.id);
+  expect(s.streaming.tiles.find(tile => tile.id === s.world.playerTile.id)?.protected).toBe(true);
+  if (process.env.OPENVICE_CAPTURE) {
+    await page.locator('#developer-menu').evaluate(menu => { menu.open = false; });
+    await page.screenshot({path:'/tmp/OpenVice-F045-Flugzeug.png'});
+    await page.locator('#developer-menu').evaluate(menu => { menu.open = true; });
+  }
+  await advance(1,'KeyE');
+  expect((await read()).interaction.mounted).toBe('air:plane');
+  await advance(32,'ShiftLeft');
+  await advance(75,'KeyS','ShiftLeft');
+  s = await read();
+  plane = s.aircraft.find(a => a.id === 'air:plane');
+  expect(plane.grounded).toBe(true);
+  expect(plane.speed).toBeLessThan(.55);
+  await advance(1,'KeyE');
+  expect((await read()).interaction.mounted).toBeNull();
+  expect((await read()).physics.characters).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('F045 missing plane art uses a movable fallback and does not prevent boarding', async ({page}) => {
+  const { errors, read, advance } = await setup(page,'plane','single-engine-light-aircraft-24478f');
+  await expect.poll(async () => { await advance(1); return (await read()).scenery.models['single-engine-light-aircraft-24478f']; }).toBe('unavailable');
+  expect((await read()).scenery.fallbackPieces).toBeGreaterThan(0);
+  await advance(1,'KeyE');
+  const before = await read();
+  expect(before.interaction.mounted).toBe('air:plane');
+  await advance(14,'KeyW');
+  expect((await read()).aircraft.find(a=>a.id==='air:plane').x).toBeGreaterThan(before.aircraft.find(a=>a.id==='air:plane').x + .5);
+  expect(errors).toEqual([]);
+});

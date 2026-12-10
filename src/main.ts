@@ -1,6 +1,9 @@
 import { createFlightSession } from './vehicles/flight-session';
 import type { AirframeConfig } from './vehicles/flight-session';
-import { stepHelicopter } from './vehicles/aircraft';
+import { stepPlane } from './vehicles/plane';
+import { PLANE, PLANE_ID, PLANE_SCALE, PLANE_APPROACH, PLANE_SPAWN, PLANE_RUNWAY,
+  RUNWAY_MARKINGS, runwayAt, intersectsRunway } from './world/runway';
+import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad, helipadAt } from './world/helipad';
 import { createResidents } from './pedestrians/index';
@@ -65,12 +68,25 @@ async function start(): Promise<void> {
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
   const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'helicopter');
-  const landmarks = flightEnabled ? HELIPADS.map(p => ({ ...p, label: 'H' as const })) : [];
+    (query.get('inspect') !== '1' || inspectionStart === 'helicopter' || inspectionStart === 'plane');
+  const landmarks = flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
+    { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : [];
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
     id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
     controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on H to exit',
     step: (state, input, dt, canMoveTo) => stepHelicopter(state, input, dt, { landingAt: helipadAt, canMoveTo }),
+  }, {
+    id: PLANE_ID, name: 'plane', definition: PLANE, origin: PLANE_SPAWN, scale: PLANE_SCALE,
+    controls: 'W throttle · S slow · Space climb · Shift descend · A/D steer',
+    landingHint: 'Line up with RWY, slow down and land to exit',
+    step: (state, input, dt, canMoveTo) => stepPlane(state, input, dt, {
+      runwayYaw: PLANE_RUNWAY.yaw,
+      runwayAt(x,z) {
+        const height = runwayAt(x,z);
+        return height === null ? null : height + AIRCRAFT_GROUND;
+      },
+      canMoveTo,
+    }),
   }] : [];
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   const junctionInspection = inspectionStart === 'junction' ? getJunctionInspection() : null;
@@ -83,6 +99,8 @@ async function start(): Promise<void> {
     playerSpawn = HARBOR.inspectionSpawn;
   } else if (inspectionStart === 'helicopter' && flightEnabled) {
     playerSpawn = { ...HELICOPTER_APPROACH, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'plane' && flightEnabled) {
+    playerSpawn = { ...PLANE_APPROACH, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'boat') {
     playerSpawn = { ...BOAT_BOARDING, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'dock') {
@@ -136,7 +154,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
-      ...(flightEnabled ? { airfieldMarkings: HELIPAD_MARKINGS } : {}),
+      ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
     });
     const world = createWorldContext(worldDefinition);
@@ -335,7 +353,7 @@ async function start(): Promise<void> {
                 restoreParkedHull(id);
               }
               const plants = vegetationFor?.(tile.bounds);
-              visual = scene.addIslandTile(data, flightEnabled ? plants?.filter(p => !intersectsHelipad(p.clearance)) : plants, [
+              visual = scene.addIslandTile(data, flightEnabled ? plants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2)) : plants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
                 ...carSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),

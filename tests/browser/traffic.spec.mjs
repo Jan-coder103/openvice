@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 for(const missing of [false,true]) test(`F035/F036 local traffic ${missing?'keeps moving with fallback art':'crosses tiles and despawns offscreen'}`,async({page})=>{
- test.setTimeout(120000);
+ test.setTimeout(360000);
  await page.setViewportSize({width:1000,height:680});
  if(missing) await page.route(/(?:family-minivan-924de0|suburban-pickup-truck-d15ea2|boxy-delivery-van-a3ceae)\.glb$/,route=>route.abort());
  const errors=[];

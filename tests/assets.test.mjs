@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -74,12 +75,128 @@ async function fixture(t) {
   return { publicDir, evidenceRoot: dir };
 }
 
+async function audioFixture(t) {
+  const options = await fixture(t);
+  const audioPath = 'audio/effects/impacts/unit.wav';
+  const bytes = Buffer.from('fixture sound bytes');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  await mkdir(join(options.publicDir, 'audio/effects/impacts'), { recursive: true });
+  await mkdir(join(options.evidenceRoot, 'asset-licenses'), { recursive: true });
+  await writeFile(join(options.publicDir, audioPath), bytes);
+  await writeFile(join(options.evidenceRoot, 'game-development-docs/DECISIONS.md'),
+    'D-033 fixture approval. D-088 fixture approval.');
+  await writeFile(join(options.evidenceRoot, 'asset-licenses/2026-12-10-freesound-audio.md'),
+    `D-088 owner-confirmed CC0 1.0: ${audioPath} ${sha256}`);
+  await writeFile(join(options.publicDir, 'audio/manifest.json'), JSON.stringify({
+    schemaVersion: 1,
+    review: {
+      decision: 'D-088',
+      reviewedOn: '2026-12-10',
+      sourcePlatform: 'Freesound',
+      license: 'CC0-1.0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      reviewBasis: 'owner-confirmed-manual-review',
+      evidencePath: 'asset-licenses/2026-12-10-freesound-audio.md',
+      scope: 'catalog-only; playback remains pending in F055',
+    },
+    assets: [{
+      id: 'unit',
+      path: audioPath,
+      originalFilename: 'unit.wav',
+      category: 'effects/impacts',
+      mimeType: 'audio/wav',
+      format: 'wav',
+      codec: 'pcm_s16le',
+      durationSeconds: 1,
+      sampleRateHz: 44100,
+      channels: 1,
+      bitsPerSample: 16,
+      bytes: bytes.length,
+      sha256,
+      approvedSha256: sha256,
+      sourcePlatform: 'Freesound',
+      license: 'CC0-1.0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      reviewDecision: 'D-088',
+      reviewBasis: 'owner-confirmed-manual-review',
+    }],
+  }));
+  return options;
+}
+
 test('repository packaging inventory validates all 107 approved hashes and credits', async () => {
+  assert.equal(await checkAssets(), 107);
+});
+
+test('repository audio catalog validates all 17 reviewed sound hashes', async () => {
+  const audio = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
+  assert.equal(audio.assets.length, 17);
   assert.equal(await checkAssets(), 107);
 });
 
 test('packaging accepts a reviewed file with matching bytes and credit', async t => {
   assert.equal(await checkAssets(await fixture(t)), 1);
+});
+
+test('packaging accepts an owner-reviewed CC0 audio catalog', async t => {
+  assert.equal(await checkAssets(await audioFixture(t)), 1);
+});
+
+test('packaging accepts a D-089 lossless audio trim', async t => {
+  const options = await audioFixture(t);
+  const manifestPath = join(options.publicDir, 'audio/manifest.json');
+  const evidencePath = join(options.evidenceRoot, 'asset-licenses/2026-12-10-freesound-audio.md');
+  const decisionsPath = join(options.evidenceRoot, 'game-development-docs/DECISIONS.md');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const audio = manifest.assets[0];
+  const original = { bytes: audio.bytes, durationSeconds: 5, sha256: audio.sha256 };
+  const trimmedBytes = Buffer.from('trim');
+  const trimmedSha256 = createHash('sha256').update(trimmedBytes).digest('hex');
+  await writeFile(join(options.publicDir, audio.path), trimmedBytes);
+  audio.sourceBytes = original.bytes;
+  audio.sourceDurationSeconds = original.durationSeconds;
+  audio.sourceSha256 = original.sha256;
+  audio.sourceReviewDecision = 'D-088';
+  audio.transformation = 'first-20-percent-lossless-pcm-trim';
+  audio.bytes = trimmedBytes.length;
+  audio.durationSeconds = 1;
+  audio.sha256 = trimmedSha256;
+  audio.approvedSha256 = trimmedSha256;
+  audio.reviewDecision = 'D-089';
+  audio.reviewBasis = 'owner-authorized-lossless-trim';
+  manifest.review.modifications = [{
+    decision: 'D-089',
+    assetId: audio.id,
+    transformation: audio.transformation,
+    sourceSha256: original.sha256,
+    sha256: trimmedSha256,
+  }];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await writeFile(decisionsPath, 'D-033 fixture approval. D-088 fixture approval. D-089 fixture approval.');
+  await writeFile(evidencePath,
+    `D-088 CC0 1.0; D-089 lossless trim ${audio.path} ${original.sha256} ${trimmedSha256}`);
+  assert.equal(await checkAssets(options), 1);
+});
+
+test('packaging rejects audio without reviewed CC0 approval', async t => {
+  const options = await audioFixture(t);
+  const manifestPath = join(options.publicDir, 'audio/manifest.json');
+  const audioManifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  audioManifest.review.license = 'CC-BY-4.0';
+  await writeFile(manifestPath, JSON.stringify(audioManifest));
+  await assert.rejects(checkAssets(options), /Invalid reviewed audio manifest/);
+});
+
+test('packaging rejects changed audio bytes', async t => {
+  const options = await audioFixture(t);
+  await writeFile(join(options.publicDir, 'audio/effects/impacts/unit.wav'), 'changed');
+  await assert.rejects(checkAssets(options), /Audio bytes differ/);
+});
+
+test('packaging rejects unregistered audio files', async t => {
+  const options = await audioFixture(t);
+  await writeFile(join(options.publicDir, 'audio/effects/impacts/unregistered.wav'), 'unknown');
+  await assert.rejects(checkAssets(options), /Unregistered public file/);
 });
 
 const invalidFiles = [

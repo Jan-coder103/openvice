@@ -154,6 +154,10 @@ npm run check:assets  # validate all managed public assets and shipping evidence
 
 The Vite build plugin runs this check before public files are copied, so both `npm run build` and direct `vite build` reject unregistered files, changed hashes, unapproved metadata, missing model files, credits/evidence and public symlinks. `npm run check` and CI include it through the build. New files need individual review and registration; instructions are in [asset-licenses/README.md](asset-licenses/README.md). Existing D-033 approval retains its evidence limitations, including the eight models without embedded notices. Automated validation checks approval records and file identity; it does not establish new legal permission.
 
+## Audio catalog (F055 pending)
+
+The owner supplied 17 Freesound recordings and confirmed each was checked as **CC0 1.0**. They are sorted under [`public/audio/`](public/audio/) and indexed with hashes and media metadata in [`manifest.json`](public/audio/manifest.json). The review basis and per-file inventory are recorded in [the audio intake note](asset-licenses/2026-12-10-freesound-audio.md). Individual Freesound page URLs were not included with the drop. The files are cataloged for future use; playback and runtime loading remain pending in F055.
+
 ## Source boundaries
 
 `src/main.ts` wires the application together. Core sequences startup through typed callbacks; rendering and physics own their engine dependencies; UI owns presentation. See the [implemented boundaries and conventions](game-development-docs/ARCHITECTURE.md#f002-implemented-boundaries-r032) before adding modules. Tests use Node's built-in TypeScript stripping for source imports; the separate typecheck validates the contracts.

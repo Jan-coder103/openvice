@@ -43,6 +43,7 @@ import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
 import { initialDrivingState, stepDriving } from './vehicles/driving';
+import { stepMotorcycle, motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { stepBoating } from './vehicles/boating';
@@ -75,7 +76,7 @@ async function start(): Promise<void> {
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
-  const previewCar = query.get('inspect') === '1' ? query.get('car') ?? 'parked:6' : 'parked:6';
+  const previewCar = query.get('inspect') === '1' ? query.get('car') ?? (inspectionStart === 'motorcycle' ? 'parked:11' : 'parked:6') : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
   const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
@@ -139,7 +140,7 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'props' && parkingPreview) {
     const p=parkingPreview.pose;
     playerSpawn={x:p.position[0]+Math.cos(p.yaw)*2,y:ISLAND_SPAWN.y,z:p.position[2]-Math.sin(p.yaw)*2};
-  } else if (inspectionStart === 'parking' && parkingPreview) {
+  } else if ((inspectionStart === 'parking' || inspectionStart === 'motorcycle') && parkingPreview) {
     playerSpawn = { ...parkingPreview.approach, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'wildlife') {
     playerSpawn = { ...WILDLIFE_START, y: ISLAND_SPAWN.y };
@@ -291,7 +292,7 @@ async function start(): Promise<void> {
     }
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350 })[site.definition.id];
+    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -840,6 +841,7 @@ async function start(): Promise<void> {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
       if (mode === 'boat') y = boatPose().position.y + .53;
+      else if (mode === 'road' && mounted?.site.definition.id === 'sport-bike') y -= .22;
       else if (mode === 'road' || mode === 'air') y += .18;
       else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
       return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
@@ -877,7 +879,8 @@ async function start(): Promise<void> {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
         const locked = physics.getSnapshot().steps < (adopted.get(car.site.id)?.unlockStep ?? 0);
-        const motion = stepDriving({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
+        const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
+        const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: locked ? 0 : Number(actions.moveUp), brake: locked ? 1 : Number(actions.moveDown),
           steer: locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning,
@@ -1033,7 +1036,9 @@ async function start(): Promise<void> {
           ...physics.getDrivingVelocity(boat.body), dockable: canDockBoat(boatPose().position,
             yawOf(boatPose()), physics.getDrivingVelocity(boat.body)) } : null,
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
-          ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position) })),
+          ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
+          kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
+          lean: car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(drivenPose(car))) : 0 })),
         player: { locomotion: seated() ? 'seated' : player.getSnapshot().locomotion, disposed: !seated() && player.getSnapshot().disposed,
           groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
@@ -1084,7 +1089,8 @@ async function start(): Promise<void> {
       for (const car of driven.values()) {
         const carPose = drivenPose(car, timing.alpha);
         const { x,y,z } = carPose.position;
-        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose));
+        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose), undefined,
+          car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0);
       }
       if (boat) {
         const pose = boatPose(timing.alpha);
@@ -1124,9 +1130,11 @@ async function start(): Promise<void> {
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
       const direction=resolveAim(pose.position)??playerYaw;
+      const riding = mounted?.site.definition.id === 'sport-bike';
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds, ...(handoff ? { transfer: handoff } : {}),
+        seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
+        ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());

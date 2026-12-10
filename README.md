@@ -2,7 +2,7 @@
 
 An original, Florida-inspired, fully 3D top-down single-player crime sandbox, developed incrementally with coding agents. Desktop web first, mobile later. TypeScript and Three.js. Intended for public GitHub distribution and community contributions, without a required hosted game server.
 
-The island is playable on foot, swimming, in vacant parked cars and by boat, with local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
+The island is playable on foot, swimming, in cars, on a sport motorcycle, by boat and aircraft, with taxis, local AI traffic and sidewalk residents. See the [roadmap](game-development-docs/FEATURE_ROADMAP.md) and [progress log](game-development-docs/PROGRESS.md) for phase status and verification. Code and documentation are in English; the owner discusses design in German.
 
 ## Local development
 
@@ -57,6 +57,10 @@ Use WASD to walk or hold either **Shift** to sprint. The player uses the same an
 ## Street detail and parked vehicles (F023–F025)
 
 The standard scene draws nearby litter in High quality and streams stationary empty vehicles with their local bays. Open `/?inspect=1&start=parking` to see the first delivery van and minivan, or add `&car=parked:8` to inspect the pickup approach. Parked cars have collision. Press E near a vacant car to enter, and E again to exit when there is a safe spot. When seated, W accelerates, S brakes (then reverses), and A/D steer. Slow down before exiting. Hard crashes leave visible wear; serious damage produces smoke and reduces engine power until the car cannot accelerate. Braking and safe exit still work. Damage stays with a resident car across entry/exit and resets when an ordinary distant car respawns.
+
+## Sport motorcycle (F043)
+
+One original sport bike is parked beside the northern local road near x=316, z=-193. Inspect the same island at `/?inspect=1&start=motorcycle`. Walk within reach and press **E** to mount. **W** accelerates, **S** brakes then backs slowly, and **A/D** steers. The bike responds faster than cars, limits turning at speed and visually banks into corners. The rider remains visible. Slow down before **E** to dismount onto supported clear ground; reentry keeps the same bike and damage. Missing bike or rider art uses visible fallbacks. This first arcade pass has no wheel animation, wheelies or rider ejection.
 
 ## Fishing boat (F031)
 

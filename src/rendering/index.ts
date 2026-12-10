@@ -104,6 +104,7 @@ const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, 
 interface PlayerGait {
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
+  readonly riding?: { readonly lean: number };
   readonly weapon?: CombatSlot; readonly weaponVisuals?: CombatVisuals;
 }
 
@@ -168,7 +169,7 @@ export interface MainScene {
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
-  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number): void;
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
@@ -559,26 +560,27 @@ export async function createMainScene(
       if (player && playerPose) {
         const handoff = gait.transfer;
         playerTransfer = handoff ?? null;
-        playerVisible = (walkerVisible || handoff !== undefined) && !overviewMesh;
+        playerVisible = (walkerVisible || gait.riding !== undefined || handoff !== undefined) && !overviewMesh;
         playerMotion = handoff ? 'idle' : gait.motion;
         playerSwimming = gait.swimming ?? false;
         playerYaw = handoff?.yaw ?? gait.yaw;
         const avatarSwimming = !handoff && playerSwimming;
+        const riding = !handoff ? gait.riding : undefined;
         const { position } = playerPose;
         const halfHeight = options.player!.halfExtents.y;
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
-        const footY = handoff?.y ?? (avatarSwimming ? position.y - .1 : position.y - halfHeight);
+        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight);
         playerRig?.setVisible(playerVisible);
         playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
           motion: avatarSwimming ? 'idle' : playerMotion, footY });
         // The visible fallback follows the animation; F3 still follows the
         // actual capsule only, never a seated or presentation-only figure.
         const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
-        const scaleY = 1 - .34 * (fallbackPose?.bend ?? 0);
+        const scaleY = riding ? .68 : 1 - .34 * (fallbackPose?.bend ?? 0);
         player.scale.set(1, scaleY, 1);
         player.rotation.set(avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
-          avatarSwimming || handoff ? playerYaw : 0, 0, 'YXZ');
-        player.position.set(x, handoff ? footY + halfHeight * scaleY : position.y, z);
+          avatarSwimming || handoff || riding ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
+        player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y, z);
         player.visible = playerVisible && playerRig?.state() !== 'ready';
         playerAnchor.visible = walkerVisible && !overviewMesh;
         playerAnchor.position.set(position.x, position.y, position.z);
@@ -676,9 +678,9 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      moveVehicle(id, position, yaw, spin) {
+      moveVehicle(id, position, yaw, spin, lean) {
         if (disposed) return;
-        scenery?.moveVehicle(id, { position, yaw, ...(spin === undefined ? {} : { spin }) });
+        scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }), ...(spin === undefined ? {} : { spin }) });
         const roof = taxiRoofSigns.get(id);
         if (roof) {
           roof.sign.position.set(position[0],position[1] + roof.height,position[2]);

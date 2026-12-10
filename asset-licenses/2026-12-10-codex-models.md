@@ -2,7 +2,7 @@
 
 Eleven models created by Codex for OpenVice on 2026-12-10 using original Three.js geometry. The owner changed the requested model license from MIT to **CC BY 4.0** during creation. Generator and viewer code remain covered by the repository MIT license. No Polyfork mesh, texture, trademark or manufacturer badge is embedded in these new models. The supercar uses general mid-engine sports-car proportions rather than reproducing a branded vehicle.
 
-The 96 existing Polyfork models remain unchanged. The new catalog total is 107. These are catalog additions only: no placement, physics, vehicle handling, animation or gameplay integration is included. Vehicles have static, merged meshes, with no separate steering, wheel or suspension rig.
+The 96 existing Polyfork models remain unchanged. The new catalog total is 107. The intake was catalog-only: it included no placement, physics, vehicle handling, animation or gameplay integration. F043 subsequently integrates the sport bike under D-086 without changing its GLB bytes or license; the other ten models remain catalog-only. Vehicles have static, merged meshes, with no separate steering, wheel or suspension rig.
 
 Credit: **[model name] created by Codex for OpenVice, CC BY 4.0**. License: https://creativecommons.org/licenses/by/4.0/ . Individual credits and hash-bound D-085 approvals are in the manifest and shipping attribution. Embedded extras identify Codex, CC-BY-4.0, meters, +Y up and -Z front (for vehicles/buildings).
 

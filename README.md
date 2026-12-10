@@ -90,6 +90,12 @@ Look for a sideways-walking shore crab on the sand and a crocodile on the grassy
 
 Successful transfers show a short reach, crouch and sit/stand motion using the existing player rig. The vehicle's normal controls and safety checks still apply; requesting a taxi stop or attempting an unsafe exit does not animate an exit. A missing player model uses the same path with the capsule fallback. No new animation download is required.
 
+## Day and night (F049)
+
+Normal play starts at dawn and loops through dawn, day, dusk and a cool, playable night in eight minutes. Each of the four lighting poses holds for 118 seconds and eases to the next over two seconds. At High quality the same shadow pass follows the active light, with less contrast under the moon. Balanced and Low retain the lighting cycle without realtime shadows.
+
+Compare a fixed harbor camera with `/?inspect=1&start=quay&time=dawn`; change `time` to `day`, `dusk` or `night`. To preview a transition without waiting, try `/?inspect=1&start=quay&time=117&clock=run` (dawn to day) or `time=357&clock=run` (dusk to night). Add `&shadows=original` for the same lighting without real shadows. Existing inspection routes without a time and the automated benchmark retain the original fixed light.
+
 ## Main scene lifecycle (F005)
 
 The main page runs the persistent scene automatically. Open **Developer tools** for Start/Stop and other developer controls. Stop scene cancels its pending frame, disconnects resizing, disposes geometry/materials and renderer resources, then removes the canvas. Start scene creates one fresh session. Page hide stops it; page show can recreate it. Startup cancellation and repeated commands cannot leave overlapping sessions. A lost graphics context stops the scene and enables a clean restart; failed dependency/asset startup instead requires page reload.
@@ -204,7 +210,7 @@ Use `/?overview=1` for the north-up rendered layout review, or `/?inspect=1&star
 
 Use `/?inspect=1&start=quay` for the sidewalk connection, `/?inspect=1&start=crossing` for the curved boulevard junction, and `start=supermarket`, `start=fuel-station` or `start=marina` with inspection enabled to review the individual landmarks. Inspection reports the current ground surface under the walking capsule.
 
-The island uses a fixed warm southwest sun. To compare the dock scene against neutral lighting, use `/?inspect=1&start=dock&lighting=neutral`. The neutral mode is for inspection only. At High graphics quality the sun casts real shadows onto terrain, buildings, foliage and vehicles; Balanced and Low skip that pass. Add `&shadows=original` to any inspection route to compare the same camera without shadows. No time-of-day cycle is enabled.
+The F018 reference uses a fixed warm southwest sun. Compare it against neutral lighting at the dock with `/?inspect=1&start=dock&lighting=neutral`. Neutral lighting remains inspection-only. For normal play and fixed time-of-day comparisons, see [Day and night](#day-and-night-f049).
 
 ## Knockable roadside props (F033)
 

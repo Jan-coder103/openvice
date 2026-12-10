@@ -1,3 +1,4 @@
+import { chooseDayNight } from './rendering/day-night.ts';
 import { createWildlife, WILDLIFE_START } from './wildlife/index';
 import { createVehicleTransfer } from './vehicles/transfer';
 import type { TransferPoint, TransferVehicle } from './vehicles/transfer';
@@ -155,9 +156,10 @@ async function start(): Promise<void> {
       ? 'high' : 'auto');
   // Benchmarks use a fixed preset; quality changes invalidate them.
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
+  const dayNight = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const lifecycle = createSessionLifecycle(async () => {
     const scene = await createMainScene(host, {
-      residents: residentsEnabled, wildlife: wildlifeEnabled,
+      residents: residentsEnabled, wildlife: wildlifeEnabled, ...(dayNight ? { dayNight } : {}),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -926,6 +928,7 @@ async function start(): Promise<void> {
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
+        scene.updateDayNight(time);
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
         if (!document.hidden) {

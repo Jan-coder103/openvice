@@ -1,0 +1,46 @@
+import { Vector3 } from 'three/webgpu';
+import { attribute, float, uniform, varying } from 'three/tsl';
+import type { DayNightSample } from './day-night.ts';
+import type { SunShadow } from './shadows.ts';
+
+export const FACE_ATTRIBUTE = 'terrainFacing';
+export const WATER_ATTRIBUTE = 'terrainWater';
+
+/** Geometry only: compute a flat normal once per streamed triangle, not once per light position. */
+export function terrainFacing(positions: Float32Array) {
+  const facing = new Float32Array(positions.length), water = new Float32Array(positions.length / 3);
+  for (let i = 0; i < positions.length; i += 9) {
+    const ax = positions[i + 3]! - positions[i]!, ay = positions[i + 4]! - positions[i + 1]!,
+      az = positions[i + 5]! - positions[i + 2]!;
+    const bx = positions[i + 6]! - positions[i]!, by = positions[i + 7]! - positions[i + 1]!,
+      bz = positions[i + 8]! - positions[i + 2]!;
+    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+    const length = Math.hypot(x, y, z) || 1;
+    const submerged = Number(positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0);
+    for (let j = i; j < i + 9; j += 3) {
+      facing[j] = x / length; facing[j + 1] = y / length; facing[j + 2] = z / length;
+      water[j / 3] = submerged;
+    }
+  }
+  return { facing, water };
+}
+
+export function createTerrainLight(shadows?: SunShadow) {
+  const direction = uniform(new Vector3()), fill = uniform(new Vector3()), beam = uniform(new Vector3());
+  const waterBlend = uniform(1);
+  // Dot product stays in the vertex stage. Only shadow visibility needs per-pixel lookup.
+  const exposure = varying(attribute(FACE_ATTRIBUTE, 'vec3').dot(direction).clamp(0, 1));
+  const strength = attribute(WATER_ATTRIBUTE, 'float').greaterThan(.5).select(waterBlend, 1);
+  const visibility = shadows?.visibility ?? float(1);
+  return {
+    grade: () => fill.add(beam.mul(exposure).mul(visibility)).mul(strength).add(strength.oneMinus()),
+    update(sample: DayNightSample): void {
+      direction.value.set(sample.direction.x, sample.direction.y, sample.direction.z);
+      fill.value.set(...sample.terrainFill);
+      beam.value.set(...sample.terrainBeam);
+      waterBlend.value = sample.waterBlend;
+    },
+  };
+}
+
+export type TerrainLight = ReturnType<typeof createTerrainLight>;

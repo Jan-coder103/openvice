@@ -34,7 +34,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F026 | 4 | Vacant vehicle entry and exit | R037,R047 | Only empty vehicles enterable; safe exit positions. |
 | [x] | F027 | 4 | Semi-realistic car dynamics | R040,R056 | Accessible arcade handling over Rapier demonstrates mass/inertia, speed/braking understeer and throttle oversteer where appropriate. |
 | [x] | F028 | 4 | Surface-dependent traction | R040 | Dirt has measurably lower grip than asphalt. |
-| [x] | F029 | 4 | Driving camera and minimap | R035,R044,R055 | Heading-follow rotation while driving; north-up restored on foot. |
+| [x] | F029 | 4 | Driving camera and minimap | R035,R044,R055 | Smoothed heading-follow driving and owner-controlled orbit; local minimap shares camera heading, full map stays north-up. |
 | [x] | F030 | 4 | Vehicle damage state and smoke | R046 | Damage reduces acceleration and eventually disables driving. |
 | [x] | F031 | 4 | Boat physics and docking | R002,R041,R056 | Use the registered small fishing boat with separate physics. It is accessible from the existing dock, turns, drifts and coasts. |
 | [x] | F032 | 4 | Interactive prop registry | R002,R049 | Register supplied street lights, fences and bins by asset ID, with separately authored collider and physical attributes for F033. |
@@ -50,9 +50,9 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [~] | F067 | 6 | Neighborhood and vegetation infill | R011,R020,R045,R059 | Fill visibly empty road frontages with additional houses and varied planting; preserve entrances, sidewalks, sight lines, streaming and collision. Compare matching views and profile the richer island. |
 | [x] | F042 | 6 | Swimming and open-water boat exit | R006,R037,R041 | Enter and leave water safely. A sufficiently slow boat can be exited into clear water; reject obstructed or unsafe exits and preserve the existing dock exit. |
 | [x] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. Original sport bike has separate handling, visible rider/banking, safe exit/reentry and verified streaming/cleanup (D-086). |
-| [x] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing with streaming. |
+| [x] | F044 | 6 | Helicopter flight | R008 | Controlled flight and safe landing on clear supported terrain with streaming. |
 | [x] | F045 | 6 | Plane flight | R008 | Takeoff, flight, landing and streaming verified. |
-| [x] | F046 | 6 | Passenger taxi mode | R009 | Ride as passenger without taking driver controls. |
+| [x] | F046 | 6 | Passenger taxi mode | R009 | Ride as passenger without taking driver controls; select a reachable road stop from the full map. |
 | [x] | F047 | 6 | First shoreline wildlife | R002,R004 | One registered shore crab scuttles on the beach and one registered crocodile idles and walks on the adjacent dry bank. Verify exact clips, bounded residency and teardown. This is the owner-approved first pass; a distinct alligator remains deferred. |
 | [x] | F048 | 6 | Vehicle entry animations | R018 | Animations synchronize with occupancy state. |
 | [x] | F049 | 6 | Day night cycle | R043 | Four 120-second lighting poses with two-second eased transitions, low warm dawn/dusk, readable moonlight and weaker night shadows. |
@@ -74,7 +74,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F071 | 11 | Procedural building interiors | R048 | Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Use the existing F061/F062 room boundary. |
 | [x] | F073 | 9 | Tropical rain showers | R063 | Short showers bring rain audio and wet asphalt with modestly reduced road grip; roads dry after rain. Initial scope excludes puddles and flooding. |
 | [x] | F074 | 9 | Local save, resume and pause menu | R064 | Resume from a validated outdoor location with cash, completed jobs and the stored garage vehicle. Esc opens resume, exit and settings with confirmed reset. Ambient actors regenerate. |
-| [~] | F064 | 10 | Mobile input and performance support | R027 | First pass: touch walking, driving, interaction, delivery, pause and top-left minimap. Dedicated boat/flight/combat controls and real phone performance comparisons remain open. |
+| [~] | F064 | 10 | Mobile input and performance support | R027 | Touch walking, driving, interaction, delivery, pause, top-left minimap, supported fullscreen and a loadout picker. Dedicated boat/flight controls, touch aim/fire and real phone performance comparisons remain open. |
 | [ ] | F070 | 11 | Local random events | R018 | Preserve the standalone random-event scope deferred from F050. Owner defines events before implementation; bound and clean up active events. |
 | [ ] | F075 | 11 | Map editor | R065 | Terrain brush, placement of house and car props, lasso regions for procedural vegetation, and save/export. Editor workflow and file format require separate scope approval. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |

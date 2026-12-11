@@ -19,7 +19,7 @@ function sector(angle: number) {
   return `M${point(start, 175)} A175 175 0 0 1 ${point(end, 175)} L${point(end, 66)} A66 66 0 0 0 ${point(start, 66)}Z`;
 }
 
-export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot) => void) {
+export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot) => void, onClose?: () => void) {
   const d = host.ownerDocument;
   const wheel = d.createElement('div');
   wheel.className = 'combat-wheel';
@@ -41,6 +41,15 @@ export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot)
   hub.append(kicker, activeName);
   dial.append(geometry, hub);
   wheel.append(dial);
+  const close = onClose ? d.createElement('button') : null;
+  if (close) {
+    close.type = 'button';
+    close.className = 'combat-wheel-close';
+    close.textContent = 'Close';
+    close.setAttribute('aria-label','Close weapon wheel');
+    close.addEventListener('click',event=>{event.stopPropagation();onClose?.();});
+    wheel.append(close);
+  }
   const reticle = d.createElement('div');
   reticle.className = 'combat-reticle';
   reticle.hidden = true;
@@ -114,6 +123,13 @@ export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot)
   wheel.addEventListener('keydown', event => {
     const key = event.key;
     if (!['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Tab'].includes(key)) return;
+    if (key === 'Tab' && close) {
+      const stops = [...controls.map(({ button })=>button), close];
+      const index = stops.findIndex(button=>button === d.activeElement);
+      stops[(index + stops.length + (event.shiftKey ? -1 : 1)) % stops.length]!.focus({ preventScroll: true });
+      event.preventDefault();
+      return;
+    }
     const selected = controls.findIndex(control => control.button === d.activeElement);
     const offset = key === 'ArrowLeft' || key === 'ArrowUp' || (key === 'Tab' && event.shiftKey) ? -1 : 1;
     const next = controls[(selected + controls.length + offset) % controls.length]!;

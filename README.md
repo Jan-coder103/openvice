@@ -48,7 +48,7 @@ Asphalt, deck boards and selected plaster walls use a shared generated finish; n
 
 ## Walking, driving camera and minimap (F019/F029)
 
-Use WASD to walk or hold either **Shift** to sprint. The player uses the same animated resident model as pedestrians; collision still uses the original capsule, which doubles as a fallback if the model fails to load. The bottom-left minimap is north-up on foot and the yellow dot marks your position. Press **M** or click the minimap to open the full north-up island map. Close it with **M**, **Esc** or the Close button. While driving, the camera smoothly follows the car’s facing direction and the minimap uses the same angle. Reversing keeps the car’s facing direction. Exiting smoothly restores north-up; walking controls remain W north, D east. The whole island stays visible as the minimap rotates.
+Use WASD to walk or hold either **Shift** to sprint. Hold **← / →** to orbit the outdoor camera. On foot, movement follows the view; while driving, the camera follows the vehicle’s facing with the chosen orbit offset. The minimap shows the area around you, rotates with the camera, and has a small icon for sunrise, day, sunset or night. **W** on the map marks the workshop and garage. Press **M** or tap the minimap for the full north-up map; dismiss it with **M**, **Esc** or Close.
 
 ## Graphics quality (F022)
 
@@ -76,13 +76,13 @@ Return alongside the same boarding point, parallel to the dock, and nearly stop 
 
 ## Swimming (F042)
 
-Walk into the sea from a natural beach or bank. WASD swims in the same north-up directions; release to float. Swimming has a fixed speed and Shift does not increase it. Approach a clear natural shore to walk ashore automatically. Built quay and dock rails stay solid. The boat's supported dock exit remains available; a nearly stopped boat also allows checked open-water exits and reboarding. The player uses a prone model pose, or a horizontal capsule if its model is unavailable. Outer water boundaries remain solid.
+Walk into the sea from a natural beach or bank. WASD swims relative to the camera; release to float. Swimming has a fixed speed and Shift does not increase it. Approach a clear natural shore to walk ashore automatically. Built quay and dock rails stay solid. The boat's supported dock exit remains available; a nearly stopped boat also allows checked open-water exits and reboarding. The prone player uses alternating crawl strokes in the water, or a horizontal capsule if its model is unavailable. Outer water boundaries remain solid.
 
 Inspect the existing beach at `/?inspect=1&start=beach&backend=webgl2`, or the boat at `/?inspect=1&start=boat&backend=webgl2`.
 
 ## Helicopter (F044)
 
-Open the map with **M** and look for the **H** pads. The helicopter starts at the pad just south of the central boulevard; `/?inspect=1&start=helicopter` opens beside it. Press **E** at the cabin to board. **Space** climbs, **Shift** descends, **W/S** moves forward/back and **A/D** turns. Release the controls to hover. Land on either marked pad, stop and press **E** to walk away. The pilot cannot exit in midair.
+Open the map with **M** and look for the **H** pads. The helicopter starts at the pad just south of the central boulevard; `/?inspect=1&start=helicopter` opens beside it. Press **E** at the cabin to board. **Space** climbs, **Shift** descends, **W/S** moves forward/back and **A/D** turns. Release the controls to hover. Land on a pad or another clear, supported patch of ground. Stop and press **E** when there is a safe place to stand beside the cabin. The pilot cannot exit in midair.
 
 ## Light plane (F045)
 
@@ -90,7 +90,7 @@ The **RWY** landmark on the island map marks the airstrip; `/?inspect=1&start=pl
 
 ## Taxi passenger (F046)
 
-Look for the yellow roof sign on a minivan. **E** hails a nearby taxi, then **E** boards when it is stopped and within reach. The NPC drives; movement keys do not steer it. Press **E** again to request a safe stop. There is no fare or destination selection yet. Try the same main-world behavior from the nearby sidewalk with `/?inspect=1&start=taxi`.
+Look for the yellow roof sign on a minivan. **E** hails a nearby taxi, then **E** boards when it is stopped and within reach. The NPC drives; movement keys do not steer it. Boarding opens the full map. Tap or click a destination; it snaps to a reachable road stop, closes the map, and the taxi drives there. Press **E** to request a safe stop early, or to get out at a safe stop. There is no fare. Try the same main-world behavior from the nearby sidewalk with `/?inspect=1&start=taxi`.
 
 ## Shoreline wildlife (F047)
 
@@ -246,7 +246,7 @@ A street light, rail fence and wheelie bin stand on the grass beyond the parked:
 
 ## Wanted level (F054)
 
-The upper-left stars show an active police response. One star can come from an actual pedestrian knockdown by your car, an aircraft theft, a car theft a nearby civilian witnesses, or ten pistol shots in ten seconds. A shot that hits an NPC starts at two stars. A cruiser begins responding from outside the camera view after roughly 20 seconds of play. A faint ground cone shows where a cruiser or officer can see; solid walls block the view. Losing sight starts the search and one star fades each 30 seconds out of sight. During the search, the blue ring on the minimap and **M** map marks the last sighting or incident. Inspect ordinary play with `/?inspect=1&police=1`; add `&start=helicopter` for the aircraft entry fixture.
+The upper-left stars show an active police response. One star can come from an actual pedestrian knockdown by your car, an aircraft theft, a car theft a nearby civilian witnesses, or ten pistol shots in ten seconds. A shot that hits an NPC starts at two stars. A cruiser begins responding from outside the camera view after roughly 20 seconds of play. A faint ground cone shows where a cruiser or officer can see; solid walls block the view. An officer who catches up stops close, pursues again if you move away, and deals arcade damage at two stars while you remain visible and in range. A vehicle impact can knock the officer down. On losing sight, the officer returns to the last known point and scans in different directions with pauses; one star fades each 30 seconds out of sight. During the search, the blue ring on the minimap and **M** map marks the last sighting or incident. Inspect ordinary play with `/?inspect=1&police=1`; add `&start=helicopter` for the aircraft entry fixture.
 
 ## Harbor delivery (F057/F058)
 
@@ -284,4 +284,4 @@ Normal play auto-saves in the current browser profile and site origin. It keeps 
 
 ## Touch controls (F064 first pass)
 
-On a touch-first phone, the minimap moves to the upper left and the pause button sits at the upper right. Use the left stick to walk and steer. The right side switches from **Sprint** and context actions on foot to **Gas**, **Brake / reverse**, and car actions at the wheel. Tap the minimap to open the island map. Cars, walking, doors and delivery interactions work with touch; boat, flight and combat controls and phone performance measurements are still pending. Landscape gives the clearest play area, but the controls also fit in portrait.
+On a touch-first phone, the minimap moves to the upper left and the pause button sits at the upper right. Use the inset left stick to walk and steer. Tap the fullscreen toggle below Pause where the browser supports it, or tap **Loadout** on foot to select hands, pistol or snowball. The right side switches from **Sprint** and context actions on foot to **Gas**, **Brake / reverse**, and car actions at the wheel. Tap the minimap to open the island map. Cars, walking, doors and delivery interactions work with touch; touch aiming and firing, dedicated boat and flight controls, and phone performance measurements are still pending. Landscape gives the clearest play area, but the controls also fit in portrait.

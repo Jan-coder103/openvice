@@ -1,3 +1,4 @@
+import type { FixedCylinder } from '../core/index.ts';
 import { DISTRICT_BUILDINGS, isVegetationFootprintClear, TOWN } from './island.ts';
 import type { Bounds, Point } from './island.ts';
 
@@ -11,6 +12,38 @@ export interface Planting {
   readonly scale: number;
   readonly yaw: number;
   readonly clearance: Bounds;
+}
+
+export const PLANT_BASE_Y = .012;
+
+type Trunk = readonly [offsetX: number, height: number, radius: number];
+// Collision follows the trunk, never the canopy. Only the palm is planted
+// today; other catalog trees have profiles ready for later world placement.
+const treeTrunks: ReadonlyMap<string, Trunk> = new Map([
+  ['palm-tree-a307da', [-.38, 4.12, .36]],
+  ['toromiro-tree-a50794', [0, 1.65, .21]],
+  ['sycamore-fig-tree-f57765', [0, 4.1, .92]],
+  ['plane-tree-01be2e', [0, 3.05, .62]],
+  ['pine-tree-3ea075', [0, 1.7, .12]],
+  ['lineside-tree-97e02a', [0, 4.2, .4]],
+  ['laurel-tree-b7d103', [0, 2.45, .22]],
+  ['codex-mangrove-tree', [0, 3.35, .39]],
+]);
+
+export function getPlantTrunks({ model, origin, scale, yaw }: {
+  readonly model: string; readonly origin: Point; readonly scale: number; readonly yaw: number;
+}): readonly FixedCylinder[] {
+  const shape = treeTrunks.get(model);
+  if (!shape) return [];
+  const [offset, height, radius] = shape;
+  const centerX = offset * scale, baseY = -.045 * scale, halfHeight = (height * scale - baseY) / 2;
+  // Approximate the palm's lean with an offset and a wider upright cylinder.
+  // Tilting the proxy itself can ramp a player or car up off the ground.
+  return [{
+    position: { x: origin.x + Math.cos(yaw) * centerX,
+      y: PLANT_BASE_Y + baseY + halfHeight, z: origin.z - Math.sin(yaw) * centerX },
+    radius: radius * scale, halfHeight,
+  }];
 }
 
 // Conservative origin-to-corner radii of the authored mesh bounds. The

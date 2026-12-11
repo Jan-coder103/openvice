@@ -24,6 +24,7 @@ export function createPoliceArt(scene:Object3D) {
     mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=2;
     root.add(mesh);return {mesh,points,geometry};
   });
+  let pulseMesh:Mesh<BoxGeometry,MeshBasicMaterial>|null=null;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   let last:PoliceVisuals['cones']|undefined;
   return {
@@ -35,6 +36,18 @@ export function createPoliceArt(scene:Object3D) {
         const lit=Math.floor(art.seconds*2)%2;
         for(const [i,l] of bulbs.entries())l.material=car.lights&&(reduced.matches||i===lit)?lampColors[i]!:dim;
       }
+      const pulse=reduced.matches?null:art.pulse;
+      if(pulse){
+        if(!pulseMesh){
+          pulseMesh=new Mesh(new BoxGeometry(.035,.035,1),new MeshBasicMaterial({color:'#ffd78e'}));
+          root.add(pulseMesh);
+        }
+        pulseMesh.visible=true;
+        const {from,to}=pulse;
+        pulseMesh.position.set((from.x+to.x)*.5,(from.y+to.y)*.5,(from.z+to.z)*.5);
+        pulseMesh.scale.z=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z);
+        pulseMesh.lookAt(to.x,to.y,to.z);
+      }else if(pulseMesh)pulseMesh.visible=false;
       if(last===art.cones)return;
       last=art.cones;
       for(const [i,zone] of zones.entries()){
@@ -54,6 +67,7 @@ export function createPoliceArt(scene:Object3D) {
     dispose(){
       root.removeFromParent();
       for(const zone of zones)zone.geometry.dispose();
+      pulseMesh?.geometry.dispose();pulseMesh?.material.dispose();
       lampBase.dispose();bulb.dispose();base.dispose();dim.dispose();search.dispose();alert.dispose();
       for(const material of lampColors)material.dispose();
     },

@@ -7,7 +7,8 @@ import { createVehicleInstance } from './index.ts';
 import type { VehicleDefinition } from './index.ts';
 import { VEHICLE_DRIVER, vehicleExitCandidates } from './interaction.ts';
 import { interpolateAircraft } from './aircraft.ts';
-import type { AircraftState, AircraftInput } from './aircraft.ts';
+import { helicopterLandingHeight } from '../world/helipad.ts';
+import type { AircraftState, AircraftInput, FlightEnvironment } from './aircraft.ts';
 
 export interface AirframeConfig {
   readonly id: string;
@@ -18,7 +19,7 @@ export interface AirframeConfig {
   readonly controls: string;
   readonly landingHint: string;
   step(state: AircraftState, input: AircraftInput, dt: number,
-    canMoveTo: (x: number, y: number, z: number, yaw: number) => boolean): AircraftState;
+    env: FlightEnvironment): AircraftState;
 }
 
 const footprint = (airframe: AirframeConfig) => Math.hypot(airframe.definition.size[0], airframe.definition.size[2]) / 2 + 1.4;
@@ -116,11 +117,16 @@ export function createFlightSession(physics: PhysicsSimulation, scene: MainScene
       if (!pilot) return;
       const a = pilot, half = halfOf(a.config), radius = footprint(a.config);
       a.previous = a.state;
-      a.state = a.config.step(a.state, input, dt, (x, y, z, yaw) =>
+      const hasReadyFootprint = (x: number, z: number) =>
         x > ISLAND_BOUNDS.min.x + radius && x < ISLAND_BOUNDS.max.x - radius
         && z > ISLAND_BOUNDS.min.z + radius && z < ISLAND_BOUNDS.max.z - radius
-        && ready(x, z, radius - 1)
-        && physics.isAircraftClear(a.body, { x, y: y + half.y, z }, half, yaw));
+        && ready(x, z, radius - 1);
+      a.state = a.config.step(a.state, input, dt, {
+        landingAt: (x, z, yaw) => a.state.y <= 4.25 && hasReadyFootprint(x, z)
+          ? helicopterLandingHeight(x, z, yaw, physics.groundHeightAt) : null,
+        canMoveTo: (x, y, z, yaw) => hasReadyFootprint(x, z)
+          && physics.isAircraftClear(a.body, { x, y: y + half.y, z }, half, yaw),
+      });
       physics.moveAircraft(a.body, asPose(a.state, half.y).position, a.state.yaw);
       a.spin += dt;
     },

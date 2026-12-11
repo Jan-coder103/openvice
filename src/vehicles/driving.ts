@@ -27,6 +27,13 @@ export const DEFAULT_DRIVING_TUNING: DrivingTuning = Object.freeze({ massKg: 150
 export const ASPHALT_TRACTION: DrivingTraction = Object.freeze({ longitudinal: 1, lateral: 1 });
 export const initialDrivingState = (yaw: number): DrivingState => ({ vx: 0, vz: 0, yaw, yawRate: 0, steer: 0 });
 
+// Small playtest adjustments apply to every player-controlled car, including
+// adopted traffic and garage cars, without changing the separate bike policy.
+const LONGITUDINAL_GRIP = 1.04;
+const LATERAL_GRIP = 1.06;
+const STEER_ANGLE = .54;
+const REVERSE_SCALE = 1.10;
+
 const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
 const control = (n: number, low: number, high: number): number => Number.isFinite(n) ? clamp(n, low, high) : 0;
 const towardZero = (n: number, distance: number): number => Math.sign(n) * Math.max(0, Math.abs(n) - distance);
@@ -48,18 +55,20 @@ export function stepDriving(
   const lateral = state.vx * cos - state.vz * sin;
   const speed = Math.abs(forward);
   const mass = Math.max(300, tuning.massKg);
+  const grip = traction.longitudinal * LONGITUDINAL_GRIP;
+  const lateralGrip = traction.lateral * LATERAL_GRIP;
   const drive = throttle * (1 - brake);
   const power = control(accelerationScale, 0, 1);
   const braking = forward > .35 ? brake : forward < -.35 ? drive : 0;
   let longitudinal = towardZero(forward, (.23 + .0045 * forward ** 2) * dt);
   if (brake > 0) {
     longitudinal = forward > .35
-      ? towardZero(longitudinal, 14700 / mass * traction.longitudinal * brake * dt)
-      : Math.max(-8, longitudinal - 4500 / mass * traction.longitudinal * brake * power * dt);
+      ? towardZero(longitudinal, 14700 / mass * grip * brake * dt)
+      : Math.max(-8 * REVERSE_SCALE, longitudinal - 4500 * REVERSE_SCALE / mass * grip * brake * power * dt);
   } else if (drive > 0) {
     longitudinal = forward < -.35
-      ? towardZero(longitudinal, 13500 / mass * traction.longitudinal * drive * dt)
-      : Math.min(36, longitudinal + 9150 / mass * traction.longitudinal * drive * power
+      ? towardZero(longitudinal, 13500 / mass * grip * drive * dt)
+      : Math.min(36, longitudinal + 9150 / mass * grip * drive * power
         * (1 - .55 * clamp(speed / 36, 0, 1)) * dt);
   }
 
@@ -67,12 +76,12 @@ export function stepDriving(
   // High power in a sustained corner reduces rear grip and increases rotation.
   const speedLoss = 1 / (1 + (speed / 13) ** 2);
   const rearSlip = drive * power * Math.abs(steer) * clamp((speed - 4) / 10, 0, 1);
-  const frontGrip = traction.lateral * speedLoss * (1 - .58 * braking);
+  const frontGrip = lateralGrip * speedLoss * (1 - .58 * braking);
   const targetYawRate = clamp(longitudinal / Math.max(1, tuning.wheelbase)
-    * Math.tan(steer * .52) * (frontGrip + .32 * rearSlip), -2.2, 2.2);
+    * Math.tan(steer * STEER_ANGLE) * (frontGrip + .32 * rearSlip), -2.2, 2.2);
   const yawRate = state.yawRate + (targetYawRate - state.yawRate) * blend(6 * 1500 / mass, dt);
   const yaw = state.yaw + yawRate * dt;
-  const damping = (5.8 * traction.lateral) * (1 - .68 * rearSlip);
+  const damping = (5.8 * lateralGrip) * (1 - .68 * rearSlip);
   // Dampen side-slip towards the new heading without rotating the momentum
   // with the chassis. This preserves sideways travel through a slide.
   const vx = sin * longitudinal + cos * lateral;

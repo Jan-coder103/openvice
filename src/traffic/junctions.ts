@@ -23,11 +23,11 @@ const paved = (p: Point) => surfaceAt(p) === 'asphalt';
 const along = (lane: TrafficLane, lo: number, hi: number): Point[] =>
   [sampleLane(lane,lo), ...lane.edges.filter(e=>e.end>lo+1e-6&&e.end<hi-1e-6).map(e=>e.to), sampleLane(lane,hi)];
 
-function turn(from: TrafficLane, src: number, to: TrafficLane, dst: number) {
+function turn(from: TrafficLane, src: number, to: TrafficLane, dst: number, taxi = false) {
   const tv = sampleLane(from,src), uv = sampleLane(to,dst);
   const cross = tv.dx*uv.dz-tv.dz*uv.dx;
-  if (cross < .50) return null; // Through movements and left turns are not in the initial turn set.
-  for (const reach of [8,7,9,6,10,5]) {
+  if ((taxi ? Math.abs(cross) : cross) < .50) return null; // Do not turn onto a parallel lane.
+  for (const reach of taxi ? [8,7,9,6,10,5,11,12,14,16] : [8,7,9,6,10,5]) {
     const lo=src-reach, hi=dst+reach;
     if(lo<0 || hi>to.length-1) continue;
     const a=sampleLane(from,lo), d=sampleLane(to,hi), handle=reach*.58, points:Point[]=[];
@@ -60,11 +60,12 @@ function relevantGates(lane: TrafficLane,zones:readonly Zone[], turnStart?:numbe
 }
 
 /** Compiles permitted right turns through the actual paved island, without altering lane geometry. */
-export function createJunctionPlans(graph:Lanes) {
+export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
   const regular=graph.lanes.filter(l=>l.kind!=='connector');
   const connectors=graph.lanes.filter(l=>l.kind==='connector');
   const zonesByKey=new Map<string,Point[]>();
   const trips:PavedTurn[]=[];
+  const taxiTrips:PavedTurn[]=[];
   for(const lane of connectors) {
     const id=lane.id.slice(0,lane.id.lastIndexOf(':'));
     const hits=graph.crossings.flatMap(c=>{
@@ -76,22 +77,23 @@ export function createJunctionPlans(graph:Lanes) {
       known.push(c.position);zonesByKey.set(key,known);
       return [{via:a.distance,on:b.distance,road}];
     }).sort((a,b)=>a.via-b.via);
-    for(const entry of hits) {
-      if(entry.road.kind==='boulevard'&&!entry.road.id.endsWith(':1'))continue;
-      const into=turn(entry.road,entry.on,lane,entry.via);
+    for(const taxi of includeTaxi ? [false,true] : [false]) for(const entry of hits) {
+      if(!taxi && entry.road.kind==='boulevard'&&!entry.road.id.endsWith(':1'))continue;
+      const into=turn(entry.road,entry.on,lane,entry.via,taxi);
       if(!into)continue;
       for(const exit of hits) {
         if(exit.via<=into.hi+10||corridor(entry.road.id)===corridor(exit.road.id) ||
-            (exit.road.kind==='boulevard'&&!exit.road.id.endsWith(':1')))continue;
-        const out=turn(lane,exit.via,exit.road,exit.on);
+            (!taxi && exit.road.kind==='boulevard'&&!exit.road.id.endsWith(':1')))continue;
+        const out=turn(lane,exit.via,exit.road,exit.on,taxi);
         if(!out||out.lo<=into.hi+3)continue;
-        // Preserve the full incoming/outgoing lanes so cars can spawn and retire away from the junction.
+        // Keep the prefix identical so a cab can choose a turn without moving its body.
         const first=along(entry.road,0,into.lo);
         const middle=[...into.points.slice(1),...along(lane,into.hi,out.lo).slice(1),...out.points.slice(1)];
         const length=middle.reduce((total,p,i)=>total+gap(p,i===0?first.at(-1)!:middle[i-1]!),0);
         const path=[...first,...middle,...along(exit.road,out.hi,exit.road.length).slice(1)];
-        trips.push({source:entry.road,start:into.lo,finish:into.lo+length,path});
-        break;
+        if(taxi && !middle.every(paved))continue;
+        (taxi ? taxiTrips : trips).push({source:entry.road,start:into.lo,finish:into.lo+length,path});
+        if(!taxi)break;
       }
     }
   }
@@ -115,13 +117,22 @@ export function createJunctionPlans(graph:Lanes) {
     const a=root(before.id),b=root(after.id);
     if(a!==b)ids.set(b,a);
   }
+  for(const [i,t] of taxiTrips.entries()) {
+    const lane=buildTrafficLane({id:`taxi-turn:${i}`,kind:t.source.kind,points:t.path});
+    // Reuse the same groups with ambient traffic, never reserve an independent crossing.
+    plans.set(lane.id,{lane,gates:relevantGates(lane,zones,t.start),turn:{approach:t.source.id,start:t.start,end:t.finish}});
+  }
   for(const [id,plan] of plans) {
     const groups=new Map<string,JunctionGate>();
     for(const gate of plan.gates) {
       const key=root(gate.id),first=groups.get(key);
       groups.set(key,first?{...first,exit:Math.max(first.exit,gate.exit),priority:Math.min(first.priority,gate.priority)}:{...gate,id:key});
     }
-    plans.set(id,{...plan,gates:[...groups.values()]});
+    const gates=[...groups.values()];
+    // If a novel route has no room to queue between distinct reservations,
+    // exclude it rather than changing ambient traffic's conflict groups.
+    if(id.startsWith('taxi-turn:') && gates.some((gate,i)=>i>0 && gates[i-1]!.exit+7>=gate.enter)) plans.delete(id);
+    else plans.set(id,{...plan,gates});
   }
   return plans;
 }

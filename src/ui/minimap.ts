@@ -1,3 +1,5 @@
+import type { LightPhase } from '../rendering/day-night.ts';
+
 export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' | 'W' };
 
 type Point = { readonly x: number; readonly z: number };
@@ -19,16 +21,21 @@ export function projectToMinimap(point: Point, bounds: Bounds): Point {
   };
 }
 
-/** Fit the entire rotated island inside its original rectangular viewport. */
-export function minimapRotation(yaw: number, bounds: Bounds): { degrees: number; scale: number } {
-  const width = bounds.max.x - bounds.min.x, height = bounds.max.z - bounds.min.z;
-  if (!Number.isFinite(yaw) || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    throw new Error('Invalid minimap rotation.');
-  }
-  const cos = Math.abs(Math.cos(yaw)), sin = Math.abs(Math.sin(yaw));
-  return { degrees: yaw * 180 / Math.PI,
-    scale: Math.min(width / (width * cos + height * sin), height / (width * sin + height * cos)) };
+/** Convert a north-up full-map click back into the authored world. */
+export function unprojectFromIslandMap(point: Point, bounds: Bounds): Point {
+  return {
+    x: bounds.min.x + point.x * (bounds.max.x - bounds.min.x),
+    z: bounds.min.z + point.z * (bounds.max.z - bounds.min.z),
+  };
 }
+
+const LOCAL_MAP_WIDTH = 132;
+const phaseIcons: Record<LightPhase, { label: string; path: string }> = {
+  dawn: { label: 'Sunrise', path: 'M2 12h16M6 12a4 4 0 0 1 8 0M10 6V2m-2 2 2-2 2 2' },
+  day: { label: 'Day', path: 'M13 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM10 2v2m0 12v2M2 10h2m12 0h2M4.3 4.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4' },
+  dusk: { label: 'Sunset', path: 'M2 12h16M6 12a4 4 0 0 1 8 0M10 2v4m-2-2 2 2 2-2' },
+  night: { label: 'Night', path: 'M16.5 12.5A7 7 0 0 1 7.5 3.5a7.2 7.2 0 1 0 9 9Z' },
+};
 
 /** A static image, separate from the moving marker and from the 3D renderer. */
 export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], buildings: readonly Bounds[],
@@ -50,7 +57,7 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
     shapes.push(`<rect x="${coord(min.x)}" y="${coord(min.z)}" width="${coord(max.x - min.x)}" height="${coord(max.z - min.z)}" fill="${colors.building}"/>`);
   }
   for (const { x, z, label } of landmarks) {
-    shapes.push(`<circle cx="${coord(x)}" cy="${coord(z)}" r="13" fill="#233a51" stroke="#f8eaca" stroke-width="2"/>`,
+    shapes.push(`<circle cx="${coord(x)}" cy="${coord(z)}" r="13" fill="${label === 'W' ? '#754328' : '#233a51'}" stroke="#f8eaca" stroke-width="2"/>`,
       `<text x="${coord(x)}" y="${coord(z + 4)}" text-anchor="middle" fill="#fff3d4" font-family="sans-serif" font-weight="bold" font-size="${label === 'H' ? 14 : 9}">${label}</text>`);
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${bounds.min.x} ${bounds.min.z} ${width} ${height}"><rect x="${bounds.min.x}" y="${bounds.min.z}" width="${width}" height="${height}" fill="${colors.water}"/>${shapes.join('')}</svg>`;
@@ -63,8 +70,13 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   map.setAttribute('role', 'img');
   map.setAttribute('aria-label', 'North-up island minimap; yellow dot is your position.');
   map.style.aspectRatio = `${bounds.max.x - bounds.min.x} / ${bounds.max.z - bounds.min.z}`;
+  const orbit = document.createElement('div');
+  orbit.className = 'game-minimap__orbit';
   const layer = document.createElement('div');
   layer.className = 'game-minimap__layer';
+  const zoom = (bounds.max.x - bounds.min.x) / LOCAL_MAP_WIDTH;
+  layer.style.width = layer.style.height = `${zoom * 100}%`;
+  orbit.append(layer);
   const backdrop = document.createElement('img');
   backdrop.src = image;
   backdrop.alt = '';
@@ -75,7 +87,30 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   compass.append(northArrow, ' N');
   const marker = document.createElement('span');
   marker.className = 'game-minimap__player';
-  layer.append(backdrop, marker);
+  layer.append(backdrop);
+  const phaseBadge = document.createElement('span');
+  phaseBadge.className = 'game-minimap__phase';
+  phaseBadge.hidden = true;
+  const phaseSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  phaseSvg.setAttribute('viewBox', '0 0 20 20');
+  phaseSvg.setAttribute('aria-hidden', 'true');
+  const phasePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  phaseSvg.append(phasePath);
+  phaseBadge.append(phaseSvg);
+  let phase: LightPhase | undefined;
+  const describe = (yaw: number) => map.setAttribute('aria-label',
+    `${yaw ? 'Camera-up' : 'North-up'} island minimap; yellow dot is your position.${phase ? ' ' + phaseIcons[phase].label + '.' : ''}`);
+  const setPhase = (next: LightPhase | undefined) => {
+    if (phase === next) return;
+    phase = next;
+    phaseBadge.hidden = !phase;
+    if (phase) {
+      phaseBadge.dataset.phase = phase;
+      phaseBadge.title = phaseIcons[phase].label;
+      phasePath.setAttribute('d', phaseIcons[phase].path);
+    } else delete phaseBadge.dataset.phase;
+    describe(lastYaw ?? 0);
+  };
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'game-minimap__open';
@@ -112,29 +147,31 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   largeMap.append(largeImage, largeMarker);
   let searchMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
   let searchPoint: Point | null = null;
-  let markerScale=1;
   function setSearchPoint(point:Point|null) {
     if(point?.x===searchPoint?.x && point?.z===searchPoint?.z)return;
     searchPoint=point;
     if(!searchMarkers){
       searchMarkers=[document.createElement('span'),document.createElement('span')];
       for(const m of searchMarkers){m.className='game-minimap__search';m.setAttribute('aria-hidden','true');}
-      layer.insertBefore(searchMarkers[0],marker);
+      layer.append(searchMarkers[0]);
       largeMap.insertBefore(searchMarkers[1],largeMarker);
     }
     for(const m of searchMarkers)m.hidden=point===null;
     if(point){
       const {x,z}=projectToMinimap(point,bounds);
-      searchMarkers[0].style.setProperty('--marker-scale', String(markerScale));
       for(const m of searchMarkers)m.style.translate=`${x*100}% ${z*100}%`;
     }
     captionUpdate();
   }
   const mapCaption=caption.textContent;
   let missionName='';
+  let destinationPicker: { select: (point:Point)=>boolean; cancel: ()=>void } | null = null;
+  let destinationInvalid = false;
   let missionMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
   function captionUpdate() {
-    caption.textContent=mapCaption+(searchPoint?' · Blue ring: last seen':'')+
+    caption.textContent=destinationPicker ? destinationInvalid ? 'No safe reachable stop. Choose another point or close the map.'
+      : 'Tap or click a destination. The driver stops on the nearest reachable paved road.'
+      : mapCaption+(searchPoint?' · Blue ring: last seen':'')+
       (missionName?' · Purple diamond: '+missionName:'');
   }
   let missionPoint: Point | null = null;
@@ -145,14 +182,13 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     if (!missionMarkers && point) {
       missionMarkers=[document.createElement('span'),document.createElement('span')];
       for(const m of missionMarkers){m.className='game-minimap__mission';m.setAttribute('aria-hidden','true');}
-      layer.insertBefore(missionMarkers[0],marker);
+      layer.append(missionMarkers[0]);
       largeMap.insertBefore(missionMarkers[1],largeMarker);
     }
     if (missionMarkers) {
       for(const m of missionMarkers)m.hidden=point===null;
       if(point){
         const {x,z}=projectToMinimap(point,bounds);
-        missionMarkers[0].style.setProperty('--marker-scale', String(markerScale));
         for(const m of missionMarkers)m.style.translate=`${x*100}% ${z*100}%`;
       }
     }
@@ -162,14 +198,44 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
 
   const shell = document.createElement('div');
   shell.className = 'game-minimap-shell';
-  map.append(layer, compass);
+  map.append(orbit, compass, marker, phaseBadge);
   shell.append(map, trigger);
   const open = () => {
     if (!canOpen()) return;
     resetInput();
     if (!dialog.open) dialog.showModal();
   };
-  const dismiss = () => { if (dialog.open) dialog.close(); };
+  function finishDestination() {
+    const picker = destinationPicker;
+    if (!picker) return;
+    destinationPicker = null;
+    destinationInvalid = false;
+    title.textContent = 'Island map';
+    largeMap.style.cursor = '';
+    picker.cancel();
+    captionUpdate();
+  }
+  const dismiss = () => { if (dialog.open) dialog.close(); finishDestination(); };
+  function chooseDestination(select: (point:Point)=>boolean, cancel: ()=>void) {
+    open();
+    if (!dialog.open) { cancel(); return; }
+    destinationPicker = { select,cancel };
+    title.textContent = 'Choose a taxi destination';
+    largeMap.style.cursor = 'crosshair';
+    captionUpdate();
+  }
+  function pickDestination(event: MouseEvent) {
+    if (!dialog.open || !destinationPicker) return;
+    const rect = largeImage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left)/rect.width, z = (event.clientY - rect.top)/rect.height;
+    if (x < 0 || x > 1 || z < 0 || z > 1) return;
+    if (destinationPicker.select(unprojectFromIslandMap({x,z},bounds))) dismiss();
+    else { destinationInvalid = true; captionUpdate(); }
+  }
+  const onClose = () => { if (!dialog.open && destinationPicker) finishDestination(); };
+  dialog.addEventListener('close',onClose);
+  largeMap.addEventListener('click',pickDestination);
   const toggle = (event: KeyboardEvent) => {
     if (event.code !== 'KeyM' || event.defaultPrevented || event.repeat || event.isComposing
       || event.ctrlKey || event.metaKey || event.altKey || document.hidden
@@ -184,24 +250,27 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   let lastX: number | undefined, lastZ: number | undefined, lastYaw: number | undefined, lastDriving: boolean | undefined;
   const update = (position: Point, yaw = 0, driving = false) => {
     if (position.x === lastX && position.z === lastZ && yaw === lastYaw && driving === lastDriving) return;
+    if (yaw !== lastYaw) {
+      const degrees = yaw * 180 / Math.PI;
+      orbit.style.rotate = northArrow.style.rotate = `${degrees}deg`;
+      map.dataset.yaw = String(yaw);
+      // Do not mutate accessible labels on every frame of a continuous turn.
+      if (Boolean(yaw) !== Boolean(lastYaw)) describe(yaw);
+    }
+    if (driving !== lastDriving) map.dataset.mode = driving ? 'driving' : 'walking';
+    if (position.x !== lastX || position.z !== lastZ) {
+      const { x, z } = projectToMinimap(position, bounds);
+      layer.style.translate = `${-x * 100}% ${-z * 100}%`;
+      largeMarker.style.translate = `${x * 100}% ${z * 100}%`;
+    }
     lastX = position.x; lastZ = position.z; lastYaw = yaw; lastDriving = driving;
-    const { degrees, scale } = minimapRotation(yaw, bounds);
-    layer.style.transform = `rotate(${degrees}deg) scale(${scale})`;
-    northArrow.style.rotate = `${degrees}deg`;
-    markerScale=1/scale;
-    marker.style.setProperty('--marker-scale', String(markerScale));
-    searchMarkers?.[0].style.setProperty('--marker-scale', String(markerScale));
-    missionMarkers?.[0].style.setProperty('--marker-scale', String(markerScale));
-    map.dataset.yaw = String(yaw);
-    map.dataset.mode = driving ? 'driving' : 'walking';
-    map.setAttribute('aria-label', `${driving ? 'Heading-up' : 'North-up'} island minimap; yellow dot is your position.`);
-    const { x, z } = projectToMinimap(position, bounds);
-    marker.style.translate = largeMarker.style.translate = `${x * 100}% ${z * 100}%`;
   };
   update(initialPosition);
   host.append(shell, dialog);
-  return { update, setSearchPoint, setMissionPoint, isOpen: () => dialog.open, dispose() {
+  return { update, setPhase, setSearchPoint, setMissionPoint, chooseDestination, isOpen: () => dialog.open, dispose() {
     window.removeEventListener('keydown', toggle);
+    dialog.removeEventListener('close',onClose);
+    largeMap.removeEventListener('click',pickDestination);
     close.removeEventListener('click', dismiss);
     trigger.removeEventListener('click', open);
     dismiss();

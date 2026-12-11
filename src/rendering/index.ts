@@ -164,7 +164,7 @@ export type VehicleHitbox = { readonly id: string } & (
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
-  updateDayNight(milliseconds: number): void;
+  updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
@@ -655,6 +655,7 @@ export async function createMainScene(
         cycleMilliseconds = milliseconds;
         cycleStart ??= milliseconds;
         if (cycle.running) applyDayNight(sampleDayNight(cycle.offset + (milliseconds - cycleStart) / 1000));
+        return sample?.phase;
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       shadowsEnabled: () => Boolean(shadows) && renderer.shadowMap.enabled,

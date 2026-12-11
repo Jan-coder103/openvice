@@ -2,7 +2,7 @@
 .combat-wheel {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 6;
   display: grid;
   place-items: center;
   background: #0512188c;
@@ -97,3 +97,12 @@
 .combat-reticle [data-arm="top"], .combat-reticle [data-arm="bottom"] { width: 2px; height: 6px; left: 0; }
 .combat-reticle [data-arm="top"] { bottom: var(--combat-reticle-gap); }
 .combat-reticle [data-arm="bottom"] { top: var(--combat-reticle-gap); }
+
+.combat-wheel-close {
+  position: absolute;
+  inset: auto max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) auto;
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+.touch-game .combat-wheel-option { min-width: 44px; min-height: 44px; }

@@ -134,6 +134,13 @@ export interface SceneBox {
   readonly halfExtents: PhysicsPose['position'];
 }
 
+/** A fixed upright primitive. */
+export interface FixedCylinder {
+  readonly position: PhysicsPose['position'];
+  readonly radius: number;
+  readonly halfHeight: number;
+}
+
 /** Plain indexed triangle geometry shared at the rendering/physics boundary. */
 export interface StaticTriangleMesh {
   readonly vertices: Float32Array;

@@ -109,3 +109,23 @@ test('a late vegetation response cannot repopulate evicted tiles or a stopped sc
   assert.deepEqual(stopped.snapshot(), emptyVegetationSnapshot);
   assert.equal(scene.children.length, 0);
 });
+
+test('tree collision has a visible trunk fallback before loading and after an asset failure', async t => {
+  const replies = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise(resolve => { replies.push(resolve); }));
+  const scene = new Group();
+  const layer = createVegetationLayer(scene, registry);
+  try {
+    const tile = layer.addTile([planting(4, 5), { ...planting(7, 8), model: 'bush-8bb596' }]);
+    const [group] = scene.children;
+    assert.equal(group.children.length, 1, 'only a tree gets fallback art');
+    const [fallback] = group.children;
+    assert.equal(fallback.count, 1, 'the full-height trunk is visible');
+    for (const reply of replies) reply(new Response(null, { status: 404 }));
+    await until(() => layer.snapshot().models[palm] === 'unavailable'
+      && layer.snapshot().models['bush-8bb596'] === 'unavailable');
+    assert.equal(group.children[0], fallback);
+    tile.dispose();
+    assert.equal(scene.children.length, 0);
+  } finally { layer.dispose(); }
+});

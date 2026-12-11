@@ -47,7 +47,7 @@
 }
 .touch-controls__stick {
   position: absolute;
-  inset: auto auto var(--touch-bottom) var(--touch-left);
+  inset: auto auto calc(var(--touch-bottom) + .75rem) calc(var(--touch-left) + .75rem);
   width: clamp(5rem, 25dvh, 7.4rem);
   aspect-ratio: 1;
   box-sizing: border-box;
@@ -76,7 +76,7 @@
   grid-template-columns: repeat(2, minmax(0, auto));
   gap: .4rem;
 }
-.touch-controls__button, .touch-game__pause {
+.touch-controls__button, .touch-game__pause, .touch-game__fullscreen {
   min-height: 44px;
   min-width: 44px;
   max-width: min(9rem, 39vw);
@@ -91,11 +91,12 @@
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-.touch-controls__button[data-held], .touch-controls__button:active, .touch-game__pause:active {
+.touch-controls__button[data-held], .touch-controls__button:active, .touch-game__pause:active, .touch-game__fullscreen:active {
   background: #2b6766;
 }
 .touch-controls__button[data-control="throttle"] { grid-row: 2; grid-column: 2; }
 .touch-controls__button[data-control="brake"] { grid-row: 2; grid-column: 1; }
+.touch-controls__button[data-control="loadout"] { grid-row: 2; grid-column: 1; }
 .touch-controls__button[data-control="sprint"] { grid-row: 2; grid-column: 2; }
 .touch-controls__button[data-control="interact"] { grid-row: 1; grid-column: 2; background: #224747ef; }
 .touch-controls__button[data-control="interact"]:active { background: #32706b; }
@@ -104,7 +105,7 @@
 .touch-controls[data-mode="drive"] [data-control="sprint"],
 .touch-controls[data-mode="other"] :is(.touch-controls__stick,[data-control="sprint"],[data-control="brake"],[data-control="throttle"]),
 .touch-controls__button[hidden] { display: none; }
-.touch-game__pause {
+.touch-game__pause, .touch-game__fullscreen {
   position: absolute;
   z-index: 5;
   inset: var(--touch-top) var(--touch-right) auto auto;
@@ -128,4 +129,14 @@
   height: .85rem;
   border-inline: .17rem solid currentColor;
 }
-.touch-game__pause[hidden] { display: none; }
+/* Under pause so the top row leaves room for the wide map and delivery banner. */
+.touch-game__fullscreen { top: calc(var(--touch-top) + 3.2rem); }
+.touch-game__fullscreen::before {
+  content: '';
+  width: 1rem;
+  height: .79rem;
+  border: 2px solid currentColor;
+  border-radius: .12rem;
+}
+.touch-game__fullscreen[aria-pressed="true"]::before { width: .68rem; height: .53rem; }
+.touch-game__pause[hidden], .touch-game__fullscreen[hidden] { display: none; }

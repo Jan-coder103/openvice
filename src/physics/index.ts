@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { SegmentHit } from '../combat/index.ts';
 import type { PropDefinition } from '../props/index';
-import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
+import type { FixedCylinder, PhysicsPose, StaticTriangleMesh } from '../core/index';
 import { addDrivingBody, commandDrivingBody } from './vehicle.ts';
 import type { DrivingBodyOptions, DrivingVelocity } from './vehicle.ts';
 
@@ -30,7 +30,7 @@ export interface PhysicsSimulation {
   createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): PhysicsBody;
   moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
-  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean): PhysicsBody;
+  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean, cylinders?: readonly FixedCylinder[]): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   createResidentBody(position: PhysicsPose['position'], radius: number, halfHeight: number): PhysicsBody;
   moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
@@ -40,6 +40,7 @@ export interface PhysicsSimulation {
   isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
+  groundHeightAt(position: { readonly x: number; readonly z: number }): number | null;
   findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
@@ -84,7 +85,16 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     return entry;
   };
   const yawRotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+  const groundHeightAt = (position: { readonly x: number; readonly z: number }): number | null => {
+    assertActive();
+    // Only the island's at-grade support; water, elevated obstacles and
+    // vehicle-only shore rails cannot provide a landing surface.
+    const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
+    return support && support.timeOfImpact >= .12 ? .22 - support.timeOfImpact : null;
+  };
   return {
+    groundHeightAt,
     createImpactProp(definition, position, yaw) {
       assertActive();
       if (![position.x,position.y,position.z,yaw].every(Number.isFinite)) throw new Error('Invalid prop pose.');
@@ -168,7 +178,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       return !world.intersectionWithShape(position, yawRotation(yaw), new RAPIER.Cuboid(half.x, half.y, half.z),
         undefined, undefined, undefined, entryFor(id).body);
     },
-    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false) {
+    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false, cylinders = []) {
       assertActive();
       if (vertices.length < 9 || vertices.length % 3 || indices.length < 3 || indices.length % 3
         || !vertices.every(Number.isFinite) || !indices.every(index => index < vertices.length / 3)) {
@@ -178,6 +188,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       try {
         world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)
           .setCollisionGroups(vehiclesOnly ? 0x0004fffd : 0xffffffff), body);
+        // The terrain owner releases its fixed primitives in the same removal;
+        // it does not allocate a separately tracked rigid body per tree.
+        for (const { position: { x, y, z }, radius, halfHeight } of cylinders) {
+          world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius).setTranslation(x, y, z), body);
+        }
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body) });
         return id;
@@ -280,10 +295,9 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       assertActive();
       // The playable island's walkable collision datum is y=0. Do not
       // choose an elevated obstacle, a gap in support, or water instead.
-      const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
-        RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
-      if (!support || support.timeOfImpact < .12) return null;
-      const center = { ...position, y: .22 - support.timeOfImpact + half.y + .035 };
+      const support = groundHeightAt(position);
+      if (support === null) return null;
+      const center = { ...position, y: support + half.y + .035 };
       const capsule = new RAPIER.Capsule(half.y - half.x, half.x);
       if (exclude && sweep) {
         const body = entryFor(exclude).body, from = { ...body.translation(), y: center.y };

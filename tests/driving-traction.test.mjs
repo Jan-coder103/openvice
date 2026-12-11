@@ -50,3 +50,18 @@ test('F028 parked cars start on a paved bay without reclassifying nearby dirt', 
   assert.equal(surfaceWithParking({ x,z }, [site], surfaceAt), 'asphalt');
   assert.equal(surfaceWithParking({ x:-181,z:-9 }, [site], surfaceAt), 'dirt');
 });
+
+test('F073 equal-speed wet asphalt braking takes modestly longer; drying and other surfaces keep the baseline', () => {
+  const start = {...initialDrivingState(0),vz:14};
+  const brake = {throttle:0, brake:1, steer:0};
+  const dry = measure(brake, tractionForSurface('asphalt'), start, true).distance;
+  const drying = measure(brake, tractionForSurface('asphalt',.5), start, true).distance;
+  const wet = measure(brake, tractionForSurface('asphalt',1), start, true).distance;
+  assert.ok(dry < drying && drying < wet);
+  assert.ok(wet / dry > 1.07 && wet / dry < 1.17);
+  for (const surface of ['concrete','dirt','grass','sand','wood','water'])
+    assert.equal(tractionForSurface(surface,1), tractionForSurface(surface));
+  assert.equal(tractionForSurface('asphalt',0),road);
+  assert.equal(tractionForSurface('asphalt',NaN),road);
+  assert.ok(tractionForSurface('asphalt',1).lateral < tractionForSurface('asphalt',.5).lateral);
+});

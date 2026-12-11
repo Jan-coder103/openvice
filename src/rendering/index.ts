@@ -1,3 +1,5 @@
+import { createRainLayer } from './rain.ts';
+import type { WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
 import { createSignalArt } from './signals.ts';
 import type { SignalVisual } from '../traffic/signals';
@@ -133,6 +135,7 @@ export interface MainSceneSnapshot {
   readonly vehicleDamage: VehicleDamageSnapshot;
   readonly triangles: number;
   readonly drawCalls: number;
+  readonly rainStreaks: number;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -162,6 +165,7 @@ export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   updateDayNight(milliseconds: number): void;
+  updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
@@ -198,6 +202,7 @@ export async function createMainScene(
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
+    readonly outdoorWeather?: boolean;
     readonly landmarkBoxes?: readonly RoomBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
@@ -222,6 +227,7 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
+  const rain = options.outdoorWeather ? createRainLayer(scene) : undefined;
   const vehicleDamage = createVehicleDamageLayer(scene);
   const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
@@ -273,7 +279,7 @@ export async function createMainScene(
     terrainLight?.update(next);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
-  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight);
+  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather);
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
@@ -535,6 +541,7 @@ export async function createMainScene(
     ambient?.dispose();
     for (const mesh of fallbackMeshes) mesh.geometry.dispose();
     fallbackMeshes.clear();
+    rain?.dispose();
     scene.clear();
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
     terrain.clear();
@@ -638,6 +645,11 @@ export async function createMainScene(
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
+      updateWeather(sample, focus, seconds) {
+        if (disposed) return;
+        finishes?.setWetness(sample.asphaltWetness);
+        rain?.update(focus, seconds, sample.precipitation, qualityTier);
+      },
       updateDayNight(milliseconds) {
         if (!cycle || disposed) return;
         cycleMilliseconds = milliseconds;
@@ -824,6 +836,7 @@ export async function createMainScene(
         vehicleDamage: vehicleDamage.snapshot(),
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
+        rainStreaks: rain?.count() ?? 0,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
         vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>

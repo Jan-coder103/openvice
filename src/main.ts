@@ -1,3 +1,4 @@
+import { DRY_WEATHER, outdoorWeather } from './gameplay/weather.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -205,6 +206,9 @@ async function start(): Promise<void> {
       ? 'high' : 'auto');
   // Benchmarks use a fixed preset; quality changes invalidate them.
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
+  const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather');
+  const weatherEnabled = !overview && profileMode !== 'benchmark' &&
+    (!weatherInspection || ['rain', 'ending', 'cycle', 'drying'].includes(weatherPreset ?? ''));
   const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const allowInteriors = !overview && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
@@ -228,6 +232,7 @@ async function start(): Promise<void> {
         ? createVehicleJobs(jobRoutes, wallet.credit) : null,
       stolen: new Set<string>(),
       daylight: 0,
+      outdoorSeconds: 0,
       audioSettings: { muted: false, volume: .65 },
     };
   };
@@ -255,6 +260,7 @@ async function start(): Promise<void> {
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
+      outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
@@ -1122,10 +1128,16 @@ async function start(): Promise<void> {
         transfer.begin(mode ? 'enter' : 'exit', kind, animationTime(), before);
       }
     }
+    const sampleOutdoorWeather = () => outdoorWeather(weatherInspection, weatherPreset, progress.outdoorSeconds);
+    let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (waitingForCollision) return false;
+      if (weatherEnabled) {
+        progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
+        weather = sampleOutdoorWeather();
+      }
       const actions = profiler?.getMovement() ?? input.getSnapshot();
       const aiming = combatInput?.aim() ?? false;
       // A +yaw rotates local +Z toward the driver's left.
@@ -1143,7 +1155,7 @@ async function start(): Promise<void> {
         const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: locked ? 0 : Number(actions.moveUp), brake: locked ? 1 : Number(actions.moveDown),
           steer: locked ? 0 : steer,
-        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position)), car.tuning,
+        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position), weather.asphaltWetness), car.tuning,
         mounted!.vehicle.getDamage().accelerationScale);
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
@@ -1323,6 +1335,7 @@ async function start(): Promise<void> {
           audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
           const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
           audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+          if (weatherEnabled) audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null, .30 * weather.precipitation);
         }
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
@@ -1385,6 +1398,7 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
+        weather: { ...weather, outdoorSeconds: progress.outdoorSeconds },
         garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
         deliveries: deliveries?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
@@ -1505,6 +1519,7 @@ async function start(): Promise<void> {
       combatInput?.sync();
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
+      if (weatherEnabled) scene.updateWeather(weather, pose.position, progress.outdoorSeconds);
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),

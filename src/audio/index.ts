@@ -12,6 +12,7 @@ export const AUDIO_CLIPS = {
   waves: '/audio/ambience/coast/waves_background_noise.wav',
   seagulls: '/audio/ambience/coast/seagull_with_background.mp3',
   night: '/audio/ambience/night/night_background_noise.wav',
+  rain: '/audio/ambience/weather/raining_background.wav',
 } as const;
 
 export type AudioClip = keyof typeof AUDIO_CLIPS;

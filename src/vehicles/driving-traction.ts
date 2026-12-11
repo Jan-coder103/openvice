@@ -15,8 +15,11 @@ const SURFACE_TRACTION = {
 
 /** Provisional arcade factors, not tire friction measurements. The land
  * vehicle adapter still owns traversability, independently of these scales. */
-export function tractionForSurface(surface: IslandSurface): DrivingTraction {
-  return SURFACE_TRACTION[surface];
+export function tractionForSurface(surface: IslandSurface, asphaltWetness = 0): DrivingTraction {
+  if (surface !== 'asphalt' || !Number.isFinite(asphaltWetness) || asphaltWetness <= 0) return SURFACE_TRACTION[surface];
+  const wet = Math.min(1, asphaltWetness);
+  return { longitudinal: ASPHALT_TRACTION.longitudinal * (1 - .12 * wet),
+    lateral: ASPHALT_TRACTION.lateral * (1 - .17 * wet) };
 }
 
 /** Painted bays are built per tile rather than indexed by the base world

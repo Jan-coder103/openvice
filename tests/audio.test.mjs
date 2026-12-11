@@ -117,5 +117,5 @@ test('F055 runtime cues resolve to reviewed assets and skip the multi-impact cli
   const registered = new Set(manifest.assets.map(asset => `/${asset.path}`));
   for (const path of Object.values(AUDIO_CLIPS)) assert.ok(registered.has(path), path);
   assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/effects/impacts/bullet_impacts.wav'), false);
-  assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/ambience/weather/raining_background.wav'), false);
+  assert.equal(AUDIO_CLIPS.rain, '/audio/ambience/weather/raining_background.wav');
 });

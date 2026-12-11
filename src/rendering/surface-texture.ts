@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, positionWorld, texture, vec2, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { SunShadow } from './shadows.ts';
@@ -78,7 +78,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster';
@@ -104,10 +104,18 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   if (shadows) shadows.receive(terrainMaterial);
   // The shadow pass borrows a caster's colorNode alpha, so custom shading
   // belongs in the output hook it never reads.
-  terrainMaterial.outputNode = vec4(diffuseColor.rgb.mul(grade ? shade.mul(grade) : shade), diffuseColor.a);
+  const wetness = weather ? uniform(0) : undefined;
+  const wet = wetness?.mul(kind.greaterThan(.5).and(kind.lessThan(1.5)).select(1, 0));
+  const dryColor = diffuseColor.rgb.mul(shade);
+  // A cool darkening and a faint aggregate sheen: no reflection pass,
+  // no new texture, and no effect on wood, plaster or painted markings.
+  const color = wet ? dryColor.mul(vec3(1).sub(wet.mul(vec3(.39, .29, .21))))
+    .add(vec3(.019, .026, .035).mul(wet).mul(detail.r.mul(.6).add(.7))) : dryColor;
+  terrainMaterial.outputNode = vec4(grade ? color.mul(grade) : color, diffuseColor.a);
 
   return {
     terrainMaterial,
+    setWetness(value: number) { if (wetness) wetness.value = value; },
     upgrade(model: string, source: Material, geometries: readonly BufferGeometry[]): Material {
       if (disposed || (model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;
       if (!(source instanceof MeshStandardMaterial) || source.map || !source.vertexColors || source.transparent) return source;

@@ -18,7 +18,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R012 | N09 | Procedural bushes/trees to reduce disk storage | F020 |
 | R013 | N09 | Cars with independent traffic logic before NPCs | F035, F036, F037, F068 |
 | R014 | N09 | NPC walking, phone idle, jogging, sitting on benches | F038, F039 |
-| R015 | N09,N12 | Detail later; story last | Phases 6–9 |
+| R015 | N09,N12 | Detail later; optional story is a late content layer | F060; see D-098 for queue order |
 | R016 | N10 | 60 FPS target, stable 30 FPS acceptable | F013, F021, F056 |
 | R017 | N11 | Physics largely independent of rendering FPS | F006 |
 | R018 | N12 | Later vehicle entry animations, NPC reactions and separately scoped random events | F048, F050, F070 |
@@ -65,6 +65,10 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R059 | D027 | Integrated-GPU laptop target without dedicated GPU or CPU-only rendering; early owner-laptop profiling; retain 60/30 FPS goals | F013, F021, F022, F056 |
 | R060 | D028 | Firefox primary and Chrome officially targeted from start; Safari deferred until testing possible | F001, F003, F005, F063 |
 | R061 | D029 | Three.js WebGPURenderer with automatic WebGL 2 fallback; prefer cross-backend TSL shaders; early forced fallback and backend performance comparisons | F001, F003, F005, F013, F040, F041 |
+| R062 | D098 | Use earned cash for workshop repair and repainting; store and retrieve one vehicle before cross-restart persistence | F072, F074 |
+| R063 | D098 | Brief tropical showers with rain audio, wet asphalt, modestly reduced asphalt grip and drying; no puddles or flooding initially | F073 |
+| R064 | D098 | Local resume from the last safe location with cash, completed jobs, unlocks and the garage vehicle; regenerate ambient actors | F074 |
+| R065 | D098 | Map editor with terrain brush, house/car prop placement, lasso regions for procedural vegetation, and save/export; detailed workflow deferred | F075 |
 
 R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.
 

@@ -162,3 +162,48 @@ test('F064 touch opens and exits an actual interior in portrait',async({page})=>
   await expect(controls).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('phone toggles fullscreen, keeps the stick inset and selects or dismisses the loadout',async({page})=>{
+  test.setTimeout(60_000);
+  const {advance,read,errors}=await setup(page,'start=props');
+  const controls=page.getByRole('region',{name:'Touch controls'});
+  const stick=await controls.getByRole('img',{name:'Movement stick'}).boundingBox();
+  expect(stick.x).toBeGreaterThanOrEqual(18);
+  expect(page.viewportSize().height-stick.y-stick.height).toBeGreaterThanOrEqual(18);
+
+  const enter=page.getByRole('button',{name:'Enter fullscreen'});
+  const exit=page.getByRole('button',{name:'Exit fullscreen'});
+  await enter.tap();
+  await expect(exit).toHaveAttribute('aria-pressed','true');
+  await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.id)).toBe('world-view');
+  await exit.tap();
+  await expect(enter).toHaveAttribute('aria-pressed','false');
+  await expect.poll(()=>page.evaluate(()=>document.fullscreenElement)).toBeNull();
+
+  const weaponButton=controls.getByRole('button',{name:'Open weapon wheel'});
+  const wheel=page.getByRole('dialog',{name:'Weapon wheel'});
+  await weaponButton.tap();
+  await expect(wheel).toBeVisible();
+  await wheel.getByRole('button',{name:'Snowball'}).tap();
+  await expect(wheel).not.toBeVisible();
+  await advance();
+  expect((await read()).combat).toMatchObject({slot:'snowball',launches:0});
+  await page.touchscreen.tap(420,200);
+  await advance(2);
+  expect((await read()).combat).toMatchObject({slot:'snowball',launches:0});
+
+  await weaponButton.tap();
+  await wheel.getByRole('button',{name:'Close weapon wheel'}).tap();
+  await expect(wheel).not.toBeVisible();
+  await advance();
+  expect((await read()).combat).toMatchObject({slot:'snowball',launches:0});
+  expect(errors).toEqual([]);
+});
+
+test('phone without the fullscreen API still has a working pause menu',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
+  await setup(page,'start=props');
+  await expect(page.getByRole('button',{name:'Enter fullscreen'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Pause game'}).tap();
+  await expect(page.getByRole('dialog',{name:'Paused'})).toBeVisible();
+});

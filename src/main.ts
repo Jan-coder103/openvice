@@ -1,5 +1,5 @@
 import { movementAxes } from './input/movement.ts';
-import { createTouchControls, createTouchPause } from './ui/touch-controls.ts';
+import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
 import { version as gameVersion } from '../package.json';
 import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalSave,
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
@@ -331,6 +331,7 @@ async function start(): Promise<void> {
   }) : null;
   showSaveFeedback();
   const touchPause = touchLayout && pauseMenu ? createTouchPause(host, pauseMenu.open) : null;
+  const touchFullscreen = touchLayout ? createTouchFullscreen(host) : null;
   type Location = { room: Interior; returnTo: PhysicsPose['position'] };
   let currentRoom: Location | null = null;
   let arrival: PhysicsPose['position'] | null = null;
@@ -759,7 +760,7 @@ async function start(): Promise<void> {
     const suspended = () => paused || changingWorld || !!workshopView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
-    const touch = touchLayout ? createTouchControls(host,suspended) : null;
+    const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen());
@@ -779,7 +780,7 @@ async function start(): Promise<void> {
     const deliveryView = deliveries ? createDeliveryView(host,()=>{ cancelDelivery=true; }) : null;
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
-    const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
+    const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot),touchLayout ? () => combatInput?.closeWheel() : undefined) : null;
     const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
@@ -1617,6 +1618,7 @@ async function start(): Promise<void> {
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
         touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, !!workshopReady && !!mounted);
+        touch.showLoadout(!!combatInput && canUseCombat());
         if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
@@ -1883,6 +1885,7 @@ async function start(): Promise<void> {
         runtime = session.runtime;
         pauseMenu?.hideTitle();
         touchPause?.show(true);
+        touchFullscreen?.show(true);
         view.showSceneState('running', session.backend);
       }
     } catch (error: unknown) {
@@ -1900,6 +1903,7 @@ async function start(): Promise<void> {
     }
     running = false;
     touchPause?.show(false);
+    touchFullscreen?.show(false);
     runtime = null;
     pauseMenu?.close();
     paused = false;
@@ -1941,6 +1945,7 @@ async function start(): Promise<void> {
     fade.remove();
     pauseMenu?.dispose();
     touchPause?.dispose();
+    touchFullscreen?.dispose();
     saveFeedback.remove();
     document.removeEventListener('visibilitychange', saveIfHidden);
     window.removeEventListener('pagehide', pageHide);

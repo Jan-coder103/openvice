@@ -20,8 +20,54 @@ export function createTouchPause(host: HTMLElement, open: () => void) {
   };
 }
 
+/** Fullscreen is optional on mobile browsers and requires a direct user gesture. */
+export function createTouchFullscreen(host: HTMLElement) {
+  const page = host.ownerDocument;
+  if (!page.fullscreenEnabled || !host.requestFullscreen) return null;
+  const button = page.createElement('button');
+  button.type = 'button';
+  button.className = 'touch-game__fullscreen';
+  button.hidden = true;
+  function sync() {
+    const active = page.fullscreenElement === host;
+    button.setAttribute('aria-label',active ? 'Exit fullscreen' : 'Enter fullscreen');
+    button.setAttribute('aria-pressed',String(active));
+  }
+  async function toggle() {
+    button.disabled = true;
+    try {
+      if (page.fullscreenElement === host) await page.exitFullscreen();
+      else await host.requestFullscreen({navigationUI:'hide'});
+    } catch {
+      // The browser may refuse in an embed or while another transition is ongoing.
+    } finally {
+      if (button.hidden && page.fullscreenElement === host) {
+        await page.exitFullscreen().catch(()=>{});
+      }
+      button.disabled = false;
+      sync();
+    }
+  }
+  button.addEventListener('click',toggle);
+  page.addEventListener('fullscreenchange',sync);
+  sync();
+  host.append(button);
+  return {
+    show(visible: boolean) {
+      button.hidden = !visible;
+      if (!visible && page.fullscreenElement === host) void page.exitFullscreen().catch(()=>{});
+    },
+    dispose() {
+      button.hidden = true;
+      if (page.fullscreenElement === host) void page.exitFullscreen().catch(()=>{});
+      page.removeEventListener('fullscreenchange',sync);
+      button.remove();
+    },
+  };
+}
+
 /** Native touch pointer capture; all state is polled by the existing fixed-step loop. */
-export function createTouchControls(host: HTMLElement, suspended: () => boolean) {
+export function createTouchControls(host: HTMLElement, suspended: () => boolean, openWheel?: () => void) {
   const page = host.ownerDocument;
   const screen = page.defaultView!;
   const listeners = new AbortController();
@@ -126,6 +172,18 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean)
   const alternate = button('Exit car','exit');
   alternate.hidden = true;
   const action = button('Interact','interact');
+  const loadout = openWheel ? page.createElement('button') : null;
+  if (loadout) {
+    loadout.type = 'button';
+    loadout.className = 'touch-controls__button';
+    loadout.dataset.control = 'loadout';
+    loadout.textContent = 'Loadout';
+    loadout.setAttribute('aria-label','Open weapon wheel');
+    loadout.setAttribute('aria-haspopup','dialog');
+    loadout.hidden = true;
+    loadout.addEventListener('click',()=>{ if (!suspended()) openWheel?.(); },options);
+    buttons.append(loadout);
+  }
   screen.addEventListener('blur',reset,options);
   screen.addEventListener('pagehide',reset,options);
   screen.addEventListener('resize',reset,options);
@@ -133,6 +191,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean)
 
   return {
     reset,
+    showLoadout(visible: boolean) { if (loadout && loadout.hidden === visible) loadout.hidden = !visible; },
     update(nextMode: Mode, label: string, showExit = false) {
       if (nextMode !== mode) {
         reset();

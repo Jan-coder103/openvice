@@ -1,0 +1,165 @@
+import { movementAxes, NEUTRAL_AXES, stickAxes } from '../input/movement.ts';
+import type { Axes, Movement } from '../input/movement.ts';
+import './touch-controls.css';
+
+type Mode = 'walk' | 'drive' | 'other';
+type Command = 'interact' | 'exit';
+type Hold = 'sprint' | 'throttle' | 'brake';
+
+export function createTouchPause(host: HTMLElement, open: () => void) {
+  const button = host.ownerDocument.createElement('button');
+  button.type = 'button';
+  button.className = 'touch-game__pause';
+  button.setAttribute('aria-label','Pause game');
+  button.hidden = true;
+  button.addEventListener('click',open);
+  host.append(button);
+  return {
+    show(visible: boolean) { button.hidden = !visible; },
+    dispose() { button.remove(); },
+  };
+}
+
+/** Native touch pointer capture; all state is polled by the existing fixed-step loop. */
+export function createTouchControls(host: HTMLElement, suspended: () => boolean) {
+  const page = host.ownerDocument;
+  const screen = page.defaultView!;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const layer = page.createElement('section');
+  layer.className = 'touch-controls';
+  layer.setAttribute('aria-label','Touch controls');
+  layer.dataset.mode = 'walk';
+  const stick = page.createElement('div');
+  stick.className = 'touch-controls__stick';
+  stick.setAttribute('role','img');
+  stick.setAttribute('aria-label','Movement stick');
+  const knob = page.createElement('span');
+  knob.className = 'touch-controls__knob';
+  stick.append(knob);
+  const buttons = page.createElement('div');
+  buttons.className = 'touch-controls__actions';
+  layer.append(stick,buttons);
+  host.append(layer);
+
+  let mode: Mode = 'walk';
+  let stickId: number | null = null;
+  let axes: Axes = NEUTRAL_AXES;
+  let anchor = {x:0,y:0,radius:1};
+  let pending: Command | null = null;
+  const held = new Map<number, Hold>();
+  const holdButtons = new Map<Hold,HTMLButtonElement>();
+  const pointerOwned = new Map<number,HTMLElement>();
+
+  function release(id: number) {
+    const target = pointerOwned.get(id);
+    pointerOwned.delete(id);
+    if (stickId === id) {
+      stickId = null;
+      axes = NEUTRAL_AXES;
+      knob.style.transform = '';
+    }
+    const key = held.get(id);
+    held.delete(id);
+    if (key && ![...held.values()].includes(key)) holdButtons.get(key)?.removeAttribute('data-held');
+    if (target?.hasPointerCapture(id)) target.releasePointerCapture(id);
+  }
+  function reset() {
+    pending = null;
+    for (const id of pointerOwned.keys()) release(id);
+  }
+  function available(event: PointerEvent) {
+    return event.pointerType !== 'mouse' && !page.hidden && !suspended();
+  }
+  function own(target: HTMLElement,event: PointerEvent) {
+    event.preventDefault();
+    target.setPointerCapture(event.pointerId);
+    pointerOwned.set(event.pointerId,target);
+  }
+  const motion = (event: PointerEvent) => {
+    if (stickId !== event.pointerId) return;
+    if (suspended()) { reset(); return; }
+    const dx = event.clientX - anchor.x, dy = event.clientY - anchor.y;
+    const clamp = Math.min(1,anchor.radius / (Math.hypot(dx,dy) || 1));
+    knob.style.transform = 'translate(' + dx * clamp + 'px, ' + dy * clamp + 'px)';
+    axes = stickAxes(dx,dy,anchor.radius);
+  };
+  function bindRelease(target: HTMLElement) {
+    target.addEventListener('pointerup', event=>release(event.pointerId), options);
+    target.addEventListener('pointercancel', reset, options);
+    target.addEventListener('lostpointercapture', event=>release(event.pointerId), options);
+  }
+  stick.addEventListener('pointerdown', event=>{
+    if (!available(event) || stickId !== null || mode === 'other') return;
+    const rect = stick.getBoundingClientRect();
+    anchor = {x:rect.left + rect.width/2,y:rect.top + rect.height/2,radius:rect.width*.31};
+    own(stick,event);
+    stickId = event.pointerId;
+    motion(event);
+  },options);
+  stick.addEventListener('pointermove',motion,options);
+  bindRelease(stick);
+  function button(label: string, key: Hold | Command) {
+    const item = page.createElement('button');
+    item.type = 'button';
+    item.className = 'touch-controls__button';
+    item.dataset.control = key;
+    item.textContent = label;
+    const command = key === 'interact' || key === 'exit';
+    item.addEventListener('pointerdown',event=>{
+      if (!available(event)) return;
+      own(item,event);
+      if (command) pending = key;
+      else { held.set(event.pointerId,key); item.dataset.held = 'true'; }
+    },options);
+    if (command) item.addEventListener('click',event=>{
+      if (event.detail === 0 && !suspended()) pending = key;
+    },options);
+    else holdButtons.set(key,item);
+    bindRelease(item);
+    buttons.append(item);
+    return item;
+  }
+  button('Sprint','sprint');
+  button('Gas','throttle');
+  button('Brake / reverse','brake');
+  const alternate = button('Exit car','exit');
+  alternate.hidden = true;
+  const action = button('Interact','interact');
+  screen.addEventListener('blur',reset,options);
+  screen.addEventListener('pagehide',reset,options);
+  screen.addEventListener('resize',reset,options);
+  page.addEventListener('visibilitychange',reset,options);
+
+  return {
+    reset,
+    update(nextMode: Mode, label: string, showExit = false) {
+      if (nextMode !== mode) {
+        reset();
+        mode = nextMode;
+        layer.dataset.mode = mode;
+        stick.setAttribute('aria-label',mode === 'drive' ? 'Steering stick' : 'Movement stick');
+      }
+      if (action.textContent !== label) action.textContent = label;
+      if (alternate.hidden === showExit) alternate.hidden = !showExit;
+    },
+    movement(base: Movement): Movement {
+      if (suspended()) { reset(); return base; }
+      if (mode === 'other') return base;
+      if (stickId === null && held.size === 0) return base;
+      const snapshot = [...held.values()];
+      const digital = movementAxes(base);
+      if (mode === 'drive') return {
+        ...base, moveUp:base.moveUp || snapshot.includes('throttle'), moveDown:base.moveDown || snapshot.includes('brake'),
+        axes: { horizontal:stickId === null ? digital.horizontal : axes.horizontal, forward:digital.forward },
+      };
+      return { ...base, sprint:!!base.sprint || snapshot.includes('sprint'), axes:stickId === null ? digital : axes };
+    },
+    takeCommand(): Command | null {
+      const command = pending;
+      pending = null;
+      return suspended() ? null : command;
+    },
+    dispose() { reset(); listeners.abort(); layer.remove(); },
+  };
+}

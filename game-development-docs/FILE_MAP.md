@@ -151,8 +151,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
 | src/physics/vehicle.ts | Creates planar driving chassis |
+| src/input/movement.ts | Normalizes logical movement axes |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/ui/index.ts | Presents scene lifecycle controls |
+| src/ui/touch-controls.ts | Captures simultaneous touch controls |
+| src/ui/touch-controls.css | Places responsive touch overlays |
 | src/ui/minimap.ts | Projects island and heading |
 | src/ui/quality.ts | Shows graphics quality controls |
 | src/quality/index.ts | Selects adaptive graphics tiers |
@@ -211,6 +214,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/vehicle-entry.spec.mjs | Verifies in-game seat transitions |
 | tests/parking.test.mjs | Verifies clear parking footprints |
 | tests/browser/parking.spec.mjs | Verifies parked vehicle residency |
+| tests/touch-movement.test.mjs | Verifies radial movement input |
 | tests/input.test.mjs | Verifies action keyboard ownership |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
@@ -233,6 +237,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/ambient.test.mjs | Verifies ambient selection rules |
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
 | tests/quality.test.mjs | Verifies quality cadence hysteresis |
+| tests/browser/touch.spec.mjs | Plays touch island interactions |
 | tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |

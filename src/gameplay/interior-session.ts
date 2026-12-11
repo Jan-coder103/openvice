@@ -1,3 +1,4 @@
+import { createTouchControls } from '../ui/touch-controls.ts';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../core/index.ts';
 import { createDebugOverlay } from '../debug/index.ts';
@@ -24,6 +25,7 @@ export async function createInteriorSession(options: {
   quality: QualityMode;
   suspended(): boolean;
   paused(): boolean;
+  touch: boolean;
   onExit(): void;
   onError(error: unknown): void;
   inspect?: (data: object) => void;
@@ -65,6 +67,9 @@ export async function createInteriorSession(options: {
     cleanups.push(player.dispose);
     const input = createKeyboardInput(window, document, undefined, options.suspended);
     cleanups.push(input.dispose);
+    const touch = options.touch ? createTouchControls(host, options.suspended) : null;
+    if (touch) cleanups.push(touch.dispose);
+    const resetInput = () => { input.reset(); touch?.reset(); };
     const label = document.createElement('p');
     label.className = 'interior-location';
     label.textContent = room.name;
@@ -88,7 +93,8 @@ export async function createInteriorSession(options: {
     const clock = createFixedStepClock(() => {
       if (options.suspended()) return false;
       const before = player.getPose().position;
-      const actions = input.getSnapshot();
+      const base = input.getSnapshot();
+      const actions = touch?.movement(base) ?? base;
       player.step(actions);
       physics.step();
       wallet?.step(PHYSICS_STEP_SECONDS);
@@ -96,13 +102,16 @@ export async function createInteriorSession(options: {
       const dx = after.x - before.x, dz = after.z - before.z;
       motion = Math.hypot(dx, dz) > .005 ? actions.sprint ? 'run' : 'walk' : 'idle';
       if (motion !== 'idle') yaw = Math.atan2(dx, dz);
-      if (input.takeInteract() && nearDoor(after, room.exit)) { input.reset(); options.onExit(); }
+      const tap = touch?.takeCommand();
+      if ((input.takeInteract() || tap) && nearDoor(after, room.exit)) { resetInput(); options.onExit(); }
       return true;
     });
     const draw = (time: number, alpha: number) => {
       const pose = player.getPose(alpha);
       if (wallet && walletView) walletView.update(wallet.snapshot());
-      const message = nearDoor(player.getPose().position, room.exit) ? 'E · Exit ' + room.name : '';
+      const nearby = nearDoor(player.getPose().position, room.exit);
+      touch?.update('walk', nearby ? 'Exit ' + room.name : 'Interact');
+      const message = nearby && !touch ? 'E · Exit ' + room.name : '';
       if (!hasRendered || hint.textContent !== message) {
         hint.textContent = message;
         hint.hidden = !message;
@@ -120,7 +129,7 @@ export async function createInteriorSession(options: {
       cancelFrame: id => cancelAnimationFrame(id), render: time => { if (options.paused()) clock.reset(); else draw(time, clock.advance(time).alpha); },
       onError: options.onError });
     cleanups.push(loop.stop);
-    return { backend: scene.backend, resetInput: input.reset, async dispose() { await release(); publish(); } };
+    return { backend: scene.backend, resetInput, async dispose() { await release(); publish(); } };
   } catch (error) {
     await release();
     throw error;

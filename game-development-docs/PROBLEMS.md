@@ -1,8 +1,10 @@
 # Open problems
 
-GitHub Pages playtest hosting: the local root/subpath production builds are verified. Enable GitHub Actions as the repository Pages source and verify the first hosted deployment before treating the default Pages URL as available. F063 release readiness is separate.
+GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
 
-F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Dedicated boat/flight/combat controls and real-device Android timing (walking, driving, and rain) are still required before closing F064. No mobile FPS, Safari or iOS compatibility claim.
+F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Dedicated boat/flight controls, touch aim/fire and real-device Android timing (walking, driving, and rain) are still required before closing F064. No mobile FPS, Safari or iOS compatibility claim.
+
+Playtest follow-up: taxi destinations currently use the reachable paved lanes and fitted cross-street turns of the local traffic graph. Arbitrary multi-junction taxi navigation is not implemented. Route, landing and drivability acceptance on the owner’s hardware still require a playtest.
 
 F074 follow-up: saves are origin- and browser-profile-local, with no cross-device or cross-tab synchronization. Firefox/native WebGPU were not tested for this change. Future unlock systems will need explicit schema support; existing completion IDs and the garage record are already durable.
 

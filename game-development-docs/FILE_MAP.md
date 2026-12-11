@@ -124,7 +124,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/index.ts | Presents opt-in scene diagnostics |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
-| src/rendering/camera.ts | Smooths shared presentation heading |
+| src/rendering/camera.ts | Smooths heading and orbit |
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
@@ -158,7 +158,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/index.ts | Presents scene lifecycle controls |
 | src/ui/touch-controls.ts | Captures simultaneous touch controls |
 | src/ui/touch-controls.css | Places responsive touch overlays |
-| src/ui/minimap.ts | Projects island and heading |
+| src/ui/minimap.ts | Draws local island maps |
 | src/ui/quality.ts | Shows graphics quality controls |
 | src/quality/index.ts | Selects adaptive graphics tiers |
 | src/style.css | Styles main world viewport |
@@ -241,7 +241,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
 | tests/quality.test.mjs | Verifies quality cadence hysteresis |
 | tests/browser/touch.spec.mjs | Plays touch island interactions |
-| tests/browser/minimap.spec.mjs | Verifies minimap walking lifecycle |
+| tests/browser/minimap.spec.mjs | Verifies minimap and orbit |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
@@ -254,7 +254,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/traffic-takeover.spec.mjs | Verifies playable vehicle takeover |
 | tests/wildlife.test.mjs | Checks dry wildlife patrols |
 | tests/browser/wildlife.spec.mjs | Verifies animated shoreline wildlife |
-| tests/browser/taxi.spec.mjs | Verifies playable taxi rides |
+| tests/browser/taxi.spec.mjs | Verifies mapped taxi rides |
 | tests/plane.test.mjs | Verifies arcade plane motion |
 | tests/helicopter.test.mjs | Verifies arcade helicopter motion |
 | tests/browser/aircraft.spec.mjs | Verifies main world flight |

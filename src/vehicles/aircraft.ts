@@ -5,7 +5,7 @@ export interface AircraftState {
 }
 export interface AircraftInput { readonly throttle: number; readonly turn: number; readonly lift: number }
 export interface FlightEnvironment {
-  landingAt(x: number, z: number): number | null;
+  landingAt(x: number, z: number, yaw: number): number | null;
   canMoveTo(x: number, y: number, z: number, yaw: number): boolean;
 }
 export const FLIGHT_CEILING = 24;
@@ -20,10 +20,10 @@ export function stepHelicopter(s: AircraftState, input: AircraftInput, dt: numbe
   const yaw = s.yaw + (s.grounded ? 0 : clamp(input.turn, -1, 1) * 1.3 * dt);
   const speed = approach(s.speed, clamp(input.throttle, -1, 1) * (input.throttle >= 0 ? 15 : 6), 13 * dt);
   const x = s.x + Math.sin(yaw) * speed * dt, z = s.z + Math.cos(yaw) * speed * dt;
-  const floor = env.landingAt(x, z);
+  const floor = env.landingAt(x, z, yaw);
   const y = clamp(s.y + verticalSpeed * dt, floor ?? 4, FLIGHT_CEILING);
   const landed = floor !== null && y <= floor && Math.abs(speed) <= 1 && verticalSpeed < 0;
-  // Do not snap upwards when leaving a pad close to ground or down through a moving landing.
+  // Do not snap upwards when leaving supported ground at low altitude or down through a moving landing.
   if ((floor === null && s.y < 4) || (floor !== null && y <= floor && !landed)) {
     const hoverY = Math.min(FLIGHT_CEILING, s.y + Math.max(0, verticalSpeed) * dt);
     if (!env.canMoveTo(s.x, hoverY, s.z, s.yaw)) return { ...s, speed: 0, verticalSpeed: 0 };

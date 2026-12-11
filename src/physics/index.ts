@@ -40,6 +40,7 @@ export interface PhysicsSimulation {
   isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
+  groundHeightAt(position: { readonly x: number; readonly z: number }): number | null;
   findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
@@ -84,7 +85,16 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     return entry;
   };
   const yawRotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+  const groundHeightAt = (position: { readonly x: number; readonly z: number }): number | null => {
+    assertActive();
+    // Only the island's at-grade support; water, elevated obstacles and
+    // vehicle-only shore rails cannot provide a landing surface.
+    const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
+    return support && support.timeOfImpact >= .12 ? .22 - support.timeOfImpact : null;
+  };
   return {
+    groundHeightAt,
     createImpactProp(definition, position, yaw) {
       assertActive();
       if (![position.x,position.y,position.z,yaw].every(Number.isFinite)) throw new Error('Invalid prop pose.');
@@ -285,10 +295,9 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       assertActive();
       // The playable island's walkable collision datum is y=0. Do not
       // choose an elevated obstacle, a gap in support, or water instead.
-      const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
-        RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
-      if (!support || support.timeOfImpact < .12) return null;
-      const center = { ...position, y: .22 - support.timeOfImpact + half.y + .035 };
+      const support = groundHeightAt(position);
+      if (support === null) return null;
+      const center = { ...position, y: support + half.y + .035 };
       const capsule = new RAPIER.Capsule(half.y - half.x, half.x);
       if (exclude && sweep) {
         const body = entryFor(exclude).body, from = { ...body.translation(), y: center.y };

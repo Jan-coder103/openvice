@@ -30,7 +30,7 @@ test('F027 brake slows the forward car before reverse, and throttle then cancels
   const braking = run(moving, input(0, 1), 30);
   const reversing = run(braking, input(0, 1), 180);
   assert(braking.vz > 0 && braking.vz < 8);
-  assert(reversing.vz <= -3 && reversing.vz >= -8);
+  assert(reversing.vz <= -3 && reversing.vz >= -8.8);
   assert(run(reversing, input(1), 120).vz > 0);
 });
 
@@ -54,4 +54,17 @@ test('F027 collision-resolved velocity is authoritative and invalid time cannot 
   assert(Math.hypot(held.vx, held.vz) < .2);
   assert.equal(stepDriving(state, input(1), Infinity), state);
   assert.equal(stepDriving(state, input(1), -1), state);
+});
+
+test('playtest car tuning adds modest grip and low-speed turning and caps reverse 10% higher', () => {
+  for (const tuning of [{massKg:1150,wheelbase:2.4},{massKg:1700,wheelbase:2.8},{massKg:2050,wheelbase:3.3}]) {
+    const initial = {...initialDrivingState(0), vx: 2, vz: 5, steer: 1};
+    const turning = run(initial, input(0,0,1), 1, undefined, tuning);
+    const oldRate = (5 - (.23 + .0045 * 5 ** 2) * dt) / tuning.wheelbase
+      * Math.tan(.52) / (1 + (5 / 13) ** 2) * (1 - Math.exp(-6 * 1500 / tuning.massKg * dt));
+    assert(turning.yawRate > oldRate * 1.08 && turning.yawRate < oldRate * 1.13);
+    const oldBrake = 5 - (.23 + .0045 * 5 ** 2 + 14700 / tuning.massKg) * dt;
+    assert(run({...initial,vx:0,steer:0}, input(0,1), 1, undefined, tuning).vz < oldBrake);
+    assert.equal(run(initialDrivingState(0), input(0,1), 720, undefined, tuning).vz, -8.8);
+  }
 });

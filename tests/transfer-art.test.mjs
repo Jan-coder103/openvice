@@ -60,3 +60,43 @@ test('F048 applies the pose to real resident bones without drift or NPC changes'
   }
   assert.equal(scene.children.length,0);
 });
+
+test('prone swimming alternates the real rig arms over one crawl cycle and clears on shore', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { setTimeout } = await import('node:timers/promises');
+  const { Group, Vector3 } = await import('three/webgpu');
+  const { createResidentLayer } = await import('../src/rendering/residents.ts');
+  const bytes = await readFile(new URL('../public/models/characters/suburban-resident-a9db9c.glb', import.meta.url));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(new Uint8Array(bytes));
+  const scene = new Group();
+  const layer = createResidentLayer(scene, {getModelUrl: () => 'resident.glb'});
+  try {
+    const player=layer.add('player',true);
+    const npc=layer.add('npc');
+    const land={x:0,z:0,yaw:0,motion:'idle',seconds:0,footY:.25};
+    for(let i=0;i<200 && player.state()==='loading';i++) await setTimeout(5);
+    assert.equal(player.state(),'ready');
+    const group=scene.children[0];
+    const hand=(side)=>group.getObjectByName(side+'Hand').getWorldPosition(new Vector3());
+    const leftArm=group.getObjectByName('LeftArm');
+    const swim=(seconds)=>player.move({...land,swimming:true,seconds});
+    swim(0);
+    assert.ok(hand('Left').z-hand('Right').z > .6);
+    swim(.325);
+    assert.ok(hand('Right').y-hand('Left').y > .35);
+    swim(.65);
+    assert.ok(hand('Right').z-hand('Left').z > .6);
+    const stroke=leftArm.quaternion.clone();
+    for(let i=0;i<5;i++)swim(.65);
+    assert.ok(stroke.angleTo(leftArm.quaternion)<1e-6);
+    player.move({...land,seconds:.65});
+    npc.move({...land,seconds:.65});
+    assert.equal(group.rotation.x,0);
+    assert.ok(scene.children[1].getObjectByName('LeftArm').quaternion.angleTo(leftArm.quaternion)<1e-6);
+  } finally {
+    layer.dispose();
+    globalThis.fetch=originalFetch;
+  }
+  assert.equal(scene.children.length,0);
+});

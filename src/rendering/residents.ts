@@ -160,6 +160,33 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     turn('RightLeg',X,.88*crouch);
   }
 
+  const armAxis = new Vector3(), upperDirection = new Vector3(), foreDirection = new Vector3();
+  const armInverse = new Quaternion();
+  function applySwim(actor:Instance, seconds:number){
+    const bones=actor.transferBones;
+    if(!bones)return;
+    const turn=overlay(actor);
+    const phase=seconds * (2*Math.PI/1.3);
+    turn('Spine1',Y,.10*Math.sin(phase));
+    turn('Neck',X,-.14);
+    for(const side of ['Left','Right'] as const){
+      const sign=side==='Left'?1:-1;
+      const stroke=phase+(side==='Left'?0:Math.PI);
+      const depth=Math.sin(stroke);
+      // The rig's +Y points ahead when prone, while +Z points into the water.
+      // Sweep below the surface on the pull and above it with a bent elbow on recovery.
+      const elbow=stroke+(depth<0?.30-.54*depth:.30);
+      const upper=bones[`${side}Arm`], fore=bones[`${side}ForeArm`];
+      if(!upper||!fore)continue;
+      armAxis.set(sign,0,0);
+      upperDirection.set(sign*.34,Math.cos(stroke),.76*depth).normalize();
+      foreDirection.set(sign*.17,Math.cos(elbow),.76*Math.sin(elbow)).normalize();
+      upper.quaternion.setFromUnitVectors(armAxis,upperDirection);
+      foreDirection.applyQuaternion(armInverse.copy(upper.quaternion).invert());
+      fore.quaternion.setFromUnitVectors(armAxis,foreDirection);
+    }
+  }
+
   function move(actor:Instance,pose:VisualPose){
     actor.pose=pose;
     // Use the same root pose for the rig and its unskinned fallback.
@@ -186,6 +213,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     actor.lastTime=pose.seconds;
     if(reaction)applyReaction(actor,reaction);
     else if(pose.transfer)applyTransfer(actor,pose.transfer);
+    else if(pose.swimming)applySwim(actor,pose.seconds);
     else if(pose.riding){
       const turn=overlay(actor);
       turn('Spine',X,.28); turn('Spine1',X,.18);

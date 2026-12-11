@@ -33,7 +33,7 @@ async function setup(page, start, missingModel) {
   return { errors, status, read, advance };
 }
 
-test('F044 helicopter boards, crosses a streamed tile, returns, lands and releases resources', async ({page}) => {
+test('F044 helicopter boards, crosses a streamed tile and lands and exits away from any helipad', async ({page}) => {
   test.setTimeout(120_000);
   const { errors, status, read, advance } = await setup(page, 'helicopter');
   await expect.poll(async () => { await advance(1); return (await read()).scenery.models['helicopter-9d1986']; }).toBe('ready');
@@ -62,23 +62,25 @@ test('F044 helicopter boards, crosses a streamed tile, returns, lands and releas
   }
   expect(s.world.playerTile.id).not.toBe(homeTile);
   expect(s.streaming.tiles.find(tile => tile.id === s.world.playerTile.id)?.protected).toBe(true);
+  const offPadZ = origin.z + 8;
   for (let i=0; i<48; i++) {
     s = await read();
     const a = s.aircraft[0];
-    const distance = a.z - origin.z;
+    const distance = a.z - offPadZ;
     if (Math.abs(distance) < 1.1 && Math.abs(a.speed) < .8) break;
     const desired = -Math.min(3, Math.max(-3, distance * 1.7));
     const key = desired < -.4 && a.speed > desired ? 'KeyS' : desired > .4 && a.speed < desired ? 'KeyW' : null;
     await advance(5, ...(key ? [key] : []));
   }
   s = await read();
-  expect(Math.abs(s.aircraft[0].z - origin.z)).toBeLessThan(2);
-  await advance(100, 'ShiftLeft');
+  expect(Math.abs(s.aircraft[0].z - offPadZ)).toBeLessThan(2);
+  for (let i=0; i<10 && !(await read()).aircraft[0].grounded; i++) await advance(10, 'ShiftLeft');
   expect((await read()).aircraft[0].grounded).toBe(true);
+  expect(Math.abs((await read()).aircraft[0].z - origin.z)).toBeGreaterThan(5);
   await advance(1, 'KeyE');
   expect((await read()).interaction.mounted).toBeNull();
   expect((await read()).physics.characters).toBe(1);
-  await page.getByRole('button',{name:'Stop scene'}).click();
+  await page.getByRole('button',{name:'Stop scene'}).evaluate(button => button.click());
   await expect(status).toHaveAttribute('data-state','stopped');
   s = await read();
   expect(s.aircraft).toEqual([]);

@@ -42,7 +42,7 @@ import { PLANE, PLANE_ID, PLANE_SCALE, PLANE_APPROACH, PLANE_SPAWN, PLANE_RUNWAY
   RUNWAY_MARKINGS, runwayAt, intersectsRunway } from './world/runway';
 import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
-  HELIPADS, HELIPAD_MARKINGS, intersectsHelipad, helipadAt } from './world/helipad';
+  HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
@@ -111,13 +111,13 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || inspectionStart === 'helicopter' || inspectionStart === 'plane');
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
     id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
-    controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on H to exit',
-    step: (state, input, dt, canMoveTo) => stepHelicopter(state, input, dt, { landingAt: helipadAt, canMoveTo }),
+    controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on clear ground to exit',
+    step: stepHelicopter,
   }, {
     id: PLANE_ID, name: 'plane', definition: PLANE, origin: PLANE_SPAWN, scale: PLANE_SCALE,
     controls: 'W throttle · S slow · Space climb · Shift descend · A/D steer',
     landingHint: 'Line up with RWY, slow down and land to exit',
-    step: (state, input, dt, canMoveTo) => stepPlane(state, input, dt, {
+    step: (state, input, dt, { canMoveTo }) => stepPlane(state, input, dt, {
       runwayYaw: PLANE_RUNWAY.yaw,
       runwayAt(x,z) {
         const height = runwayAt(x,z);
@@ -983,6 +983,7 @@ async function start(): Promise<void> {
       }
       if (flight.active()) {
         const stand = flight.tryExit((spot, body) => flightReady(spot.x, spot.z, .5) && surfaceAt(spot) !== 'water'
+          && !isInsideBuildingSolid(spot, PLAYER_HALF_EXTENTS.x)
           ? physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS, body) : null);
         noSafeExit = !stand;
         if (stand) player = makePlayer(stand);

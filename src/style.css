@@ -57,14 +57,22 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
 .game-diagnostics {
   position: absolute;
   inset: 0.6rem auto auto 0.6rem;
-  z-index: 1;
-  max-width: calc(100% - 2.8rem);
+  z-index: 7;
+  box-sizing: border-box;
+  max-height: calc(100% - 1.2rem);
+  max-width: calc(100% - 1.2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 0.55rem 0.8rem;
   border: 1px solid #6c9895;
   border-radius: 0.45rem;
   color: #eef6ee;
   background: #102e35ee;
   font: 0.8rem/1.5 monospace;
+}
+.touch-game .game-diagnostics {
+  top: max(.6rem, env(safe-area-inset-top));
+  left: max(.6rem, env(safe-area-inset-left));
 }
 .game-diagnostics p { margin: 0 0 0.35rem; white-space: pre-line; }
 .game-diagnostics label { display: block; }

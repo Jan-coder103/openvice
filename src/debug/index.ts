@@ -66,7 +66,11 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     panel.append(label);
     return control;
   };
-  panel.append(summary);
+  const close = page.createElement('button');
+  close.type = 'button';
+  close.className = 'game-diagnostics__close';
+  close.textContent = 'Close diagnostics';
+  panel.append(close, summary);
   const collisions = createToggle('World collision shapes');
   const hitboxes = createToggle('Actor hitboxes');
   const refreshVisibility = (): void => changeVisibility({
@@ -82,6 +86,7 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
       summary.textContent = 'Waiting for frame samples…';
     }
     refreshVisibility();
+    if (panel.hidden && panel.contains(page.activeElement)) button.focus();
   };
   const keydown = (event: KeyboardEvent): void => {
     if (event.key !== 'F3' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
@@ -93,10 +98,21 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
   const controls = page.querySelector('.scene-controls');
   (controls ?? host).append(button);
   button.addEventListener('click', toggle);
+  close.addEventListener('click', toggle);
   panel.addEventListener('change', refreshVisibility);
   target?.addEventListener('keydown', keydown, true);
   return {
     active: () => !panel.hidden,
+    mountTouchLauncher(): void {
+      button.classList.add('game-debug-launcher');
+      button.textContent = 'Debug';
+      button.setAttribute('aria-label', 'Diagnostics (F3)');
+      host.append(button);
+    },
+    addOption(label: string, onChange: (enabled: boolean) => void): void {
+      const field = createToggle(label);
+      field.addEventListener('change', () => onChange(field.checked));
+    },
     update(time: number, readMetrics: () => DebugMetrics): void {
       if (panel.hidden) return;
       const frame = meter(time);
@@ -112,6 +128,7 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     dispose(): void {
       target?.removeEventListener('keydown', keydown, true);
       button.removeEventListener('click', toggle);
+      close.removeEventListener('click', toggle);
       panel.removeEventListener('change', refreshVisibility);
       changeVisibility({ collisions: false, hitboxes: false });
       button.remove();

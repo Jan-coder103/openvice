@@ -56,6 +56,8 @@ import { initializePhysicsDependency, createPhysicsSimulation } from './physics/
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
+import './debug/zoom.css';
+import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './debug/zoom.ts';
 import { createDebugOverlay } from './debug/index';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
@@ -801,6 +803,9 @@ async function start(): Promise<void> {
       return ground?pointerHeading(point,ground):null;
     };
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
+    if (touchLayout && query.get('debug') === '1') debug.mountTouchLauncher();
+    const cameraZoom = !overview && profileMode !== 'benchmark' ? createCameraZoomControls(host) : null;
+    if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
     vehicleHint.setAttribute('role', 'status');
@@ -1748,13 +1753,25 @@ async function start(): Promise<void> {
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
       }
     };
+    const fits = (value: ReturnType<typeof relevance>) =>
+      value.wanted.length <= tileBudget && value.retained.length <= tileBudget && value.protected.length <= tileBudget;
+    const sampleZoom = (percent: number) => {
+      scene.setCameraZoom(percent);
+      const bounds = scene.getGroundViewBounds();
+      return { bounds, plan: relevance(bounds) };
+    };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
       const target = getPlayerPose(timing.alpha).position;
       scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : target, cameraHeading.getYaw(timing.alpha));
       updateBoat();
-      const bounds = scene.getGroundViewBounds();
+      const requestedZoom = cameraZoom?.percent() ?? DEFAULT_CAMERA_ZOOM;
+      scene.setCameraZoom(requestedZoom);
+      const wide = requestedZoom < DEFAULT_CAMERA_ZOOM
+        ? fitDebugZoom(requestedZoom, sampleZoom, sample => fits(sample.plan)) : null;
+      if (wide) cameraZoom?.limit(wide.percent);
+      const bounds = wide?.value.bounds ?? scene.getGroundViewBounds();
       flight.update(target, bounds, flightReady);
       updateProps(bounds);
       for(const id of adopted.keys()){
@@ -1768,7 +1785,14 @@ async function start(): Promise<void> {
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
-      streaming.update(relevance(bounds));
+      let plan = relevance(bounds);
+      // Actor interest can change the protected set between planning and update.
+      if (wide && !fits(plan)) {
+        const adjusted = fitDebugZoom(wide.percent, sampleZoom, sample => fits(sample.plan));
+        cameraZoom?.limit(adjusted.percent);
+        plan = adjusted.value.plan;
+      }
+      streaming.update(plan);
     };
     let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({
@@ -1831,6 +1855,7 @@ async function start(): Promise<void> {
         document.removeEventListener('visibilitychange', resetQuality);
         qualityView?.dispose();
         profiler?.dispose();
+        cameraZoom?.dispose();
         debug.dispose();
         healthView?.dispose();
         walletView?.dispose();

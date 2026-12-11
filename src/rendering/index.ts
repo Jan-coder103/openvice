@@ -167,6 +167,7 @@ export interface MainScene {
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
+  setCameraZoom(percent: number): void;
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
@@ -658,6 +659,13 @@ export async function createMainScene(
         return sample?.phase;
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
+      setCameraZoom(percent) {
+        if (!Number.isFinite(percent) || percent < 70 || percent > 160) throw new Error('Invalid diagnostic zoom.');
+        if (camera.zoom !== percent / 100) {
+          camera.zoom = percent / 100;
+          camera.updateProjectionMatrix();
+        }
+      },
       shadowsEnabled: () => Boolean(shadows) && renderer.shadowMap.enabled,
       getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
         ? shadowCasterBounds(view, sample?.direction ?? lighting.direction) : null,
@@ -846,7 +854,7 @@ export async function createMainScene(
           elevationDegrees: Math.asin(sample.direction.y) * 180 / Math.PI,
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
-        camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
+        camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };
   } catch (error: unknown) { await dispose(); throw error; }

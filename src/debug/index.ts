@@ -1,3 +1,5 @@
+import { frameSummary } from '../profiling/trace.ts';
+
 export interface DebugVisibility {
   readonly collisions: boolean;
   readonly hitboxes: boolean;
@@ -78,11 +80,15 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     hitboxes: !panel.hidden && hitboxes.checked,
   });
   let meter = createFrameMeter();
+  const recent: number[] = [];
+  let previous: number | undefined;
   const toggle = (): void => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
     if (!panel.hidden) {
       meter = createFrameMeter();
+      recent.length = 0;
+      previous = undefined;
       summary.textContent = 'Waiting for frame samples…';
     }
     refreshVisibility();
@@ -116,14 +122,22 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     addPanelContent: (element: HTMLElement) => { panel.append(element); },
     update(time: number, readMetrics: () => DebugMetrics): void {
       if (panel.hidden) return;
+      if (previous !== undefined && Number.isFinite(time) && time > previous) {
+        recent.push(time - previous);
+        if (recent.length > 240) recent.shift();
+      }
+      previous = time;
       const frame = meter(time);
       if (!frame) return;
       const current = readMetrics();
+      const quantiles = frameSummary(recent);
       summary.textContent = [
         `${frame.fps.toFixed(1)} FPS · ${frame.frameMs.toFixed(1)} ms/frame`,
+        `Last ${quantiles.samples} intervals: P95 ${quantiles.p95} ms · P99 ${quantiles.p99} ms · max ${quantiles.max} ms`,
+        `Over 16.7 ms: ${quantiles.over16_7ms} · over 33.3 ms: ${quantiles.over33_3ms}`,
         `${current.triangles} triangles · ${current.drawCalls} draw calls`,
         `${current.activeTiles} active tiles · ${current.pendingLoads} pending loads · ${current.actors} actors`,
-        `${current.physicsMs.toFixed(2)} ms physics · ${current.quality} quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
+        `${current.physicsMs.toFixed(2)} ms simulation · ${current.quality} quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
       ].join('\n');
     },
     dispose(): void {

@@ -255,3 +255,7 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
   font-size: .85rem;
   pointer-events: none;
 }
+
+.performance-diagnostics { margin-top: .5rem; border-top: 1px solid #6c9895; padding-top: .45rem; }
+.performance-diagnostics button { margin: 0 .2rem .35rem 0; }
+.performance-diagnostics .performance-spikes { overflow: auto; max-height: 7rem; margin: .25rem 0; padding-inline-start: 1.55rem; }

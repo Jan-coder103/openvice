@@ -1,3 +1,4 @@
+import type { ModelTracer } from '../profiling/trace.ts';
 import { CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
@@ -51,7 +52,7 @@ export const emptyVegetationSnapshot: VegetationSnapshot = {
 };
 
 /** The three registered static variants own shared primitives; each tile owns only batches. */
-export function createVegetationLayer(parent: Object3D, registry: AssetRegistry) {
+export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined) {
   type Model = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Tile = {
     group: Group;
@@ -137,13 +138,22 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       try {
         if (registry.getModel(id).category !== 'vegetation') throw new Error('Invalid vegetation category.');
         const url = registry.getModelUrl(id);
-        const [{ GLTFLoader }, response] = await Promise.all([
-          import('three/addons/loaders/GLTFLoader.js'), fetch(url, { signal: requests.signal }),
+        const report = trace?.();
+        const download = report?.span();
+        const [{ GLTFLoader }, bytes] = await Promise.all([
+          import('three/addons/loaders/GLTFLoader.js'),
+          fetch(url, { signal: requests.signal }).then(async response => {
+            if (!response.ok) throw new Error(`Vegetation request failed: HTTP ${response.status}.`);
+            const bytes = await response.arrayBuffer();
+            if (download) report?.event('vegetation-download', id, download);
+            return bytes;
+          }),
         ]);
-        if (!response.ok) throw new Error(`Vegetation request failed: HTTP ${response.status}.`);
-        const bytes = await response.arrayBuffer();
         if (requests.signal.aborted) return;
+        const decode = report?.span();
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
+        if (decode) report?.event('vegetation-decode', id, decode);
+        const install = report?.span();
         const source = staticParts(scene);
         if (requests.signal.aborted) { disposeParts(source); return; }
         const parts = combineParts(source);
@@ -151,6 +161,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
         model.parts = parts;
         for (const tile of tiles) attach(tile, id, parts);
         model.state = 'ready';
+        if (install) report?.event('vegetation-install', id, install);
       } catch {
         // Missing or malformed art leaves the solid-trunk visual in place.
         // Do not retry on every streamed tile or stop the scene.
@@ -173,7 +184,12 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       tiles.add(tile);
       for (const id of tile.sites.keys()) {
         const { parts } = load(id);
-        if (parts) attach(tile, id, parts);
+        if (parts) {
+          const report = trace?.();
+          const install = report?.span();
+          attach(tile, id, parts);
+          if (install) report?.event('vegetation-install', id, install);
+        }
         else showFallback(tile, id);
       }
       return { dispose() { if (tiles.delete(tile)) remove(tile); } };

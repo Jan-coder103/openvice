@@ -122,6 +122,13 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/building-art.ts | Emits original exterior geometry |
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/debug/index.ts | Presents opt-in scene diagnostics |
+| src/debug/chunks.ts | Draws live chunk overview |
+| src/debug/chunks.css | Styles chunk diagnostic map |
+| src/debug/zoom.ts | Controls optional camera zoom |
+| src/debug/zoom.css | Styles camera zoom controls |
+| src/debug/performance.ts | Presents performance recording controls |
+| src/profiling/trace.ts | Records bounded performance timelines |
+| src/rendering/gpu-timing.ts | Samples supported GPU passes |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/camera.ts | Smooths heading and orbit |
@@ -245,6 +252,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
+| tests/debug-zoom.test.mjs | Verifies bounded zoom fallback |
+| tests/debug-chunks.test.mjs | Verifies chunk map projection |
+| tests/performance-trace.test.mjs | Verifies bounded trace recording |
+| tests/browser/debug-zoom.spec.mjs | Verifies playable zoom calibration |
+| tests/browser/debug-chunks.spec.mjs | Verifies read-only chunk controls |
+| tests/browser/performance-trace.spec.mjs | Verifies live performance recording |
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |

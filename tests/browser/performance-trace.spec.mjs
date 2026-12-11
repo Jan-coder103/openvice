@@ -1,0 +1,71 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+async function openGame(page, params) {
+  await page.goto('/?' + params);
+  const scene = page.locator('#scene-status');
+  await expect(scene).toHaveAttribute('data-state', /^(running|failed)$/);
+  if (await scene.getAttribute('data-state') === 'failed') {
+    test.skip(!await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))),
+      'No usable WebGL 2 context on this host.');
+  }
+  await expect(scene).toHaveAttribute('data-state', 'running');
+}
+
+async function stopAndExport(page) {
+  await page.getByRole('button', { name: 'Stop performance recording' }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export performance trace' }).click();
+  const download = await pending;
+  return JSON.parse(await readFile(await download.path(), 'utf8'));
+}
+
+test('F3 records real frame intervals and subsystem CPU times while the menu is closed', async ({ page }) => {
+  await openGame(page, 'backend=webgl2&quality=low');
+  const panel = page.getByRole('complementary', { name: 'Game diagnostics' });
+  await page.keyboard.press('F3');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(/P95.*P99.*max/);
+  await page.getByRole('button', { name: 'Record performance (30 s)' }).click();
+  await page.keyboard.press('F3');
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => new Promise(resolve => {
+    let count = 0;
+    const frame = () => ++count < 12 ? requestAnimationFrame(frame) : resolve();
+    requestAnimationFrame(frame);
+  }));
+  await page.keyboard.press('F3');
+  const report = await stopAndExport(page);
+  expect(report.backend).toBe('webgl2');
+  expect(report.initialRenderSettings.cssWidth).toBeGreaterThan(0);
+  expect(report.initialRenderSettings.pixelRatio).toBeGreaterThan(0);
+  expect(report.initialRenderSettings.zoomPercent).toBe(100);
+  expect(report.gpuTiming.status).toBe('unavailable');
+  expect(report.frames.length).toBeGreaterThan(10);
+  expect(report.intervalsMs.p99).toBeGreaterThan(0);
+  expect(report.frames.some(frame => frame.cpuMs.physics >= 0)).toBe(true);
+  for (const name of ['simulation', 'light-update', 'streaming', 'render-submission'])
+    expect(report.frames.some(frame => frame.cpuMs[name] >= 0)).toBe(true);
+  expect(report.frames.some(frame => frame.triangles > 0 && frame.drawCalls > 0)).toBe(true);
+  expect(report.frames.every(frame => frame.gpuMs === null)).toBe(true);
+  await expect(panel.getByRole('list', { name: 'Slowest frame intervals' })).toContainText('ms at');
+});
+
+test('startup trace records actual chunk activation and model fetch, decode and install', async ({ page }) => {
+  const built = page.waitForResponse(response => response.ok() && response.url().includes('/models/buildings/') && response.url().endsWith('.glb'));
+  const grown = page.waitForResponse(response => response.ok() && response.url().includes('/models/vegetation/') && response.url().endsWith('.glb'));
+  await openGame(page, 'backend=webgl2&inspect=1&start=quay&trace=1&quality=balanced');
+  await Promise.all([built, grown]);
+  await expect.poll(() => page.locator('#scene-diagnostics').evaluate(element => {
+    const data = JSON.parse(element.textContent);
+    return Object.values(data.vegetation.models).includes('ready') && Object.values(data.scenery.models).includes('ready');
+  })).toBe(true);
+  await page.keyboard.press('F3');
+  const report = await stopAndExport(page);
+  for (const kind of ['chunk-mesh', 'chunk-activate', 'building-download', 'building-decode', 'building-install',
+    'vegetation-download', 'vegetation-decode', 'vegetation-install']) {
+    expect(report.events.some(event => event.kind === kind && event.durationMs >= 0), kind).toBe(true);
+  }
+  expect(report.events.find(event => event.kind === 'chunk-activate').startMs)
+    .toBeLessThan(report.frames[0].startMs);
+});

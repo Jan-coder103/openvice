@@ -1,3 +1,6 @@
+import { createPerformanceTrace } from './profiling/trace.ts';
+import type { PerformanceTrace } from './profiling/trace.ts';
+import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
 import { version as gameVersion } from '../package.json';
@@ -56,7 +59,11 @@ import { initializePhysicsDependency, createPhysicsSimulation } from './physics/
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
+import './debug/zoom.css';
+import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './debug/zoom.ts';
 import { createDebugOverlay } from './debug/index';
+import { createChunkOverview } from './debug/chunks';
+import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
@@ -355,7 +362,9 @@ async function start(): Promise<void> {
     const resumePlace = !returnPoint ? progress.place : null;
     const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
     const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
+    let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
+      trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
@@ -370,6 +379,11 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...(garage ? { landmarkBoxes: WORKSHOP_BOXES } : {}),
     });
+    if (!overview && profileMode !== 'benchmark') {
+      performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable);
+      // Opt-in from startup to include the first terrain and model requests.
+      if (query.get('trace') === '1') performanceTrace.start();
+    }
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
     type DriveSite = Pick<ParkingSite,'id'|'definition'|'pose'|'scale'>;
@@ -590,8 +604,10 @@ async function start(): Promise<void> {
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
       load: tile => {
+        const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true);
+        if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled
           ? plannedPlants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2))
@@ -599,6 +615,7 @@ async function start(): Promise<void> {
         const trunks = plants?.flatMap(getPlantTrunks) ?? [];
         return {
           activate() {
+            const activationSpan = performanceTrace?.span();
             const activeSites = carSites.filter(site => !garage?.suppresses(site.id));
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider, false, trunks) : null;
             let vehicleBarrier: ReturnType<typeof physics.createStaticTriangleMesh> | null = null;
@@ -636,8 +653,10 @@ async function start(): Promise<void> {
             }
             treeColliderCount += body ? trunks.length : 0;
             let removed = false;
+            if (activationSpan) performanceTrace?.event('chunk-activate', tile.id, activationSpan);
             return { dispose() {
               if (removed) return;
+              const unloadSpan = performanceTrace?.span();
               removed = true;
               for (const { id } of carSites) {
                 if (parked.get(id)?.tryRelease() === false) throw new Error('An occupied car cannot unload.');
@@ -652,6 +671,7 @@ async function start(): Promise<void> {
                 if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
                 if (body) { physics.removeBody(body); treeColliderCount -= trunks.length; }
               } finally { visual.dispose(); }
+              if (unloadSpan) performanceTrace?.event('chunk-unload', tile.id, unloadSpan);
             } };
           },
           dispose() { /* Detached mesh data is collected after tile release. */ },
@@ -801,6 +821,13 @@ async function start(): Promise<void> {
       return ground?pointerHeading(point,ground):null;
     };
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
+    if (touchLayout && query.get('debug') === '1') debug.mountTouchLauncher();
+    const cameraZoom = !overview && profileMode !== 'benchmark' ? createCameraZoomControls(host) : null;
+    if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
+    const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, ISLAND_TILE_SIZE, minimapImage) : null;
+    if (chunks) debug.addPanelContent(chunks.element);
+    const performancePanel = performanceTrace ? createPerformancePanel(host.ownerDocument, performanceTrace) : undefined;
+    if (performancePanel) debug.addPanelContent(performancePanel.panel);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
     vehicleHint.setAttribute('role', 'status');
@@ -1270,6 +1297,7 @@ async function start(): Promise<void> {
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
+      if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
@@ -1312,7 +1340,9 @@ async function start(): Promise<void> {
       } else if (!mounted && !taxiPose()) player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
+      const physicsStart = performanceTrace?.active() ? performance.now() : undefined;
       physics.step();
+      if (physicsStart !== undefined) performanceTrace?.cpu('physics', physicsStart);
       const stepped = physics.getSnapshot().steps;
       if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
         audio.play('carDoorClosing', .4);
@@ -1748,13 +1778,25 @@ async function start(): Promise<void> {
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
       }
     };
+    const fits = (value: ReturnType<typeof relevance>) =>
+      value.wanted.length <= tileBudget && value.retained.length <= tileBudget && value.protected.length <= tileBudget;
+    const sampleZoom = (percent: number) => {
+      scene.setCameraZoom(percent);
+      const bounds = scene.getGroundViewBounds();
+      return { bounds, plan: relevance(bounds) };
+    };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
       const target = getPlayerPose(timing.alpha).position;
       scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : target, cameraHeading.getYaw(timing.alpha));
       updateBoat();
-      const bounds = scene.getGroundViewBounds();
+      const requestedZoom = cameraZoom?.percent() ?? DEFAULT_CAMERA_ZOOM;
+      scene.setCameraZoom(requestedZoom);
+      const wide = requestedZoom < DEFAULT_CAMERA_ZOOM
+        ? fitDebugZoom(requestedZoom, sampleZoom, sample => fits(sample.plan)) : null;
+      if (wide) cameraZoom?.limit(wide.percent);
+      const bounds = wide?.value.bounds ?? scene.getGroundViewBounds();
       flight.update(target, bounds, flightReady);
       updateProps(bounds);
       for(const id of adopted.keys()){
@@ -1768,17 +1810,29 @@ async function start(): Promise<void> {
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
-      streaming.update(relevance(bounds));
+      let plan = relevance(bounds);
+      // Actor interest can change the protected set between planning and update.
+      if (wide && !fits(plan)) {
+        const adjusted = fitDebugZoom(wide.percent, sampleZoom, sample => fits(sample.plan));
+        cameraZoom?.limit(adjusted.percent);
+        plan = adjusted.value.plan;
+      }
+      streaming.update(plan);
     };
     let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
-        if (paused) { clock.reset(); previousFrame = undefined; return; }
+        if (paused) { clock.reset(); previousFrame = undefined; performanceTrace?.gap(); return; }
+        const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
+        if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
+        visibleTrace?.beginFrame(time, quality.getTier());
         if (previousFrame !== undefined) lightTime += time - previousFrame;
         previousFrame = time;
+        const lightStart = visibleTrace ? performance.now() : undefined;
         const lightPhase = scene.updateDayNight(lightTime);
+        if (lightStart !== undefined) visibleTrace?.cpu('light-update', lightStart);
         minimap?.setPhase(lightPhase);
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
@@ -1787,24 +1841,32 @@ async function start(): Promise<void> {
           if (next) applyQuality(next);
         }
         profiler?.startFrame();
-        let physicsMs = 0;
+        const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
+        timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
+        if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
+        const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
+        const streamingStart = visibleTrace ? performance.now() : undefined;
         if (profiler?.isRecording()) {
-          const sampled = debugActive ? performance.now() : undefined;
-          timing = profiler.measure('simulation', () => clock.advance(time));
-          if (sampled !== undefined) physicsMs = performance.now() - sampled;
           profiler.measure('streaming', prepareView);
+          if (streamingStart !== undefined) visibleTrace?.cpu('streaming', streamingStart);
           profiler.measure('render', () => renderFrame(time));
         } else {
-          const sampled = debugActive ? performance.now() : undefined;
-          timing = clock.advance(time);
-          if (sampled !== undefined) physicsMs = performance.now() - sampled;
           prepareView();
+          if (streamingStart !== undefined) visibleTrace?.cpu('streaming', streamingStart);
           renderFrame(time);
         }
         profiler?.endFrame();
+        if (visibleTrace) {
+          const counts = scene.getRenderCounts();
+          const { triangles, drawCalls, ...settings } = counts;
+          visibleTrace.captureSettings(settings);
+          visibleTrace.endFrame(triangles, drawCalls, quality.getTier());
+          if (!visibleTrace.active()) performancePanel?.update();
+        }
         if (debugActive) debug.update(time, () => {
           const rendering = scene.getSnapshot();
           const tiles = streaming.getSnapshot();
+          if (chunks?.enabled()) chunks.update(getPlayerPose(timing.alpha).position, scene.getGroundViewBounds(), tiles.tiles);
           return { backend: rendering.backend, triangles: rendering.triangles, drawCalls: rendering.drawCalls,
             activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters + 1,
             physicsMs, quality: qualityLabel(rendering.qualityTier) };
@@ -1831,6 +1893,9 @@ async function start(): Promise<void> {
         document.removeEventListener('visibilitychange', resetQuality);
         qualityView?.dispose();
         profiler?.dispose();
+        cameraZoom?.dispose();
+        chunks?.dispose();
+        performanceTrace?.stop();
         debug.dispose();
         healthView?.dispose();
         walletView?.dispose();

@@ -1,3 +1,5 @@
+import { frameSummary } from '../profiling/trace.ts';
+
 export interface DebugVisibility {
   readonly collisions: boolean;
   readonly hitboxes: boolean;
@@ -66,7 +68,11 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     panel.append(label);
     return control;
   };
-  panel.append(summary);
+  const close = page.createElement('button');
+  close.type = 'button';
+  close.className = 'game-diagnostics__close';
+  close.textContent = 'Close diagnostics';
+  panel.append(close, summary);
   const collisions = createToggle('World collision shapes');
   const hitboxes = createToggle('Actor hitboxes');
   const refreshVisibility = (): void => changeVisibility({
@@ -74,14 +80,19 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
     hitboxes: !panel.hidden && hitboxes.checked,
   });
   let meter = createFrameMeter();
+  const recent: number[] = [];
+  let previous: number | undefined;
   const toggle = (): void => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
     if (!panel.hidden) {
       meter = createFrameMeter();
+      recent.length = 0;
+      previous = undefined;
       summary.textContent = 'Waiting for frame samples…';
     }
     refreshVisibility();
+    if (panel.hidden && panel.contains(page.activeElement)) button.focus();
   };
   const keydown = (event: KeyboardEvent): void => {
     if (event.key !== 'F3' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
@@ -93,25 +104,46 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
   const controls = page.querySelector('.scene-controls');
   (controls ?? host).append(button);
   button.addEventListener('click', toggle);
+  close.addEventListener('click', toggle);
   panel.addEventListener('change', refreshVisibility);
   target?.addEventListener('keydown', keydown, true);
   return {
     active: () => !panel.hidden,
+    mountTouchLauncher(): void {
+      button.classList.add('game-debug-launcher');
+      button.textContent = 'Debug';
+      button.setAttribute('aria-label', 'Diagnostics (F3)');
+      host.append(button);
+    },
+    addOption(label: string, onChange: (enabled: boolean) => void): void {
+      const field = createToggle(label);
+      field.addEventListener('change', () => onChange(field.checked));
+    },
+    addPanelContent: (element: HTMLElement) => { panel.append(element); },
     update(time: number, readMetrics: () => DebugMetrics): void {
       if (panel.hidden) return;
+      if (previous !== undefined && Number.isFinite(time) && time > previous) {
+        recent.push(time - previous);
+        if (recent.length > 240) recent.shift();
+      }
+      previous = time;
       const frame = meter(time);
       if (!frame) return;
       const current = readMetrics();
+      const quantiles = frameSummary(recent);
       summary.textContent = [
         `${frame.fps.toFixed(1)} FPS · ${frame.frameMs.toFixed(1)} ms/frame`,
+        `Last ${quantiles.samples} intervals: P95 ${quantiles.p95} ms · P99 ${quantiles.p99} ms · max ${quantiles.max} ms`,
+        `Over 16.7 ms: ${quantiles.over16_7ms} · over 33.3 ms: ${quantiles.over33_3ms}`,
         `${current.triangles} triangles · ${current.drawCalls} draw calls`,
         `${current.activeTiles} active tiles · ${current.pendingLoads} pending loads · ${current.actors} actors`,
-        `${current.physicsMs.toFixed(2)} ms physics · ${current.quality} quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
+        `${current.physicsMs.toFixed(2)} ms simulation · ${current.quality} quality · ${current.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2'}`,
       ].join('\n');
     },
     dispose(): void {
       target?.removeEventListener('keydown', keydown, true);
       button.removeEventListener('click', toggle);
+      close.removeEventListener('click', toggle);
       panel.removeEventListener('change', refreshVisibility);
       changeVisibility({ collisions: false, hitboxes: false });
       button.remove();

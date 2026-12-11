@@ -1,5 +1,7 @@
 # Open problems
 
+D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires a supported, recognized hardware WebGPU adapter. Software, masked and unclassified adapters are not queried; missing samples are not zero.
+
 GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
 
 F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Dedicated boat/flight controls, touch aim/fire and real-device Android timing (walking, driving, and rain) are still required before closing F064. No mobile FPS, Safari or iOS compatibility claim.

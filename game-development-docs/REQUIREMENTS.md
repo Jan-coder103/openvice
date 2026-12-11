@@ -26,7 +26,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R020 | N14 | Later texture/material upgrades on initial models | F004, F040, F068 |
 | R021 | N15 | Adaptive FPS safety net removes optional small details such as grass/trash | F022 |
 | R022 | N15 | At high speeds defer small details; lazy loading when slow/stopped | F023 |
-| R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional profiler and extra metrics | F012, F013 |
+| R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional camera calibration, chunk overview and performance trace | F012, F013 |
 | R024 | N17 | Develop in main game world; avoid endless test worlds | AGENTS.md, F003 |
 | R025 | N18 | Phased development plan, short progress log, unresolved problems log | Operational documents |
 | R026 | N18 | File overview with four-word descriptions for efficient agent navigation | FILE_MAP.md |

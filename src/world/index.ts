@@ -252,7 +252,7 @@ export function createTileStreamer(context: WorldContext, options: TileStreaming
     },
     async waitForLoads(): Promise<void> { await Promise.all([...tasks]); },
     getSnapshot() {
-      const tiles = [...entries.values()].map(entry => ({ id: entry.tile.id, state: entry.state,
+      const tiles = [...entries.values()].map(entry => ({ id: entry.tile.id, state: entry.state, coordinates: entry.tile.coordinates,
         protected: protectedIds.has(entry.tile.id), ready: Boolean(entry.resource) })).sort((a, b) => a.id.localeCompare(b.id));
       return { disposed, resident: resident(), pendingLoads: tasks.size, loaded, unloaded, cancelled, peakResident,
         requested: tiles.filter(tile => tile.state === 'requested').length,

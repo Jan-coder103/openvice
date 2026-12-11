@@ -218,7 +218,11 @@ At most 64 cells are resident, four preparations run concurrently, and each fram
 
 ## Diagnostics and benchmarking (F012/F013)
 
-Press **F3** or click **Diagnostics (F3)** in **Developer tools** if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them.
+Press **F3** or click **Diagnostics (F3)** in **Developer tools** if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them. On a touch device, open `/?debug=1` and tap **Debug**; this does not enable the reduced-activity inspection scene.
+
+- **Camera zoom controls** adds ▲/▼ and a percentage to the normal outdoor HUD when F3 is closed. **100%** is the unchanged default; the control adjusts the real view in five-point steps. A too-wide view backs off before exceeding the terrain budget. Record your preferred value walking and driving on each device. Unchecking the control or restarting the outdoor session restores 100%.
+- **Chunk overview** shows a north-up map of the player, real camera bounds and current chunk states, with dashed outlines for collision protection. Tap **Fit island** to see much farther without changing the game camera or which chunks load.
+- **Record performance (30 s)** captures ordinary play, including with F3 closed. Reopen F3, stop if needed, and **Export performance trace**. The report lists slow frames next to chunk activity, CPU timings and model download/decode/install events. Use `/?debug=1&trace=1` to capture terrain and model work from scene start. The capture is local; it does not upload data.
 
 - `/?profile=1` opens the manual profiler. Start recording, move around, and stop to download JSON.
 - `/?profile=benchmark` warms up and walks a fixed four-leg route in the main world. The result appears automatically.
@@ -227,6 +231,8 @@ Press **F3** or click **Diagnostics (F3)** in **Developer tools** if the browser
 For an integrated-GPU baseline, run both benchmark URLs in Firefox and Chrome at the same viewport and zoom. Keep the tab visible and keep diagnostics closed. Use **Hardware / OS notes** to record the laptop model, CPU, GPU and OS. Save all four reports locally, including blocked/unavailable backend outcomes. A report that selected WebGL 2 automatically is not a native WebGPU result. Software-rendered reports are smoke evidence only.
 
 The JSON records the requested and actual backend, WebGPU availability, available renderer information, CSS size and drawing buffer, frame-time percentiles, counts of frames over the 60/30 FPS budgets, and CPU work for streaming, simulation and render submission. Render submission is not GPU execution time. Nothing uploads these reports automatically.
+
+For a stutter comparison, drive the same route at the same camera zoom and graphics preset on both devices, once with an empty browser cache and once with a warm cache. Note the backend, viewport, weather and light phase. Keep overlays closed during capture so their update work does not bias the comparison. CPU sections may overlap and must not be added together. Shadow and main GPU pass timings are sparse and require recognized hardware WebGPU with timestamp support. The trace reports unsupported, software and unclassified adapters as unavailable, not zero.
 
 The current owner baseline uses Firefox auto and forced-WebGL 2 reports; Chrome comparison is deferred by the owner (D-045/P-002). See PROGRESS.md for measured values and the renderer-string limitation.
 

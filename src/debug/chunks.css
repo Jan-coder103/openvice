@@ -1,0 +1,49 @@
+.chunk-debug__map {
+  display: block;
+  width: min(27rem, 76vw);
+  height: min(17rem, 39dvh);
+  background: #153543;
+  border-radius: .25rem;
+}
+.chunk-debug__map defs path { stroke: #b8d2dc66; fill: none; }
+.chunk-debug__tile {
+  fill: var(--color);
+  fill-opacity: .55;
+  stroke: #102e35;
+  vector-effect: non-scaling-stroke;
+}
+.chunk-debug__tile[data-state="requested"], .chunk-debug__legend [data-key="requested"] { --color: #c591fa; }
+.chunk-debug__tile[data-state="loading"], .chunk-debug__legend [data-key="loading"] { --color: #ffb456; }
+.chunk-debug__tile[data-state="active"], .chunk-debug__legend [data-key="active"] { --color: #53d59a; }
+.chunk-debug__tile[data-state="inactive"], .chunk-debug__legend [data-key="inactive"] { --color: #5da8e4; }
+.chunk-debug__tile[data-protected="true"] { stroke: #fff3a7; stroke-width: 2; stroke-dasharray: 3 2; }
+.chunk-debug__camera { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.chunk-debug__player { fill: #ff6687; stroke: #38172a; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.chunk-debug__tools { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-block: .3rem; }
+.chunk-debug__tools button[aria-pressed="true"] { border-color: #ffce9d; }
+.chunk-debug__legend {
+  display: flex;
+  max-width: min(27rem, 76vw);
+  flex-wrap: wrap;
+  gap: .13rem .55rem;
+  list-style: none;
+  padding: 0;
+  margin: .28rem 0 0;
+  font-size: .73rem;
+}
+.chunk-debug__legend li::before {
+  content: '';
+  display: inline-block;
+  box-sizing: border-box;
+  width: .62rem;
+  height: .62rem;
+  margin-inline-end: .25rem;
+  background: var(--color, transparent);
+}
+.chunk-debug__legend [data-key="protected"]::before { border: 1px dashed #fff3a7; }
+.chunk-debug__legend [data-key="camera"]::before { border: 1px solid #fff; }
+.chunk-debug__legend [data-key="player"]::before { border-radius: 50%; background: #ff6687; }
+.touch-game .game-diagnostics:has(.chunk-debug) {
+  max-width: calc(100% - 5.2rem);
+  max-height: calc(100% - 8.5rem);
+}

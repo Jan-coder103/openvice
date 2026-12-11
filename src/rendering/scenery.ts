@@ -1,3 +1,4 @@
+import type { ModelTracer } from '../profiling/trace.ts';
 import { paintVehicleGeometry } from './vehicle-paint.ts';
 import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
@@ -73,7 +74,7 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade']) {
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number };
   type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
@@ -144,13 +145,22 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         const modelRecord = registry.getModel(model);
         if (modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land' && modelRecord.category !== 'vehicles/water' && modelRecord.category !== 'vehicles/air'
           && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
-        const [{ GLTFLoader }, response] = await Promise.all([
-          import('three/addons/loaders/GLTFLoader.js'), fetch(registry.getModelUrl(model), { signal: abort.signal }),
+        const report = modelRecord.category === 'buildings' ? trace?.() : undefined;
+        const download = report?.span();
+        const [{ GLTFLoader }, bytes] = await Promise.all([
+          import('three/addons/loaders/GLTFLoader.js'),
+          fetch(registry.getModelUrl(model), { signal: abort.signal }).then(async response => {
+            if (!response.ok) throw new Error(`Scenery request failed: HTTP ${response.status}.`);
+            const bytes = await response.arrayBuffer();
+            if (download) report?.event('building-download', model, download);
+            return bytes;
+          }),
         ]);
-        if (!response.ok) throw new Error(`Scenery request failed: HTTP ${response.status}.`);
-        const bytes = await response.arrayBuffer();
         if (abort.signal.aborted) return;
+        const decode = report?.span();
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
+        if (decode) report?.event('building-decode', model, decode);
+        const install = report?.span();
         // Original vehicles face -Z; gameplay vehicle poses face +Z.
         if (model === 'codex-sport-motorbike') scene.rotateY(Math.PI);
         // Original lens colors must not imply three simultaneous active lamps.
@@ -169,6 +179,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         result.parts = parts;
         for (const entry of entries.values()) if (entry.placement.model === model) attach(entry, parts);
         result.state = 'ready';
+        if (install) report?.event('building-install', model, install);
       } catch {
         for (const entry of entries.values()) if (entry.placement.model === model) detach(entry);
         if (result.parts) { release(result.parts); delete result.parts; }
@@ -193,7 +204,13 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         entry = { placement, references: 1 };
         entries.set(placement.id, entry);
         const { parts } = load(placement);
-        if (parts) attach(entry, parts);
+        if (parts) {
+          const report = trace?.();
+          const install = report?.span();
+          attach(entry, parts);
+          if (install && registry.getModel(placement.model).category === 'buildings')
+            report?.event('building-install', placement.model, install);
+        }
       }
       let removed = false;
       return { dispose() {

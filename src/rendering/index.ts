@@ -1,3 +1,5 @@
+import { createGpuTiming } from './gpu-timing.ts';
+import type { PerformanceTrace } from '../profiling/trace.ts';
 import { createRainLayer } from './rain.ts';
 import type { WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
@@ -164,9 +166,12 @@ export type VehicleHitbox = { readonly id: string } & (
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
+  readonly gpuTimingAvailable: boolean;
+  getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number };
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
+  setCameraZoom(percent: number): void;
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
@@ -200,6 +205,7 @@ export interface MainScene {
 export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
+    readonly trace?: () => PerformanceTrace | undefined;
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
     readonly outdoorWeather?: boolean;
@@ -256,7 +262,7 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
-  const vegetation = options.vegetationAssets && !options.roomBoxes ? createVegetationLayer(terrainGroup, options.vegetationAssets) : undefined;
+  const vegetation = options.vegetationAssets && !options.roomBoxes ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
@@ -283,7 +289,7 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -575,6 +581,7 @@ export async function createMainScene(
     const backend = renderer.backend instanceof WebGPUBackend ? 'webgpu'
       : renderer.backend instanceof WebGLBackend ? 'webgl2' : undefined;
     if (!backend) throw new Error('Unexpected main scene backend.');
+    const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     renderer.domElement.setAttribute('aria-label', 'Main world view');
     renderer.onDeviceLost = contextLost;
     host.append(renderer.domElement);
@@ -631,12 +638,19 @@ export async function createMainScene(
       // The sun window follows the camera it shades, before the pass it feeds.
       combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
         ? {position:playerPose.position,yaw:gait.yaw,slot:gait.weapon} : undefined);
+      const trace = options.trace?.();
+      const shadowStart = trace?.active() && shadows && renderer.shadowMap.enabled ? performance.now() : undefined;
       if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
       else if (sample) {
         sun.target.position.set(0, 0, 0);
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }
-      renderer.render(scene, overviewMesh ? overviewCamera : camera);
+      if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
+      const submissionStart = trace?.active() ? performance.now() : undefined;
+      if (submissionStart !== undefined) {
+        gpuTiming.render(scene, overviewMesh ? overviewCamera : camera, () => trace?.gpuSink());
+        trace?.cpu('render-submission', submissionStart);
+      } else renderer.render(scene, overviewMesh ? overviewCamera : camera);
       frames += 1;
     };
     renderFrame();
@@ -644,7 +658,10 @@ export async function createMainScene(
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
-      backend, renderFrame, dispose, setDebugVisibility, setVehicleHitboxes,
+      backend, renderFrame, dispose: () => { gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
+      gpuTimingAvailable: gpuTiming.available,
+      getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
+        cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100) }),
       updateWeather(sample, focus, seconds) {
         if (disposed) return;
         finishes?.setWetness(sample.asphaltWetness);
@@ -658,6 +675,13 @@ export async function createMainScene(
         return sample?.phase;
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
+      setCameraZoom(percent) {
+        if (!Number.isFinite(percent) || percent < 70 || percent > 160) throw new Error('Invalid diagnostic zoom.');
+        if (camera.zoom !== percent / 100) {
+          camera.zoom = percent / 100;
+          camera.updateProjectionMatrix();
+        }
+      },
       shadowsEnabled: () => Boolean(shadows) && renderer.shadowMap.enabled,
       getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
         ? shadowCasterBounds(view, sample?.direction ?? lighting.direction) : null,
@@ -846,7 +870,7 @@ export async function createMainScene(
           elevationDegrees: Math.asin(sample.direction.y) * 180 / Math.PI,
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
-        camera: { fov: camera.fov, aspect: camera.aspect, position: { ...cameraPlacement.position },
+        camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };
   } catch (error: unknown) { await dispose(); throw error; }

@@ -11,8 +11,8 @@ export const JOB_DROP_RADIUS=3.2;
 type JobAttempt={job:VehicleJob; serial:number; vehicle:number|null};
 export type JobNotice='Vehicle lost. Pick another job.'|'Vehicle disabled. Pick another job.'|null;
 
-export function createVehicleJobs(jobs:readonly VehicleJob[], credit:(reward:Reward)=>boolean){
-  let active:JobAttempt|null=null, serial=0, completed=0, notice:JobNotice=null, noticeLeft=0;
+export function createVehicleJobs(jobs:readonly VehicleJob[], credit:(reward:Reward)=>boolean, restoredCompleted=0){
+  let active:JobAttempt|null=null, serial=0, completed=restoredCompleted, notice:JobNotice=null, noticeLeft=0;
   const nearest=(point:Point,eligible:(j:VehicleJob)=>boolean=()=>true)=>{
     let best:VehicleJob|undefined, range=Infinity;
     for(const job of jobs){

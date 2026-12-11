@@ -41,6 +41,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
+| src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/workshop.ts | Owns service garage state |
 | src/world/workshop.ts | Places beach workshop geometry |
@@ -51,9 +52,13 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/world/vehicle-jobs.ts | Authors beach vehicle jobs |
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
+| tests/browser/local-save.spec.mjs | Exercises resume and reset |
 | tests/browser/vehicle-jobs.spec.mjs | Plays two vehicle contracts |
+| src/ui/pause-menu.ts | Presents pause and settings |
+| src/ui/pause-menu.css | Styles pause title screens |
 | src/ui/wallet.ts | Displays balance and payouts |
 | src/ui/wallet.css | Styles compact cash footer |
+| tests/local-save.test.mjs | Verifies durable checkpoint contracts |
 | tests/wallet.test.mjs | Verifies safe reward transactions |
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |

@@ -44,7 +44,7 @@ test('F073 a real shower starts from dry without loading the WAV early', async (
   test.setTimeout(80000);
   const {read,advance,status,open,errors,rainRequests} = await setup(page);
   await open('cycle');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
   expect((await read()).weather.phase).toBe('dry');
   expect((await read()).rainStreaks).toBe(0);
   expect(rainRequests).toHaveLength(0);

@@ -59,11 +59,13 @@ export const PHYSICS_STEP_SECONDS = 1 / 60;
 
 /** R017: bound work per frame while retaining all simulation debt, never skipping collisions. */
 export function createFixedStepClock(step: () => void | boolean): {
+  reset(): void;
   advance(timeMs: number): { readonly steps: number; readonly alpha: number; readonly backlogSeconds: number };
 } {
   let previous: number | undefined;
   let accumulator = 0;
   return {
+    reset() { previous = undefined; accumulator = 0; },
     advance(timeMs) {
       if (!Number.isFinite(timeMs)) throw new Error('Frame time must be finite.');
       if (previous !== undefined && timeMs < previous) throw new Error('Frame time must be monotonic.');

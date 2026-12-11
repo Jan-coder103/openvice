@@ -624,6 +624,22 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   return { bounds: building.bounds, triangles, solids };
 });
 
+/** Triangle-shell collision cannot detect positions entirely inside a
+ * building. Check the same authored solid footprints for saved outdoor spawns. */
+export function isInsideBuildingSolid(point: Point, padding: number): boolean {
+  return buildingMeshes.some(building => {
+    const { min, max } = building.bounds;
+    if (point.x < min.x - padding || point.x > max.x + padding ||
+        point.z < min.z - padding || point.z > max.z + padding) return false;
+    return building.solids.some(({ corners }) => {
+      const [a, , b] = corners;
+      if (!a || !b) return false;
+      return point.x >= Math.min(a.x,b.x) - padding && point.x <= Math.max(a.x,b.x) + padding &&
+        point.z >= Math.min(a.z,b.z) - padding && point.z <= Math.max(a.z,b.z) + padding;
+    });
+  });
+}
+
 function clipTriangle(input: readonly Vertex[], bounds: Bounds): Vertex[] {
   let poly = [...input];
   for (const [axis, limit, sign] of edges(bounds)) {

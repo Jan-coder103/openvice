@@ -6,7 +6,7 @@ export type Delivery = Readonly<{ id: string; title: string; reward: number; pic
 export const DELIVERY_RANGE = 2.45;
 type Objective = Readonly<{ kind: 'pickup' | 'dropoff'; delivery: Delivery; stop: DeliveryStop }>;
 
-export function createDeliveries(definitions: readonly Delivery[], credit: (reward: Reward) => boolean) {
+export function createDeliveries(definitions: readonly Delivery[], credit: (reward: Reward) => boolean, restored: readonly string[] = []) {
   const completed = new Set<string>();
   const ids = new Set<string>();
   const offers = definitions.map(delivery => {
@@ -18,6 +18,7 @@ export function createDeliveries(definitions: readonly Delivery[], credit: (rewa
     ids.add(delivery.id);
     return { ...delivery, pickup: { ...delivery.pickup }, dropoff: { ...delivery.dropoff } };
   });
+  for (const id of restored) if (ids.has(id)) completed.add(id);
   let active: Delivery | null = null;
   let objective: Objective | null = null;
   function refresh() {

@@ -1,0 +1,101 @@
+import { isPaint } from './workshop.ts';
+import type { GarageCar } from './workshop.ts';
+
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'openvice.progress';
+export const AUDIO_SETTINGS_KEY = 'openvice.audio';
+export type SavedPlace = Readonly<{ x: number; z: number; worldRevision: number }>;
+export type SavedProgress = Readonly<{
+  version: typeof SAVE_VERSION;
+  place: SavedPlace | null;
+  balance: number;
+  completedDeliveries: readonly string[];
+  vehicleDeliveries: number;
+  garage: GarageCar | null;
+}>;
+export type SavedAudio = Readonly<{ volume: number; muted: boolean }>;
+export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false });
+type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type Availability = 'ready' | 'unavailable' | 'unreadable';
+type RecordValue = Record<string, unknown>;
+const isRecord = (value: unknown): value is RecordValue =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const money = (value: unknown): value is number => finite(value) && Number.isSafeInteger(value) && value >= 0;
+
+export function decodeProgress(raw: string): SavedProgress {
+  if (raw.length > 12_000) throw Error('Oversized game save.');
+  const value: unknown = JSON.parse(raw);
+  if (!isRecord(value) || value.version !== SAVE_VERSION || !money(value.balance) ||
+    !money(value.vehicleDeliveries) || !Array.isArray(value.completedDeliveries) ||
+    value.completedDeliveries.length > 64 ||
+    !value.completedDeliveries.every((entry: unknown) => typeof entry === 'string' && /^[a-z0-9-]{1,60}$/.test(entry))) {
+    throw Error('Unsupported or invalid game save.');
+  }
+  const position = value.place;
+  const place = isRecord(position) && finite(position.x) && finite(position.z) && money(position.worldRevision)
+    ? { x: position.x, z: position.z, worldRevision: position.worldRevision } : null;
+  const record = value.garage;
+  let garage: GarageCar | null = null;
+  if (record !== null) {
+    if (!isRecord(record) || typeof record.source !== 'string' || !/^(?:parked|traffic):[a-z0-9:-]{1,80}$/.test(record.source) ||
+      (record.definition !== 'minivan' && record.definition !== 'pickup' && record.definition !== 'delivery-van') ||
+      !finite(record.scale) || record.scale <= 0 || record.scale > 2 ||
+      !finite(record.integrity) || record.integrity < 0 || record.integrity > 1 ||
+      !(record.paint === null || typeof record.paint === 'string' && isPaint(record.paint))) throw Error('Invalid stored car.');
+    garage = {source:record.source, definition:record.definition, scale:record.scale, integrity:record.integrity, paint:record.paint};
+  }
+  return {version:SAVE_VERSION, place, balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
+    vehicleDeliveries:value.vehicleDeliveries, garage};
+}
+
+/** Unknown/corrupt formats are never replaced until the user explicitly resets. */
+export function createLocalSave(storage: () => StoragePort, key = SAVE_KEY) {
+  let availability: Availability = 'ready';
+  let last: string | null = null;
+  let loaded = false;
+  return {
+    load(): SavedProgress | null {
+      try { last = storage().getItem(key); }
+      catch { availability = 'unavailable'; return null; }
+      loaded = true;
+      if (last === null) return null;
+      try { return decodeProgress(last); }
+      catch { availability = 'unreadable'; return null; }
+    },
+    write(progress: SavedProgress): boolean {
+      if (!loaded || availability === 'unreadable') return false;
+      const next = JSON.stringify(progress);
+      if (next === last && availability === 'ready') return true;
+      try { storage().setItem(key, next); }
+      catch { availability = 'unavailable'; return false; }
+      availability = 'ready';
+      last = next;
+      return true;
+    },
+    reset(): boolean {
+      try { storage().removeItem(key); }
+      catch { if (availability !== 'unreadable') availability = 'unavailable'; return false; }
+      availability = 'ready';
+      last = null;
+      loaded = true;
+      return true;
+    },
+    status: () => availability,
+  };
+}
+
+export function readAudioSettings(storage: () => StoragePort, key = AUDIO_SETTINGS_KEY): SavedAudio {
+  try {
+    const raw = storage().getItem(key);
+    const value: unknown = raw !== null && raw.length < 512 ? JSON.parse(raw) : null;
+    if (isRecord(value) && finite(value.volume) && value.volume >= 0 && value.volume <= 1 && typeof value.muted === 'boolean')
+      return {volume:value.volume, muted:value.muted};
+  } catch { /* Settings never prevent starting the game. */ }
+  return DEFAULT_AUDIO;
+}
+
+export function writeAudioSettings(storage: () => StoragePort, settings: SavedAudio, key = AUDIO_SETTINGS_KEY): void {
+  try { storage().setItem(key, JSON.stringify(settings)); }
+  catch { /* The live controls still work without browser storage. */ }
+}

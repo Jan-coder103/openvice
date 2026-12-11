@@ -2,7 +2,7 @@ import type { AudioSession } from '../audio/index.ts';
 import './audio.css';
 
 /** Accessible player control for the scene-owned master audio settings. */
-export function createAudioControls(host: HTMLElement, audio: AudioSession) {
+export function createAudioControls(host: HTMLElement, audio: AudioSession, changed = () => {}) {
   const panel = document.createElement('section');
   panel.id = 'audio-controls';
   panel.className = 'game-audio-controls';
@@ -32,13 +32,14 @@ export function createAudioControls(host: HTMLElement, audio: AudioSession) {
     mute.setAttribute('aria-label', isMuted ? 'Unmute game sounds' : 'Mute game sounds');
     mute.setAttribute('aria-pressed', String(isMuted));
   };
-  const onMute = () => { audio.setMuted(!audio.isMuted()); updateMute(); };
-  const onVolume = () => audio.setVolume(Number(volume.value));
+  const onMute = () => { audio.setMuted(!audio.isMuted()); updateMute(); changed(); };
+  const onVolume = () => { audio.setVolume(Number(volume.value)); changed(); };
   mute.addEventListener('click', onMute);
   volume.addEventListener('input', onVolume);
   updateMute();
 
   return {
+    sync() { volume.value = String(audio.getVolume()); updateMute(); },
     dispose() {
       mute.removeEventListener('click', onMute);
       volume.removeEventListener('input', onVolume);

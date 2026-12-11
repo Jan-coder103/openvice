@@ -269,3 +269,9 @@ Look for **W** on the island map (open it with **M**). Stop a car or van in the 
 ## Tropical showers (F073)
 
 Short showers happen during normal play. You can hear and see the rain, and asphalt stays slippery for a little while after it clears. Other surfaces keep their usual grip. For a quick preview from the same outdoor viewpoint, open `/?inspect=1&start=crossing&weather=rain`. Use `weather=cycle` to watch a shower start or `weather=drying` to see the wet road after the rain.
+
+## Local saves and pause menu (F074)
+
+Open the pause menu with **Esc**. **Resume** continues, **Exit** returns to the title screen, and **Settings** contains volume, mute, the game version and **Reset progress**. Reset requires confirmation and leaves audio preferences alone.
+
+Normal play auto-saves in the current browser profile and site origin. It keeps cash, completed jobs, a car stored in the garage and the last safe on-foot location; current jobs, checked-out cars and ambient actors are not saved. If the location is blocked, the game starts at the regular spawn without removing progress. No online account or cloud save is used. Developer inspections and benchmark profiles do not touch the normal save.

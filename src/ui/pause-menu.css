@@ -1,0 +1,51 @@
+.pause-menu {
+  box-sizing: border-box;
+  width: min(22rem, 90vw);
+  max-height: 85dvh;
+  overflow: auto;
+  border: 1px solid #6c9895;
+  border-radius: .65rem;
+  padding: clamp(.85rem, 4vw, 1.4rem);
+  background: #10232b;
+  color: #eef6ee;
+}
+.pause-menu::backdrop { background: #09171bbc; }
+.pause-menu h2,
+.pause-menu__title h2 { margin: 0 0 .65rem; }
+.pause-menu__actions { display: grid; gap: .55rem; }
+.pause-menu__actions[hidden],
+.pause-menu__title[hidden] { display: none; }
+.pause-menu__actions p { margin: .2rem 0; }
+.pause-menu__version { opacity: .8; font-size: .85rem; }
+.pause-menu__volume { display: grid; gap: .2rem; }
+.pause-menu__volume input { width: 100%; margin: 0; accent-color: #9bd8c2; }
+.pause-menu button,
+.pause-menu__title button {
+  padding: .5rem .85rem;
+  border: 1px solid #6c9895;
+  border-radius: .35rem;
+  background: #1b3c44;
+  color: inherit;
+  font: inherit;
+}
+.pause-menu button:focus-visible,
+.pause-menu input:focus-visible,
+.pause-menu__title button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 2px; }
+.pause-menu button:hover,
+.pause-menu__title button:hover { background: #244b52; }
+.pause-menu button[aria-pressed="true"] { background: #355a52; }
+.pause-menu button.pause-menu__danger { border-color: #d09587; }
+.pause-menu__title {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .45rem;
+  padding: 1rem;
+  background: #10232b;
+  color: #eef6ee;
+  text-align: center;
+}
+.pause-menu__title h2 { font-size: clamp(2.2rem, 10vw, 4rem); line-height: 1.15; }

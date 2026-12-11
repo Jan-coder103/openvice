@@ -23,6 +23,7 @@ export async function createInteriorSession(options: {
   forceWebGL: boolean;
   quality: QualityMode;
   suspended(): boolean;
+  paused(): boolean;
   onExit(): void;
   onError(error: unknown): void;
   inspect?: (data: object) => void;
@@ -116,10 +117,10 @@ export async function createInteriorSession(options: {
     };
     draw(0, 1);
     const loop = startFrameLoop({ requestFrame: cb => requestAnimationFrame(cb),
-      cancelFrame: id => cancelAnimationFrame(id), render: time => draw(time, clock.advance(time).alpha),
+      cancelFrame: id => cancelAnimationFrame(id), render: time => { if (options.paused()) clock.reset(); else draw(time, clock.advance(time).alpha); },
       onError: options.onError });
     cleanups.push(loop.stop);
-    return { backend: scene.backend, async dispose() { await release(); publish(); } };
+    return { backend: scene.backend, resetInput: input.reset, async dispose() { await release(); publish(); } };
   } catch (error) {
     await release();
     throw error;

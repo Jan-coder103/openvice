@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLocalSave, decodeProgress, SAVE_KEY, SAVE_VERSION, readAudioSettings, writeAudioSettings } from '../src/gameplay/local-save.ts';
+import { createWallet } from '../src/gameplay/wallet.ts';
+import { createDeliveries } from '../src/gameplay/deliveries.ts';
+import { createVehicleJobs } from '../src/gameplay/vehicle-jobs.ts';
+
+const sample = {version:SAVE_VERSION, place:{worldRevision:6,x:227,z:18}, balance:150,
+  completedDeliveries:['harbor-parcel'], vehicleDeliveries:1,
+  garage:{source:'parked:6',definition:'delivery-van',scale:.84,integrity:.63,paint:'teal'}};
+function memory() {
+  const values = new Map(), writes = [];
+  return {values,writes,getItem:key=>values.get(key)??null,
+    setItem(key,value){values.set(key,value);writes.push(key);},
+    removeItem(key){values.delete(key);}};
+}
+
+test('F074 serializes one versioned origin-local checkpoint and de-duplicates identical writes', () => {
+  const store = memory(), first = createLocalSave(()=>store);
+  assert.equal(first.load(),null);
+  assert.equal(first.write(sample),true);
+  assert.equal(first.write(sample),true);
+  assert.equal(store.writes.length,1);
+  assert.deepEqual(createLocalSave(()=>store).load(),sample);
+  writeAudioSettings(()=>store,{volume:.4,muted:true});
+  assert.equal(first.reset(),true);
+  assert.equal(first.load(),null);
+  assert.deepEqual(readAudioSettings(()=>store),{volume:.4,muted:true});
+  const noPlace = decodeProgress(JSON.stringify({...sample,place:{x:'water',z:1,worldRevision:6}}));
+  assert.equal(noPlace.place,null);
+  assert.equal(noPlace.balance,150);
+});
+
+test('F074 malformed or future saves are never overwritten without reset', () => {
+  for (const raw of ['{broken',JSON.stringify({...sample,version:99}),JSON.stringify({...sample,balance:-20}),
+    JSON.stringify({...sample,garage:{...sample.garage,paint:'unknown'}})]) {
+    const store = memory();
+    store.setItem(SAVE_KEY,raw);
+    const save = createLocalSave(()=>store);
+    assert.equal(save.load(),null);
+    assert.equal(save.status(),'unreadable');
+    assert.equal(save.write(sample),false);
+    assert.equal(store.getItem(SAVE_KEY),raw);
+    assert.equal(save.reset(),true);
+    assert.equal(save.write(sample),true);
+  }
+  const store = createLocalSave(()=>{throw Error('Storage disabled');});
+  assert.equal(store.load(),null);
+  assert.equal(store.write(sample),false);
+  assert.equal(store.reset(),false);
+  assert.equal(store.status(),'unavailable');
+});
+
+test('F074 hydrated balance keeps once-only parcel completion and accepts the next repeatable payout once', () => {
+  const wallet = createWallet(sample.balance);
+  const a={name:'Market',x:0,z:0}, b={name:'Marina',x:10,z:0};
+  const parcel = createDeliveries([{id:'harbor-parcel',title:'Parcel',reward:150,pickup:a,dropoff:b}],
+    wallet.credit,sample.completedDeliveries);
+  assert.equal(parcel.interact(a),false);
+  assert.deepEqual(parcel.snapshot().completed,['harbor-parcel']);
+  const def={id:'van',title:'Van',siteId:'parked:6',offer:a,dropoff:b,reward:200};
+  const jobs=createVehicleJobs([def],wallet.credit,sample.vehicleDeliveries);
+  assert.equal(jobs.active(),null);
+  assert.equal(jobs.accept(def,a),true);
+  jobs.boarded('parked:6',1);
+  assert.equal(jobs.handover(1,b),true);
+  assert.equal(jobs.handover(1,b),false);
+  assert.equal(wallet.snapshot().balance,350);
+  assert.equal(jobs.snapshot().completed,2);
+});
+
+test('F074 authored solid footprints reject a saved position entirely inside a triangle shell', async () => {
+  const { isInsideBuildingSolid } = await import('../src/world/island.ts');
+  assert.equal(isInsideBuildingSolid({x:197,z:-125},.35),true);
+  assert.equal(isInsideBuildingSolid({x:216,z:10.02},.35),false);
+});

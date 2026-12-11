@@ -63,7 +63,7 @@ import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './p
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
-import { createVegetationPlanner } from './world/vegetation';
+import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
 import { createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
@@ -585,17 +585,22 @@ async function start(): Promise<void> {
     };
     const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
       [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
-    let shorelineBarrierCount = 0;
+    let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
       onError: failScene,
       load: tile => {
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true);
+        const plannedPlants = vegetationFor?.(tile.bounds);
+        const plants = flightEnabled
+          ? plannedPlants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2))
+          : plannedPlants;
+        const trunks = plants?.flatMap(getPlantTrunks) ?? [];
         return {
           activate() {
             const activeSites = carSites.filter(site => !garage?.suppresses(site.id));
-            const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
+            const body = data.collider ? physics.createStaticTriangleMesh(data.collider, false, trunks) : null;
             let vehicleBarrier: ReturnType<typeof physics.createStaticTriangleMesh> | null = null;
             let visual: ReturnType<typeof scene.addIslandTile>;
             try {
@@ -605,8 +610,7 @@ async function start(): Promise<void> {
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
               }
-              const plants = vegetationFor?.(tile.bounds);
-              visual = scene.addIslandTile(data, flightEnabled ? plants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2)) : plants, [
+              visual = scene.addIslandTile(data, plants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
@@ -630,6 +634,7 @@ async function start(): Promise<void> {
               residentParking.set(site.id, site);
               parked.set(site.id, createVehicleInstance(site.id, site.definition, site.pose));
             }
+            treeColliderCount += body ? trunks.length : 0;
             let removed = false;
             return { dispose() {
               if (removed) return;
@@ -643,7 +648,10 @@ async function start(): Promise<void> {
                 removeParkedHull(id);
                 parkedHullShapes.delete(id);
               }
-              try { if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; } if (body) physics.removeBody(body); } finally { visual.dispose(); }
+              try {
+                if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
+                if (body) { physics.removeBody(body); treeColliderCount -= trunks.length; }
+              } finally { visual.dispose(); }
             } };
           },
           dispose() { /* Detached mesh data is collected after tile release. */ },
@@ -1547,7 +1555,7 @@ async function start(): Promise<void> {
         traffic: traffic?.snapshot() ?? null,
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
-        parkedHullCount: parkedHulls.size, shorelineBarrierCount,
+        parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 import { createAssetRegistry } from '../src/assets/index.ts';
 import { DISTRICT_BUILDINGS, DOCK, ISLAND_BOUNDS, ISLAND_TILE_SIZE, isVegetationFootprintClear, sampleIsland } from '../src/world/island.ts';
-import { createVegetationPlanner, VEGETATION_MODELS } from '../src/world/vegetation.ts';
+import { createVegetationPlanner, getPlantTrunks, VEGETATION_MODELS } from '../src/world/vegetation.ts';
 
-const registry = createAssetRegistry(JSON.parse(readFileSync(new URL('../public/models/manifest.json', import.meta.url))));
+const manifest = JSON.parse(readFileSync(new URL('../public/models/manifest.json', import.meta.url)));
+const registry = createAssetRegistry(manifest);
 const seed = 'island-v1';
 const sort = entries => [...entries].sort((a, b) => a.id.localeCompare(b.id));
 
@@ -68,4 +70,71 @@ test('F067 yards plant varied greenery in clear corners around houses', () => {
   assert.equal(new Set(yards.map(plant => plant.model)).size, VEGETATION_MODELS.length,
     'yards use every approved model');
   // The per-plant clearance test above re-verifies each yard placement.
+});
+
+test('trunk profiles cover all catalog vegetation trees and never give bushes or grass collision', () => {
+  const localOrigin = { x: 2, z: 8 };
+  for (const { id } of manifest.models.filter(model => model.category === 'vegetation')) {
+    const shape = getPlantTrunks({ model: id, origin: localOrigin, yaw: Math.PI / 2, scale: .75 });
+    assert.equal(shape.length > 0, id.includes('-tree'), id);
+    for (const cylinder of shape) {
+      assert(cylinder.halfHeight > 0 && cylinder.radius > 0);
+    }
+  }
+  const palms = createVegetationPlanner(seed)(ISLAND_BOUNDS).filter(plant => plant.model === 'palm-tree-a307da');
+  for (const palm of palms) for (const trunk of getPlantTrunks(palm)) {
+    assert(trunk.position.x - trunk.radius > palm.clearance.min.x);
+    assert(trunk.position.x + trunk.radius < palm.clearance.max.x);
+    assert(trunk.position.z - trunk.radius > palm.clearance.min.z);
+    assert(trunk.position.z + trunk.radius < palm.clearance.max.z);
+  }
+  const [upright] = getPlantTrunks({ model: 'palm-tree-a307da', origin: localOrigin, yaw: 0, scale: 1 });
+  const [turned] = getPlantTrunks({ model: 'palm-tree-a307da', origin: localOrigin, yaw: Math.PI / 2, scale: 2 });
+  assert(Math.abs(turned.position.x - localOrigin.x) < 1e-10);
+  assert(Math.abs(turned.position.z - localOrigin.z + 2 * (upright.position.x - localOrigin.x)) < 1e-10);
+  assert.equal(turned.radius, upright.radius * 2);
+});
+
+test('one tile body owns immovable solid tree trunks that stop both a walker and a driven car', async () => {
+  await initializePhysicsDependency();
+  const floor = { vertices: Float32Array.of(-12, 0, -12, 12, 0, -12, 12, 0, 12, -12, 0, 12), indices: Uint32Array.of(0, 2, 1, 0, 3, 2) };
+  const trunks = getPlantTrunks({ model: 'palm-tree-a307da', origin: { x: 0, z: 0 }, scale: 1, yaw: Math.PI / 2 });
+  const sim = createPhysicsSimulation(1 / 60);
+  try {
+    let terrain = sim.createStaticTriangleMesh(floor, false, trunks);
+    assert.equal(sim.getSnapshot().bodies, 1);
+    assert.equal(sim.getSnapshot().colliders, 2);
+    const actor = sim.createCharacter({ x: 0, y: .9, z: -2 }, { x: .28, y: .9, z: .28 });
+    for (let i = 0; i < 80; i++) {
+      sim.setCharacterVelocity(actor, { x: 0, z: 3 });
+      sim.step();
+    }
+    assert(sim.getPose(actor).position.z < .15, 'walker cannot pass through the tree');
+    assert(sim.getPose(actor).position.y < .92, 'walker stays on the ground');
+    sim.removeBody(actor);
+
+    const car = sim.createDrivingBody({ position: { x: 0, y: .7, z: -7 }, yaw: 0,
+      halfExtents: { x: .95, y: .7, z: 2 }, mass: 1400 });
+    let peakImpact = 0;
+    for (let i = 0; i < 45; i++) {
+      sim.setDrivingVelocity(car, { vx: 0, vz: 12, yawRate: 0 });
+      sim.step();
+      peakImpact = Math.max(peakImpact, sim.getDrivingImpact(car).speed);
+    }
+    assert(peakImpact > 5, 'trunk produces a real chassis impact');
+    assert(sim.getPose(car).position.z < -1, 'car cannot pass through the tree');
+    sim.removeBody(car);
+    sim.step();
+    const ray = [{ x: 0, y: .9, z: -2 }, { x: 0, y: .9, z: 2 }];
+    assert(sim.traceSight(...ray, []), 'trunk remains after a hard impact');
+    assert.equal(sim.traceCombat(...ray, undefined, true)?.prop, false, 'tree cannot be activated as an impact prop');
+    sim.removeBody(terrain);
+    sim.step();
+    assert.equal(sim.getSnapshot().colliders, 0);
+    assert.equal(sim.traceSight(...ray, []), null);
+    terrain = sim.createStaticTriangleMesh(floor, false, trunks);
+    sim.step();
+    assert(sim.traceSight(...ray, []), 'reloading restores the collider');
+    sim.removeBody(terrain);
+  } finally { sim.dispose(); }
 });

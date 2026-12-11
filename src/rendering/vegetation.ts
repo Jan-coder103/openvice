@@ -1,7 +1,8 @@
-import { Group, InstancedMesh, Matrix4, Object3D } from 'three/webgpu';
+import { CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
+import { getPlantTrunks, PLANT_BASE_Y } from '../world/vegetation.ts';
 import type { Planting, VegetationModelId } from '../world/vegetation';
 
 type Part = { readonly geometry: BufferGeometry; readonly material: Material | Material[]; readonly matrix: Matrix4 };
@@ -56,11 +57,39 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
     group: Group;
     sites: Map<VegetationModelId, Planting[]>;
     batches: Map<VegetationModelId, InstancedMesh[]>;
+    fallback: Map<VegetationModelId, InstancedMesh>;
   };
   const models = new Map<VegetationModelId, Model>();
   const tiles = new Set<Tile>();
   const requests = new AbortController();
   const placement = new Object3D(), matrix = new Matrix4();
+  let fallbackArt: { geometry: CylinderGeometry; material: MeshBasicMaterial } | undefined;
+
+  function removeFallback(tile: Tile, id: VegetationModelId): void {
+    const mesh = tile.fallback.get(id);
+    if (!mesh) return;
+    mesh.removeFromParent();
+    mesh.dispose();
+    tile.fallback.delete(id);
+  }
+
+  function showFallback(tile: Tile, id: VegetationModelId): void {
+    const trunks = tile.sites.get(id)?.flatMap(getPlantTrunks);
+    if (!trunks?.length) return;
+    // Keep an obstacle visible even before its asset arrives, or if it fails.
+    fallbackArt ??= { geometry: new CylinderGeometry(1, 1, 2, 8), material: new MeshBasicMaterial({ color: 0x7f6a4e }) };
+    const mesh = new InstancedMesh(fallbackArt.geometry, fallbackArt.material, trunks.length);
+    trunks.forEach(({ position, radius, halfHeight }, i) => {
+      placement.position.set(position.x, position.y, position.z);
+      placement.rotation.set(0, 0, 0);
+      placement.scale.set(radius, halfHeight, radius);
+      placement.updateMatrix();
+      mesh.setMatrixAt(i, placement.matrix);
+    });
+    mesh.computeBoundingSphere();
+    tile.group.add(mesh);
+    tile.fallback.set(id, mesh);
+  }
 
   function attach(tile: Tile, id: VegetationModelId, parts: readonly Part[]): void {
     const sites = tile.sites.get(id);
@@ -68,7 +97,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
     const batches = parts.map(part => {
       const mesh = new InstancedMesh(part.geometry, part.material, sites.length);
       sites.forEach((site, i) => {
-        placement.position.set(site.origin.x, .012, site.origin.z);
+        placement.position.set(site.origin.x, PLANT_BASE_Y, site.origin.z);
         placement.rotation.y = site.yaw;
         placement.scale.setScalar(site.scale);
         placement.updateMatrix();
@@ -83,6 +112,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       return mesh;
     });
     tile.batches.set(id, batches);
+    removeFallback(tile, id);
   }
 
   function remove(tile: Tile): void {
@@ -90,6 +120,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
     for (const batches of tile.batches.values()) {
       for (const mesh of batches) mesh.dispose();
     }
+    for (const id of tile.fallback.keys()) removeFallback(tile, id);
     tile.group.clear();
     tile.batches.clear();
     tile.sites.clear();
@@ -121,8 +152,8 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
         for (const tile of tiles) attach(tile, id, parts);
         model.state = 'ready';
       } catch {
-        // Missing/malformed decoration leaves the native grass and terrain
-        // intact. Do not retry on every streamed tile or stop the scene.
+        // Missing or malformed art leaves the solid-trunk visual in place.
+        // Do not retry on every streamed tile or stop the scene.
         model.state = 'unavailable';
       }
     })();
@@ -132,7 +163,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
   return {
     addTile(plantings: readonly Planting[]) {
       if (!plantings.length || requests.signal.aborted) return { dispose() {} };
-      const tile: Tile = { group: new Group(), sites: new Map(), batches: new Map() };
+      const tile: Tile = { group: new Group(), sites: new Map(), batches: new Map(), fallback: new Map() };
       for (const site of plantings) {
         const list = tile.sites.get(site.model);
         if (list) list.push(site);
@@ -143,6 +174,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       for (const id of tile.sites.keys()) {
         const { parts } = load(id);
         if (parts) attach(tile, id, parts);
+        else showFallback(tile, id);
       }
       return { dispose() { if (tiles.delete(tile)) remove(tile); } };
     },
@@ -167,6 +199,9 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry)
       tiles.clear();
       for (const { parts } of models.values()) if (parts) disposeParts(parts);
       models.clear();
+      fallbackArt?.geometry.dispose();
+      fallbackArt?.material.dispose();
+      fallbackArt = undefined;
     },
   };
 }

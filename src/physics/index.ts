@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { SegmentHit } from '../combat/index.ts';
 import type { PropDefinition } from '../props/index';
-import type { PhysicsPose, StaticTriangleMesh } from '../core/index';
+import type { FixedCylinder, PhysicsPose, StaticTriangleMesh } from '../core/index';
 import { addDrivingBody, commandDrivingBody } from './vehicle.ts';
 import type { DrivingBodyOptions, DrivingVelocity } from './vehicle.ts';
 
@@ -30,7 +30,7 @@ export interface PhysicsSimulation {
   createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): PhysicsBody;
   moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
-  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean): PhysicsBody;
+  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean, cylinders?: readonly FixedCylinder[]): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   createResidentBody(position: PhysicsPose['position'], radius: number, halfHeight: number): PhysicsBody;
   moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
@@ -168,7 +168,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       return !world.intersectionWithShape(position, yawRotation(yaw), new RAPIER.Cuboid(half.x, half.y, half.z),
         undefined, undefined, undefined, entryFor(id).body);
     },
-    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false) {
+    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false, cylinders = []) {
       assertActive();
       if (vertices.length < 9 || vertices.length % 3 || indices.length < 3 || indices.length % 3
         || !vertices.every(Number.isFinite) || !indices.every(index => index < vertices.length / 3)) {
@@ -178,6 +178,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       try {
         world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)
           .setCollisionGroups(vehiclesOnly ? 0x0004fffd : 0xffffffff), body);
+        // The terrain owner releases its fixed primitives in the same removal;
+        // it does not allocate a separately tracked rigid body per tree.
+        for (const { position: { x, y, z }, radius, halfHeight } of cylinders) {
+          world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius).setTranslation(x, y, z), body);
+        }
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body) });
         return id;

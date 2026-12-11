@@ -172,7 +172,7 @@ test('main application reloads, resizes and cleans up scene resources', async ({
   expect(first.gpuBytes).toBeGreaterThan(0);
   expect(first.physics.bodies).toBe(6 + first.terrainTiles + first.parkedHullCount + first.shorelineBarrierCount);
   expect(first.physics.characters).toBe(1);
-  expect(first.physics.colliders).toBe(6 + first.terrainTiles + first.parkedHullCount + first.shorelineBarrierCount);
+  expect(first.physics.colliders).toBe(6 + first.terrainTiles + first.parkedHullCount + first.shorelineBarrierCount + first.treeColliderCount);
   expect(first.world).toMatchObject({ worldId: 'main-exterior', revision: 6, disposed: false,
     playerTile: { id: 'main-exterior@6:-1,0' } });
   await expect.poll(async () => (await snapshot()).physics.steps).toBeGreaterThan(0);
@@ -321,7 +321,7 @@ test('main-world physics and walking agree at 30 and 60 rendered FPS', async ({ 
       expect(sample.camera.position.y - sample.camera.target.y).toBeCloseTo(50 * Math.sin(55 * Math.PI / 180), 10);
       expect(sample.camera.position.z - sample.camera.target.z).toBeCloseTo(50 * Math.cos(55 * Math.PI / 180), 10);
       expect(sample.renderedMarker.position.y).toBeGreaterThan(1.4);
-      expect(sample.physics).toMatchObject({ bodies: 6 + sample.terrainTiles + sample.parkedHullCount + sample.shorelineBarrierCount, colliders: 6 + sample.terrainTiles + sample.parkedHullCount + sample.shorelineBarrierCount, characters: 1, disposed: false });
+      expect(sample.physics).toMatchObject({ bodies: 6 + sample.terrainTiles + sample.parkedHullCount + sample.shorelineBarrierCount, colliders: 6 + sample.terrainTiles + sample.parkedHullCount + sample.shorelineBarrierCount + sample.treeColliderCount, characters: 1, disposed: false });
     }
     trajectories.push(samples.map(sample => ({ marker: sample.marker, renderedMarker: sample.renderedMarker, player: sample.player, camera: sample.camera, world: sample.world, steps: sample.physics.steps })));
     await page.getByRole('button', { name: 'Stop scene' }).click();
@@ -516,7 +516,7 @@ test('main-world terrain streams through repeated travel with bounded collision 
     expect(state.streaming.requested).toBeLessThanOrEqual(64);
     expect(state.terrainTiles).toBe(state.streaming.active + state.streaming.inactive);
     expect(state.physics.bodies).toBe(6 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount);
-    expect(state.physics.colliders).toBe(6 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount);
+    expect(state.physics.colliders).toBe(6 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount + state.treeColliderCount);
     expect(state.streaming.waitingForCollision).toBe(false);
     expect(state.streaming.tiles.filter(tile => tile.protected).every(tile => tile.ready)).toBe(true);
     expect(state.player.pose.position.y).toBeGreaterThan(0.88);
@@ -764,6 +764,8 @@ test('F020 the real plant models load and tear down; missing decoration does not
   }).toBe(true);
   const first = await read();
   expect([...network].sort()).toEqual(Object.values(paths).sort());
+  expect(first.treeColliderCount).toBe(first.vegetation.instances[ids[0]]);
+  expect(first.treeColliderCount).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');
@@ -788,6 +790,49 @@ test('F020 the real plant models load and tear down; missing decoration does not
   expect(restarted.physics.characters).toBe(1);
   expect(restarted.streaming.waitingForCollision).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test('main-world pawn stops at the actual missing-art palm and can walk around it', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.route('**/palm-tree-a307da.glb', route => route.fulfill({ status: 404 }));
+  await page.addInitScript(() => {
+    let key = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = fn => { pending.set(++key, fn); return key; };
+    window.cancelAnimationFrame = id => pending.delete(id);
+    window.stepGame = ms => {
+      const current = [...pending.values()];
+      pending.clear();
+      current.forEach(fn => fn(ms));
+    };
+  });
+  await page.goto('/?inspect=1&backend=webgl2&quality=low');
+  await requireMainScene(page, testInfo);
+  await expect.poll(() => page.evaluate(() => {
+    window.stepGame(performance.now());
+    return JSON.parse(document.querySelector('#scene-diagnostics').textContent).vegetation.models['palm-tree-a307da'];
+  })).toBe('unavailable');
+  const { checkpoints, peakY } = await page.evaluate(() => {
+    let now = performance.now() + 200;
+    const read = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent).player.pose.position;
+    let peakY = read().y;
+    const move = (code, frames) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      for (let i = 0; i < frames; i++) {
+        window.stepGame(now += 8000 / 60);
+        peakY = Math.max(peakY, read().y);
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+      return read();
+    };
+    // Approach the nearest authored grove from the normal spawn, then walk around its trunk.
+    const checkpoints = [read(), move('KeyA', 8), move('KeyS', 32), move('KeyD', 6), move('KeyS', 14)];
+    return { checkpoints, peakY };
+  });
+  expect(peakY).toBeLessThan(1);
+  expect(checkpoints[2].z).toBeGreaterThan(20.8);
+  expect(checkpoints[2].z).toBeLessThan(21.65);
+  expect(checkpoints[4].z).toBeGreaterThan(24);
 });
 
 test('F021 quay patrol reuses models, bounds instance buffers on return, and releases on stop', async ({ page }, testInfo) => {
@@ -908,7 +953,7 @@ test('F066 installed island models keep the original door and dock collision; fa
   const fallback = await read();
   expect(fallback.scenery.placed).not.toContain('harbor-east-4');
   expect(fallback.scenery.fallbackPieces).toBeGreaterThan(0);
-  expect(fallback.physics.colliders).toBe(6 + fallback.terrainTiles + fallback.parkedHullCount + fallback.shorelineBarrierCount);
+  expect(fallback.physics.colliders).toBe(6 + fallback.terrainTiles + fallback.parkedHullCount + fallback.shorelineBarrierCount + fallback.treeColliderCount);
   expect(errors).toEqual([]);
   await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'stopped');

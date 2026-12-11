@@ -40,6 +40,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
+| src/gameplay/weather.ts | Samples outdoor shower timing |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/workshop.ts | Owns service garage state |
 | src/world/workshop.ts | Places beach workshop geometry |
@@ -78,6 +79,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/audio.ts | Controls master sound settings |
 | src/ui/audio.css | Styles accessible audio control |
 | tests/audio.test.mjs | Tests audio playback cleanup |
+| tests/browser/weather.spec.mjs | Exercises real outdoor showers |
 | tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
 | tests/police.test.mjs | Verifies police response rules |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
@@ -119,6 +121,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Streams shared scenery meshes |
+| src/rendering/rain.ts | Renders bounded camera streaks |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
 | src/rendering/day-night.ts | Samples authored lighting phases |
@@ -192,6 +195,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/motorcycle.test.mjs | Verifies motorcycle handling ownership |
 | tests/browser/motorcycle.spec.mjs | Verifies playable motorcycle lifecycle |
+| tests/weather.test.mjs | Verifies shower timing lifecycle |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |
 | tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |

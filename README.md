@@ -265,3 +265,7 @@ To try the same exterior doors directly, use `/?inspect=1&start=door-marina` or 
 ## Beachside Workshop (F072)
 
 Look for **W** on the island map (open it with **M**). Stop a car or van in the marked bay and press **E** to repair it for **$100**, repaint it for **$50**, or store it in your one-car garage. Use **Shift+E** to leave without opening the workshop. Return on foot, stand clear of the bay and press **E** to retrieve the car. Active jobs and wanted responses block service. The garage lasts for the current playthrough; restarting clears it until F074 adds local saves.
+
+## Tropical showers (F073)
+
+Short showers happen during normal play. You can hear and see the rain, and asphalt stays slippery for a little while after it clears. Other surfaces keep their usual grip. For a quick preview from the same outdoor viewpoint, open `/?inspect=1&start=crossing&weather=rain`. Use `weather=cycle` to watch a shower start or `weather=drying` to see the wet road after the rain.

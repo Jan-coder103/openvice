@@ -1,0 +1,116 @@
+import { expect, test } from '@playwright/test';
+
+const rainPath = '/raining_background.wav';
+
+async function setup(page) {
+  const errors = [], rainRequests = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith(rainPath)) rainRequests.push(request.url()); });
+  await page.setViewportSize({width:960,height:680});
+  await page.addInitScript(() => {
+    window.testAudio = [];
+    const NativeAudio = window.Audio;
+    window.Audio = class extends NativeAudio {
+      constructor(...args) { super(...args); window.testAudio.push(this); }
+    };
+    let id = 0, time = 0;
+    const pending = new Map();
+    window.requestAnimationFrame = cb => { pending.set(++id, cb); return id; };
+    window.cancelAnimationFrame = key => pending.delete(key);
+    window.stepWeather = (count, ms) => {
+      for (let i=0; i<count; i++) {
+        time += ms;
+        const batch = [...pending.values()];
+        pending.clear();
+        for (const cb of batch) cb(time);
+      }
+    };
+  });
+  const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
+  const advance = (n=1, ms=125) => page.evaluate(([n,ms]) => window.stepWeather(n,ms),[n,ms]);
+  const status = page.locator('#scene-status');
+  const open = async (preset, where='crossing') => {
+    await page.goto(`/?inspect=1&start=${where}&weather=${preset}&backend=webgl2&quality=balanced`);
+    await expect(status).toHaveAttribute('data-state', /^(running|failed)$/, {timeout:20000});
+    if (await status.getAttribute('data-state') === 'failed')
+      test.skip(!await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))), 'WebGL 2 unavailable on this host.');
+    await expect(status).toHaveAttribute('data-state','running');
+    await advance(5);
+  };
+  return {read,advance,status,open,errors,rainRequests};
+}
+
+test('F073 a real shower starts from dry without loading the WAV early', async ({page}) => {
+  test.setTimeout(80000);
+  const {read,advance,status,open,errors,rainRequests} = await setup(page);
+  await open('cycle');
+  await page.keyboard.press('Escape');
+  expect((await read()).weather.phase).toBe('dry');
+  expect((await read()).rainStreaks).toBe(0);
+  expect(rainRequests).toHaveLength(0);
+  await advance(40);
+  expect((await read()).weather.phase).toBe('shower');
+  expect((await read()).weather.asphaltWetness).toBeGreaterThan(.1);
+  expect((await read()).rainStreaks).toBeGreaterThan(128);
+  expect((await read()).rainStreaks).toBeLessThanOrEqual(240);
+  await expect.poll(() => page.evaluate(path => window.testAudio.some(v => v.loop &&
+    v.src.endsWith(path) && v.currentTime > .05),rainPath)).toBe(true);
+  expect(rainRequests.length).toBeGreaterThan(0);
+  await page.getByRole('button',{name:'Mute game sounds'}).click();
+  expect(await page.evaluate(path => window.testAudio.find(v=>v.src.endsWith(path)).volume,rainPath)).toBe(0);
+  await page.locator('#stop-scene').click();
+  await expect(status).toHaveAttribute('data-state','stopped');
+  expect((await read()).rainStreaks).toBe(0);
+  expect(await page.evaluate(() => window.testAudio.every(v=>v.paused && !v.getAttribute('src')))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('F073 precipitation quits before asphalt dries without changing tile residency', async ({page}) => {
+  test.setTimeout(110000);
+  const {read,advance,open,errors,rainRequests} = await setup(page);
+  await open('ending');
+  const raining = await read();
+  expect(raining.weather.phase).toBe('shower');
+  expect(raining.weather.asphaltWetness).toBe(1);
+  await advance(32);
+  const drying = await read();
+  expect(drying.weather.phase).toBe('drying');
+  expect(drying.weather.asphaltWetness).toBeLessThan(1);
+  expect(drying.weather.asphaltWetness).toBeGreaterThan(.8);
+  expect(drying.rainStreaks).toBe(0);
+  expect(rainRequests).toHaveLength(0); // No trusted audio gesture in this scene.
+  expect(drying.world.playerTile.id).toBe(raining.world.playerTile.id);
+  if (process.env.OPENVICE_WEATHER_SHOTS) {
+    for (const preset of ['dry','rain','drying']) {
+      await open(preset);
+      await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
+      await advance(6);
+      await page.screenshot({path:process.env.OPENVICE_WEATHER_SHOTS+'/'+preset+'.png'});
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test('F073 outdoor rain pauses in a real building and resumes at its exit', async ({page}) => {
+  test.setTimeout(85000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const {read,advance,open,status,errors} = await setup(page);
+  await open('rain','door-marina');
+  const first = await read();
+  expect(first.rainStreaks).toBeGreaterThan(0);
+  await page.keyboard.press('e');
+  await advance(2);
+  await expect(page.locator('.interior-location')).toHaveText('Marina office',{timeout:15000});
+  expect((await read()).rainStreaks).toBe(0);
+  await advance(30);
+  await page.keyboard.press('e');
+  await advance(2);
+  await expect(page.locator('.interior-location')).toHaveCount(0,{timeout:15000});
+  await expect(status).toHaveAttribute('data-state','running');
+  await advance(5);
+  const returned = await read();
+  expect(returned.rainStreaks).toBeGreaterThan(0);
+  expect(returned.weather.outdoorSeconds).toBeLessThan(first.weather.outdoorSeconds + 1.5);
+  expect(returned.world.playerTile.id).toBe(first.world.playerTile.id);
+  expect(errors).toEqual([]);
+});

@@ -1,7 +1,12 @@
+import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
+import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
+import { createWorkshopView } from './ui/workshop.ts';
+import type { WorkshopAction } from './ui/workshop.ts';
+import type { Paint } from './gameplay/workshop.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
 import { nearestEntrance } from './world/interiors.ts';
 import type { Interior } from './world/interiors.ts';
-import { ISLAND_INTERIORS } from './world/island-interiors.ts';
+import { getIslandInterior, ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } from './world/island-interiors.ts';
 import { createVehicleJobs, JOB_OFFER_RADIUS } from './gameplay/vehicle-jobs.ts';
 import { islandVehicleJobs } from './world/vehicle-jobs.ts';
 import { createDeliveries } from './gameplay/deliveries.ts';
@@ -51,7 +56,7 @@ import { createWorldDefinition, createWorldContext, createTileStreamer } from '.
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
-import { createParkingPlan } from './world/parking';
+import { createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
@@ -169,7 +174,7 @@ async function start(): Promise<void> {
     const [left, right] = inspectionBuilding.approach;
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
   }
-  const doorInspection = ISLAND_INTERIORS.find(room => inspectionStart === 'door-' + room.id);
+  const doorInspection = ISLAND_INTERIOR_DOORS.find(room => inspectionStart === 'door-' + room.id);
   if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
@@ -203,7 +208,10 @@ async function start(): Promise<void> {
   const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const allowInteriors = !overview && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
+  const workshopEnabled = economyEnabled &&
+    (query.get('inspect') !== '1' || query.get('workshop') === '1');
   const landmarks = [
+    ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
     ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: 'IN' as const })) : []),
@@ -212,6 +220,8 @@ async function start(): Promise<void> {
     const wallet = economyEnabled ? createWallet() : null;
     return {
       wallet,
+      garage: wallet && workshopEnabled ? createGarage(wallet.spend) : null,
+      paints: new Map<string, Paint>(),
       health: !overview && profileMode !== 'benchmark' ? createPlayerHealth() : null,
       deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
@@ -232,6 +242,7 @@ async function start(): Promise<void> {
   host.append(fade);
   const lifecycle = createSessionLifecycle(async () => {
     const progress = playthrough, returnPoint = arrival;
+    const { garage, paints } = progress;
     if (currentRoom) return createInteriorSession({
       host, room: currentRoom.room, assets, health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
@@ -252,6 +263,7 @@ async function start(): Promise<void> {
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
+      ...(garage ? { landmarkBoxes: WORKSHOP_BOXES } : {}),
     });
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
@@ -280,6 +292,9 @@ async function start(): Promise<void> {
         isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
       });
     try {
+      if (garage) for (const box of WORKSHOP_BOXES) {
+        if (box.solid) physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents });
+      }
       for (const limit of WATER_LIMITS) physics.createCuboid({ kind: 'fixed', ...limit });
       marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: -35 },
         halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
@@ -474,28 +489,39 @@ async function start(): Promise<void> {
         const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true);
         return {
           activate() {
+            const activeSites = carSites.filter(site => !garage?.suppresses(site.id));
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider) : null;
             let vehicleBarrier: ReturnType<typeof physics.createStaticTriangleMesh> | null = null;
             let visual: ReturnType<typeof scene.addIslandTile>;
             try {
               if (data.vehicleBarrier) { vehicleBarrier = physics.createStaticTriangleMesh(data.vehicleBarrier, true); shorelineBarrierCount++; }
               for (const { id, shape } of data.parkedColliders ?? []) {
+                if (garage?.suppresses(id)) continue;
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
               }
               const plants = vegetationFor?.(tile.bounds);
               visual = scene.addIslandTile(data, flightEnabled ? plants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2)) : plants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
-                ...carSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
+                ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
               ]);
+              for (const site of carSites) {
+                if (garage?.suppresses(site.id)) {
+                  // The tile fallback exists even with no registered scenery entry.
+                  visual.hideFallback(site.id);
+                } else {
+                  const paint = PAINTS.find(choice => choice.id === paints.get(site.id));
+                  if (paint) scene.paintVehicle(site.id, paint.color);
+                }
+              }
             } catch (error: unknown) {
               for (const { id } of carSites) { removeParkedHull(id); parkedHullShapes.delete(id); }
               if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
               if (body) physics.removeBody(body);
               throw error;
             }
-            for (const site of carSites) {
+            for (const site of activeSites) {
               residentParking.set(site.id, site);
               parked.set(site.id, createVehicleInstance(site.id, site.definition, site.pose));
             }
@@ -616,10 +642,11 @@ async function start(): Promise<void> {
       throw error;
     }
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
+    let workshopView: ReturnType<typeof createWorkshopView> | null = null;
     const input = createKeyboardInput(window, document, undefined,
-      () => changingWorld || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
+      () => changingWorld || !!workshopView?.isOpen() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks);
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks, () => !workshopView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -637,7 +664,7 @@ async function start(): Promise<void> {
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
-    const canUseCombat = () => !changingWorld && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,input.reset);
@@ -667,6 +694,8 @@ async function start(): Promise<void> {
       residentParking.delete(id);
       parked.get(id)?.dispose();
       parked.delete(id);
+      if (id === GARAGE_VEHICLE_ID) garage?.releaseCheckout();
+      paints.delete(id);
       try { physics.removeBody(car.body); } finally { owned.art.dispose(); }
     }
     function leaveTaxiWhenStopped(): void {
@@ -741,7 +770,7 @@ async function start(): Promise<void> {
     function nearbyInterior(position: PhysicsPose['position']) {
       if (!allowInteriors || !canBoardOnFoot() || transfer.active(animationTime()) ||
           minimap?.isOpen() || combatInput?.wheelOpen() || !flightReady(position.x, position.z, .5)) return;
-      const room = nearestEntrance(ISLAND_INTERIORS, position);
+      const room = nearestEntrance(ISLAND_INTERIOR_DOORS, position);
       if (!room || physics.traceSight(position, { ...room.entrance, y: position.y }, [player.physicsBody()])) return;
       return room;
     }
@@ -756,7 +785,7 @@ async function start(): Promise<void> {
     }
     function vehicleOffer(point: { x:number; z:number }) {
       if (!vehicleJobs || vehicleJobs.active() || deliveries?.objective()?.kind === 'dropoff') return;
-      return vehicleJobs.nearest(point,job=>!driven.has(job.siteId) &&
+      return vehicleJobs.nearest(point,job=>!garage?.suppresses(job.siteId) && !driven.has(job.siteId) &&
         !parked.get(job.siteId)?.getDamage().disabled);
     }
     function nearbyVehicleOffer(position: PhysicsPose['position']) {
@@ -932,7 +961,7 @@ async function start(): Promise<void> {
       if (!vehicle?.occupy('driver', VEHICLE_DRIVER)) return;
       try {
         const position=player.getPose().position;
-        const firstEntry=police&&!stolen.has(site.id);
+        const firstEntry=police&&site.id!==GARAGE_VEHICLE_ID&&!stolen.has(site.id);
         const witnessed=firstEntry&&theftWitness(position);
         const car = startDriving(site);
         mounted = { site, vehicle, pose: mountedPose(car) };
@@ -943,6 +972,107 @@ async function start(): Promise<void> {
       } catch (error) {
         vehicle.vacate('driver', VEHICLE_DRIVER);
         throw error;
+      }
+    }
+    let workshopAction: WorkshopAction | null = null;
+    let workshopNoticeUntil = 0;
+    workshopView = garage ? createWorkshopView(host, action => { workshopAction = action; }, input.reset) : null;
+    const atWorkshop = (p: { x:number; z:number }, radius: number) => Math.hypot(p.x - WORKSHOP.x, p.z - WORKSHOP.z) <= radius;
+    const workshopCar = () => {
+      const current = mounted && driven.get(mounted.site.id);
+      if (!current || current.site.definition.id === 'sport-bike' ||
+        !atWorkshop(drivenPose(current).position, WORKSHOP.radius) ||
+        Math.abs(drivenPose(current).position.x - WORKSHOP.x) >= 2.75) return null;
+      const { vx, vz, yawRate } = physics.getDrivingVelocity(current.body);
+      return Math.hypot(vx, vz) <= .85 && Math.abs(yawRate) <= .35 ? current : null;
+    };
+    const garageBlocked = () => !!vehicleJobs?.active() || deliveries?.objective()?.kind === 'dropoff';
+    const workshopOnFoot = () => canBoardOnFoot() && !transfer.active(animationTime()) &&
+      atWorkshop(player.getPose().position, 4.65) && garage?.snapshot().slot && !garage.snapshot().checkedOut;
+    function summonGarageCar(): boolean {
+      return garage?.retrieve(record => {
+        if (adopted.size >= maxAdopted || !flightReady(WORKSHOP.x, WORKSHOP.z, 3.65)) return false;
+        const definition = LAND_CARS.find(car => car.id === record.definition)!;
+        const scale = record.scale;
+        const [width, height, length] = definition.size.map(d => d * scale) as [number, number, number];
+        const pose = { position: [WORKSHOP.x, .027, WORKSHOP.z] as const, yaw: WORKSHOP.yaw };
+        const position = { x: WORKSHOP.x, y: .027 + height/2, z: WORKSHOP.z };
+        if (!physics.isRoadSpawnClear(position, { x:width/2+.1, y:height/2, z:length/2+.1 }, pose.yaw)) return false;
+        const id = GARAGE_VEHICLE_ID;
+        const site = { id, definition, pose, scale };
+        const art = scene.addVehicle({ id, model: definition.model, position: pose.position, yaw: pose.yaw,
+          scale: [scale,scale,scale], bounds: around(position, 3.65) }, [width,height,length]);
+        try {
+          const owner = createVehicleInstance(id, definition, pose, record.integrity);
+          const car = startDriving(site);
+          physics.setDrivingActive(car.body, false);
+          parked.set(id,owner);
+          residentParking.set(id,site);
+          adopted.set(id,{ art, unlockStep:0 });
+          const paint = PAINTS.find(choice => choice.id === record.paint);
+          if (paint) { paints.set(id,paint.id); scene.paintVehicle(id,paint.color); }
+          return true;
+        } catch (error) {
+          if (adopted.has(id)) releaseAdopted(id);
+          else {
+            const car = driven.get(id);
+            if (car) { driven.delete(id); physics.removeBody(car.body); }
+            art.dispose();
+          }
+          throw error;
+        }
+      }) ?? false;
+    }
+    function runWorkshop(action: WorkshopAction): string {
+      if (!garage || garageBlocked() || (police?.snapshot().stars ?? 0) > 0) return 'Workshop unavailable during a job or wanted response.';
+      if (action === 'retrieve') {
+        if (!workshopOnFoot() || !summonGarageCar()) return 'Keep the delivery bay clear and try again.';
+        workshopView?.close();
+        return 'Car ready in the bay';
+      }
+      const car = workshopCar(), owner = mounted?.vehicle;
+      if (!car || !owner) return 'Stop your car in the service bay first.';
+      const { id, definition, scale } = car.site;
+      if (definition.id === 'sport-bike') return 'This bay services cars and vans.';
+      if (action === 'store') {
+        if (!garage.canStore(id)) return 'Your garage slot is already occupied.';
+        observeSeatChange(() => interactWithVehicle());
+        if (mounted) return 'No safe room to get out. Reposition the car first.';
+        if (!garage.store(id, { source:id, definition:definition.id, scale,
+          integrity:owner.getDamage().integrity, paint:paints.get(id) ?? null })) return 'Could not store this car.';
+        if (adopted.has(id)) releaseAdopted(id);
+        else {
+          scene.hideVehicle(id);
+          physics.removeBody(car.body);
+          driven.delete(id);
+          residentParking.delete(id);
+          owner.dispose();
+          parked.delete(id);
+          removeParkedHull(id);
+          paints.delete(id);
+        }
+        workshopView?.close();
+        return 'Car stored in your garage';
+      }
+      if (action === 'repair') return garage.repair(owner.getDamage(), owner.repair)
+        ? 'Car repaired · $100' : 'Repair not needed or insufficient cash';
+      const next = PAINTS.find(choice => choice.id === action);
+      if (!next) return '';
+      return garage.repaint(paints.get(id) ?? null, next.id, () => {
+        paints.set(id,next.id);
+        scene.paintVehicle(id,next.color);
+      }) ? next.label + ' applied · $50' : 'Paint unchanged or insufficient cash';
+    }
+    function showWorkshop() {
+      if (!workshopView || !garage) return;
+      const car = workshopCar(), owner = mounted?.vehicle;
+      const balance = wallet?.snapshot().balance ?? 0;
+      if (car && owner) {
+        workshopView.update({ repair: owner.getDamage().integrity < 1 && balance >= SERVICE_PRICES.repair,
+          ...Object.fromEntries(PAINTS.map(p => [p.id, p.id !== paints.get(car.site.id) && balance >= SERVICE_PRICES.paint])),
+          store: garage.canStore(car.site.id) }, 'Cash $' + balance + ' · Vehicle condition ' + Math.round(owner.getDamage().integrity * 100) + '%');
+      } else {
+        workshopView.update({ retrieve: !!workshopOnFoot() }, 'Garage · ' + (garage.snapshot().slot?.definition ?? 'Empty'));
       }
     }
     let playerTile = world.getTileAt(playerSpawn);
@@ -1129,6 +1259,16 @@ async function start(): Promise<void> {
       }
       vehicleJobs?.step(PHYSICS_STEP_SECONDS);
       // A cancellation and a queued E in the same step must not re-open the job.
+      if (workshopAction) {
+        const action = workshopAction;
+        workshopAction = null;
+        if (workshopView?.isOpen()) {
+          workshopView.notice(runWorkshop(action));
+          workshopNoticeUntil = stepped + 180;
+          if (workshopView.isOpen()) showWorkshop();
+        }
+      }
+      if (workshopNoticeUntil && stepped >= workshopNoticeUntil) { workshopView?.notice(''); workshopNoticeUntil = 0; }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
       if (input.takeInteract() && !cancelled && !overview && profileMode !== 'benchmark') {
@@ -1137,13 +1277,18 @@ async function start(): Promise<void> {
         if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
           const room = nearbyInterior(point);
-          if (room && !doorBlocked()) {
+          if (workshopView && !('sprint' in actions && actions.sprint) && (workshopCar() || workshopOnFoot()) &&
+            !garageBlocked() && (police?.snapshot().stars ?? 0) === 0) {
+            showWorkshop();
+            workshopView.open();
+          } else if (room && !doorBlocked()) {
             const returnTo = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
-            if (returnTo) {
+            const interior = returnTo && getIslandInterior(room.id);
+            if (returnTo && interior) {
               input.reset();
               if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
               if (audio) progress.audioSettings = { muted: audio.isMuted(), volume: audio.getVolume() };
-              void changeWorld({ room, returnTo });
+              void changeWorld({ room: interior, returnTo });
             }
           } else if (!room) {
             const handover=readyVehicleHandover();
@@ -1240,6 +1385,7 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
+        garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
         deliveries: deliveries?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
@@ -1276,6 +1422,8 @@ async function start(): Promise<void> {
       const message = readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+        : workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 && (workshopCar() || workshopOnFoot()) ?
+          mounted ? 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
         : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
           ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
           : 'E · Enter ' + room.name
@@ -1463,6 +1611,7 @@ async function start(): Promise<void> {
         debug.dispose();
         healthView?.dispose();
         walletView?.dispose();
+        workshopView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();

@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-for (const [id, name] of [['marina', 'Marina office'], ['supermarket', 'Supermarket']]) {
-  test(`F061/F062 transfer through the real ${name} doors without overlapping scenes`, async ({ page }) => {
+const rooms = [
+  ['marina', 'Marina office', 'F061/F062'],
+  ['supermarket', 'Supermarket', 'F061/F062'],
+  ['harbor-west-1', 'House', 'F071'],
+  ['harbor-east-1', 'Local shop', 'F071'],
+  ['fuel-station', 'Fuel station', 'F071'],
+];
+
+for (const [id, name, feature] of rooms) {
+  test(`${feature} transfer through the real ${name} doors without overlapping scenes`, async ({ page }) => {
     test.setTimeout(80000);
     if (id === 'marina') await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1000, height: 700 });
@@ -39,6 +47,7 @@ for (const [id, name] of [['marina', 'Marina office'], ['supermarket', 'Supermar
     const exterior = await read();
     expect(exterior.world.worldId).toBe('main-exterior');
     expect(exterior.streaming.active).toBeGreaterThan(0);
+    let firstRoom;
     for (let trip = 0; trip < 2; trip++) {
       await advance(1, ['KeyE']);
       await expect(page.locator('.interior-location')).toHaveText(name, { timeout: 15000 });
@@ -49,6 +58,9 @@ for (const [id, name] of [['marina', 'Marina office'], ['supermarket', 'Supermar
       expect(inside.terrainTiles).toBe(0);
       expect(inside.physics.characters).toBe(1);
       expect(inside.health).toEqual(exterior.health);
+      const identity = { tile: inside.world.playerTile.id, bodies: inside.physics.bodies, pose: inside.player.pose };
+      if (firstRoom) expect(identity).toEqual(firstRoom);
+      else firstRoom = identity;
       await expect(hint).toHaveText('E · Exit ' + name);
       if (trip === 0) {
         await expect.poll(async () => { await advance(1); return (await read()).playerArt.state; },
@@ -60,7 +72,7 @@ for (const [id, name] of [['marina', 'Marina office'], ['supermarket', 'Supermar
         expect((await read()).player.pose.position.z).toBeLessThan(inside.player.pose.position.z - 1);
         await advance(14, ['KeyS']);
         const position = (await read()).player.pose.position;
-        expect(position.z).toBeLessThan(id === 'marina' ? 3.45 : 5.45);
+        expect(position.z).toBeLessThan(id === 'marina' ? 3.45 : id === 'supermarket' ? 5.45 : inside.player.pose.position.z + 1.15);
         expect(position.z).toBeGreaterThan(inside.player.pose.position.z);
         await expect(hint).toHaveText('E · Exit ' + name);
       }

@@ -20,6 +20,12 @@ export function createWallet() {
       publish();
       return true;
     },
+    spend(amount: number) {
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > balance) return false;
+      balance -= amount;
+      publish();
+      return true;
+    },
     step(seconds: number) {
       if (notice && (shownFor += seconds) >= NOTICE_SECONDS) {
         notice = null;

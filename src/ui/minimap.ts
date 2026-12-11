@@ -1,4 +1,4 @@
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' | 'W' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -57,7 +57,7 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void, landmarks: readonly MapLandmark[] = []) {
+export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void, landmarks: readonly MapLandmark[] = [], canOpen = () => true) {
   const map = document.createElement('div');
   map.className = 'game-minimap';
   map.setAttribute('role', 'img');
@@ -99,7 +99,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const caption = document.createElement('p');
   caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
     + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '')
-    + (landmarks.some(p => p.label === 'IN') ? ' · IN: enterable building' : '');
+    + (landmarks.some(p => p.label === 'IN') ? ' · IN: landmark interior' : '')
+    + (landmarks.some(p => p.label === 'W') ? ' · W: workshop and garage' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));
@@ -163,6 +164,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   map.append(layer, compass);
   shell.append(map, trigger);
   const open = () => {
+    if (!canOpen()) return;
     resetInput();
     if (!dialog.open) dialog.showModal();
   };

@@ -41,6 +41,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/wallet.ts | Owns unique session rewards |
+| src/gameplay/workshop.ts | Owns service garage state |
+| src/world/workshop.ts | Places beach workshop geometry |
+| src/ui/workshop.ts | Presents workshop controls accessibly |
+| src/ui/workshop.css | Styles workshop service dialog |
+| src/rendering/vehicle-paint.ts | Recolors private body geometry |
+| tests/workshop.test.mjs | Verifies garage transaction invariants |
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/world/vehicle-jobs.ts | Authors beach vehicle jobs |
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
@@ -51,7 +57,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
 | src/world/interiors.ts | Defines namespaced room portals |
-| src/world/island-interiors.ts | Authors two landmark interiors |
+| src/world/island-interiors.ts | Indexes island interior doors |
+| src/world/procedural-interiors.ts | Generates deterministic indoor layouts |
+| src/world/room-boxes.ts | Builds shared interior geometry |
 | src/world/deliveries.ts | Authors island delivery stops |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
 | src/ui/delivery.ts | Presents optional delivery objectives |

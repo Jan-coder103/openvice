@@ -1311,11 +1311,14 @@ async function start(): Promise<void> {
         if (mounted && seatMode() === 'road') audio.play('engineStartup', .42);
         engineStartAtStep = 0;
       }
-      if(police&&car&&residents){
+      if(police&&car){
         const impact=physics.getDrivingImpact(car.body);
-        const position=drivenPose(car).position;
-        if(impact.speed>1.15 && residents.roadKnockdown(impact.bodies,position))
-          police.wanted.report('run-over',position);
+        if(impact.speed>1.15){
+          const position=drivenPose(car).position;
+          const residentDown=residents?.roadKnockdown(impact.bodies,position);
+          const officerDown=police.roadKnockdown(impact.bodies,position);
+          if(residentDown || officerDown)police.wanted.report('run-over',position);
+        }
       }
       if(health){
         healthCooldown=Math.max(0,healthCooldown-PHYSICS_STEP_SECONDS);
@@ -1452,7 +1455,11 @@ async function start(): Promise<void> {
         const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
           (mounted ? driven.get(mounted.site.id)?.body : undefined) ??
           traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
-        police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
+        const hit=police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
+        if(hit){
+          audio?.play('gunShot',.44);
+          if(health && health.damage(hit)>0)healthView?.update(health.snapshot());
+        }
       }
       if (audio) {
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'

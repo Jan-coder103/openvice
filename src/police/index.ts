@@ -1,7 +1,9 @@
 import { coneFootprint, createWanted, distance, sees } from './wanted.ts';
 import type { Observer, Point3 } from './wanted.ts';
 import { createPoliceRoutes, policeOffscreen } from './routes.ts';
-import { RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
+import { RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS, RESIDENT_GET_UP_SECONDS,
+  RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
+import type { ResidentReactionPose } from '../pedestrians/index.ts';
 import { surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { PhysicsBody, PhysicsSimulation } from '../physics/index.ts';
@@ -14,6 +16,11 @@ const SIZE=[1.76,1.52,4.33] as const;
 const HALF={x:SIZE[0]/2,y:SIZE[1]/2,z:SIZE[2]/2};
 const FOOT={x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS};
 const CAR_Y=HALF.y+.035;
+const OFFICER_STOP=1;
+const OFFICER_RESUME=2.5;
+const SEARCH_RADIUS=1.1;
+const OFFICER_HIT_INTERVAL=1.4;
+const OFFICER_HIT_DAMAGE=8;
 const ground=(p:Point)=>({...p,y:CAR_Y});
 const yawOf=({y,w}:{y:number;w:number})=>2*Math.atan2(y,w);
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -25,21 +32,27 @@ type Car={
   body:PhysicsBody; visual:{dispose():void}; route:number[]; next:number;
   returning:boolean; arrived:boolean; stalled:number; goal:Point3; scan:number;
 };
+type Knockdown = { since:number; away:Point; reaction:ResidentReactionPose };
 type Officer={
   body:PhysicsBody; visual:ReturnType<MainScene['addResident']>;
   point:Point3; previous:Point3; yaw:number; motion:'idle'|'walk'|'run'; stuck:number;
   waypoints:Point[]; waypointAt:number; planAt:number;
+  sight:Point3|null; holding:boolean; hitAt:number;
+  scan: { target:number; pauseUntil:number; speed:number } | null;
+  down:Knockdown|null;
 };
 export type PoliceCone={ origin:Point3; points:Point3[]; alert:boolean };
-export type PoliceVisuals={ cones:readonly PoliceCone[]; cruiser:{position:Point3;yaw:number; lights:boolean} | null; seconds:number };
+type ResponsePulse = { from:Point3; to:Point3; until:number };
+export type PoliceVisuals={ cones:readonly PoliceCone[]; cruiser:{position:Point3;yaw:number; lights:boolean} | null;
+  seconds:number; pulse:ResponsePulse|null };
 
-export function createPolice(physics: PhysicsSimulation, scene: MainScene){
+export function createPolice(physics: PhysicsSimulation, scene: MainScene, random=Math.random){
   const wanted=createWanted();
   let roads:ReturnType<typeof createPoliceRoutes>|undefined;
   const routes=()=>roads??=createPoliceRoutes();
   let car:Car|null=null, officer:Officer|null=null, seconds=0, planAt=0, scanAt=0, artAt=0, routeAt=0;
   let candidates:ReturnType<ReturnType<typeof createPoliceRoutes>['spawn']>=[];
-  let cones:PoliceCone[]=[];
+  let cones:PoliceCone[]=[], pulse:ResponsePulse|null=null;
   let observation:Point3|null=null, everSpawned=0;
   function releaseOfficer(){
     if(!officer)return;
@@ -47,7 +60,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     try{physics.removeBody(a.body);}finally{a.visual.dispose();}
   }
   function releaseCar(){
-    releaseOfficer();candidates=[];cones=[];observation=null;
+    releaseOfficer();candidates=[];cones=[];pulse=null;observation=null;
     if(!car)return;
     const a=car;car=null;
     try{physics.removeBody(a.body);}finally{a.visual.dispose();}
@@ -73,11 +86,13 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
       const body=physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
       try{
         const visual=scene.addResident('police:officer','police');
-        officer={body,visual,point:stand,previous:stand,yaw,motion:'idle',stuck:0,waypoints:[],waypointAt:0,planAt:0};
+        officer={body,visual,point:stand,previous:stand,yaw,motion:'idle',stuck:0,waypoints:[],waypointAt:0,planAt:0,
+          sight:null,holding:false,hitAt:0,scan:null,down:null};
         return;
       }catch(error){physics.removeBody(body);throw error;}
     }
   }
+  const officerView=(o:Officer):Observer=>({point:{...o.point,y:o.point.y+.61},yaw:o.yaw,range:18,angle:.62});
   function observers(playerBody?:PhysicsBody){
     if(!car || car.returning)return [];
     const pose=physics.getPose(car.body), position=pose.position;
@@ -85,9 +100,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     const actors: { view:Observer; ignore:PhysicsBody[] }[]=[{
       view:{point:{...position,y:1.55},yaw,range:25,angle:.46},ignore:[car.body],
     }];
-    if(officer) actors.push({
-      view:{point:{...officer.point,y:officer.point.y+.61},yaw:officer.yaw,range:18,angle:.62},ignore:[officer.body],
-    });
+    if(officer && !officer.down) actors.push({view:officerView(officer),ignore:[officer.body]});
     if(playerBody)for(const a of actors)a.ignore.push(playerBody);
     return actors;
   }
@@ -121,11 +134,55 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     for(let n=best;n.prev;n=n.prev)result.unshift(n.p);
     return result;
   }
-  function officerStep(o:Officer,goal:Point3,dt:number,ready:Readiness,returning:boolean){
+  function search(o:Officer,dt:number){
+    const scan=o.scan??={target:o.yaw,pauseUntil:seconds+.22+random()*.46,speed:2.5};
+    if(seconds<scan.pauseUntil)return;
+    const turn=angle(scan.target-o.yaw);
+    const step=scan.speed*dt;
+    if(Math.abs(turn)<=step){
+      o.yaw=scan.target;
+      scan.target=angle(o.yaw+(random()<.5?-1:1)*(.95+random()*1.97));
+      scan.pauseUntil=seconds+.32+random()*.90;
+      scan.speed=2.1+random()*1.9;
+    }else o.yaw=angle(o.yaw+Math.sign(turn)*step);
+  }
+
+  function recover(o:Officer,ready:Readiness){
+    const down=o.down;
+    if(!down)return false;
+    const elapsed=seconds-down.since;
+    const up=(elapsed-RESIDENT_FALL_SECONDS-RESIDENT_DOWN_SECONDS)/RESIDENT_GET_UP_SECONDS;
+    down.reaction=up<0 ? {stage:'fall',progress:Math.min(1,elapsed/RESIDENT_FALL_SECONDS)}
+      : {stage:'get-up',progress:Math.min(.85,up)};
+    if(up<.82)return true;
+    // Keep the low capsule until the tall one fits on supported ground again.
+    const p=[0,.18,.36,.54].map(k=>stand({x:o.point.x+k*down.away.x,z:o.point.z+k*down.away.z},ready,o.body))
+      .find(candidate=>candidate!==null);
+    if(!p)return true;
+    if(up<1){down.reaction={stage:'get-up',progress:up};return true;}
+    o.point=p;o.down=null;o.hitAt=seconds+OFFICER_HIT_INTERVAL;
+    physics.moveResidentBody(o.body,p,false);
+    return false;
+  }
+
+  function officerStep(o:Officer,known:Point3,dt:number,ready:Readiness,returning:boolean){
     o.previous=o.point;
+    if(recover(o,ready))return false;
+    const spotted=returning?null:o.sight;
+    const goal=spotted??known;
     const d=distance(o.point,goal);
-    if(d<(returning?2.45:1.7)){
-      o.yaw+=dt*1.65;o.motion='idle';o.stuck=0;return true;
+    if(!spotted || d>=OFFICER_RESUME)o.holding=false;
+    if(spotted && (d<=OFFICER_STOP+.025 || o.holding)){
+      o.holding=true;o.motion='idle';o.stuck=0;o.scan=null;
+      o.yaw=Math.atan2(goal.x-o.point.x,goal.z-o.point.z);
+      o.waypoints=[];o.waypointAt=0;
+      return false;
+    }
+    const stop=returning?2.45:spotted?OFFICER_STOP:SEARCH_RADIUS;
+    if(d<=stop){
+      o.motion='idle';o.stuck=0;
+      if(!returning)search(o,dt);
+      return true;
     }
     const target=o.waypoints[o.waypointAt];
     if(target && Math.hypot(target.x-o.point.x,target.z-o.point.z)<.26)o.waypointAt++;
@@ -134,15 +191,20 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     const speed=returning?2.4:3.75;
     for(const offset of [0,.45,-.45,.95,-.95]){
       const yaw=heading+offset;
-      const length=Math.min(Math.hypot(next.x-o.point.x,next.z-o.point.z),speed*dt);
+      const length=Math.min(Math.hypot(next.x-o.point.x,next.z-o.point.z),speed*dt,Math.max(0,d-stop));
       const p=stand({x:o.point.x+Math.sin(yaw)*length,z:o.point.z+Math.cos(yaw)*length},ready,o.body,true);
       if(!p||length<.001)continue;
-      o.point=p;o.yaw=yaw;o.motion=returning?'walk':'run';
+      o.point=p;o.yaw=spotted?Math.atan2(goal.x-p.x,goal.z-p.z):yaw;
+      o.motion=returning?'walk':'run';o.scan=null;
       o.stuck=offset===0?0:o.stuck+dt;
       physics.moveResidentBody(o.body,p,false);
       break;
     }
-    if(o.point===o.previous){o.stuck+=dt;o.motion='idle';o.yaw+=dt*1.35;}
+    if(o.point===o.previous){
+      o.stuck+=dt;o.motion='idle';
+      if(spotted)o.yaw=Math.atan2(goal.x-o.point.x,goal.z-o.point.z);
+      else if(!returning)search(o,dt);
+    }
     if(o.stuck>.3 && seconds>=o.planAt){
       o.waypoints=footRoute(o,goal,ready);o.waypointAt=0;o.planAt=seconds+1.15;
     }
@@ -181,6 +243,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
       const state=wanted.snapshot();
       if(!state.stars&&!a.returning){
         a.returning=true;setRoute(a,routes().departure(p,yaw));
+        if(officer){officer.waypoints=[];officer.waypointAt=0;officer.sight=null;officer.holding=false;}
       }else if(state.stars&&a.returning){
         a.returning=false;a.goal=state.incident??p;setRoute(a,routes().route(p,yaw,a.goal));
       }
@@ -234,11 +297,27 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     afterStep(dt:number,player:DriverView){
       seconds+=dt;
       const state=wanted.snapshot(), active=Boolean(car&&!car.returning&&state.stars);
+      let hit=0;
       if(!active){cones=[];observation=null;}
       else if(seconds+1e-8>=scanAt){
         scanAt=seconds+.075;
-        observation=observers(player.body).some(({view,ignore})=>sees(view,player.point,(a,b)=>physics.traceSight(a,b,ignore)))
-          ? player.point : null;
+        const sightings=observers(player.body)
+          .map(({view,ignore})=>sees(view,player.point,(a,b)=>physics.traceSight(a,b,ignore)));
+        observation=sightings.some(Boolean) ? player.point : null;
+        if(officer){
+          const seen=sightings[1]===true;
+          if(seen!==Boolean(officer.sight)){
+            officer.waypoints=[];officer.waypointAt=0;officer.stuck=0;officer.scan=null;
+          }
+          officer.sight=seen?player.point:null;
+          if(!seen)officer.holding=false;
+          if(seen && officer.holding && distance(officer.point,player.point)<OFFICER_RESUME
+            && state.stars>=2 && seconds>=officer.hitAt){
+            hit=OFFICER_HIT_DAMAGE;
+            pulse={from:officerView(officer).point,to:player.point,until:seconds+.12};
+            officer.hitAt=seconds+OFFICER_HIT_INTERVAL;
+          }
+        }
       }
       const area=Boolean(car?.arrived);
       wanted.step(dt,observation,area);
@@ -247,6 +326,18 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
         cones=observers(player.body).map(({view,ignore})=>({origin:view.point,
           points:coneFootprint(view,(a,b)=>physics.traceSight(a,b,ignore)),alert:observation!==null}));
       }
+      return hit;
+    },
+    roadKnockdown(bodies:readonly PhysicsBody[],source:Point){
+      const o=officer;
+      if(!o || o.down || !bodies.includes(o.body))return false;
+      const yaw=Math.atan2(o.point.x-source.x,o.point.z-source.z);
+      o.down={since:seconds,away:{x:Math.sin(yaw),z:Math.cos(yaw)},reaction:{stage:'fall',progress:0}};
+      o.yaw=angle(yaw+Math.PI);o.motion='idle';o.previous=o.point;
+      o.holding=false;o.sight=null;o.scan=null;o.waypoints=[];o.waypointAt=0;
+      physics.moveResidentBody(o.body,{...o.point,y:o.point.y-FOOT.y+FOOT.x+.08},true);
+      scanAt=seconds;artAt=seconds;
+      return true;
     },
     blockers() {
       return car ? [{...physics.getPose(car.body).position,halfWidth:HALF.x,halfLength:HALF.z}] : [];
@@ -260,22 +351,23 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene){
     },
     warming:()=>candidates.map(s=>s.position),
     render(alpha:number):PoliceVisuals {
-      if(!car)return {cones:[],cruiser:null,seconds};
+      if(!car)return {cones:[],cruiser:null,seconds,pulse:null};
       const {position,rotation}=physics.getPose(car.body,alpha),yaw=yawOf(rotation);
       scene.moveVehicle(ID,[position.x,position.y-HALF.y,position.z],yaw);
       if(officer){
         const {point:p,previous:q}=officer;
         officer.visual.move({x:q.x+(p.x-q.x)*alpha,z:q.z+(p.z-q.z)*alpha,footY:p.y-FOOT.y,
-          motion:officer.motion,yaw:officer.yaw,seconds});
+          motion:officer.motion,yaw:officer.yaw,seconds,...(officer.down?{reaction:officer.down.reaction}:{})});
       }
-      return {cones,cruiser:{position:{...position,y:position.y+HALF.y+.11},yaw,lights:!car.returning},seconds};
+      return {cones,cruiser:{position:{...position,y:position.y+HALF.y+.11},yaw,lights:!car.returning},seconds,pulse:pulse && seconds<pulse.until?pulse:null};
     },
     hitboxes(alpha:number) {
       return car?[{id:ID,halfExtents:HALF,pose:physics.getPose(car.body,alpha)}]:[];
     },
     snapshot(){return {...wanted.snapshot(),spawned:everSpawned,
       cruiser:car?{position:physics.getPose(car.body).position, returning:car.returning,arrived:car.arrived}:null,
-      officer:officer?{position:officer.point,yaw:officer.yaw,motion:officer.motion}:null,
+      officer:officer?{position:officer.point,yaw:officer.yaw,motion:officer.motion,
+        holding:officer.holding,reaction:officer.down?.reaction??null}:null,
       coneCount:cones.length};},
     dispose: releaseCar,
   };

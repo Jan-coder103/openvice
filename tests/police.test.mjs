@@ -131,3 +131,93 @@ test('F054 a solid NPC struck by a dynamic car enters the existing fall and reco
     assert.equal(locals.roadKnockdown(physics.getDrivingImpact(car).bodies,physics.getPose(car).position),false);
   }finally{locals.dispose();physics.dispose();}
 });
+
+test('F054 officer holds close, reacts to a second star, pursues and searches without a constant spin',async()=>{
+  const {createPolice}=await import('../src/police/index.ts');
+  const DT=1/60;
+  const target={...ISLAND_SPAWN,y:.85};
+  await initializePhysicsDependency();
+  const physics=createPhysicsSimulation(DT);
+  physics.createCuboid({kind:'fixed',position:{x:0,y:-.2,z:0},halfExtents:{x:520,y:.2,z:260}});
+  physics.step();
+  const sequence=[.1,.4,.6,.35,.8,.99,.1,.75,.9,.13,.49,.79];
+  let sample=0;
+  let pose;
+  const police=createPolice(physics,{
+    addVehicle(){return {dispose(){}};}, moveVehicle(){},
+    addResident(){return {move(p){pose=p;},dispose(){}};},
+  },()=>sequence[sample++%sequence.length]);
+  try {
+    let avatar=target;
+    const ready=()=>true;
+    const view={min:{x:target.x-24,z:target.z-18},max:{x:target.x+24,z:target.z+22}};
+    const steps=(n,update=false)=>{
+      let hits=0;
+      for(let f=0;f<n;f++){
+        if(update)police.update(avatar,view,ready);
+        police.beforeStep(DT,ready);
+        physics.step();
+        if(police.afterStep(DT,{point:avatar}))hits++;
+      }
+      return hits;
+    };
+    police.wanted.report('gunfire',target);
+    for(let i=0;i<60&&!police.snapshot().officer;i++)steps(60,true);
+    const initial=police.snapshot().officer;
+    assert.ok(initial,'Cruiser deploys the responder through the ordinary dispatch paths');
+    const d=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    const point=(from,heading,distance)=>({x:from.x+Math.sin(heading)*distance,y:from.y,z:from.z+Math.cos(heading)*distance});
+    avatar=point(initial.position,initial.yaw,3.8);
+    assert.equal(steps(180),0,'one star never deals damage');
+    const engaged=police.snapshot().officer;
+    assert.ok(engaged.holding && d(engaged.position,avatar)>=.97 && d(engaged.position,avatar)<=1.05);
+    const at=engaged.position;
+    avatar=point(at,engaged.yaw,1.9);
+    assert.equal(steps(30),0);
+    assert.ok(d(police.snapshot().officer.position,at)<.01,'no restart inside the hysteresis band');
+
+    police.wanted.report('shot-npc',avatar);
+    const hits=steps(180);
+    assert.ok(hits>=2 && hits<=3,'two-star contact deals bounded, spaced hits');
+    avatar=point(at,engaged.yaw,4.2);
+    steps(12);
+    assert.ok(d(police.snapshot().officer.position,at)>.2 && !police.snapshot().officer.holding);
+    steps(100);
+    const chased=police.snapshot().officer;
+    assert.ok(chased.holding);
+    const seen=police.snapshot().lastSeen;
+    avatar={...avatar,y:30}; // Out of both cones vertically, without moving the test world or target in X/Z.
+    assert.equal(steps(12),0);
+    assert.deepEqual(police.snapshot().lastSeen,seen);
+    const samples=[];
+    for(let i=0;i<420;i++){
+      assert.equal(steps(1),0,'no hits without an officer sighting');
+      samples.push(police.snapshot().officer.yaw);
+    }
+    const turns=samples.slice(1).map((a,i)=>Math.atan2(Math.sin(a-samples[i]),Math.cos(a-samples[i])));
+    assert.ok(turns.filter(a=>Math.abs(a)<1e-8).length>80,'search pauses between turns');
+    assert.ok(turns.some(a=>a>.02)&&turns.some(a=>a<-.02),'search turns in both directions');
+    assert.ok(d(police.snapshot().officer.position,seen)<=1.12,'the search stays at the last known point');
+
+    const officer=police.snapshot().officer;
+    const heading=officer.yaw;
+    const from={...point(officer.position,heading,-3.15),y:.76};
+    const car=physics.createDrivingBody({position:from,halfExtents:{x:.8,y:.7,z:1.75},yaw:heading,mass:1500});
+    let collided=false;
+    for(let f=0;f<45&&!collided;f++){
+      physics.setDrivingVelocity(car,{vx:5*Math.sin(heading),vz:5*Math.cos(heading),yawRate:0});
+      physics.step();
+      const impact=physics.getDrivingImpact(car);
+      if(impact.speed>1.15)collided=police.roadKnockdown(impact.bodies,physics.getPose(car).position);
+    }
+    assert.ok(collided,'a real moving chassis can knock the officer down');
+    police.render(1);
+    assert.equal(pose.reaction.stage,'fall');
+    assert.equal(police.roadKnockdown(physics.getDrivingImpact(car).bodies,from),false);
+    physics.removeBody(car);
+    steps(120);
+    police.render(1);
+    assert.equal(pose.reaction,undefined);
+    assert.equal(police.snapshot().officer.reaction,null);
+  }finally{police.dispose();physics.dispose();}
+});

@@ -97,3 +97,16 @@ test('invalid camera inputs fail before renderer allocation', () => {
   }
   assert.throws(() => getWalkingCameraPlacement({ x: NaN, y: 0, z: 0 }), /Invalid walking camera/);
 });
+
+test('Manual camera orbit holds its offset and is reversible without a yaw jump', () => {
+  const heading = createCameraHeading();
+  for (let i = 0; i < 50; i++) heading.step(null, 1 / 60, 1);
+  assert.ok(heading.getYaw() > 1 && heading.getYaw() < 1.5);
+  for (let i = 0; i < 180; i++) heading.step(null, 1 / 60);
+  assert.ok(Math.abs(heading.getYaw() - 1.5) < 1e-5);
+  for (let i = 0; i < 180; i++) heading.step(Math.PI / 2, 1 / 60);
+  assert.ok(Math.abs(heading.getYaw() - (1.5 - Math.PI / 2)) < 1e-5);
+  for (let i = 0; i < 50; i++) heading.step(null, 1 / 60, -1);
+  for (let i = 0; i < 180; i++) heading.step(null, 1 / 60);
+  assert.ok(Math.abs(heading.getYaw()) < 1e-5);
+});

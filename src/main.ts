@@ -1266,6 +1266,11 @@ async function start(): Promise<void> {
       const base = profiler?.getMovement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
+      const walkingHeading = !seated() ? cameraHeading.getYaw() : 0;
+      const walkingAxes = walkingHeading ? {
+        horizontal: axes.horizontal * Math.cos(walkingHeading) - axes.forward * Math.sin(walkingHeading),
+        forward: axes.horizontal * Math.sin(walkingHeading) + axes.forward * Math.cos(walkingHeading),
+      } : axes;
       const aiming = combatInput?.aim() ?? false;
       // A +yaw rotates local +Z toward the driver's left.
       const steer = -axes.horizontal;
@@ -1292,7 +1297,7 @@ async function start(): Promise<void> {
           steer,
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
-      } else if (!mounted && !taxiPose()) player.step(actions,aiming?AIM_PACE:1);
+      } else if (!mounted && !taxiPose()) player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       physics.step();
@@ -1365,7 +1370,7 @@ async function start(): Promise<void> {
       if (residents) {
         const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {
           const {right,up}=scene.getGroundDirections();
-          const { horizontal: across, forward: along } = axes;
+          const { horizontal: across, forward: along } = walkingAxes;
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
             sprint: !aiming && 'sprint' in actions && actions.sprint === true };
         })() : undefined;
@@ -1472,7 +1477,8 @@ async function start(): Promise<void> {
         }
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
-      cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
+      cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
+        suspended() || profileMode === 'benchmark' ? 0 : input.cameraOrbit());
       playerTile = world.getTileAt(getPlayerPose().position);
       if (saveEnabled && (progress.dirty || stepped % 300 === 0)) {
         capturePlace();
@@ -1744,7 +1750,8 @@ async function start(): Promise<void> {
         if (paused) { clock.reset(); previousFrame = undefined; return; }
         if (previousFrame !== undefined) lightTime += time - previousFrame;
         previousFrame = time;
-        scene.updateDayNight(lightTime);
+        const lightPhase = scene.updateDayNight(lightTime);
+        minimap?.setPhase(lightPhase);
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
         if (!document.hidden) {

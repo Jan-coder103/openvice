@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('F019 north-up minimap follows the rendered player and survives session restart', async ({ page }) => {
+test('Local minimap follows and orbits with the player while the island dialog remains north-up', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 580 });
   await page.addInitScript(() => {
     let next = 0;
@@ -13,7 +13,7 @@ test('F019 north-up minimap follows the rendered player and survives session res
       for (const callback of callbacks) callback(time);
     };
   });
-  await page.goto('/?inspect=1&backend=webgl2');
+  await page.goto('/?inspect=1&backend=webgl2&time=dusk&quality=low&missions=1&workshop=1');
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
   if (await status.getAttribute('data-state') === 'failed') {
@@ -21,7 +21,8 @@ test('F019 north-up minimap follows the rendered player and survives session res
       'No usable WebGL 2 context on this host.');
   }
   await expect(status).toHaveAttribute('data-state', 'running');
-  const map = page.getByRole('img', { name: /north-up island minimap/i });
+  const map = page.locator('.game-minimap');
+  await expect(map).toHaveAttribute('aria-label', /north-up island minimap/i);
   await expect(map).toBeVisible();
   await expect(map.getByText('▲ N')).toBeVisible();
   const mapBox = await map.boundingBox();
@@ -33,26 +34,43 @@ test('F019 north-up minimap follows the rendered player and survives session res
   expect(Math.abs(footerBox.y - mapBox.y - mapBox.height)).toBeLessThan(2);
   expect(Math.abs(footerBox.x - mapBox.x)).toBeLessThan(2);
   expect(footerBox.width).toBeCloseTo(mapBox.width);
-  expect(viewBox.y + viewBox.height - footerBox.y - footerBox.height).toBeLessThan(12);
+  const hudBox = await page.locator('.game-minimap-shell').boundingBox();
+  expect(viewBox.y + viewBox.height - hudBox.y - hudBox.height).toBeLessThan(12);
   const trigger = await page.getByRole('button',{name:'Open island map (M)'}).boundingBox();
   expect(trigger.y+trigger.height).toBeLessThanOrEqual(footerBox.y+1);
   const image = map.locator('img');
   const src = await image.getAttribute('src');
+  expect(decodeURIComponent(src)).toMatch(/>W<\/text>/);
   await expect(image).toHaveJSProperty('complete', true);
   expect(await image.evaluate(i => i.naturalWidth / i.naturalHeight)).toBeCloseTo(936 / 503);
+  const imageBox = await image.boundingBox();
+  expect(imageBox.width / mapBox.width).toBeGreaterThan(7);
+  const localMarker = await map.locator('.game-minimap__player').evaluate(el => {
+    const rect = el.getBoundingClientRect(), mapRect = el.parentElement.getBoundingClientRect();
+    return [rect.x - mapRect.x - mapRect.width / 2, rect.y - mapRect.y - mapRect.height / 2];
+  });
+  expect(Math.hypot(...localMarker)).toBeLessThan(.1);
   const states = await page.evaluate(() => {
     const read = () => {
-      const { player } = JSON.parse(document.querySelector('#scene-diagnostics').textContent);
-      const marker = document.querySelector('.game-minimap__player').style;
+      const { player, camera } = JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+      const marker = document.querySelector('.game-map-dialog .game-minimap__player').style;
       const [x, z] = marker.translate.split(' ').map(parseFloat);
-      return { position: player.renderedPose.position, x, z };
+      return { position: player.renderedPose.position, yaw: camera.yaw, x, z };
     };
     window.advanceMainFrame(0);
     const start = read();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
     for (let frame = 1; frame <= 20; frame++) window.advanceMainFrame(frame * 1000 / 15);
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
-    return [start, read()];
+    const moved = read();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }));
+    for (let frame = 21; frame <= 32; frame++) window.advanceMainFrame(frame * 1000 / 15);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }));
+    const orbited = read();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    for (let frame = 33; frame <= 44; frame++) window.advanceMainFrame(frame * 1000 / 15);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }));
+    return [start, moved, orbited, read()];
   });
   for (const { position, x, z } of states) {
     expect(x).toBeCloseTo((position.x + 468) / 936 * 100);
@@ -61,6 +79,17 @@ test('F019 north-up minimap follows the rendered player and survives session res
   expect(states[1].position.z).toBeLessThan(states[0].position.z - 1);
   expect(states[1].z).toBeLessThan(states[0].z);
   expect(states[1].x).toBeCloseTo(states[0].x);
+  expect(states[2].yaw).toBeGreaterThan(.6);
+  expect(states[2].x).toBeCloseTo(states[1].x);
+  expect(states[3].position.x).toBeLessThan(states[2].position.x - 1);
+  expect(Number(await map.getAttribute('data-yaw'))).toBeCloseTo(states[3].yaw);
+  await expect(map.locator('.game-minimap__phase')).toHaveAttribute('data-phase', 'dusk');
+  await expect(map.locator('.game-minimap__phase')).toHaveAttribute('title', 'Sunset');
+  await page.keyboard.press('KeyM');
+  const dialog = page.getByRole('dialog', { name: 'Island map' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('img')).toHaveCSS('rotate', 'none');
+  await page.keyboard.press('Escape');
   await page.locator('#stop-scene').click();
   await expect(map).toHaveCount(0);
   await expect(status).toHaveAttribute('data-state', 'stopped');
@@ -68,5 +97,5 @@ test('F019 north-up minimap follows the rendered player and survives session res
   await expect(status).toHaveAttribute('data-state', 'running');
   await expect(map).toHaveCount(1);
   await expect(image).toHaveAttribute('src', src);
-  expect(await map.locator('.game-minimap__player').evaluate(el => parseFloat(el.style.translate.split(' ')[1]))).toBeCloseTo(states[0].z);
+  expect(await page.locator('.game-map-dialog .game-minimap__player').evaluate(el => parseFloat(el.style.translate.split(' ')[1]))).toBeCloseTo(states[0].z);
 });

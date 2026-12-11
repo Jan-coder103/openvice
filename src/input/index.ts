@@ -25,6 +25,7 @@ export interface KeyboardInput {
   getSnapshot(): InputSnapshot;
   takeInteract(): boolean;
   isLiftPressed(): boolean;
+  cameraOrbit(): number;
   reset(): void;
   dispose(): void;
 }
@@ -71,7 +72,7 @@ export function createKeyboardInput(
       event.preventDefault();
       return;
     }
-    if (!mapping.has(event.code)) return;
+    if (!mapping.has(event.code) && event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return;
     event.preventDefault();
     // Repeats cannot reactivate a key after blur, editing, modifiers or a visibility reset.
     if (!event.repeat) { held.add(event.code); update(); }
@@ -97,6 +98,8 @@ export function createKeyboardInput(
   return {
     getSnapshot: () => state.getSnapshot(),
     isLiftPressed: () => lift,
+    cameraOrbit: () => Number(!mapping.has('ArrowRight') && held.has('ArrowRight'))
+      - Number(!mapping.has('ArrowLeft') && held.has('ArrowLeft')),
     reset,
     takeInteract() { const queued = interact; interact = false; return queued; },
     dispose() {

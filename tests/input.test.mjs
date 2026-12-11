@@ -184,3 +184,18 @@ test('either Shift holds sprint and opening a modal resets and suspends input', 
     assert.deepEqual(next.getSnapshot(), neutral);
   } finally { next.dispose(); }
 });
+
+test('Camera arrows are independent of WASD, cancel each other and clear on blur', () => {
+  const { target, input, key } = fixture();
+  try {
+    assert.equal(key('keydown', 'ArrowRight').defaultPrevented, true);
+    assert.deepEqual(input.getSnapshot(), neutral);
+    assert.equal(input.cameraOrbit(), 1);
+    key('keydown', 'ArrowLeft');
+    assert.equal(input.cameraOrbit(), 0);
+    key('keyup', 'ArrowRight');
+    assert.equal(input.cameraOrbit(), -1);
+    target.dispatchEvent(new Event('blur'));
+    assert.equal(input.cameraOrbit(), 0);
+  } finally { input.dispose(); }
+});

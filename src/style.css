@@ -212,3 +212,20 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
 .interior-hud { position: absolute; inset: auto auto .6rem .65rem; width: min(9rem, 27vw); }
 .interior-hud > .game-health--standalone { position: static; width: auto; }
 @media (prefers-reduced-motion: reduce) { .world-fade { transition: none; } }
+
+.local-save-warning {
+  position: absolute;
+  z-index: 3;
+  top: .7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(28rem, 80vw);
+  padding: .35rem .7rem;
+  border-radius: .35rem;
+  background: #472e24;
+  color: #fff3d4;
+  text-align: center;
+  font-size: .85rem;
+  pointer-events: none;
+}

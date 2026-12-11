@@ -1,3 +1,8 @@
+import { version as gameVersion } from '../package.json';
+import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalSave,
+  readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
+import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
+import { createPauseMenu } from './ui/pause-menu.ts';
 import { DRY_WEATHER, outdoorWeather } from './gameplay/weather.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
@@ -54,7 +59,7 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, sampleIsland, surfaceAt, TOWN } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner } from './world/vegetation';
 import { createParkingPlan, LAND_CARS } from './world/parking';
@@ -220,23 +225,104 @@ async function start(): Promise<void> {
       { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
     ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: 'IN' as const })) : []),
   ];
-  const createPlaythrough = () => {
-    const wallet = economyEnabled ? createWallet() : null;
+  const inspection = query.get('inspect') === '1';
+  const saveEnabled = economyEnabled && profileMode !== '1' && (!inspection || query.get('save') === '1');
+  const menuEnabled = !overview && profileMode !== 'benchmark';
+  const storage = () => window.localStorage;
+  const saveKey = inspection ? SAVE_KEY + '.inspection' : SAVE_KEY;
+  const audioKey = inspection ? AUDIO_SETTINGS_KEY + '.inspection' : AUDIO_SETTINGS_KEY;
+  const localSave = saveEnabled ? createLocalSave(storage, saveKey) : null;
+  let checkpoint = localSave?.load() ?? null;
+  let audioSettings = saveEnabled ? readAudioSettings(storage, audioKey) : DEFAULT_AUDIO;
+  const saveFeedback = document.createElement('p');
+  saveFeedback.className = 'local-save-warning';
+  saveFeedback.setAttribute('role','status');
+  saveFeedback.hidden = true;
+  if (menuEnabled) host.append(saveFeedback);
+  const showSaveFeedback = (override?: string) => {
+    const status = localSave?.status();
+    const text = override ?? (status === 'unreadable' ? 'Saved progress could not be read. Auto-save is off until you reset progress in Settings.'
+      : status === 'unavailable' ? 'Browser storage is unavailable. Progress may not survive a reload.' : '');
+    if (saveFeedback.textContent !== text) saveFeedback.textContent = text;
+    saveFeedback.hidden = !text;
+    pauseMenu?.showStorageStatus(text);
+  };
+  const validPlace = (place: SavedPlace | null | undefined) => !!place &&
+    place.worldRevision === worldDefinition.revision &&
+    place.x >= ISLAND_BOUNDS.min.x && place.x < ISLAND_BOUNDS.max.x &&
+    place.z >= ISLAND_BOUNDS.min.z && place.z < ISLAND_BOUNDS.max.z &&
+    surfaceAt(place) !== 'water' && !isInsideBuildingSolid(place, PLAYER_HALF_EXTENTS.x);
+  const createPlaythrough = (saved = checkpoint) => {
+    let saveDirty = false;
+    const markSave = () => { if (saveEnabled) saveDirty = true; };
+    const wallet = economyEnabled ? createWallet(saved?.balance, markSave) : null;
+    const garage = wallet && workshopEnabled ? createGarage(wallet.spend) : null;
+    if (saved?.garage) garage?.store(saved.garage.source, saved.garage);
     return {
-      wallet,
-      garage: wallet && workshopEnabled ? createGarage(wallet.spend) : null,
+      wallet, garage, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
+      place: validPlace(saved?.place) ? saved!.place : null as SavedPlace | null,
       paints: new Map<string, Paint>(),
       health: !overview && profileMode !== 'benchmark' ? createPlayerHealth() : null,
-      deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit) : null,
+      deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit, saved?.completedDeliveries) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
-        ? createVehicleJobs(jobRoutes, wallet.credit) : null,
+        ? createVehicleJobs(jobRoutes, wallet.credit, saved?.vehicleDeliveries) : null,
       stolen: new Set<string>(),
       daylight: 0,
       outdoorSeconds: 0,
-      audioSettings: { muted: false, volume: .65 },
     };
   };
   let playthrough = createPlaythrough();
+  function savePlaythrough(progress = playthrough) {
+    if (!localSave || !progress.dirty || !progress.wallet) return;
+    const garage = progress.garage?.snapshot();
+    const next: SavedProgress = {
+      version: SAVE_VERSION, place: progress.place, balance: progress.wallet.snapshot().balance,
+      completedDeliveries: progress.deliveries?.snapshot().completed ?? [],
+      vehicleDeliveries: progress.vehicleJobs?.snapshot().completed ?? 0,
+      garage: garage && !garage.checkedOut ? garage.slot : null,
+    };
+    checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
+    progress.clean();
+    localSave.write(next);
+    showSaveFeedback();
+  }
+  let paused = false, running = false, titleShown = false, restarting = false;
+  type Runtime = { resetInput(): void; setPaused?(paused: boolean): void;
+    setAudio?(settings: SavedAudio): void; blocked?(): boolean; capturePlace?(): void };
+  let runtime: Runtime | null = null;
+  const setAudioSettings = (settings: SavedAudio) => {
+    audioSettings = settings;
+    if (saveEnabled) writeAudioSettings(storage, settings, audioKey);
+    runtime?.setAudio?.(settings);
+    pauseMenu?.sync(settings);
+  };
+  const pauseMenu = menuEnabled ? createPauseMenu(host, {
+    version: gameVersion, settings: audioSettings, resetEnabled: saveEnabled,
+    blocked: () => !running || changingWorld || restarting || !!runtime?.blocked?.(),
+    onPause(next) {
+      paused = next;
+      runtime?.resetInput();
+      runtime?.setPaused?.(next);
+    },
+    onExit() {
+      titleShown = true;
+      void stopScene();
+    },
+    onStart() { void startScene(); },
+    onSettings: setAudioSettings,
+    onReset() {
+      if (restarting) return;
+      if (localSave && !localSave.reset()) { showSaveFeedback('Could not delete the local save. Progress was not reset.'); return; }
+      checkpoint = null;
+      showSaveFeedback();
+      restarting = true;
+      titleShown = true;
+      pauseMenu?.close();
+      pauseMenu?.showTitle();
+      void stopScene(false).finally(() => { restarting = false; });
+    },
+  }) : null;
+  showSaveFeedback();
   type Location = { room: Interior; returnTo: PhysicsPose['position'] };
   let currentRoom: Location | null = null;
   let arrival: PhysicsPose['position'] | null = null;
@@ -248,13 +334,17 @@ async function start(): Promise<void> {
   const lifecycle = createSessionLifecycle(async () => {
     const progress = playthrough, returnPoint = arrival;
     const { garage, paints } = progress;
-    if (currentRoom) return createInteriorSession({
+    if (currentRoom) {
+      const interior = await createInteriorSession({
       host, room: currentRoom.room, assets, health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
-      suspended: () => changingWorld, onExit: () => { void changeWorld(null); }, onError: failScene,
+      paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
-    });
-    const playerSpawn = returnPoint ?? initialSpawn;
+      });
+      return { ...interior, runtime: { resetInput: interior.resetInput } satisfies Runtime };
+    }
+    const resumePlace = !returnPoint ? progress.place : null;
+    const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
     const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
     const scene = await createMainScene(host, {
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
@@ -628,18 +718,27 @@ async function start(): Promise<void> {
     };
     try {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.
-      let initial = relevance();
-      while (!streaming.isReady(initial.wanted)) {
-        streaming.update(initial);
-        await streaming.waitForLoads();
-        initial = relevance();
-      }
-      if (returnPoint) {
+      const prepareInitialTerrain = async () => {
+        let initial = relevance();
+        while (!streaming.isReady(initial.wanted)) {
+          streaming.update(initial);
+          await streaming.waitForLoads();
+          initial = relevance();
+        }
+      };
+      await prepareInitialTerrain();
+      if (returnPoint || resumePlace) {
         physics.step(); // Publish the just-prepared static collision data before the support query.
-        const stand = physics.findCharacterStand(returnPoint, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
-        if (!stand) throw new Error('No safe exterior door landing.');
+        const stand = physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+        if (!stand && returnPoint) throw new Error('No safe exterior door landing.');
         player.dispose();
-        player = makePlayer(stand);
+        player = makePlayer(stand ?? initialSpawn);
+        if (!stand) {
+          progress.place = null;
+          progress.markSave();
+          scene.setCameraTarget(initialSpawn, 0);
+          await prepareInitialTerrain();
+        }
       }
     } catch (error: unknown) {
       try { await streaming.dispose(); } finally {
@@ -650,9 +749,9 @@ async function start(): Promise<void> {
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
     let workshopView: ReturnType<typeof createWorkshopView> | null = null;
     const input = createKeyboardInput(window, document, undefined,
-      () => changingWorld || !!workshopView?.isOpen() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
+      () => paused || changingWorld || !!workshopView?.isOpen() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks, () => !workshopView?.isOpen());
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks, () => !paused && !workshopView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -670,7 +769,7 @@ async function start(): Promise<void> {
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot)) : null;
-    const canUseCombat = () => !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,input.reset);
@@ -1033,6 +1132,7 @@ async function start(): Promise<void> {
       if (!garage || garageBlocked() || (police?.snapshot().stars ?? 0) > 0) return 'Workshop unavailable during a job or wanted response.';
       if (action === 'retrieve') {
         if (!workshopOnFoot() || !summonGarageCar()) return 'Keep the delivery bay clear and try again.';
+        progress.markSave();
         workshopView?.close();
         return 'Car ready in the bay';
       }
@@ -1057,6 +1157,7 @@ async function start(): Promise<void> {
           removeParkedHull(id);
           paints.delete(id);
         }
+        progress.markSave();
         workshopView?.close();
         return 'Car stored in your garage';
       }
@@ -1081,7 +1182,19 @@ async function start(): Promise<void> {
         workshopView.update({ retrieve: !!workshopOnFoot() }, 'Garage · ' + (garage.snapshot().slot?.definition ?? 'Empty'));
       }
     }
-    let playerTile = world.getTileAt(playerSpawn);
+    let playerTile = world.getTileAt(getPlayerPose().position);
+    function capturePlace() {
+      if (!saveEnabled || !canBoardOnFoot() || (police?.snapshot().stars ?? 0) > 0) return;
+      const p = getPlayerPose().position;
+      const place = { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, worldRevision:worldDefinition.revision };
+      if (!validPlace(place) || !flightReady(place.x, place.z, .5)) return;
+      const old = progress.place;
+      if (old && Math.hypot(place.x - old.x, place.z - old.z) < .35) return;
+      const stand = physics.findCharacterStand(place, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+      if (!stand || Math.abs(stand.y - p.y) > .3) return;
+      progress.place = place;
+      progress.markSave();
+    }
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
     let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
@@ -1299,7 +1412,8 @@ async function start(): Promise<void> {
             if (returnTo && interior) {
               input.reset();
               if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
-              if (audio) progress.audioSettings = { muted: audio.isMuted(), volume: audio.getVolume() };
+              capturePlace();
+              savePlaythrough(progress);
               void changeWorld({ room: interior, returnTo });
             }
           } else if (!room) {
@@ -1341,6 +1455,10 @@ async function start(): Promise<void> {
       wallet?.step(PHYSICS_STEP_SECONDS);
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
+      if (saveEnabled && (progress.dirty || stepped % 300 === 0)) {
+        capturePlace();
+        savePlaythrough(progress);
+      }
       return true;
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
@@ -1360,9 +1478,11 @@ async function start(): Promise<void> {
     const selectAmbient = createAmbientSelector(ambientSites);
     if (profileMode !== 'benchmark' && !overview) {
       audio = createAudioSession();
-      audio.setMuted(progress.audioSettings.muted);
-      audio.setVolume(progress.audioSettings.volume);
-      audioControls = createAudioControls(host, audio);
+      audio.setMuted(audioSettings.muted);
+      audio.setVolume(audioSettings.volume);
+      if (inspection) audioControls = createAudioControls(host, audio, () => {
+        if (audio) setAudioSettings({ muted: audio.isMuted(), volume: audio.getVolume() });
+      });
     }
     let nextAmbientUpdate = -Infinity;
     let ambientPosition = getPlayerPose().position;
@@ -1574,11 +1694,15 @@ async function start(): Promise<void> {
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
       streaming.update(relevance(bounds));
     };
+    let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
-        scene.updateDayNight(time);
+        if (paused) { clock.reset(); previousFrame = undefined; return; }
+        if (previousFrame !== undefined) lightTime += time - previousFrame;
+        previousFrame = time;
+        scene.updateDayNight(lightTime);
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
         if (!document.hidden) {
@@ -1612,8 +1736,15 @@ async function start(): Promise<void> {
       },
       onError: failScene,
     });
+    const controls: Runtime = {
+      blocked: () => !!workshopView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      resetInput() { input.reset(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
+      setPaused(next) { audio?.setPaused(next); },
+      setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audioControls?.sync(); },
+      capturePlace,
+    };
     return {
-      backend: scene.backend,
+      backend: scene.backend, runtime: controls,
       async dispose() {
         loop.stop();
         audioControls?.dispose();
@@ -1677,7 +1808,10 @@ async function start(): Promise<void> {
         console.warn('Openvice door transfer rolled back:', error);
         session = await arrive(previous, next);
       }
-      if (session && valid()) view.showSceneState('running', session.backend);
+      if (session && valid()) {
+        runtime = session.runtime;
+        view.showSceneState('running', session.backend);
+      }
     } catch (error) {
       if (valid()) failScene(error);
     } finally {
@@ -1688,12 +1822,16 @@ async function start(): Promise<void> {
     }
   }
   async function startScene(): Promise<void> {
-    if (!ready || hidden || destroyed || changingWorld) return;
+    if (!ready || hidden || destroyed || changingWorld || restarting || running) return;
     const token = ++transition;
     view.showSceneState('starting');
     try {
       const session = await lifecycle.start();
       if (session && token === transition && !hidden && !destroyed) {
+        running = true;
+        titleShown = false;
+        runtime = session.runtime;
+        pauseMenu?.hideTitle();
         view.showSceneState('running', session.backend);
       }
     } catch (error: unknown) {
@@ -1703,8 +1841,16 @@ async function start(): Promise<void> {
       }
     }
   }
-  async function stopScene(): Promise<void> {
+  async function stopScene(persist = true): Promise<void> {
     const token = ++transition;
+    if (running && persist && !changingWorld) {
+      runtime?.capturePlace?.();
+      savePlaythrough();
+    }
+    running = false;
+    runtime = null;
+    pauseMenu?.close();
+    paused = false;
     currentRoom = null;
     arrival = null;
     playthrough = createPlaythrough();
@@ -1727,13 +1873,23 @@ async function start(): Promise<void> {
   }
   const unbind = view.bindSceneControls(() => { void startScene(); }, () => { void stopScene(); });
   const pageHide = (): void => { hidden = true; void stopScene(); };
-  const pageShow = (): void => { hidden = false; void startScene(); };
+  const pageShow = (): void => { hidden = false; if (!titleShown) void startScene(); };
+  const saveIfHidden = () => {
+    if (document.hidden && running && !changingWorld) {
+      runtime?.capturePlace?.();
+      savePlaythrough();
+    }
+  };
+  document.addEventListener('visibilitychange', saveIfHidden);
   window.addEventListener('pagehide', pageHide);
   window.addEventListener('pageshow', pageShow);
   import.meta.hot?.dispose(() => {
     destroyed = true;
     unbind();
     fade.remove();
+    pauseMenu?.dispose();
+    saveFeedback.remove();
+    document.removeEventListener('visibilitychange', saveIfHidden);
     window.removeEventListener('pagehide', pageHide);
     window.removeEventListener('pageshow', pageShow);
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));

@@ -45,6 +45,7 @@ export interface AudioSession {
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
+  setPaused(paused: boolean): void;
   setVolume(volume: number): void;
   getVolume(): number;
   snapshot(): AudioSnapshot;
@@ -71,6 +72,7 @@ export function createAudioSession(options: {
   let volume = 0.65;
   let muted = false;
   let unlocked = false;
+  let paused = false;
   let disposed = false;
 
   const cleanups = new Map<AudioVoice, () => void>();
@@ -88,7 +90,7 @@ export function createAudioSession(options: {
   }
 
   function start(clip: AudioClip, looped: boolean, gain: number): AudioVoice | null {
-    if (disposed || !unlocked || muted || !Number.isFinite(gain)) return null;
+    if (disposed || !unlocked || muted || paused || !Number.isFinite(gain)) return null;
     let voice: AudioVoice;
     try { voice = createVoice(AUDIO_CLIPS[clip]); }
     catch { return null; }
@@ -115,7 +117,7 @@ export function createAudioSession(options: {
   }
 
   function ensureLoop(loop: LoopVoice): void {
-    if (loop.voice || loop.failed || !unlocked || muted || disposed) return;
+    if (loop.voice || loop.failed || !unlocked || muted || paused || disposed) return;
     loop.voice = start(loop.clip, true, loop.gain);
     if (!loop.voice) loop.failed = true;
   }
@@ -172,6 +174,19 @@ export function createAudioSession(options: {
       updateVoiceVolumes();
     },
     isMuted: () => muted,
+    setPaused(next) {
+      if (disposed || next === paused) return;
+      paused = next;
+      if (next) {
+        for (const voice of cleanups.keys()) voice.pause();
+      } else {
+        for (const voice of cleanups.keys()) {
+          try { void voice.play().catch(() => release(voice, true)); }
+          catch { release(voice, true); }
+        }
+        for (const loop of loops.values()) ensureLoop(loop);
+      }
+    },
     setVolume(next) {
       if (!Number.isFinite(next)) return;
       volume = clamp(next);

@@ -1,0 +1,178 @@
+import './pause-menu.css';
+
+export type PauseSettings = Readonly<{ volume: number; muted: boolean }>;
+type Screen = 'pause' | 'settings' | 'reset';
+
+interface PauseMenuOptions {
+  readonly version: string;
+  readonly settings: PauseSettings;
+  readonly resetEnabled: boolean;
+  onPause(paused: boolean): void;
+  onExit(): void;
+  onStart(): void;
+  onSettings(settings: PauseSettings): void;
+  onReset(): void;
+  blocked(): boolean;
+}
+
+/** One native modal owns Escape and focus; gameplay and persistence remain root-owned. */
+export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
+  const page = host.ownerDocument;
+  const keys = page.defaultView;
+  const modal = page.createElement('dialog');
+  modal.className = 'pause-menu';
+  modal.setAttribute('aria-labelledby', 'pause-menu-heading');
+  const heading = page.createElement('h2');
+  heading.id = 'pause-menu-heading';
+  const actions = page.createElement('div');
+  actions.className = 'pause-menu__actions';
+  const settings = page.createElement('div');
+  settings.className = 'pause-menu__actions';
+  const confirm = page.createElement('div');
+  confirm.className = 'pause-menu__actions';
+  const titleScreen = page.createElement('section');
+  titleScreen.className = 'pause-menu__title';
+  titleScreen.setAttribute('aria-labelledby', 'openvice-title-heading');
+  titleScreen.hidden = true;
+  const title = page.createElement('h2');
+  title.id = 'openvice-title-heading';
+  title.textContent = 'OpenVice';
+
+  let current = options.settings;
+  let screen: Screen = 'pause';
+  let disposed = false;
+
+  function button(label: string, handler: () => void): HTMLButtonElement {
+    const element = page.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    element.addEventListener('click', handler);
+    return element;
+  }
+
+  function close(): void {
+    if (!modal.open) return;
+    modal.close();
+    options.onPause(false);
+  }
+
+  function showTitle(): void {
+    close();
+    if (disposed || !titleScreen.hidden) return;
+    titleScreen.hidden = false;
+    start.focus();
+  }
+
+  function screenTo(next: Screen): void {
+    screen = next;
+    heading.textContent = next === 'pause' ? 'Paused' : next === 'settings' ? 'Settings' : 'Reset progress?';
+    actions.hidden = next !== 'pause';
+    settings.hidden = next !== 'settings';
+    confirm.hidden = next !== 'reset';
+    if (modal.open) (next === 'pause' ? resume : next === 'settings' ? volume : cancel).focus();
+  }
+
+  const resume = button('Resume', close);
+  const exit = button('Exit', () => {
+    showTitle();
+    options.onExit();
+  });
+  const settingsButton = button('Settings', () => screenTo('settings'));
+  const start = button('Start game', options.onStart);
+
+  const volumeLabel = page.createElement('label');
+  volumeLabel.className = 'pause-menu__volume';
+  volumeLabel.textContent = 'Volume';
+  const volume = page.createElement('input');
+  volume.type = 'range';
+  volume.min = '0';
+  volume.max = '1';
+  volume.step = '.01';
+  volume.addEventListener('input', () => update({ ...current, volume: volume.valueAsNumber }));
+  volumeLabel.append(volume);
+  const mute = button('Mute', () => update({ ...current, muted: !current.muted }));
+  const version = page.createElement('p');
+  version.className = 'pause-menu__version';
+  version.textContent = 'Version ' + options.version;
+  const reset = button('Reset progress', () => screenTo('reset'));
+  reset.className = 'pause-menu__danger';
+  reset.disabled = !options.resetEnabled;
+  const storageStatus = page.createElement('p');
+  storageStatus.className = 'pause-menu__storage';
+  storageStatus.setAttribute('role','status');
+  storageStatus.hidden = true;
+  const back = button('Back', () => screenTo('pause'));
+  const warning = page.createElement('p');
+  warning.textContent = 'This permanently deletes the saved game in this browser. Your audio settings will stay.';
+  const cancel = button('Cancel', () => screenTo('settings'));
+  const deleteProgress = button('Delete progress', () => {
+    if (screen !== 'reset') return;
+    screenTo('settings');
+    options.onReset();
+  });
+  deleteProgress.className = 'pause-menu__danger';
+
+  function sync(next: PauseSettings): void {
+    current = { ...next };
+    volume.value = String(next.volume);
+    mute.setAttribute('aria-pressed', String(next.muted));
+  }
+
+  function update(next: PauseSettings): void {
+    sync(next);
+    options.onSettings(current);
+  }
+
+  const goBack = (): void => {
+    if (screen === 'reset') screenTo('settings');
+    else if (screen === 'settings') screenTo('pause');
+    else close();
+  };
+  const cancelNative = (event: Event): void => {
+    event.preventDefault();
+    goBack();
+  };
+  const keydown = (event: KeyboardEvent): void => {
+    if (disposed || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (!modal.open && (!titleScreen.hidden || options.blocked())) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (modal.open) { goBack(); return; }
+    screenTo('pause');
+    modal.showModal();
+    resume.focus();
+    options.onPause(true);
+  };
+
+  sync(current);
+  actions.append(resume, exit, settingsButton);
+  settings.append(volumeLabel, mute, version, storageStatus, reset, back);
+  confirm.append(warning, cancel, deleteProgress);
+  modal.append(heading, actions, settings, confirm);
+  titleScreen.append(title, start);
+  screenTo('pause');
+  host.append(modal, titleScreen);
+  modal.addEventListener('cancel', cancelNative);
+  keys?.addEventListener('keydown', keydown, true);
+
+  return {
+    sync,
+    showStorageStatus(text: string) {
+      if (storageStatus.textContent !== text) storageStatus.textContent = text;
+      storageStatus.hidden = !text;
+    },
+    close,
+    showTitle,
+    hideTitle() { titleScreen.hidden = true; },
+    isOpen: () => modal.open,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      keys?.removeEventListener('keydown', keydown, true);
+      modal.removeEventListener('cancel', cancelNative);
+      close();
+      modal.remove();
+      titleScreen.remove();
+    },
+  };
+}

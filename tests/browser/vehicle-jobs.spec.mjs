@@ -131,9 +131,11 @@ test('F059 leaving a boarded car behind lets it unload and ends the job without 
   await expect(page.locator('#wallet-balance')).toHaveText('$0');
 });
 
-test('F072 pays for paint using a real delivery, then stores and retrieves the same car specification', async ({page}) => {
+for(const persistent of [false,true]) test(persistent
+  ? 'F074 reloads a real paid paint and garage transaction, then pays another repeatable job'
+  : 'F072 pays for paint using a real delivery, then stores and retrieves the same car specification', async ({page}) => {
   test.setTimeout(120000);
-  const {advance,read,status,errors}=await setup(page,'&workshop=1');
+  const {advance,read,status,errors}=await setup(page,'&workshop=1' + (persistent ? '&save=1' : ''));
   const hint=page.locator('#vehicle-hint'), cash=page.locator('#wallet-balance');
   await page.keyboard.press('m');
   await expect(page.getByRole('dialog')).toContainText('W: workshop and garage');
@@ -168,7 +170,24 @@ test('F072 pays for paint using a real delivery, then stores and retrieves the s
   let state=await read();
   expect(state.interaction.mounted).toBeNull();
   expect(state.driving.find(car=>car.id==='parked:6')).toBeUndefined();
-  expect(state.garage.slot).toMatchObject({source:'parked:6',definition:'delivery-van',paint:'teal'});
+  const stored = state.garage.slot;
+  expect(stored).toMatchObject({source:'parked:6',definition:'delivery-van',paint:'teal'});
+  const saveKey='openvice.progress.inspection';
+  if(persistent){
+    const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),saveKey);
+    expect(saved).toMatchObject({balance:150,vehicleDeliveries:1,garage:stored});
+    expect(saved.place).not.toBeNull();
+    await page.reload();
+    await expect(status).toHaveAttribute('data-state','running',{timeout:20000});
+    await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
+    await advance(6);
+    await expect(cash).toHaveText('$150');
+    const resumed=await read();
+    expect(resumed.garage.slot).toEqual(stored);
+    expect(resumed.player.pose.position.x).toBeCloseTo(saved.place.x,1);
+    expect(resumed.player.pose.position.z).toBeCloseTo(saved.place.z,1);
+    expect(resumed.vehicleJobs.active).toBeNull();
+  }
   for(let i=0;i<18;i++){
     const p=(await read()).player.pose.position;
     if(Math.hypot(p.x-227,p.z-16)<3.05)break;
@@ -199,6 +218,40 @@ test('F072 pays for paint using a real delivery, then stores and retrieves the s
   expect(state.driving.filter(car=>car.id==='garage:personal')).toHaveLength(1);
   expect(state.parked.find(car=>car.id==='garage:personal').definition).toBe('delivery-van');
   await expect(cash).toHaveText('$150');
+  if(persistent){
+    expect(state.parked.find(car=>car.id==='garage:personal').damage.integrity).toBe(stored.integrity);
+    expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).garage,saveKey)).toBeNull();
+    const walk=async(x,z)=>{
+      for(let i=0;i<60;i++){
+        const p=(await read()).player.pose.position, dx=x-p.x, dz=z-p.z;
+        if(Math.hypot(dx,dz)<.4)return;
+        const key=Math.abs(dx)>Math.abs(dz)?dx>0?'KeyD':'KeyA':dz>0?'KeyS':'KeyW';
+        await advance(1,[key],100);
+      }
+      throw Error('Could not reach parked:7: ' + JSON.stringify((await read()).player.pose.position));
+    };
+    await walk(226.5,10.05);
+    await walk(232,7.05);
+    await walk(236,8.05);
+    await expect(hint).toContainText('Accept vehicle job');
+    await advance(1,['KeyE']);
+    await advance(1,['KeyE']);
+    expect((await read()).interaction.mounted).toBe('parked:7');
+    for(let i=0;i<65;i++){
+      const c=(await read()).driving.find(car=>car.id==='parked:7');
+      const dx=257-c.pose.position.x, speed=Math.hypot(c.vx,c.vz);
+      if(Math.hypot(dx,10.55-c.pose.position.z)<2.4 && speed<.8)break;
+      const brake=dx<1.6 || speed>Math.sqrt(Math.max(0,dx-1.6)*8);
+      await advance(1,[brake?'KeyS':'KeyW'],90);
+    }
+    await expect(hint).toContainText('Deliver vehicle');
+    await advance(1,['KeyE']);
+    await advance(1,['KeyE']);
+    await expect(cash).toHaveText('$350');
+    expect((await read()).vehicleJobs.completed).toBe(2);
+    expect(errors).toEqual([]);
+    return;
+  }
   await page.locator('#developer-menu').evaluate(menu=>{menu.open=true;});
   await page.getByRole('button',{name:'Stop scene'}).click();
   await expect(status).toHaveAttribute('data-state','stopped');

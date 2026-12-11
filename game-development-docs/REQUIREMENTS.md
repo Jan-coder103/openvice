@@ -67,7 +67,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R061 | D029 | Three.js WebGPURenderer with automatic WebGL 2 fallback; prefer cross-backend TSL shaders; early forced fallback and backend performance comparisons | F001, F003, F005, F013, F040, F041 |
 | R062 | D098 | Use earned cash for workshop repair and repainting; store and retrieve one vehicle before cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers with rain audio, wet asphalt, modestly reduced asphalt grip and drying; no puddles or flooding initially | F073 |
-| R064 | D098 | Local resume from the last safe location with cash, completed jobs, unlocks and the garage vehicle; regenerate ambient actors | F074 |
+| R064 | D098,D102 | Local resume from a safe exterior location with durable progress and the stored garage vehicle; regenerate ambient actors. Pause menu provides resume, exit, settings, and confirmed progress reset | F074 |
 | R065 | D098 | Map editor with terrain brush, house/car prop placement, lasso regions for procedural vegetation, and save/export; detailed workflow deferred | F075 |
 
 R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.

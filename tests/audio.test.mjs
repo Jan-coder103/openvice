@@ -119,3 +119,24 @@ test('F055 runtime cues resolve to reviewed assets and skip the multi-impact cli
   assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/effects/impacts/bullet_impacts.wav'), false);
   assert.equal(AUDIO_CLIPS.rain, '/audio/ambience/weather/raining_background.wav');
 });
+
+test('F074 pausing retains one voice per loop and resumes with changed audio settings', () => {
+  const { session, voices } = audioFixture();
+  session.unlock();
+  session.setLoop('rain', 'rain', .3);
+  assert.equal(voices[0].paused,false);
+  session.setPaused(true);
+  session.setVolume(.4);
+  session.setMuted(true);
+  session.setLoop('night','night',.2);
+  assert.equal(voices.length,1);
+  assert.equal(voices[0].paused,true);
+  session.setPaused(false);
+  assert.equal(voices[0].paused,false);
+  assert.equal(voices[0].volume,0);
+  assert.equal(voices.length,1);
+  session.setMuted(false);
+  assert.equal(voices[0].volume,.12);
+  assert.equal(voices.length,2);
+  session.dispose();
+});

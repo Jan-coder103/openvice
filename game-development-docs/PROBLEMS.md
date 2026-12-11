@@ -1,5 +1,7 @@
 # Open problems
 
+F074 follow-up: saves are origin- and browser-profile-local, with no cross-device or cross-tab synchronization. Firefox/native WebGPU were not tested for this change. Future unlock systems will need explicit schema support; existing completion IDs and the garage record are already durable.
+
 F073 follow-up: rain audio playback and dry/wet comparisons are verified on Chromium with software WebGL 2. Relative mix level and active-rain frame times on owner hardware remain unmeasured; P-013 still tracks the listening review.
 
 F071/F072 follow-up: the room and workshop checks used Chromium WebGL 2 with software rendering; native WebGPU, Firefox and target-device frame times were not measured for this change. Garage storage intentionally resets with the playthrough and is not a disk save until F074.

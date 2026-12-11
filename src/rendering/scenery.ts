@@ -1,4 +1,5 @@
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
+import { paintVehicleGeometry } from './vehicle-paint.ts';
+import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
@@ -75,7 +76,7 @@ export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], f
 export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade']) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number };
-  type Entry = { placement: SceneryPlacement; references: number; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
+  type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
     new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(0, pose.yaw, pose.lean ?? 0, 'YXZ')),
     new Vector3(1, 1, 1));
@@ -96,7 +97,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
   function attach(entry: Entry, parts: readonly Part[]): void {
     const { placement } = entry;
     const instance = new Group();
-    instance.visible = !placement.optional || optionalVisible;
+    instance.visible = !entry.hidden && (!placement.optional || optionalVisible);
+    entry.original = parts;
     const transform = entry.transform ?? placement;
     instance.position.set(...transform.position);
     instance.rotation.set(0, transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
@@ -104,7 +106,9 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     for (const part of parts) {
       // Even count-one meshes own removable instance resources; identical
       // placements share the decoded material and source geometry.
-      const mesh = new InstancedMesh(part.geometry, part.material, 1);
+      const colored = entry.paint && paintVehicleGeometry(part.geometry, placement.model, entry.paint);
+      if (colored) (entry.painted ??= []).push(colored);
+      const mesh = new InstancedMesh(colored || part.geometry, part.material, 1);
       mesh.computeBoundingSphere();
       mesh.castShadow = mesh.receiveShadow = true;
       instance.add(mesh);
@@ -124,9 +128,11 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     instance.removeFromParent();
     for (const child of instance.children) (child as InstancedMesh).dispose();
     instance.clear();
+    for (const geometry of entry.painted ?? []) geometry.dispose();
+    delete entry.painted;
     delete entry.instance;
     delete entry.spinners;
-    fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = true; });
+    fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = !entry.hidden; });
   }
   function load({ model, trim }: SceneryPlacement) {
     const existing = assets.get(model);
@@ -208,7 +214,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     },
     moveVehicle(id: string, transform: Transform): void {
       const entry = entries.get(id);
-      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:') && !id.startsWith('air:') && !id.startsWith('police:')) return;
+      if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:') && !id.startsWith('air:') && !id.startsWith('police:') && !id.startsWith('garage:')) return;
       const before = entry.transform;
       const unmoved = before && before.yaw === transform.yaw && before.lean === transform.lean && before.position.every((n, i) => n === transform.position[i]);
       if (unmoved && before.spin === transform.spin) return;
@@ -230,10 +236,37 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         }
       }
     },
+    hideVehicle(id: string): void {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entry.hidden = true;
+      if (entry.instance) entry.instance.visible = false;
+      fallbacks.get(id)?.forEach(fallback => { fallback.visible = false; });
+    },
+    paintVehicle(id: string, paint: string): void {
+      const entry = entries.get(id);
+      if (!entry || entry.paint === paint) return;
+      entry.paint = paint;
+      const color = new Color(paint);
+      for (const mesh of fallbacks.get(id) ?? []) {
+        const attribute = mesh.geometry.getAttribute('color');
+        if (attribute) {
+          for (let i=0; i<attribute.count; i++) attribute.setXYZ(i, color.r, color.g, color.b);
+          attribute.needsUpdate = true;
+        } else if (!Array.isArray(mesh.material) && 'color' in mesh.material && mesh.material.color instanceof Color) {
+          mesh.material.color.copy(color);
+        }
+      }
+      if (entry.instance && entry.original) {
+        const parts = entry.original;
+        detach(entry);
+        attach(entry, parts);
+      }
+    },
     setOptionalVisible(visible: boolean): void {
       optionalVisible = visible;
-      for (const { placement, instance } of entries.values()) {
-        if (placement.optional && instance) instance.visible = visible;
+      for (const { placement, instance, hidden } of entries.values()) {
+        if (placement.optional && instance) instance.visible = !hidden && visible;
       }
     },
     snapshot(): ScenerySnapshot {

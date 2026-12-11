@@ -1,4 +1,4 @@
-import { applyVehicleImpact, UNDAMAGED_VEHICLE } from './damage.ts';
+import { applyVehicleImpact, vehicleDamageAt, UNDAMAGED_VEHICLE } from './damage.ts';
 import type { VehicleDamage } from './damage';
 export { applyVehicleImpact, UNDAMAGED_VEHICLE, DAMAGE_TUNING } from './damage.ts';
 export type { VehicleDamage } from './damage';
@@ -30,7 +30,7 @@ export interface VehicleSnapshot {
 
 /** Resident vehicle state. Streaming cannot release occupied vehicles; session
  * shutdown may do so after the owning world has ended. */
-export function createVehicleInstance(id: string, definition: VehicleDefinition, pose: VehiclePose) {
+export function createVehicleInstance(id: string, definition: VehicleDefinition, pose: VehiclePose, integrity = 1) {
   const seatIds = new Set(definition.seats.map(s => s.id));
   if (!id || !definition.id || !definition.model || seatIds.size !== definition.seats.length
     || seatIds.has('') || definition.seats.filter(s => s.role === 'driver').length !== 1
@@ -40,11 +40,15 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
     yaw: pose.yaw });
   const occupants = new Map<string, string>();
   let released = false;
-  let damage = UNDAMAGED_VEHICLE;
+  let damage = vehicleDamageAt(integrity);
   return {
     applyImpact(impactSpeed: number): void {
       if (released) throw new Error('Vehicle released.');
       damage = applyVehicleImpact(damage, impactSpeed);
+    },
+    repair() {
+      if (released) throw new Error('Vehicle released.');
+      damage = UNDAMAGED_VEHICLE;
     },
     getDamage: (): VehicleDamage => damage,
     occupy(seat: string, actor: string): boolean {

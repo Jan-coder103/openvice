@@ -18,6 +18,12 @@ export function applyVehicleImpact(state: VehicleDamage, impactSpeed: number): V
   if (impact === 0 || state.integrity === 0) return state;
   const integrity = Math.max(0, state.integrity
     - (impact / (DAMAGE_TUNING.destructiveImpactSpeed - DAMAGE_TUNING.safeImpactSpeed)) ** 2);
+  return vehicleDamageAt(integrity);
+}
+
+export function vehicleDamageAt(integrity: number): VehicleDamage {
+  if (!Number.isFinite(integrity) || integrity < 0 || integrity > 1) throw new Error('Invalid vehicle integrity.');
+  if (integrity === 1) return UNDAMAGED_VEHICLE;
   const disabled = integrity <= DAMAGE_TUNING.disabledIntegrity;
   return Object.freeze({ integrity, accelerationScale: disabled ? 0 : integrity,
     smoking: integrity <= DAMAGE_TUNING.smokeIntegrity, disabled });

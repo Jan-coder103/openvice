@@ -261,3 +261,7 @@ Look for the purple job marker near the beach parking bays. On foot, press **E**
 Open the island map with **M** and look for the **IN** markers at the marina office and supermarket. Walk up to the entrance and press **E**. Walk back to the green exit mat and press **E** to return outside. Doors are available in free roam, but not during an active job or wanted response. Your cash, health and completed jobs stay with you; local traffic and movable scenery are rebuilt when you return.
 
 To try the same exterior doors directly, use `/?inspect=1&start=door-marina` or `/?inspect=1&start=door-supermarket`.
+
+## Beachside Workshop (F072)
+
+Look for **W** on the island map (open it with **M**). Stop a car or van in the marked bay and press **E** to repair it for **$100**, repaint it for **$50**, or store it in your one-car garage. Use **Shift+E** to leave without opening the workshop. Return on foot, stand clear of the bay and press **E** to retrieve the car. Active jobs and wanted responses block service. The garage lasts for the current playthrough; restarting clears it until F074 adds local saves.

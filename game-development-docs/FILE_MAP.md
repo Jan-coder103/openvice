@@ -41,6 +41,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/wallet.ts | Owns unique session rewards |
+| src/gameplay/workshop.ts | Owns service garage state |
+| src/world/workshop.ts | Places beach workshop geometry |
+| src/ui/workshop.ts | Presents workshop controls accessibly |
+| src/ui/workshop.css | Styles workshop service dialog |
+| src/rendering/vehicle-paint.ts | Recolors private body geometry |
+| tests/workshop.test.mjs | Verifies garage transaction invariants |
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/world/vehicle-jobs.ts | Authors beach vehicle jobs |
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |

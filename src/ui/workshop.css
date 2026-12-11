@@ -1,0 +1,27 @@
+.workshop-panel {
+  width: min(22rem, 86vw);
+  max-height: 80dvh;
+  box-sizing: border-box;
+  background: #10232b;
+  color: #eef6ee;
+  border: 1px solid #6c9895;
+  border-radius: .65rem;
+  padding: .9rem;
+}
+.workshop-panel::backdrop { background: #09171b99; }
+.workshop-panel h2 { margin: 0; font-size: 1.14rem; }
+.workshop-panel p { margin: .4rem 0; }
+.workshop-panel button { margin: .18rem; padding: .34rem .58rem; }
+.workshop-panel button:focus-visible { outline: 2px solid #ffce9d; }
+.workshop-notice {
+  position: absolute;
+  inset: auto auto 4rem 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: .3rem .6rem;
+  border-radius: .4rem;
+  background: #10232bee;
+  pointer-events: none;
+  text-align: center;
+}

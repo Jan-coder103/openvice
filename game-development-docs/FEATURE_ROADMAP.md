@@ -70,7 +70,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F059 | 8 | Repeatable theft delivery missions | R030 | Two optional beach contracts pay $200 per valid stopped handoff of the assigned car. Cancellation, wrong cars and lost cars do not pay. |
 | [x] | F061 | 9 | Interior world context transitions | R048 | Walking doors switch between isolated contexts; the island rebuilds with stable IDs and safe frontage return. |
 | [x] | F062 | 9 | First enterable building interiors | R048 | Two owner-approved rooms: marina office and supermarket. Both are free-roam destinations with solid furniture and marked exits. |
-| [ ] | F072 | 9 | Workshop and personal garage | R062 | Pay with earned cash to repair or repaint a car; store and retrieve a favorite vehicle within the session. Cross-restart storage depends on F074. |
+| [x] | F072 | 9 | Workshop and personal garage | R062 | Pay with earned cash to repair or repaint a car; store and retrieve a favorite vehicle within the session. Cross-restart storage depends on F074. |
 | [ ] | F071 | 11 | Procedural building interiors | R048 | Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Use the existing F061/F062 room boundary. |
 | [ ] | F073 | 9 | Tropical rain showers | R063 | Short showers bring rain audio and wet asphalt with modestly reduced road grip; roads dry after rain. Initial scope excludes puddles and flooding. |
 | [ ] | F074 | 9 | Local save and resume | R064 | Resume from the last safe location with cash, completed jobs, unlocks and the stored garage vehicle. Regenerate ambient traffic and pedestrians rather than restoring them. |

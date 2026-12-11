@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test';
 
-async function setup(page){
+async function setup(page,flags=''){
   await page.setViewportSize({width:840,height:600});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -21,7 +21,7 @@ async function setup(page){
   });
   const advance=(n=1,keys=[],ms=125)=>page.evaluate(([n,keys,ms])=>window.stepDelivery(n,keys,ms),[n,keys,ms]);
   const read=()=>page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
-  await page.goto('/?inspect=1&start=vehicle-job&missions=1&quality=low&backend=webgl2');
+  await page.goto('/?inspect=1&start=vehicle-job&missions=1&quality=low&backend=webgl2'+flags);
   const status=page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state',/^(running|failed)$/,{timeout:20000});
   if(await status.getAttribute('data-state')==='failed')
@@ -129,4 +129,83 @@ test('F059 leaving a boarded car behind lets it unload and ends the job without 
   expect(state.vehicleJobs).toMatchObject({active:null,completed:0,notice:'Vehicle lost. Pick another job.'});
   expect(state.driving.find(car=>car.id==='parked:6')).toBeUndefined();
   await expect(page.locator('#wallet-balance')).toHaveText('$0');
+});
+
+test('F072 pays for paint using a real delivery, then stores and retrieves the same car specification', async ({page}) => {
+  test.setTimeout(120000);
+  const {advance,read,status,errors}=await setup(page,'&workshop=1');
+  const hint=page.locator('#vehicle-hint'), cash=page.locator('#wallet-balance');
+  await page.keyboard.press('m');
+  await expect(page.getByRole('dialog')).toContainText('W: workshop and garage');
+  await page.keyboard.press('m');
+  await advance(1,['KeyE']);
+  await advance(2,['KeyS'],70);
+  await advance(1,['KeyE']);
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  for(let i=0;i<60;i++){
+    const c=(await read()).driving.find(car=>car.id==='parked:6');
+    const dx=227.9-c.pose.position.x, speed=Math.hypot(c.vx,c.vz);
+    if(Math.abs(dx)<1.9 && speed<.8)break;
+    const brake=dx<1.6 || speed>Math.sqrt(Math.max(0,dx-1.6)*8);
+    await advance(1,[brake?'KeyS':'KeyW'],90);
+  }
+  await expect(hint).toContainText('Deliver vehicle');
+  await advance(1,['KeyE']);
+  await expect(cash).toHaveText('$200');
+  await advance(1,['KeyE']);
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  await expect(hint).toContainText('Workshop');
+  await advance(1,['KeyE']);
+  const dialog=page.getByRole('dialog',{name:'Beachside Workshop'});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button',{name:'Lagoon teal · $50'}).click();
+  await advance(1);
+  await expect(cash).toHaveText('$150');
+  await expect(dialog.getByRole('button',{name:'Lagoon teal · $50'})).toBeDisabled();
+  await dialog.getByRole('button',{name:'Store car'}).click();
+  await advance(1);
+  await expect(dialog).toBeHidden();
+  let state=await read();
+  expect(state.interaction.mounted).toBeNull();
+  expect(state.driving.find(car=>car.id==='parked:6')).toBeUndefined();
+  expect(state.garage.slot).toMatchObject({source:'parked:6',definition:'delivery-van',paint:'teal'});
+  for(let i=0;i<18;i++){
+    const p=(await read()).player.pose.position;
+    if(Math.hypot(p.x-227,p.z-16)<3.05)break;
+    const input=Math.abs(p.x-227)>Math.abs(p.z-16)?(p.x>227?'KeyA':'KeyD'):(p.z>16?'KeyW':'KeyS');
+    await advance(1,[input]);
+  }
+  await advance(7);
+  await expect(hint).toContainText('Open garage');
+  await advance(1,['KeyE']);
+  await dialog.getByRole('button',{name:'Retrieve car'}).click();
+  await advance(1);
+  if(await dialog.isVisible()){
+    // The safe-spawn guard must reject a walker inside the vehicle footprint.
+    await dialog.getByRole('button',{name:'Close (Esc)'}).click();
+    for(let i=0;i<12;i++){
+      const p=(await read()).player.pose.position;
+      if(Math.hypot(p.x-227,p.z-16)<3.9 && Math.abs(p.x-227)>1.65)break;
+      await advance(1,[p.x>227?'KeyD':'KeyA']);
+    }
+    await advance(1,['KeyE']);
+    await dialog.getByRole('button',{name:'Retrieve car'}).click();
+    await advance(1);
+  }
+  await expect(dialog).toBeHidden();
+  state=await read();
+  expect(state.garage.checkedOut).toBe(true);
+  expect(state.garage.paints['garage:personal']).toBe('teal');
+  expect(state.driving.filter(car=>car.id==='garage:personal')).toHaveLength(1);
+  expect(state.parked.find(car=>car.id==='garage:personal').definition).toBe('delivery-van');
+  await expect(cash).toHaveText('$150');
+  await page.locator('#developer-menu').evaluate(menu=>{menu.open=true;});
+  await page.getByRole('button',{name:'Stop scene'}).click();
+  await expect(status).toHaveAttribute('data-state','stopped');
+  await page.getByRole('button',{name:'Start scene'}).click();
+  await expect(status).toHaveAttribute('data-state','running');
+  await advance(4);
+  await expect(cash).toHaveText('$0');
+  expect((await read()).garage.slot).toBeNull();
+  expect(errors).toEqual([]);
 });

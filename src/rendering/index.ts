@@ -167,7 +167,7 @@ export interface MainScene {
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
-  addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { dispose(): void };
+  addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
@@ -176,6 +176,8 @@ export interface MainScene {
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
+  hideVehicle(id: string): void;
+  paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
@@ -196,6 +198,7 @@ export async function createMainScene(
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
+    readonly landmarkBoxes?: readonly RoomBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
     readonly deliveries?:boolean;
@@ -335,7 +338,8 @@ export async function createMainScene(
     scene.add(mesh);
   }
   const roomMaterials = new Map<string, MeshStandardMaterial>();
-  for (const box of options.roomBoxes ?? []) {
+  const coloredBoxes = [...(options.roomBoxes ?? []), ...(options.landmarkBoxes ?? [])];
+  for (const box of coloredBoxes) {
     let material = roomMaterials.get(box.color);
     if (!material) {
       material = new MeshStandardMaterial({ color: box.color, roughness: .88 });
@@ -417,7 +421,7 @@ export async function createMainScene(
       const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false });
       const tiles = new Map<Mesh, LineSegments>();
       for (const box of options.obstacles ?? []) group.add(boxOutline(box, geometry, material));
-      for (const box of options.roomBoxes ?? []) if (box.solid) group.add(boxOutline(box, geometry, material));
+      for (const box of coloredBoxes) if (box.solid) group.add(boxOutline(box, geometry, material));
       for (const [tile, collider] of terrain) {
         if (!collider) continue;
         const line = meshOutline(collider, material);
@@ -720,6 +724,8 @@ export async function createMainScene(
           roof.sign.rotation.y = yaw;
         }
       },
+      hideVehicle(id) { scenery?.hideVehicle(id); shadows?.invalidate(); },
+      paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;
@@ -772,7 +778,7 @@ export async function createMainScene(
           collisionLayer.group.add(line);
         }
         let removed = false;
-        return { dispose() {
+        return { hideFallback(id) { const piece = pieces.get(id); if (piece) piece.visible = false; }, dispose() {
           if (removed) return;
           removed = true;
           const line = collisionLayer?.tiles.get(mesh);

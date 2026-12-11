@@ -1728,8 +1728,10 @@ async function start(): Promise<void> {
         if (boat) outlines.push({ id: BOAT_ID, halfExtents: BOAT_HALF, pose: physics.getPose(boat.body, timing.alpha) });
         scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? [], police?.hitboxes(timing.alpha)??[]));
       }
+      const actorStart = (residents || wildlife) && performanceTrace?.hasFrame() ? performance.now() : undefined;
       residents?.render(timing.alpha);
       wildlife?.render(timing.alpha);
+      if (actorStart !== undefined) performanceTrace?.cpu('actor-animation', actorStart);
       for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);

@@ -21,7 +21,19 @@ async function stopAndExport(page) {
 }
 
 test('F3 records real frame intervals and subsystem CPU times while the menu is closed', async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype, getExtension = proto.getExtension;
+    window.profileTimerProbes = 0;
+    proto.getExtension = function (name) {
+      if (name === 'EXT_disjoint_timer_query_webgl2') {
+        window.profileTimerProbes++;
+        return null;
+      }
+      return getExtension.call(this, name);
+    };
+  });
   await openGame(page, 'backend=webgl2&quality=low');
+  const probesBeforeRecording = await page.evaluate(() => window.profileTimerProbes);
   const panel = page.getByRole('complementary', { name: 'Game diagnostics' });
   await page.keyboard.press('F3');
   await expect(panel).toBeVisible();
@@ -41,13 +53,14 @@ test('F3 records real frame intervals and subsystem CPU times while the menu is 
   expect(report.initialRenderSettings.pixelRatio).toBeGreaterThan(0);
   expect(report.initialRenderSettings.zoomPercent).toBe(100);
   expect(report.gpuTiming.status).toBe('unavailable');
+  expect(await page.evaluate(() => window.profileTimerProbes)).toBe(probesBeforeRecording + 1);
   expect(report.frames.length).toBeGreaterThan(10);
   expect(report.intervalsMs.p99).toBeGreaterThan(0);
   expect(report.frames.some(frame => frame.cpuMs.physics >= 0)).toBe(true);
-  for (const name of ['simulation', 'light-update', 'streaming', 'render-submission'])
+  for (const name of ['simulation', 'light-update', 'streaming', 'render-submission', 'main-pass-submission', 'scene-matrices', 'actor-animation'])
     expect(report.frames.some(frame => frame.cpuMs[name] >= 0)).toBe(true);
   expect(report.frames.some(frame => frame.triangles > 0 && frame.drawCalls > 0)).toBe(true);
-  expect(report.frames.every(frame => frame.gpuMs === null)).toBe(true);
+  expect(report.frames.every(frame => frame.gpuMs === null && frame.cpuMs['shadow-pass-submission'] === undefined)).toBe(true);
   await expect(panel.getByRole('list', { name: 'Slowest frame intervals' })).toContainText('ms at');
 });
 
@@ -68,4 +81,41 @@ test('startup trace records actual chunk activation and model fetch, decode and 
   }
   expect(report.events.find(event => event.kind === 'chunk-activate').startMs)
     .toBeLessThan(report.frames[0].startMs);
+});
+
+test('main-world view stays unchanged with recording enabled; High measures real shadow passes', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 540 });
+  await page.addInitScript(() => {
+    const original = window.requestAnimationFrame.bind(window);
+    window.holdProfileClock = false;
+    window.requestAnimationFrame = callback => original(ms => {
+      if (!window.holdProfileClock || window.profileClock === undefined) window.profileClock = ms;
+      callback(window.profileClock);
+    });
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openGame(page, 'backend=webgl2&quality=high');
+  const canvas = page.getByLabel('Main world view');
+  await expect(canvas).toBeVisible();
+  const afterFrames = count => page.evaluate(n => new Promise(resolve => {
+    const next = () => --n ? requestAnimationFrame(next) : resolve();
+    requestAnimationFrame(next);
+  }), count);
+  await afterFrames(18);
+  await page.keyboard.press('F3');
+  await page.getByRole('button', { name: 'Record performance (30 s)' }).click();
+  await page.keyboard.press('F3');
+  await afterFrames(18);
+  await page.evaluate(() => { window.holdProfileClock = true; });
+  await afterFrames(4);
+  const withTrace = await canvas.screenshot();
+  await page.keyboard.press('F3');
+  const report = await stopAndExport(page);
+  await page.keyboard.press('F3');
+  const withoutTrace = await canvas.screenshot();
+  expect(withTrace.equals(withoutTrace)).toBe(true);
+  expect(report.frames.some(f => f.cpuMs['shadow-pass-submission'] >= 0)).toBe(true);
+  expect(report.frames.some(f => f.cpuMs['main-pass-submission'] >= 0)).toBe(true);
+  expect(errors).toEqual([]);
 });

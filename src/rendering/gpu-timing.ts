@@ -26,11 +26,14 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
     && typeof backend.hasTimestampQuery === 'function' && typeof backend.getTimestamp === 'function';
   let pending = false, disposed = false, frame = 0;
   let main = '', shadows: string[] = [];
+  let parent: InspectorBase | undefined;
   class PassInspector extends InspectorBase {
     override beginRender(uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
+      parent?.beginRender(uid, scene, _camera, target!); // Three passes null for the canvas.
       if (target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ')) shadows.push(uid);
       else if (!main) main = uid; // The outer scene render begins before nested passes.
     }
+    override finishRender(uid: string) { parent?.finishRender(uid); }
   }
   let inspector: InspectorBase | undefined;
   return {
@@ -39,6 +42,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
       const sink = available && !pending && frame++ % 8 === 0 ? readSink() : undefined;
       if (!sink || disposed) { renderer.render(scene, camera); return; }
       const previous = renderer.inspector;
+      parent = previous;
       main = ''; shadows = [];
       renderer.inspector = inspector ??= new PassInspector();
       backend.trackTimestamp = true;
@@ -61,6 +65,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
       } finally {
         backend.trackTimestamp = false;
         renderer.inspector = previous;
+        parent = undefined;
       }
     },
     dispose() { disposed = true; },

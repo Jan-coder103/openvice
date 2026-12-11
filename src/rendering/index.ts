@@ -1,3 +1,5 @@
+import { measureRender } from './render-timing.ts';
+import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
 import type { PerformanceTrace } from '../profiling/trace.ts';
 import { createRainLayer } from './rain.ts';
@@ -582,6 +584,8 @@ export async function createMainScene(
       : renderer.backend instanceof WebGLBackend ? 'webgl2' : undefined;
     if (!backend) throw new Error('Unexpected main scene backend.');
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
+    const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
+      ? createWebGlTiming((renderer.backend as unknown as { getContext(): WebGL2RenderingContext }).getContext()) : undefined;
     renderer.domElement.setAttribute('aria-label', 'Main world view');
     renderer.onDeviceLost = contextLost;
     host.append(renderer.domElement);
@@ -602,6 +606,8 @@ export async function createMainScene(
     const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
       gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
+      const candidate = options.trace?.();
+      const trace = candidate?.hasFrame() ? candidate : undefined;
       if (markerPose) {
         marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
         marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
@@ -620,8 +626,10 @@ export async function createMainScene(
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
         const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight);
         playerRig?.setVisible(playerVisible);
+        const actorStart = trace && playerRig ? performance.now() : undefined;
         playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
           motion: avatarSwimming ? 'idle' : playerMotion, footY });
+        if (actorStart !== undefined) trace?.cpu('actor-animation', actorStart);
         // The visible fallback follows the animation; F3 still follows the
         // actual capsule only, never a seated or presentation-only figure.
         const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
@@ -638,19 +646,27 @@ export async function createMainScene(
       // The sun window follows the camera it shades, before the pass it feeds.
       combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
         ? {position:playerPose.position,yaw:gait.yaw,slot:gait.weapon} : undefined);
-      const trace = options.trace?.();
-      const shadowStart = trace?.active() && shadows && renderer.shadowMap.enabled ? performance.now() : undefined;
+      const shadowStart = trace && shadows && renderer.shadowMap.enabled ? performance.now() : undefined;
       if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
       else if (sample) {
         sun.target.position.set(0, 0, 0);
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
-      const submissionStart = trace?.active() ? performance.now() : undefined;
-      if (submissionStart !== undefined) {
-        gpuTiming.render(scene, overviewMesh ? overviewCamera : camera, () => trace?.gpuSink());
-        trace?.cpu('render-submission', submissionStart);
-      } else renderer.render(scene, overviewMesh ? overviewCamera : camera);
+      const view = overviewMesh ? overviewCamera : camera;
+      if (trace) {
+        const submissionStart = performance.now();
+        measureRender(renderer, scene, trace, backend === 'webgl2', () => {
+          const sink = trace.gpuSink();
+          if (glTiming && sink) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
+            () => renderer.render(scene, view), trace.setGpuAvailable, trace.generation());
+          else gpuTiming.render(scene, view, () => sink);
+        });
+        trace.cpu('render-submission', submissionStart);
+      } else {
+        glTiming?.idle();
+        renderer.render(scene, view);
+      }
       frames += 1;
     };
     renderFrame();
@@ -658,7 +674,7 @@ export async function createMainScene(
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
-      backend, renderFrame, dispose: () => { gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
+      backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
       gpuTimingAvailable: gpuTiming.available,
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100) }),

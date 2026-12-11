@@ -1,10 +1,11 @@
 import { summarizeMilliseconds } from './index.ts';
 
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
-export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 'shadow-fit' | 'render-submission';
+export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 'shadow-fit' | 'render-submission'
+  | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'shader-pipeline-submit';
 export type EventKind = 'chunk-mesh' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; shadowPassMs: number | null };
+type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number };
 type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
@@ -26,6 +27,9 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
   let frames: TraceFrame[] = [], events: TraceEvent[] = [], current: TraceFrame | undefined;
   let previousCallback: number | undefined, waiting = false;
   let settings: { cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number } | null = null;
+  function cpuElapsed(kind: CpuKind, elapsed: number) {
+    if (current && safe(elapsed)) current.cpuMs[kind] = ms((current.cpuMs[kind] ?? 0) + elapsed);
+  }
   function stop() {
     if (!recording) return;
     finished = now();
@@ -35,7 +39,9 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
   }
   return {
     active: () => recording,
+    hasFrame: () => current !== undefined,
     started: () => generation > 0,
+    generation: () => generation,
     start() {
       generation++;
       frames = []; events = []; dropped = 0; settings = null; started = now(); finished = started;
@@ -71,9 +77,11 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       }
       current = undefined;
     },
+    cpuElapsed,
     cpu(kind: CpuKind, start: number) {
-      if (current) current.cpuMs[kind] = ms((current.cpuMs[kind] ?? 0) + Math.max(0, now() - start));
+      if (current) cpuElapsed(kind, Math.max(0, now() - start));
     },
+    setGpuAvailable(value: boolean) { gpuAvailable = value; },
     collisionWait(blocked: boolean) {
       if (!current) return;
       current.collisionWait ||= blocked;
@@ -89,11 +97,16 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       const intervals = frames.flatMap(frame => frame.nextFrameMs === null ? [] : [frame.nextFrameMs]);
       return { schema: 1, backend, initialRenderSettings: settings, recording, elapsedMs: ms((recording ? now() : finished) - started), budgetsMs: [1000 / 60, 1000 / 30],
         intervalsMs: frameSummary(intervals), droppedEvents: dropped,
-        gpuTiming: { status: !gpuAvailable ? 'unavailable' : frames.some(frame => frame.gpuMs !== null) ? 'sampled' : 'no-valid-samples',
-          scope: 'Sparse render-pass timestamps, not CPU submission. Null is not a measured zero.' },
+        gpuTiming: { status: frames.some(frame => frame.gpuMs !== null) ? 'sampled' : gpuAvailable ? 'no-valid-samples' : 'unavailable',
+          scope: backend === 'webgl2'
+            ? 'Sparse WebGL 2 whole-render elapsed queries (renderMs), including nested passes. Not CPU time.'
+            : 'Sparse WebGPU render-pass timestamps (mainMs and shadowPassMs), not CPU submission.' },
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
-          'CPU spans overlap when nested (physics inside simulation; chunk work inside streaming; shadow fit inside submission caller).',
+          'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
+          'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',
+          'Actor animation covers player pose and rendered resident/wildlife batches. Shader pipeline submission measures first-use WebGL program/pipeline calls, not exact driver compilation.',
+          'Missing timings are not measured zero.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };
     },

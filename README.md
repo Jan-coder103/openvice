@@ -270,6 +270,12 @@ Look for **W** on the island map (open it with **M**). Stop a car or van in the 
 
 Short showers happen during normal play. You can hear and see the rain, and asphalt stays slippery for a little while after it clears. Other surfaces keep their usual grip. For a quick preview from the same outdoor viewpoint, open `/?inspect=1&start=crossing&weather=rain`. Use `weather=cycle` to watch a shower start or `weather=drying` to see the wet road after the rain.
 
+## Deploy to GitHub Pages
+
+In this repository, select **Settings → Pages → Build and deployment → Source → GitHub Actions** once. The **Deploy OpenVice to Pages** workflow builds the reviewed game from `main` and publishes all of `dist/`, including the models, audio, credits and hashed WebAssembly file. No `gh-pages` branch or committed build directory is needed. The workflow can also be run manually from **Actions** on `main`. Its deployment link is authoritative; for this repository the default project URL is `https://jan-coder103.github.io/openvice/`.
+
+For a local check of the same subpath, run `npm run build -- --base=/openvice/` followed by `npm run preview -- --base=/openvice/`. Local browser saves stay with their origin and do not transfer automatically to Pages.
+
 ## Local saves and pause menu (F074)
 
 Open the pause menu with **Esc**. **Resume** continues, **Exit** returns to the title screen, and **Settings** contains volume, mute, the game version and **Reset progress**. Reset requires confirmation and leaves audio preferences alone.

@@ -29,6 +29,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | package.json | Defines dependencies and commands |
 | package-lock.json | Locks reproducible dependency tree |
 | tsconfig.json | Configures strict TypeScript checks |
+| .github/workflows/pages.yml | Builds and publishes Pages |
 | vite.config.mjs | Enforces reviewed public assets |
 | index.html | Hosts main application entry |
 
@@ -85,6 +86,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/audio.css | Styles accessible audio control |
 | tests/audio.test.mjs | Tests audio playback cleanup |
 | tests/browser/weather.spec.mjs | Exercises real outdoor showers |
+| tests/browser/public-base.spec.mjs | Checks hosted asset requests |
 | tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
 | tests/police.test.mjs | Verifies police response rules |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
@@ -161,6 +163,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/quality/index.ts | Selects adaptive graphics tiers |
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
+| src/assets/public-url.ts | Resolves public deployment paths |
 | src/assets/index.ts | Validates reviewed model metadata |
 
 | src/combat/index.ts | Advances arcade loadout actions |

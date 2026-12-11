@@ -8,7 +8,7 @@ const model = registry.getModel('palm-tree-a307da');
 const url = registry.getModelUrl(model.id);
 ```
 
-`loadAssetRegistry(): Promise<AssetRegistry>` fetches `/models/manifest.json`, rejects unsuccessful HTTP responses and validates the data. `createAssetRegistry(unknown): AssetRegistry` provides the same validation for local tooling and fixtures. `getModel` and `getModelUrl` throw for unknown IDs; callers cannot mutate the registry's model list or nested approval records. There is no fallback to an arbitrary URL.
+`loadAssetRegistry(): Promise<AssetRegistry>` fetches `models/manifest.json` under the configured Vite base, rejects unsuccessful HTTP responses and validates the data. `createAssetRegistry(unknown): AssetRegistry` provides the same validation for local tooling and fixtures. `getModel` and `getModelUrl` throw for unknown IDs; callers cannot mutate the registry's model list or nested approval records. There is no fallback to an arbitrary URL.
 
 The main composition root loads this registry before initializing engine dependencies and reports its count through UI. The public file inventory is the single metadata source; no duplicate model list is bundled. The registry itself fetches only metadata. The F020 rendering adapter resolves and decodes the first three vegetation models independently of startup terrain; retain stable IDs when changing visual files later (R020). Physical behavior remains outside this module.
 

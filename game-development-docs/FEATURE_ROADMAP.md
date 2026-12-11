@@ -70,14 +70,17 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F059 | 8 | Repeatable theft delivery missions | R030 | Two optional beach contracts pay $200 per valid stopped handoff of the assigned car. Cancellation, wrong cars and lost cars do not pay. |
 | [x] | F061 | 9 | Interior world context transitions | R048 | Walking doors switch between isolated contexts; the island rebuilds with stable IDs and safe frontage return. |
 | [x] | F062 | 9 | First enterable building interiors | R048 | Two owner-approved rooms: marina office and supermarket. Both are free-roam destinations with solid furniture and marked exits. |
+| [ ] | F072 | 9 | Workshop and personal garage | R062 | Pay with earned cash to repair or repaint a car; store and retrieve a favorite vehicle within the session. Cross-restart storage depends on F074. |
+| [ ] | F071 | 11 | Procedural building interiors | R048 | Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Use the existing F061/F062 room boundary. |
+| [ ] | F073 | 9 | Tropical rain showers | R063 | Short showers bring rain audio and wet asphalt with modestly reduced road grip; roads dry after rain. Initial scope excludes puddles and flooding. |
+| [ ] | F074 | 9 | Local save and resume | R064 | Resume from the last safe location with cash, completed jobs, unlocks and the stored garage vehicle. Regenerate ambient traffic and pedestrians rather than restoring them. |
+| [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+| [ ] | F070 | 11 | Local random events | R018 | Preserve the standalone random-event scope deferred from F050. Owner defines events before implementation; bound and clean up active events. |
+| [ ] | F075 | 11 | Map editor | R065 | Terrain brush, placement of house and car props, lasso regions for procedural vegetation, and save/export. Editor workflow and file format require separate scope approval. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
-| [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
-| [ ] | F071 | 11 | Procedural building interiors | R048 | Deferred until after the first authored rooms. Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Scope separately before implementation. |
-| [ ] | F070 | 11 | Local random events | R018 | Deferred standalone scope at the end of the queue. Owner defines events before implementation; bound and clean up active events. |
 
-
-F070 preserves the random-event portion of the former F050 combined entry. The owner deferred it to the end of the queue and approved only the specific pedestrian reactions for F050. Later reactions and event designs require separate approval.
+The owner set the nine pending features above in this order on 2026-12-11 (D-098). Phase numbers group work; table order controls priority. Earlier in-progress work (F041, F067 and F056) retains its existing ownership and open acceptance criteria; this reorder does not close it or make it a prerequisite for starting F072.
 
 ## Playtest follow-ups (owner-approved queue, 2026-12-09)
 
@@ -136,4 +139,4 @@ F068 verification (2026-12-10; R013,R020,R045, D-087): the two selected boulevar
 
 F055 audio integration (R053, D-090; 2026-12-10): selected CC0 cues play on successful combat, blocked impacts, vehicle entry and severe player-vehicle collision; hard-ground footsteps follow walk/run state; active police and location/time ambience use bounded loops. The multi-impact bullet recording remains cataloged but unused; rain, explosions and reload await matching gameplay events. HTML media playback starts after a trusted gesture, exposes mute/volume, limits concurrent voices and releases sources/listeners on scene disposal. Strict typecheck, all 54 Node test files, asset-gated production build, standalone asset check and focused Firefox/Chrome main-world playback/cleanup checks passed. Audio balance and ambience loop seamlessness need owner listening review (P-013); full browser suite/native WebGPU/target-laptop performance were not checked. F069 is next and needs separate approval.
 
-- After F059, the owner requested F061 and F062 before the optional F060 story. Keep these separate from the F059 implementation.
+- F061 and F062 shipped separately from F059 and before the still-pending F060 story. D-098 sets the current order for pending work.

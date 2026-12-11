@@ -25,7 +25,7 @@ export function createPerformancePanel(page: Document, trace: PerformanceTrace) 
       const spikes = report.frames.filter(frame => frame.nextFrameMs !== null)
         .sort((a, b) => b.nextFrameMs! - a.nextFrameMs!).slice(0, 5);
       if (spikes.length) status.textContent += ` P95 ${report.intervalsMs.p95} ms · P99 ${report.intervalsMs.p99} ms.`;
-      if (report.gpuTiming.status !== 'sampled') status.textContent += ' GPU pass times unavailable in this capture.';
+      if (report.gpuTiming.status !== 'sampled') status.textContent += ' No GPU timing samples in this capture.';
       for (const { startMs, nextFrameMs } of spikes) {
         const row = page.createElement('li');
         const end = startMs + nextFrameMs!;

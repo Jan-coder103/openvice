@@ -1,6 +1,6 @@
 # Open problems
 
-D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires a supported, recognized hardware WebGPU adapter. Software, masked and unclassified adapters are not queried; missing samples are not zero.
+D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
 
 GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
 

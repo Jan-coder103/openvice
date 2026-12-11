@@ -129,6 +129,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/performance.ts | Presents performance recording controls |
 | src/profiling/trace.ts | Records bounded performance timelines |
 | src/rendering/gpu-timing.ts | Samples supported GPU passes |
+| src/rendering/render-timing.ts | Measures exclusive render spans |
+| src/rendering/webgl-timing.ts | Samples whole WebGL renders |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/camera.ts | Smooths heading and orbit |
@@ -255,6 +257,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/debug-zoom.test.mjs | Verifies bounded zoom fallback |
 | tests/debug-chunks.test.mjs | Verifies chunk map projection |
 | tests/performance-trace.test.mjs | Verifies bounded trace recording |
+| tests/render-timing.test.mjs | Verifies scoped render timing |
 | tests/browser/debug-zoom.spec.mjs | Verifies playable zoom calibration |
 | tests/browser/debug-chunks.spec.mjs | Verifies read-only chunk controls |
 | tests/browser/performance-trace.spec.mjs | Verifies live performance recording |

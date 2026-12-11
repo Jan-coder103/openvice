@@ -59,6 +59,8 @@ import { buildMinimapImage, createMinimap, createStartupView } from './ui/index'
 import './debug/zoom.css';
 import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './debug/zoom.ts';
 import { createDebugOverlay } from './debug/index';
+import { createChunkOverview } from './debug/chunks';
+import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
@@ -806,6 +808,8 @@ async function start(): Promise<void> {
     if (touchLayout && query.get('debug') === '1') debug.mountTouchLauncher();
     const cameraZoom = !overview && profileMode !== 'benchmark' ? createCameraZoomControls(host) : null;
     if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
+    const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, ISLAND_TILE_SIZE, minimapImage) : null;
+    if (chunks) debug.addPanelContent(chunks.element);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
     vehicleHint.setAttribute('role', 'status');
@@ -1829,6 +1833,7 @@ async function start(): Promise<void> {
         if (debugActive) debug.update(time, () => {
           const rendering = scene.getSnapshot();
           const tiles = streaming.getSnapshot();
+          if (chunks?.enabled()) chunks.update(getPlayerPose(timing.alpha).position, scene.getGroundViewBounds(), tiles.tiles);
           return { backend: rendering.backend, triangles: rendering.triangles, drawCalls: rendering.drawCalls,
             activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters + 1,
             physicsMs, quality: qualityLabel(rendering.qualityTier) };
@@ -1856,6 +1861,7 @@ async function start(): Promise<void> {
         qualityView?.dispose();
         profiler?.dispose();
         cameraZoom?.dispose();
+        chunks?.dispose();
         debug.dispose();
         healthView?.dispose();
         walletView?.dispose();

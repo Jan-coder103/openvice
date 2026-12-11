@@ -113,6 +113,7 @@ export function createDebugOverlay(host: HTMLElement, changeVisibility: (visibil
       const field = createToggle(label);
       field.addEventListener('change', () => onChange(field.checked));
     },
+    addPanelContent: (element: HTMLElement) => { panel.append(element); },
     update(time: number, readMetrics: () => DebugMetrics): void {
       if (panel.hidden) return;
       const frame = meter(time);

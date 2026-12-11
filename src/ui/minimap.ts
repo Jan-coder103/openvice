@@ -79,7 +79,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const trigger = document.createElement('button');
   trigger.type = 'button';
   trigger.className = 'game-minimap__open';
-  trigger.setAttribute('aria-label', 'Open island map (M)');
+  const touchLayout = host.classList.contains('touch-game');
+  trigger.setAttribute('aria-label', touchLayout ? 'Open island map' : 'Open island map (M)');
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-controls', 'island-map');
   const dialog = document.createElement('dialog');
@@ -93,7 +94,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   title.textContent = 'Island map';
   const close = document.createElement('button');
   close.type = 'button';
-  close.textContent = 'Close (M / Esc)';
+  close.textContent = touchLayout ? 'Close' : 'Close (M / Esc)';
   close.autofocus = true;
   heading.append(title, close);
   const caption = document.createElement('p');

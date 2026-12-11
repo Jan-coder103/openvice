@@ -1,5 +1,6 @@
 import type { GroundDirections, PhysicsPose } from '../core/index';
-import type { InputSnapshot } from '../input/index';
+import { movementAxes } from '../input/movement.ts';
+import type { Movement } from '../input/movement.ts';
 import type { PhysicsSimulation } from '../physics/index';
 
 export const WALK_SPEED = 4;
@@ -22,7 +23,7 @@ export function createWalkingController(
   position: PhysicsPose['position'],
   swimming?: SwimmingEnvironment,
 ): {
-  step(actions: Omit<InputSnapshot, 'sprint'> & { readonly sprint?: boolean }, pace?:number): void;
+  step(actions: Movement, pace?:number): void;
   getPose(alpha?: number): PhysicsPose;
   physicsBody(): ReturnType<PhysicsSimulation['createCharacter']>;
   getSnapshot(): { readonly disposed: boolean; readonly locomotion: 'walking' | 'swimming' };
@@ -41,8 +42,7 @@ export function createWalkingController(
   return {
     step(actions, pace=1) {
       assertActive();
-      const horizontal = Number(actions.moveRight) - Number(actions.moveLeft);
-      const forward = Number(actions.moveUp) - Number(actions.moveDown);
+      const { horizontal, forward } = movementAxes(actions);
       const length = Math.max(1, Math.hypot(horizontal, forward));
       let dx = (horizontal * right.x + forward * up.x) / length;
       let dz = (horizontal * right.z + forward * up.z) / length;

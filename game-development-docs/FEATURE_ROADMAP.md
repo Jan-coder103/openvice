@@ -74,7 +74,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F071 | 11 | Procedural building interiors | R048 | Generate a distinct, reproducible room layout per building from its stable ID, category and footprint; keep on-demand loading and validate safe entry, exits and clear walking routes. Use the existing F061/F062 room boundary. |
 | [x] | F073 | 9 | Tropical rain showers | R063 | Short showers bring rain audio and wet asphalt with modestly reduced road grip; roads dry after rain. Initial scope excludes puddles and flooding. |
 | [x] | F074 | 9 | Local save, resume and pause menu | R064 | Resume from a validated outdoor location with cash, completed jobs and the stored garage vehicle. Esc opens resume, exit and settings with confirmed reset. Ambient actors regenerate. |
-| [ ] | F064 | 10 | Mobile input and performance support | R027 | Touch controls and measured mobile target pass agreed checks. |
+| [~] | F064 | 10 | Mobile input and performance support | R027 | First pass: touch walking, driving, interaction, delivery, pause and top-left minimap. Dedicated boat/flight/combat controls and real phone performance comparisons remain open. |
 | [ ] | F070 | 11 | Local random events | R018 | Preserve the standalone random-event scope deferred from F050. Owner defines events before implementation; bound and clean up active events. |
 | [ ] | F075 | 11 | Map editor | R065 | Terrain brush, placement of house and car props, lasso regions for procedural vegetation, and save/export. Editor workflow and file format require separate scope approval. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |

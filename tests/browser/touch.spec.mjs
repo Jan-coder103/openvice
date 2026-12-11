@@ -1,0 +1,164 @@
+import { expect,test } from '@playwright/test';
+
+test.use({viewport:{width:844,height:390}, hasTouch:true, deviceScaleFactor:1});
+test.skip(({browserName})=>browserName!=='chromium','Native phone viewport and touch injection use Chromium.');
+
+async function setup(page, route){
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    let time=0,id=0;
+    const pending=new Map();
+    window.requestAnimationFrame=cb=>{pending.set(++id,cb);return id;};
+    window.cancelAnimationFrame=key=>pending.delete(key);
+    window.stepTouch=(count,ms)=>{
+      for(let f=0;f<count;f++){
+        time+=ms;
+        const batch=[...pending.values()];pending.clear();
+        for(const cb of batch)cb(time);
+      }
+    };
+  });
+  const emulation=await page.context().newCDPSession(page);
+  const viewport=page.viewportSize();
+  await emulation.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:true});
+  await emulation.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  const advance=(n=1,ms=125)=>page.evaluate(([n,ms])=>window.stepTouch(n,ms),[n,ms]);
+  const read=()=>page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
+  const status=page.locator('#scene-status');
+  await page.goto('/?inspect=1&quality=low&backend=webgl2&'+route);
+  await expect(status).toHaveAttribute('data-state',/^(running|failed)$/,{timeout:20000});
+  if(await status.getAttribute('data-state')==='failed')
+    test.skip(!await page.evaluate(()=>Boolean(document.createElement('canvas').getContext('webgl2'))),'WebGL 2 unavailable.');
+  await expect(status).toHaveAttribute('data-state','running');
+  await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
+  await advance(6);
+  await expect(page.getByRole('region',{name:'Touch controls'})).toBeVisible();
+  expect(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)).toBe(true);
+  return {advance,read,status,errors};
+}
+
+const center=async(locator,id=1,dx=0,dy=0)=>{
+  const rect=await locator.boundingBox();
+  if(!rect)throw Error('Control was not visible: '+locator);
+  return {x:Math.round(rect.x+rect.width/2+dx),y:Math.round(rect.y+rect.height/2+dy),id};
+};
+
+test('F064 phone touch walks, drives, completes a real delivery, opens map and pauses',async({page})=>{
+  test.setTimeout(110000);
+  const {advance,read,status,errors}=await setup(page,'start=vehicle-job&missions=1');
+  const controls=page.getByRole('region',{name:'Touch controls'});
+  const stick=controls.getByRole('img',{name:'Movement stick'});
+  const pause=page.getByRole('button',{name:'Pause game'});
+  const shell=await page.locator('.game-minimap-shell').boundingBox();
+  const pad=await stick.boundingBox();
+  expect(shell.x).toBeLessThan(35);
+  expect(shell.y).toBeLessThan(35);
+  expect(pad.y).toBeGreaterThan(240);
+  expect(shell.y + shell.height).toBeLessThan(pad.y);
+  const client=await page.context().newCDPSession(page);
+  const press=async(...points)=>client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+  const release=async()=>client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const stepWith=async(button,n=1,ms=100)=>{
+    await press(await center(button));
+    await advance(n,ms);
+    await release();
+  };
+
+  const mapButton=page.getByRole('button',{name:'Open island map'});
+  await mapButton.tap();
+  const map=page.getByRole('dialog',{name:'Island map'});
+  await expect(map).toBeVisible();
+  await map.getByRole('button',{name:'Close',exact:false}).tap();
+  const before=(await read()).player.pose.position;
+  await press(await center(stick,1,0,33),await center(controls.getByRole('button',{name:'Sprint'}),2));
+  await advance(2,70);
+  await release();
+  const moved=(await read()).player.pose.position;
+  expect(moved.z).toBeGreaterThan(before.z+.33);
+  await advance(3);
+  expect((await read()).player.pose.position.z).toBeCloseTo(moved.z,1);
+  await controls.getByRole('button',{name:'Accept job'}).tap();
+  await advance();
+  expect((await read()).vehicleJobs.active.job.siteId).toBe('parked:6');
+  await controls.getByRole('button',{name:'Enter vehicle'}).tap();
+  await advance();
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  const gas=controls.getByRole('button',{name:'Gas'}), brake=controls.getByRole('button',{name:'Brake / reverse'});
+  await expect(controls.getByRole('img',{name:'Steering stick'})).toBeVisible();
+  await stepWith(gas,5);
+  expect(Math.hypot((await read()).driving[0].vx,(await read()).driving[0].vz)).toBeGreaterThan(1);
+  const target=(await read()).vehicleJobs.active.job.dropoff;
+  for(let i=0;i<60;i++){
+    const current=(await read()).driving.find(car=>car.id==='parked:6');
+    const dx=target.x-current.pose.position.x, speed=Math.hypot(current.vx,current.vz);
+    if(Math.hypot(dx,target.z-current.pose.position.z)<2.4 && speed<.8)break;
+    await stepWith(dx<1.6 || speed>Math.sqrt(Math.max(0,dx-1.6)*8) ? brake : gas);
+  }
+  await controls.getByRole('button',{name:'Deliver vehicle'}).tap();
+  await advance();
+  await expect(page.locator('#wallet-balance')).toHaveText('$200');
+  expect((await read()).interaction.mounted).toBeNull();
+
+  await pause.tap();
+  await expect(page.getByRole('dialog',{name:'Paused'})).toBeVisible();
+  const steps=(await read()).physics.steps;
+  await advance(30);
+  expect((await read()).physics.steps).toBe(steps);
+  await page.getByRole('button',{name:'Resume'}).tap();
+  await advance(3);
+  expect((await read()).physics.steps).toBeGreaterThan(steps);
+  await expect(status).toHaveAttribute('data-state','running');
+  if (process.env.OPENVICE_TOUCH_SHOTS) {
+    await page.screenshot({path:process.env.OPENVICE_TOUCH_SHOTS+'/landscape.png'});
+  }
+  await controls.getByRole('button',{name:'Enter vehicle'}).tap();
+  await advance();
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  const currentCar=()=>read().then(state=>state.driving.find(car=>car.id==='parked:6'));
+  const yaw=q=>2*Math.atan2(q.y,q.w);
+  const initialYaw=yaw((await currentCar()).pose.rotation);
+  await press(await center(controls.getByRole('img',{name:'Steering stick'}),1,30),await center(gas,2));
+  await advance(9,110);
+  const afterTurn=await currentCar();
+  expect(Math.abs(afterTurn.yawRate)).toBeGreaterThan(.1);
+  expect(Math.abs(Math.sin(yaw(afterTurn.pose.rotation)-initialYaw))).toBeGreaterThan(.035);
+  await client.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await expect(gas).not.toHaveAttribute('data-held');
+  const afterCancel=Math.hypot((await currentCar()).vx,(await currentCar()).vz);
+  await advance(5);
+  expect(Math.hypot((await currentCar()).vx,(await currentCar()).vz)).toBeLessThan(afterCancel);
+  expect(errors).toEqual([]);
+});
+
+test('F064 touch opens and exits an actual interior in portrait',async({page})=>{
+  test.setTimeout(60000);
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const {advance,read,status,errors}=await setup(page,'start=door-marina');
+  const controls=page.getByRole('region',{name:'Touch controls'});
+  const map=await page.locator('.game-minimap-shell').boundingBox();
+  const pause=page.getByRole('button',{name:'Pause game'});
+  const box=await pause.boundingBox();
+  expect(map.y).toBeLessThan(35);
+  expect(map.x+map.width).toBeLessThan(box.x);
+  await controls.getByRole('button',{name:'Enter Marina office'}).tap();
+  await advance(3);
+  await expect(page.locator('.interior-location')).toHaveText('Marina office');
+  await expect(status).toHaveAttribute('data-state','running');
+  if (process.env.OPENVICE_TOUCH_SHOTS) {
+    await expect.poll(async()=>{ await advance(1);return (await read()).playerArt.state; }).toBe('ready');
+    await page.screenshot({path:process.env.OPENVICE_TOUCH_SHOTS+'/portrait.png'});
+  }
+  await pause.tap();
+  await expect(page.getByRole('dialog',{name:'Paused'})).toBeVisible();
+  await page.getByRole('button',{name:'Resume'}).tap();
+  await controls.getByRole('button',{name:'Exit Marina office'}).tap();
+  await advance(3);
+  await expect(page.locator('.interior-location')).toHaveCount(0);
+  await expect(status).toHaveAttribute('data-state','running');
+  await advance(4);
+  expect((await read()).world.worldId).toBe('main-exterior');
+  await expect(controls).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

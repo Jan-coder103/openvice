@@ -1,3 +1,5 @@
+import { movementAxes } from './input/movement.ts';
+import { createTouchControls, createTouchPause } from './ui/touch-controls.ts';
 import { version as gameVersion } from '../package.json';
 import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalSave,
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
@@ -228,6 +230,11 @@ async function start(): Promise<void> {
   const inspection = query.get('inspect') === '1';
   const saveEnabled = economyEnabled && profileMode !== '1' && (!inspection || query.get('save') === '1');
   const menuEnabled = !overview && profileMode !== 'benchmark';
+  const touchLayout = menuEnabled && window.matchMedia('(pointer: coarse)').matches;
+  if (touchLayout) {
+    host.classList.add('touch-game');
+    if (inspection) host.dataset.touchInspect = 'true';
+  }
   const storage = () => window.localStorage;
   const saveKey = inspection ? SAVE_KEY + '.inspection' : SAVE_KEY;
   const audioKey = inspection ? AUDIO_SETTINGS_KEY + '.inspection' : AUDIO_SETTINGS_KEY;
@@ -323,6 +330,7 @@ async function start(): Promise<void> {
     },
   }) : null;
   showSaveFeedback();
+  const touchPause = touchLayout && pauseMenu ? createTouchPause(host, pauseMenu.open) : null;
   type Location = { room: Interior; returnTo: PhysicsPose['position'] };
   let currentRoom: Location | null = null;
   let arrival: PhysicsPose['position'] | null = null;
@@ -338,7 +346,7 @@ async function start(): Promise<void> {
       const interior = await createInteriorSession({
       host, room: currentRoom.room, assets, health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
-      paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
+      touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
       });
       return { ...interior, runtime: { resetInput: interior.resetInput } satisfies Runtime };
@@ -748,10 +756,13 @@ async function start(): Promise<void> {
     }
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
     let workshopView: ReturnType<typeof createWorkshopView> | null = null;
-    const input = createKeyboardInput(window, document, undefined,
-      () => paused || changingWorld || !!workshopView?.isOpen() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false), flight.active);
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() ||
+      (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
+    const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
+    const touch = touchLayout ? createTouchControls(host,suspended) : null;
+    const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, input.reset, landmarks, () => !paused && !workshopView?.isOpen());
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -772,7 +783,7 @@ async function start(): Promise<void> {
     const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
-    if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,input.reset);
+    if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs);
     const combatCast: Parameters<NonNullable<typeof combat>['step']>[1] = (from,to,knock) =>
       physics.traceCombat(from,to,seated() ? undefined : player.physicsBody(),knock);
     const resolveAim = (point: {x:number;z:number}):number|null => {
@@ -955,7 +966,7 @@ async function start(): Promise<void> {
       return true;
     }
 
-    function interactWithVehicle(explicitTakeover = false): void {
+    function interactWithVehicle(explicitTakeover = false, touchOnly = false): void {
       if (taxiPose()) {
         taxiExitBlocked = false;
         traffic?.requestTaxiExit();
@@ -969,7 +980,7 @@ async function start(): Promise<void> {
         return;
       }
       const boardingPoint=canBoardOnFoot()?player.getPose().position:null;
-      if (boardingPoint && flight.board(boardingPoint)) {
+      if (!touchOnly && boardingPoint && flight.board(boardingPoint)) {
         const id=flight.id()!;
         if(police&&!stolen.has(id)){
           stolen.add(id);
@@ -980,7 +991,7 @@ async function start(): Promise<void> {
         noSafeExit = false;
         return;
       }
-      if (canBoardOnFoot()) {
+      if (canBoardOnFoot() && !touchOnly) {
         if (explicitTakeover && tryTakeover(true)) return;
         const position = player.getPose().position;
         const action = traffic?.taxiAction(position);
@@ -1022,7 +1033,7 @@ async function start(): Promise<void> {
         noSafeExit = false;
         return;
       }
-      if (nearbyBoat() && boat && boat.vehicle.occupy('driver', VEHICLE_DRIVER)) {
+      if (!touchOnly && nearbyBoat() && boat && boat.vehicle.occupy('driver', VEHICLE_DRIVER)) {
         physics.setDrivingActive(boat.body, true);
         boat.motor = initialDrivingState(yawOf(boatPose()));
         player.dispose();
@@ -1220,6 +1231,7 @@ async function start(): Promise<void> {
       const mode = seatMode();
       const kind = mode ?? old;
       if (mode !== old && kind) {
+        touch?.reset();
         const step = physics.getSnapshot().steps;
         doorCloseAtStep = 0;
         engineStartAtStep = 0;
@@ -1251,10 +1263,12 @@ async function start(): Promise<void> {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();
       }
-      const actions = profiler?.getMovement() ?? input.getSnapshot();
+      const base = profiler?.getMovement() ?? input.getSnapshot();
+      const actions = touch?.movement(base) ?? base;
+      const axes = movementAxes(actions);
       const aiming = combatInput?.aim() ?? false;
       // A +yaw rotates local +Z toward the driver's left.
-      const steer = Number(actions.moveLeft) - Number(actions.moveRight);
+      const steer = -axes.horizontal;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
       const walkingFrom = !seated() ? player.getPose().position : null;
       if (flight.active()) {
@@ -1351,7 +1365,7 @@ async function start(): Promise<void> {
       if (residents) {
         const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {
           const {right,up}=scene.getGroundDirections();
-          const across=Number(actions.moveRight)-Number(actions.moveLeft), along=Number(actions.moveUp)-Number(actions.moveDown);
+          const { horizontal: across, forward: along } = axes;
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
             sprint: !aiming && 'sprint' in actions && actions.sprint === true };
         })() : undefined;
@@ -1396,21 +1410,26 @@ async function start(): Promise<void> {
       if (workshopNoticeUntil && stepped >= workshopNoticeUntil) { workshopView?.notice(''); workshopNoticeUntil = 0; }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
-      if (input.takeInteract() && !cancelled && !overview && profileMode !== 'benchmark') {
+      const tap = touch?.takeCommand();
+      const keyInteract = input.takeInteract();
+      if (tap === 'exit' && !keyInteract && mounted && !cancelled) {
+        observeSeatChange(() => interactWithVehicle(false,true));
+      } else if ((keyInteract || tap === 'interact') && !cancelled && !overview && profileMode !== 'benchmark') {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
         if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
           const room = nearbyInterior(point);
-          if (workshopView && !('sprint' in actions && actions.sprint) && (workshopCar() || workshopOnFoot()) &&
+          if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && (workshopCar() || workshopOnFoot()) &&
             !garageBlocked() && (police?.snapshot().stars ?? 0) === 0) {
             showWorkshop();
+            resetInputs();
             workshopView.open();
           } else if (room && !doorBlocked()) {
             const returnTo = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
             const interior = returnTo && getIslandInterior(room.id);
             if (returnTo && interior) {
-              input.reset();
+              resetInputs();
               if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
               capturePlace();
               savePlaythrough(progress);
@@ -1418,7 +1437,7 @@ async function start(): Promise<void> {
             }
           } else if (!room) {
             const handover=readyVehicleHandover();
-            observeSeatChange(() => interactWithVehicle('sprint' in actions && actions.sprint === true));
+            observeSeatChange(() => interactWithVehicle(keyInteract && 'sprint' in actions && actions.sprint === true, !keyInteract));
             if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
           }
         }
@@ -1553,10 +1572,13 @@ async function start(): Promise<void> {
       const offer = nearbyVehicleOffer(pose.position);
       const readyHandover=readyVehicleHandover();
       const room = nearbyInterior(pose.position);
+      const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
+        (workshopCar() || workshopOnFoot());
+      const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
       const message = readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
-        : workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 && (workshopCar() || workshopOnFoot()) ?
+        : workshopReady ?
           mounted ? 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
         : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
           ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
@@ -1571,14 +1593,34 @@ async function start(): Promise<void> {
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : taxiAction === 'board' ? 'E · Ride as taxi passenger' + (takeoverTaxi ? ' · Shift+E · Take over' : '')
-        : !overview && profileMode !== 'benchmark' && nearbyVehicle() ? 'E · Enter vehicle'
+        : roadNearby ? 'E · Enter vehicle'
         : takeover ? takeoverDenied ? 'No safe room for driver exit' : 'E · Take over vehicle'
         : taxiAction === 'waiting' ? 'Taxi is stopping · Approach to board'
         : taxiAction === 'hail' ? 'E · Hail taxi' + (takeoverTaxi ? ' · Shift+E · Take over' : '')
         : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : '');
-      if (vehicleHint.textContent !== message) {
-        vehicleHint.textContent = message;
-        vehicleHint.hidden = !message;
+      let hint = message;
+      if (touch) {
+        const advanced = seated() && !mounted;
+        let label = 'Interact';
+        if (readyHandover) label = 'Deliver vehicle';
+        else if (offer) label = 'Accept job';
+        else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
+        else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
+        else if (room && !doorBlocked()) label = 'Enter ' + room.name;
+        else if (mounted || advanced) label = 'Exit vehicle';
+        else if (roadNearby) label = 'Enter vehicle';
+        else if (takeover) label = 'Take over vehicle';
+        touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, !!workshopReady && !!mounted);
+        if (advanced) hint = 'This mode needs a keyboard for now';
+        else if (mounted && moving) hint = 'Slow down to exit';
+        else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
+        else if (room && doorBlocked()) hint = message;
+        else if (label === 'Interact' && message.includes('WASD · Swim')) hint = 'Swim toward the beach to walk ashore';
+        else hint = '';
+      }
+      if (vehicleHint.textContent !== hint) {
+        vehicleHint.textContent = hint;
+        vehicleHint.hidden = !hint;
       }
       if (ambientSites.length && QUALITY_SETTINGS[quality.getTier()].optionalDetails) {
         const position = getPlayerPose().position;
@@ -1738,7 +1780,7 @@ async function start(): Promise<void> {
     });
     const controls: Runtime = {
       blocked: () => !!workshopView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
-      resetInput() { input.reset(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
+      resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audioControls?.sync(); },
       capturePlace,
@@ -1761,6 +1803,7 @@ async function start(): Promise<void> {
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
+        touch?.dispose();
         input.dispose();
         vehicleHint.remove();
         mounted?.vehicle.dispose();
@@ -1832,6 +1875,7 @@ async function start(): Promise<void> {
         titleShown = false;
         runtime = session.runtime;
         pauseMenu?.hideTitle();
+        touchPause?.show(true);
         view.showSceneState('running', session.backend);
       }
     } catch (error: unknown) {
@@ -1848,6 +1892,7 @@ async function start(): Promise<void> {
       savePlaythrough();
     }
     running = false;
+    touchPause?.show(false);
     runtime = null;
     pauseMenu?.close();
     paused = false;
@@ -1888,6 +1933,7 @@ async function start(): Promise<void> {
     unbind();
     fade.remove();
     pauseMenu?.dispose();
+    touchPause?.dispose();
     saveFeedback.remove();
     document.removeEventListener('visibilitychange', saveIfHidden);
     window.removeEventListener('pagehide', pageHide);

@@ -132,16 +132,20 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     event.preventDefault();
     goBack();
   };
+  function open(): void {
+    if (disposed || modal.open || !titleScreen.hidden || options.blocked()) return;
+    screenTo('pause');
+    modal.showModal();
+    resume.focus();
+    options.onPause(true);
+  }
   const keydown = (event: KeyboardEvent): void => {
     if (disposed || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
     if (!modal.open && (!titleScreen.hidden || options.blocked())) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (modal.open) { goBack(); return; }
-    screenTo('pause');
-    modal.showModal();
-    resume.focus();
-    options.onPause(true);
+    if (modal.open) goBack();
+    else open();
   };
 
   sync(current);
@@ -157,6 +161,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   return {
     sync,
+    open,
     showStorageStatus(text: string) {
       if (storageStatus.textContent !== text) storageStatus.textContent = text;
       storageStatus.hidden = !text;

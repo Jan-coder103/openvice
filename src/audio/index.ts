@@ -1,3 +1,5 @@
+import { publicAssetUrl } from '../assets/public-url.ts';
+
 /** Runtime cues for the owner-reviewed audio catalog. Paths mirror public/audio/manifest.json. */
 export const AUDIO_CLIPS = {
   footsteps: '/audio/effects/movement/foot_steps_hard_ground_looped.wav',
@@ -91,10 +93,11 @@ export function createAudioSession(options: {
 
   function start(clip: AudioClip, looped: boolean, gain: number): AudioVoice | null {
     if (disposed || !unlocked || muted || paused || !Number.isFinite(gain)) return null;
+    const url = publicAssetUrl(AUDIO_CLIPS[clip]);
     let voice: AudioVoice;
-    try { voice = createVoice(AUDIO_CLIPS[clip]); }
+    try { voice = createVoice(url); }
     catch { return null; }
-    voice.src = AUDIO_CLIPS[clip];
+    voice.src = url;
     voice.preload = 'none';
     voice.loop = looped;
     voice.volume = clamp(volume * gain);

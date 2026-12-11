@@ -1,3 +1,5 @@
+import { publicAssetUrl } from './public-url.ts';
+
 export interface ModelAsset {
   readonly id: string;
   readonly path: string;
@@ -128,12 +130,12 @@ export function createAssetRegistry(manifest: unknown): AssetRegistry {
     if (!model) throw new Error(`Unknown model ID: ${id}.`);
     return model;
   };
-  return Object.freeze({ models, getModel, getModelUrl: (id: string) => `/${getModel(id).path}` });
+  return Object.freeze({ models, getModel, getModelUrl: (id: string) => publicAssetUrl(getModel(id).path) });
 }
 
 /** Fetch metadata only. Model decoding, GPU allocation and caching belong to later consumers. */
 export async function loadAssetRegistry(): Promise<AssetRegistry> {
-  const response = await fetch('/models/manifest.json');
+  const response = await fetch(publicAssetUrl('models/manifest.json'));
   if (!response.ok) throw new Error(`Asset manifest request failed: HTTP ${response.status}.`);
   return createAssetRegistry(await response.json());
 }

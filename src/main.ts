@@ -1001,8 +1001,8 @@ async function start(): Promise<void> {
         noSafeExit = false;
         return;
       }
-      if (canBoardOnFoot() && !touchOnly) {
-        if (explicitTakeover && tryTakeover(true)) return;
+      if (canBoardOnFoot()) {
+        if (!touchOnly && explicitTakeover && tryTakeover(true)) return;
         const position = player.getPose().position;
         const action = traffic?.taxiAction(position);
         const response = action === 'board' || action === 'hail' && !nearbyBoat() && !nearbyVehicle() && !traffic?.takeoverCandidates(position).length
@@ -1012,6 +1012,8 @@ async function start(): Promise<void> {
           taxiExitBlocked = false;
           noSafeExit = false;
           input.reset();
+          if (minimap && traffic) minimap.chooseDestination(traffic.setTaxiDestination,traffic.cancelTaxiDestinationSelection);
+          else traffic?.cancelTaxiDestinationSelection();
           return;
         }
         if (response === 'hailed') return;
@@ -1587,6 +1589,7 @@ async function start(): Promise<void> {
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
       const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
       const moving = velocity && (Math.hypot(velocity.vx, velocity.vz) > .85 || Math.abs(velocity.yawRate) > .35);
+      const taxiDestination = traffic?.taxiDestinationStatus();
       const taxiAction = canBoardOnFoot() ? traffic?.taxiAction(pose.position) : null;
       const takeover = canBoardOnFoot() ? traffic?.takeoverCandidates(pose.position)[0] : null;
       const takeoverTaxi = !takeover && taxiAction && canBoardOnFoot() ? traffic?.takeoverCandidates(pose.position,true)[0] : null;
@@ -1607,7 +1610,9 @@ async function start(): Promise<void> {
           ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
           : 'E · Enter ' + room.name
         : taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
-        : traffic?.taxiExitPending() ? 'Taxi · Finding a safe stop' : 'Taxi passenger · E to request a stop'
+        : traffic?.taxiExitPending() ? 'Taxi · Finding a safe stop'
+        : taxiDestination === 'arrived' ? 'Taxi · Arrived · E to exit'
+        : taxiDestination === 'en-route' ? 'Taxi · En route · E to stop early' : 'Taxi passenger · E to request a stop'
         : flight.hint(pose.position, canBoardOnFoot(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
         : 'WASD · Boat · S reverse thrust · E dock/swim'
         : nearbyBoat() ? 'E · Board boat'
@@ -1630,12 +1635,17 @@ async function start(): Promise<void> {
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
         else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;
+        else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
+        else if (taxiAction === 'board') label = 'Board taxi';
+        else if (!roadNearby && !takeover && taxiAction === 'hail') label = 'Hail taxi';
         else if (mounted || advanced) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
         touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, !!workshopReady && !!mounted);
         touch.showLoadout(!!combatInput && canUseCombat());
-        if (advanced) hint = 'This mode needs a keyboard for now';
+        if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
+          : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
+        else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
         else if (room && doorBlocked()) hint = message;

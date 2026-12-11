@@ -21,6 +21,14 @@ export function projectToMinimap(point: Point, bounds: Bounds): Point {
   };
 }
 
+/** Convert a north-up full-map click back into the authored world. */
+export function unprojectFromIslandMap(point: Point, bounds: Bounds): Point {
+  return {
+    x: bounds.min.x + point.x * (bounds.max.x - bounds.min.x),
+    z: bounds.min.z + point.z * (bounds.max.z - bounds.min.z),
+  };
+}
+
 const LOCAL_MAP_WIDTH = 132;
 const phaseIcons: Record<LightPhase, { label: string; path: string }> = {
   dawn: { label: 'Sunrise', path: 'M2 12h16M6 12a4 4 0 0 1 8 0M10 6V2m-2 2 2-2 2 2' },
@@ -157,9 +165,13 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   }
   const mapCaption=caption.textContent;
   let missionName='';
+  let destinationPicker: { select: (point:Point)=>boolean; cancel: ()=>void } | null = null;
+  let destinationInvalid = false;
   let missionMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
   function captionUpdate() {
-    caption.textContent=mapCaption+(searchPoint?' · Blue ring: last seen':'')+
+    caption.textContent=destinationPicker ? destinationInvalid ? 'No safe reachable stop. Choose another point or close the map.'
+      : 'Tap or click a destination. The driver stops on the nearest reachable paved road.'
+      : mapCaption+(searchPoint?' · Blue ring: last seen':'')+
       (missionName?' · Purple diamond: '+missionName:'');
   }
   let missionPoint: Point | null = null;
@@ -193,7 +205,37 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     resetInput();
     if (!dialog.open) dialog.showModal();
   };
-  const dismiss = () => { if (dialog.open) dialog.close(); };
+  function finishDestination() {
+    const picker = destinationPicker;
+    if (!picker) return;
+    destinationPicker = null;
+    destinationInvalid = false;
+    title.textContent = 'Island map';
+    largeMap.style.cursor = '';
+    picker.cancel();
+    captionUpdate();
+  }
+  const dismiss = () => { if (dialog.open) dialog.close(); finishDestination(); };
+  function chooseDestination(select: (point:Point)=>boolean, cancel: ()=>void) {
+    open();
+    if (!dialog.open) { cancel(); return; }
+    destinationPicker = { select,cancel };
+    title.textContent = 'Choose a taxi destination';
+    largeMap.style.cursor = 'crosshair';
+    captionUpdate();
+  }
+  function pickDestination(event: MouseEvent) {
+    if (!dialog.open || !destinationPicker) return;
+    const rect = largeImage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left)/rect.width, z = (event.clientY - rect.top)/rect.height;
+    if (x < 0 || x > 1 || z < 0 || z > 1) return;
+    if (destinationPicker.select(unprojectFromIslandMap({x,z},bounds))) dismiss();
+    else { destinationInvalid = true; captionUpdate(); }
+  }
+  const onClose = () => { if (!dialog.open && destinationPicker) finishDestination(); };
+  dialog.addEventListener('close',onClose);
+  largeMap.addEventListener('click',pickDestination);
   const toggle = (event: KeyboardEvent) => {
     if (event.code !== 'KeyM' || event.defaultPrevented || event.repeat || event.isComposing
       || event.ctrlKey || event.metaKey || event.altKey || document.hidden
@@ -225,8 +267,10 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   };
   update(initialPosition);
   host.append(shell, dialog);
-  return { update, setPhase, setSearchPoint, setMissionPoint, isOpen: () => dialog.open, dispose() {
+  return { update, setPhase, setSearchPoint, setMissionPoint, chooseDestination, isOpen: () => dialog.open, dispose() {
     window.removeEventListener('keydown', toggle);
+    dialog.removeEventListener('close',onClose);
+    largeMap.removeEventListener('click',pickDestination);
     close.removeEventListener('click', dismiss);
     trigger.removeEventListener('click', open);
     dismiss();

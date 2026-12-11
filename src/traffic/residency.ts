@@ -3,7 +3,7 @@ import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
 import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen } from './junctions.ts';
 import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
-import { createTaxiRide, isTaxiStopped, canStopTaxiAt, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
+import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
 import { LAND_CARS } from '../world/parking.ts';
 import { surfaceAt, sampleIsland } from '../world/island.ts';
@@ -21,6 +21,7 @@ const yawOf = ({rotation}: PhysicsPose) => 2 * Math.atan2(rotation.y,rotation.w)
 let lanes: ReturnType<typeof createLaneGraph> | undefined;
 let candidates: ReturnType<typeof createTrafficCandidates> | undefined;
 let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
+let taxiPlans: readonly TrafficPlan[] | undefined;
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
 export function getSignalInspection() {
@@ -81,6 +82,7 @@ export function createLocalTraffic(
     id: string; site: TrafficCandidate; body: PhysicsBody; visual: ReturnType<typeof scene.addVehicle>;
     halfWidth: number; halfHeight: number; halfLength: number;
     taxi?: ReturnType<typeof createTaxiRide>;
+    routedPlan?: TrafficPlan;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
   };
   const actors = new Map<string, Actor>();
@@ -107,6 +109,8 @@ export function createLocalTraffic(
     } catch (error) { taxi?.dispose(); physics.removeBody(body); throw error; }
   }
 
+  const actorPlan = (actor: Actor) => actor.routedPlan ?? planFor(actor.site);
+
   function release(actor: Actor) {
     actors.delete(actor.id);
     if (actor === taxiActor) taxiActor = null;
@@ -116,7 +120,7 @@ export function createLocalTraffic(
   }
 
   /** Sample chassis corners as well as center before admitting an offscreen body. */
-  function fits({x,z,dx,dz,variant}: TrafficCandidate) {
+  function fits({x,z,dx,dz,variant}: Pick<TrafficCandidate,'x'|'z'|'dx'|'dz'|'variant'>) {
     const [w,,l] = LAND_CARS[variant]!.size.map(n=>n*SCALE/2) as [number,number,number];
     return [[0,0],[-w,-l],[-w,l],[w,-l],[w,l]].every(([u,v])=>{
       const ground = surfaceAt({x:x+u!*dz+v!*dx,z:z-u!*dx+v!*dz});
@@ -148,7 +152,7 @@ export function createLocalTraffic(
     const { position } = physics.getPose(actor.body);
     const distance = Math.hypot(position.x - player.x, position.z - player.z);
     if (distance > TAXI_HAIL_RADIUS) return null;
-    const gates = planFor(actor.site)?.gates ?? [];
+    const gates = actorPlan(actor)?.gates ?? [];
     if (distance < VEHICLE_ENTRY_RADIUS && isTaxiStopped(physics.getDrivingVelocity(actor.body))
       && canStopTaxiAt(actor.progress,gates)
       && physics.canReachBody(player,{ ...position, y: player.y },actor.body)) return 'board' as const;
@@ -243,7 +247,7 @@ export function createLocalTraffic(
         actor.before=pose.position;
         actor.taxi?.tick(dt);
         active.set(actor.id,actor.progress);
-        const plan=planFor(actor.site);
+        const plan=actorPlan(actor);
         const obstacles=[...blockers];
         for(const other of poses)if(other.actor!==actor)obstacles.push({...other.pose.position,
           halfWidth:other.actor.halfWidth,halfLength:other.actor.halfLength});
@@ -287,27 +291,57 @@ export function createLocalTraffic(
     interactWithTaxi(player: PhysicsPose['position']) {
       const actor = taxiActor, action = taxiAction(player);
       if (!actor?.taxi || !action) return null;
-      if (action === 'board' && actor.taxi.board()) return 'boarded' as const;
+      if (action === 'board' && actor.taxi.board(actor.progress)) return 'boarded' as const;
       if (action === 'hail') {
         const { vx, vz } = physics.getDrivingVelocity(actor.body);
-        const stop = taxiStopTarget(actor.progress,Math.hypot(vx,vz),actor.site.lane.length,planFor(actor.site)?.gates ?? []);
+        const stop = taxiStopTarget(actor.progress,Math.hypot(vx,vz),actor.site.lane.length,actorPlan(actor)?.gates ?? []);
         if (actor.taxi.hail(stop)) return 'hailed' as const;
       }
       return null;
     },
+    setTaxiDestination(point: Point) {
+      const actor = taxiActor;
+      if (!actor?.taxi?.hasPassenger()) return false;
+      const current = actorPlan(actor);
+      if (!current) return false;
+      taxiPlans ??= [...createJunctionPlans(lanes!,true).values()].filter(plan=>plan.lane.id.startsWith('taxi-turn:'));
+      const hasReservation = control.snapshot().owners.some(o=>o.actor===actor.id);
+      const routes = hasReservation ? [current] : [current, ...taxiPlans.filter(plan=>
+        plan.turn!.approach===current.lane.id && plan.turn!.start > actor.progress+7)];
+      const { vx, vz } = physics.getDrivingVelocity(actor.body);
+      const speed = Math.hypot(vx,vz);
+      const target = nearestTaxiDestination(point,actor.progress+Math.max(1,speed*speed/8+.5),routes,sample=>
+        surfaceAt(sample)==='asphalt' && fits({...sample,variant:0}));
+      if (!target || !actor.taxi.selectDestination(target.progress)) return false;
+      if (target.plan !== current) {
+        actor.routedPlan=target.plan;
+        actor.site={...actor.site,lane:target.plan.lane};
+      }
+      return true;
+    },
+    cancelTaxiDestinationSelection() { taxiActor?.taxi?.cancelSelection(); },
+    taxiDestinationStatus() {
+      const actor = taxiActor;
+      const target = actor?.taxi?.destination();
+      if (!actor || target === null || target === undefined) return null;
+      return actor.progress >= target-.35 && isTaxiStopped(physics.getDrivingVelocity(actor.body)) ? 'arrived' : 'en-route';
+    },
     requestTaxiExit() {
       const actor = taxiActor;
       if (!actor?.taxi?.hasPassenger()) return;
-      const { vx, vz } = physics.getDrivingVelocity(actor.body);
-      actor.taxi.requestExit(taxiStopTarget(actor.progress,Math.hypot(vx,vz),actor.site.lane.length,planFor(actor.site)?.gates ?? []));
+      const velocity = physics.getDrivingVelocity(actor.body), gates = actorPlan(actor)?.gates ?? [];
+      const canStopHere = isTaxiStopped(velocity) && canStopTaxiAt(actor.progress,gates);
+      actor.taxi.requestExit(canStopHere ? actor.progress :
+        taxiStopTarget(actor.progress,Math.hypot(velocity.vx,velocity.vz),actor.site.lane.length,gates));
     },
     taxiExitPending() { return taxiActor?.taxi?.exitPending() ?? false; },
     taxiDropoff() {
       const actor = taxiActor;
       if (!actor?.taxi?.hasPassenger() || !isTaxiStopped(physics.getDrivingVelocity(actor.body))) return null;
       const stop = actor.taxi.stop();
+      if (stop !== null && !actor.taxi.exitPending()) return null;
       if (stop === null ? actor.site.lane.length - actor.progress > 3.6 : actor.progress < stop - .35) return null;
-      if (!canStopTaxiAt(actor.progress,planFor(actor.site)?.gates ?? [])) return null;
+      if (!canStopTaxiAt(actor.progress,actorPlan(actor)?.gates ?? [])) return null;
       const pose = physics.getPose(actor.body);
       return vehicleExitCandidates(LAND_CARS[0], {
         position: [pose.position.x, pose.position.y, pose.position.z], yaw: yawOf(pose),
@@ -337,7 +371,7 @@ export function createLocalTraffic(
     snapshot() {
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), signals:signals?.snapshot() ?? [], live:[...actors.values()].map(actor=>({
         id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress,
-        turn:planFor(actor.site)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
+        turn:actorPlan(actor)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
         signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };

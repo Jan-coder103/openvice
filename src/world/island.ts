@@ -41,6 +41,7 @@ const palette = {
   shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
   approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
+  drainFrame: '#636b6a', drainSlot: '#484f4f',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
 type Shade = keyof typeof palette;
@@ -326,7 +327,8 @@ for (const center of [outerNorth,outerSouth]) {
   strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024,undefined,true);
 }
 streetWalks(-385,385,spine,11);
-strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',0.032,undefined,true);
+const pavementHeight = .032;
+strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',pavementHeight,undefined,true);
 strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
 function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
   const center = p(x, spine(x)), a = endPoint(north), d = endPoint(south);
@@ -349,6 +351,22 @@ court([-188,southRoad],p(-169,131),7);
 court([-19,northRoad],p(-12,-79),-10);
 court([69,southRoad],p(90,37),6);
 court([267,northRoad],p(254,-154),8);
+// Flush storm-drain insets on opposite shoulders, away from junctions and
+// bridge decks. The frame and slots share the shoulder's exact height.
+for (const side of [-1, 1]) {
+  for (let x = -373 + (side === 1 ? 14 : 0); x <= 370; x += 31) {
+    if (isJunction(x, 8)) continue;
+    const center = side * 10.6;
+    const grate = (a: number, b: number, low: number, high: number, shade: Shade) =>
+      strip(x + a, x + b, offset(spine, center + low), offset(spine, center + high),
+        shade, pavementHeight, undefined, true);
+    grate(-.36, .36, -.17, .17, 'drainFrame');
+    for (const shift of [-.24, -.12, 0, .12, .24]) {
+      grate(shift - .035, shift + .035, -.118, .118, 'drainSlot');
+    }
+  }
+}
+
 let cursor = -400;
 for (const end of [...JUNCTIONS, 400 + opening]) {
   if (cursor < end-opening) {
@@ -502,7 +520,57 @@ for (const building of DISTRICT_BUILDINGS) {
   }
 }
 
-const media = surfaces.map(s => ({ ...s, range: rangeOf(s.polygon) }));
+const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
+function polygonArea(polygon: readonly Point[]): number {
+  let total = 0;
+  for (let i = 2; i < polygon.length; i++) total += area(polygon[0]!, polygon[i - 1]!, polygon[i]!);
+  return total;
+}
+const pavementAreaEpsilon = 1e-8;
+const significant = (polygon: readonly Point[]) => Math.abs(polygonArea(polygon)) > pavementAreaEpsilon;
+function hasPlanarOverlap(a: Bounds, b: Bounds): boolean {
+  return a.min.x < b.max.x && a.max.x > b.min.x && a.min.z < b.max.z && a.max.z > b.min.z;
+}
+
+/** Subtract one convex mask, returning disjoint convex pieces of the subject. */
+function cutPavement(subject: readonly Point[], mask: readonly Point[]): readonly (readonly Point[])[] {
+  const maskArea = polygonArea(mask);
+  if (Math.abs(maskArea) <= pavementAreaEpsilon) return [subject];
+  const sign = Math.sign(maskArea);
+  let inside = subject;
+  const pieces: Point[][] = [];
+  for (let i = 0; i < mask.length; i++) {
+    const a = mask[i]!, b = mask[(i + 1) % mask.length]!;
+    if (a.x === b.x && a.z === b.z) continue;
+    const next: Point[] = [], outside: Point[] = [];
+    for (let j = 0; j < inside.length; j++) {
+      const u = inside[j]!, v = inside[(j + 1) % inside.length]!;
+      const uDist = area(a, b, u) * sign;
+      const vDist = area(a, b, v) * sign;
+      if (uDist >= 0) next.push(u);
+      if (uDist <= 0) outside.push(u);
+      if (uDist * vDist < 0) {
+        const t = uDist / (uDist - vDist);
+        const point = p(lerp(u.x, v.x, t), lerp(u.z, v.z, t));
+        next.push(point);
+        outside.push(point);
+      }
+    }
+    // A separating edge means there is no area to subtract; retain the
+    // authored polygon instead of leaving unnecessary tessellation cuts.
+    if (!significant(next)) return [subject];
+    if (significant(outside)) pieces.push(outside);
+    inside = next;
+  }
+  return pieces;
+}
+
+const pavementShades = new Set<Shade>(['road', 'shoulder', 'local', 'dirt', 'sidewalk',
+  'quay', 'approach', 'drainFrame', 'drainSlot']);
+const drainPriority = (shade: Shade) => shade === 'drainSlot' ? 2 : shade === 'drainFrame' ? 1 : 0;
+const media = surfaces.map((s, order) => ({
+  ...s, order, range: rangeOf(s.polygon), visible: [s.polygon] as readonly (readonly Point[])[],
+}));
 // More curve segments need not increase the scan cost for an unrelated tile.
 type IslandFeature = typeof media[number];
 const featureBands = new Map<number, IslandFeature[]>();
@@ -519,7 +587,26 @@ function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
   for (let band = min; band <= max; band++) for (const feature of featureBands.get(band) ?? []) items.add(feature);
   return items;
 }
-const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
+// Resolve visual overlaps once in world coordinates, before tile clipping.
+// The highest authored surface owns a junction even where the depth buffer
+// cannot distinguish millimetre layers. Physics, navigation and material
+// classification still read the uncut authored footprints.
+for (const feature of media) {
+  const { y, shade } = feature;
+  if (typeof y !== 'number' || !pavementShades.has(shade)) continue;
+  const detail = drainPriority(shade);
+  for (const mask of featuresIn(feature.range)) {
+    const maskY = mask.y;
+    if (mask === feature || typeof maskY !== 'number' || maskY < y || !pavementShades.has(mask.shade)
+        || !hasPlanarOverlap(feature.range, mask.range)) continue;
+    if (maskY === y) {
+      const maskDetail = drainPriority(mask.shade);
+      if (maskDetail < detail || (maskDetail === detail && mask.order > feature.order)) continue;
+    }
+    feature.visible = feature.visible.flatMap(piece => cutPavement(piece, mask.polygon));
+    if (!feature.visible.length) break;
+  }
+}
 
 export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'wood' | 'water';
 
@@ -693,15 +780,21 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     if (!intersects(bounds, feature.range)
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
-      ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber : FINISH.plain;
-    const poly=clip(feature.polygon,bounds);
-    for(let i=2;i<poly.length;i++){
-      const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
-      const winding=area(a,b,c);
-      if(Math.abs(winding)<0.00001) continue;
-      const tri=winding>0?[a,c,b]:[a,b,c];
-      for(const q of tri){positions.push(q.x,typeof feature.y === 'number' ? feature.y : feature.y(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
-      if(physics&&feature.ground) indices.push(...tri.map(v=>vertex(v,0)));
+      ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
+        : feature.shade === 'sidewalk' || feature.shade === 'approach' ? FINISH.concrete : FINISH.plain;
+    // Keep the winning pieces flush (and leave the raised quay as-is).
+    // Y used for authoring priority is not a curb or a physics step.
+    const visualY = pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
+    for (const polygon of feature.visible) {
+      const poly=clip(polygon,bounds);
+      for(let i=2;i<poly.length;i++){
+        const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
+        const winding=area(a,b,c);
+        if(Math.abs(winding)<0.00001) continue;
+        const tri=winding>0?[a,c,b]:[a,b,c];
+        for(const q of tri){positions.push(q.x,typeof visualY === 'number' ? visualY : visualY(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
+        if(physics&&feature.ground) indices.push(...tri.map(v=>vertex(v,0)));
+      }
     }
   }
   if(physics) for(const [a,b] of barriers){

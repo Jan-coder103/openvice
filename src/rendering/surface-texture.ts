@@ -28,8 +28,8 @@ function noise(u: number, v: number, cols: number, rows: number, seed: number): 
     + ((1 - a) * at(i, j + 1) + a * at(i + 1, j + 1)) * b;
 }
 
-/** Signed detail packed into RGB. Interpolation and mips happen in linear space. */
-export function finishSample(u: number, v: number): readonly [number, number, number] {
+/** Signed detail packed into RGBA. Interpolation and mips happen in linear space. */
+export function finishSample(u: number, v: number): readonly [number, number, number, number] {
   const centered = (x: number, y: number, cols: number, rows: number, seed: number) =>
     noise(x, y, cols, rows, seed) - .5;
   const aggregate = centered(u, v, 41, 41, 17) * .49 + centered(u, v, 9, 8, 21) * .33
@@ -39,25 +39,29 @@ export function finishSample(u: number, v: number): readonly [number, number, nu
     + centered(u, v + bend, 10, 58, 31) * .16;
   const pores = centered(u, v, 32, 27, 85) * .32 + centered(u, v, 12, 14, 89) * .22
     + centered(u, v, 5, 4, 97) * .30;
-  return [aggregate, grain, pores];
+  // One understated joint per slab; bake it into the mipmapped texture so
+  // thin lines soften in motion rather than aliasing at camera distance.
+  const joint = 1 - ease(Math.min(1, Math.abs(u - Math.round(u)) * 74));
+  const concrete = .24 * centered(u, v, 47, 43, 61)
+    + .24 * centered(u, v, 5, 6, 79) - .24 * joint;
+  return [aggregate, grain, pores, concrete];
 }
 
 export function buildFinishPixels(): Uint8Array {
   const data = new Uint8Array(FINISH_SIZE ** 2 * 4);
-  const sums = [0, 0, 0];
+  const sums = [0, 0, 0, 0];
   for (let y = 0; y < FINISH_SIZE; y++) for (let x = 0; x < FINISH_SIZE; x++) {
     const i = (y * FINISH_SIZE + x) * 4;
     const sampled = finishSample((x + .5) / FINISH_SIZE, (y + .5) / FINISH_SIZE);
-    for (let c = 0; c < 3; c++) {
+    for (let c = 0; c < 4; c++) {
       const encoded = Math.round(255 * (.5 + sampled[c]!));
       data[i + c] = encoded;
       sums[c] = sums[c]! + encoded;
     }
-    data[i + 3] = 255;
   }
   // Remove seed bias so distant mips converge on the existing palette.
   const bias = sums.map(sum => Math.round(sum / FINISH_SIZE ** 2 - 127.5));
-  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) {
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 4; c++) {
     data[i + c] = Math.max(0, Math.min(255, data[i + c]! - bias[c]!));
   }
   return data;
@@ -81,7 +85,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
-  map.name = 'OpenVice asphalt / timber / plaster';
+  map.name = 'OpenVice asphalt / timber / plaster / concrete';
   map.wrapS = map.wrapT = RepeatWrapping;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
@@ -89,13 +93,15 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   map.needsUpdate = true;
 
   const kind = attribute(FINISH_ATTRIBUTE, 'float');
-  const horizontal = kind.lessThan(2.5);
-  const wood = kind.greaterThan(1.5).and(horizontal);
-  const along = wood.or(kind.greaterThan(3.5)).select(positionWorld.z, positionWorld.x);
+  const concrete = kind.greaterThan(4.5);
+  const horizontal = kind.lessThan(2.5).or(concrete);
+  const wood = kind.greaterThan(1.5).and(kind.lessThan(2.5));
+  const along = wood.or(kind.greaterThan(3.5).and(concrete.not())).select(positionWorld.z, positionWorld.x);
   const cross = wood.select(positionWorld.x, horizontal.select(positionWorld.z, positionWorld.y));
   const detail = texture(map, vec2(along, cross).div(period));
-  const signed = kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b)).sub(.5);
-  const strength = kind.lessThan(.5).select(0, kind.lessThan(1.5).select(.72, horizontal.select(1.05, .86)));
+  const signed = concrete.select(detail.a, kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b))).sub(.5);
+  const strength = kind.lessThan(.5).select(0, concrete.select(.8,
+    kind.lessThan(1.5).select(.72, horizontal.select(1.05, .86))));
   const shade = signed.mul(strength).add(1);
   const upgraded = new Set<string>();
   let disposed = false;

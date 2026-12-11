@@ -131,12 +131,15 @@ test('the harbor-side sidewalk joins the quay without an offshore strip or a gra
     assert.equal(surfaceAt({ x, z: bay - 0.02 }), 'water');
   }
   const mesh = buildIslandMesh(ISLAND_BOUNDS, 'overview');
+  let walks = 0;
   for (let i = 0; i < mesh.positions.length; i += 3) {
     const [x, y, z] = mesh.positions.subarray(i, i + 3);
-    if (Math.abs(y - .020) > 1e-5 && Math.abs(y - .021) > 1e-5) continue;
+    if (Math.abs(y - .032) > 1e-5 || mesh.colors[i] !== linearRed('c4')) continue;
     const { bay, ocean } = sampleIsland(x);
     assert.ok(z >= bay - 0.02 && z <= ocean + 0.02, `sidewalk at ${x},${z} needs land`);
+    walks++;
   }
+  assert.ok(walks > 1000);
 });
 
 test('F016 landmarks and seeded storefronts and homes have unique, clear lots and concrete approaches', () => {
@@ -287,17 +290,74 @@ test('F017 the walking capsule crosses the quay and tile seam, stops at both rai
   } finally { sim.dispose(); }
 });
 
-test('all boulevard crossings show main-road pavement on top of the local ribbon', () => {
+function pavementAt(mesh, { x, z }) {
+  const covers = [];
+  for (let i = 0; i < mesh.positions.length; i += 9) {
+    const t = mesh.positions.subarray(i, i + 9);
+    if (t[1] < .019 || t[1] > .040 || t[1] !== t[4] || t[1] !== t[7]) continue;
+    const cross = (a, b) => (t[b] - t[a]) * (z - t[a + 2]) - (t[b + 2] - t[a + 2]) * (x - t[a]);
+    if ([cross(0, 3), cross(3, 6), cross(6, 0)].every(distance => distance < -1e-8)) {
+      covers.push(mesh.colors.subarray(i, i + 3));
+    }
+  }
+  return covers;
+}
+
+const linearRed = hex => {
+  const srgb = parseInt(hex, 16) / 255;
+  return Math.fround(((srgb + .055) / 1.055) ** 2.4);
+};
+
+test('paved junctions have one visible surface while all connectors remain continuous', () => {
+  const paths = getTrafficLanePaths();
+  for (const forward of paths.filter(({ id }) => /^(link|crossing):.*:forward$/.test(id))) {
+    const reverse = paths.find(({ id }) => id === forward.id.replace('forward', 'reverse'));
+    for (let i = 1; i < forward.points.length; i++) {
+      const a = forward.points[i - 1], b = forward.points[i], c = reverse.points.at(-i), d = reverse.points.at(-1 - i);
+      const point = { x: (a.x + b.x + c.x + d.x)/4 + .031, z: (a.z + b.z + c.z + d.z)/4 + .059 };
+      const mesh = buildIslandMesh(cell(Math.floor(point.x / 20) * 20, Math.floor(point.z / 20) * 20));
+      const covers = pavementAt(mesh, point);
+      assert.equal(covers.length, 1, JSON.stringify({ route: forward.id, point }));
+      assert.equal(surfaceAt(point), 'asphalt');
+    }
+  }
   for (const x of JUNCTIONS) {
-    const z = sampleIsland(x).spine;
-    const mesh = buildIslandMesh(cell(Math.floor(x / 20) * 20, Math.floor(z / 20) * 20));
-    const heights = triangles(mesh).flatMap(t => {
-      const cross = (a, b) => (t[b] - t[a]) * (z - t[a + 2]) - (t[b + 2] - t[a + 2]) * (x - t[a]);
-      const sides = [cross(0, 3), cross(3, 6), cross(6, 0)];
-      return (sides.every(k => k >= -1e-6) || sides.every(k => k <= 1e-6)) ? [t[1]] : [];
-    });
-    assert.ok(heights.some(y => Math.abs(y - .029) < 1e-6), `missing connector at ${x}`);
-    assert.ok(Math.abs(Math.max(...heights) - .039) < 1e-6, `the boulevard must be on top at ${x}`);
-    assert.equal(surfaceAt({ x, z }), 'asphalt');
+    const point = { x: x + .031, z: sampleIsland(x).spine + .059 };
+    const mesh = buildIslandMesh(cell(Math.floor(point.x / 20) * 20, Math.floor(point.z / 20) * 20));
+    const covers = pavementAt(mesh, point);
+    assert.equal(covers.length, 1);
+    assert.equal(covers[0][0], linearRed('52'), 'the boulevard keeps its surface color at the crossing');
+  }
+});
+
+test('paved side streets mask dirt entrances and the dirt court has no internal overdraw', () => {
+  for (const [x, side] of [[-201, 0], [-188, 1], [-19, 0], [69, 1], [267, 1]]) {
+    const point = { x: x + .19, z: sampleLocalRoads(x)[side] + .31 };
+    const mesh = buildIslandMesh(cell(Math.floor(point.x / 20) * 20, Math.floor(point.z / 20) * 20));
+    const tops = pavementAt(mesh, point);
+    assert.equal(tops.length, 1);
+    assert.equal(tops[0][0], linearRed('64'));
+    assert.equal(surfaceAt(point), 'asphalt');
+  }
+  const point = { x: -180.7, z: -9.61 };
+  const court = buildIslandMesh(cell(-200, -20));
+  const tops = pavementAt(court, point);
+  assert.equal(tops.length, 1);
+  assert.equal(tops[0][0], linearRed('b9'));
+  assert.equal(surfaceAt(point), 'dirt');
+});
+
+test('small slotted drains are flush and sparse on both boulevard shoulders', () => {
+  for (const [x, side] of [[-373, -1], [-359, 1]]) {
+    const z = sampleIsland(x).spine + side * 10.6;
+    const mesh = buildIslandMesh(cell(Math.floor(x / 20)*20, Math.floor(z / 20)*20));
+    const slot = { x: x + .011, z: z + .021 }, frame = { x: x + .057, z: z + .021 };
+    const neighbor = { x: x + 3.021, z: sampleIsland(x + 3.021).spine + side * 10.6 };
+    for (const [point, red] of [[slot, '48'], [frame, '63'], [neighbor, '8b']]) {
+      const covers = pavementAt(mesh, point);
+      assert.equal(covers.length, 1);
+      assert.equal(covers[0][0], linearRed(red));
+      assert.equal(surfaceAt(point), 'asphalt', 'decorations do not change handling');
+    }
   }
 });

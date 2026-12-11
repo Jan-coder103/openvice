@@ -16,18 +16,20 @@ test('finish channels are deterministic, periodic in two axes and near neutral o
       assert.ok(target.every((n,i) => Math.abs(n-shifted[i]) < 1e-13));
     }
   }
-  for (let channel = 0; channel < 3; channel++) {
+  for (let channel = 0; channel < 4; channel++) {
     let sum = 0;
     const spread = new Set();
     for (let n = 0; n < FINISH_SIZE ** 2; n++) {
       const offset = n * 4;
       const value = pixels[offset + channel];
       spread.add(value); sum += value;
-      assert.equal(pixels[offset + 3], 255);
     }
     assert.ok(spread.size > 55);
     assert.ok(Math.abs(sum / FINISH_SIZE ** 2 - 127.5) < 10);
   }
+  const score = (column) => Array.from({ length: FINISH_SIZE }, (_, row) =>
+    pixels[(row * FINISH_SIZE + column) * 4 + 3]).reduce((sum, v) => sum + v, 0) / FINISH_SIZE;
+  assert.ok(score(0) < score(36) - 20, 'sidewalk control joints are darker than the concrete');
 });
 
 test('pavement and plaster finish labels survive exact tile clipping', () => {
@@ -36,6 +38,7 @@ test('pavement and plaster finish labels survive exact tile clipping', () => {
   const right = buildIslandMesh({ min: {x: 320,z: -220}, max: {x: 340,z: -200} }, 'tile', replacements);
   for (const tile of [left, right]) {
     assert.equal(tile.finish.length, tile.positions.length / 3);
+    assert.ok(tile.finish.includes(FINISH.concrete), 'streamed sidewalk uses the shared concrete channel');
     for (const mesh of [tile, ...(tile.fallbacks ?? [])]) {
       if (!mesh.finish) continue;
       assert.equal(mesh.positions.length / 3, mesh.finish.length);

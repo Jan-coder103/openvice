@@ -57,7 +57,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
 | src/world/interiors.ts | Defines namespaced room portals |
-| src/world/island-interiors.ts | Authors two landmark interiors |
+| src/world/island-interiors.ts | Indexes island interior doors |
+| src/world/procedural-interiors.ts | Generates deterministic indoor layouts |
+| src/world/room-boxes.ts | Builds shared interior geometry |
 | src/world/deliveries.ts | Authors island delivery stops |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
 | src/ui/delivery.ts | Presents optional delivery objectives |

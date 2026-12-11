@@ -41,3 +41,65 @@ test('both authored rooms keep door and spawn clear on collidable ground', async
     }
   }
 });
+
+test('every existing plot has a stable, bounded room selected lazily by its own ID', async () => {
+  const { getIslandInterior, ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
+  const { DISTRICT_BUILDINGS } = await import('../src/world/island.ts');
+  assert.equal(ISLAND_INTERIOR_DOORS.length, DISTRICT_BUILDINGS.length);
+  assert.equal(new Set(ISLAND_INTERIOR_DOORS.map(d => d.id)).size, ISLAND_INTERIOR_DOORS.length);
+  assert.equal(getIslandInterior('missing-plot'), undefined);
+  const shapes = new Set();
+  for (const [index, plot] of DISTRICT_BUILDINGS.entries()) {
+    const door = ISLAND_INTERIOR_DOORS[index];
+    const room = getIslandInterior(plot.id);
+    assert.equal(door.id, plot.id);
+    assert.ok(!('boxes' in door));
+    assert.deepEqual(room.entrance, door.entrance);
+    const authored = ISLAND_INTERIORS.find(i => i.id === plot.id);
+    if (authored) { assert.equal(room, authored); continue; }
+    assert.ok(room.boxes.length >= 20 && room.boxes.length <= 30, plot.id);
+    assert.ok(nearDoor(room.exit, room.spawn));
+    const key = JSON.stringify(room.boxes);
+    assert.ok(!shapes.has(key), 'duplicate layout for ' + plot.id);
+    shapes.add(key);
+    const next = getIslandInterior(plot.id);
+    assert.deepEqual(next, room);
+    assert.notEqual(next.boxes, room.boxes, 'no resident generated geometry cache');
+
+    const [ground, back] = room.boxes;
+    assert.ok(ground.halfExtents.x * 2 < plot.width && ground.halfExtents.z * 2 < plot.depth);
+    for (let z = back.position.z + .75; z <= room.exit.z; z += .1) {
+      const blocksCenter = room.boxes.some(b => b.solid && b.position.y > 0 &&
+        Math.abs(b.position.x) < b.halfExtents.x + .55 && Math.abs(z - b.position.z) < b.halfExtents.z + .36);
+      assert.ok(!blocksCenter, 'center aisle blocked in ' + plot.id);
+    }
+  }
+});
+
+test('each generated entrance has Rapier capsule clearance on the real island approach', async () => {
+  const { ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
+  const { DISTRICT_BUILDINGS, buildIslandMesh } = await import('../src/world/island.ts');
+  const { createPhysicsSimulation, initializePhysicsDependency } = await import('../src/physics/index.ts');
+  const { frontDoor } = await import('../src/world/procedural-interiors.ts');
+  await initializePhysicsDependency();
+  const half = { x: .35, y: .9, z: .35 };
+  for (const door of ISLAND_INTERIOR_DOORS) {
+    if (ISLAND_INTERIORS.some(i => i.id === door.id)) continue;
+    const plot = DISTRICT_BUILDINGS.find(p => p.id === door.id);
+    assert.equal(frontDoor(plot, () => 'water'), undefined);
+    const { x, z } = door.entrance;
+    const outer = (plot.approach[0].z + plot.approach[1].z) / 2;
+    const bounds = { min: {x:x-2,z:Math.min(outer,z)-1}, max:{x:x+2,z:Math.max(outer,z)+1} };
+    const collider = buildIslandMesh(bounds).collider;
+    assert.ok(collider);
+    const physics = createPhysicsSimulation(1 / 60);
+    try {
+      physics.createStaticTriangleMesh(collider);
+      physics.step();
+      for (let i = 0; i <= 16; i++) {
+        const sample = { x, z: outer + (z - outer) * i / 16 };
+        assert.ok(physics.findCharacterStand(sample, half), 'blocked outdoor approach for ' + door.id + ' at step ' + i);
+      }
+    } finally { physics.dispose(); }
+  }
+});

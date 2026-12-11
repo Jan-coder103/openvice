@@ -1,5 +1,7 @@
 # Current progress
 
+- F071 (R048, D-100; complete): all 82 district plots are enterable. Added 80 distinct deterministic layouts while preserving both authored landmarks, and generate only the selected room at entry time. Strict typecheck, 276 Node tests and the asset-gated build passed. Node checks cover all generated exterior approaches with Rapier capsule queries and all center aisles; 10 focused Chromium WebGL 2 checks passed for the two features and regressions, including five door round trips, parcel/vehicle jobs and the minimap. Firefox and native WebGPU were not tested. Next in the pending queue is F073 tropical showers.
+
 - F072 (R062, D-099; complete): added the mapped beach workshop and one-slot session garage. Strict typecheck, 274 Node tests and the asset-gated build passed. A production Chromium WebGL 2 check earned $200 from the existing real vehicle delivery, purchased $50 paint, stored the car without a second live hull, retrieved its definition and paint, and verified a clean restart. Repair and no-double-debit checks use Node fixtures; F074 still owns persistence.
 
 - Roadmap update (D-098; documentation only): recorded the owner’s new order for nine pending features. Next to scope is F072, the workshop and session-local garage; F074 will add persistence later. F041, F067 and F056 still have separate open acceptance work. No implementation statuses changed.

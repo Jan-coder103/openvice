@@ -1,29 +1,7 @@
-import { DISTRICT_BUILDINGS } from './island.ts';
-import type { Interior, RoomBox } from './interiors.ts';
-
-function box(color: string, x: number, z: number, width: number, depth: number, height: number,
-  solid = false, bottom = 0): RoomBox {
-  return { color, solid, position: { x, y: bottom + height / 2, z },
-    halfExtents: { x: width / 2, y: height / 2, z: depth / 2 } };
-}
-
-function room(width: number, depth: number, floor: string, wall: string, trim: string) {
-  const x = width / 2, z = depth / 2, w = .24;
-  return [
-    box(floor, 0, 0, width + w, depth + w, .4, true, -.4),
-    box(wall, 0, -z, width, w, 2.45, true),
-    box(wall, -x, 0, w, depth + w, 1.05, true),
-    box(wall, x, 0, w, depth + w, 1.05, true),
-    box(wall, 0, z, width, w, .66, true),
-    box(trim, 0, -z, width + w, .29, .15, false, 2.45),
-    box(trim, -x, 0, .29, depth + w, .12, false, 1.05),
-    box(trim, x, 0, .29, depth + w, .12, false, 1.05),
-    box(trim, 0, z, width + w, .29, .12, false, .66),
-    box('#32887c', 0, z - .57, 1.58, .78, .016), // exit mat
-    box('#e3ebe2', 0, z - .57, .15, .41, .005, false, .016),
-    box('#e3ebe2', 0, z - .43, .43, .11, .005, false, .016),
-  ];
-}
+import { DISTRICT_BUILDINGS, surfaceAt } from './island.ts';
+import { box, room } from './room-boxes.ts';
+import { createProceduralInterior, frontDoor } from './procedural-interiors.ts';
+import type { Interior, InteriorDoor, RoomBox } from './interiors.ts';
 
 function entrance(id: string, frontFraction: number, approachGap: number) {
   const plot = DISTRICT_BUILDINGS.find(plot => plot.id === id);
@@ -95,3 +73,23 @@ const supermarket: Interior = {
 };
 
 export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket];
+
+const authored = new Map(ISLAND_INTERIORS.map(interior => [interior.id, interior]));
+const plots = new Map(DISTRICT_BUILDINGS.map(plot => [plot.id, plot]));
+const doors = new Map<string, InteriorDoor>();
+
+for (const plot of DISTRICT_BUILDINGS) {
+  const scripted = authored.get(plot.id);
+  const door = scripted ? { id: scripted.id, name: scripted.name, entrance: scripted.entrance } : frontDoor(plot, surfaceAt);
+  if (door) doors.set(plot.id, Object.freeze({ ...door, entrance: Object.freeze({ ...door.entrance }) }));
+}
+
+/** Keep only lightweight metadata resident; a selected room's boxes are built on demand. */
+export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values()]);
+
+export function getIslandInterior(id: string): Interior | undefined {
+  const scripted = authored.get(id);
+  if (scripted) return scripted;
+  const plot = plots.get(id), door = doors.get(id);
+  return plot && door ? createProceduralInterior(plot, door) : undefined;
+}

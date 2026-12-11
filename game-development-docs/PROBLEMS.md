@@ -1,5 +1,7 @@
 # Open problems
 
+F071/F072 follow-up: the room and workshop checks used Chromium WebGL 2 with software rendering; native WebGPU, Firefox and target-device frame times were not measured for this change. Garage storage intentionally resets with the playthrough and is not a disk save until F074.
+
 F069 follow-up: the six-car cap passed focused browser regressions and short matched laptop comparisons recorded in PROGRESS.md. At the signalized crossing, the six-car run's initial 18-second frame interval p99 was 37.9 ms versus 28.4 ms with four, and one car waited 35.5 seconds before moving. This is a limited observation, not an island-wide gridlock or performance assessment. F056 should profile longer representative routes and investigate the frame-time tail; the historical `profile=benchmark` route disables traffic.
 
 F056 baseline follow-up: short normal-gameplay laptop routes recorded p99 frame intervals of 27.9–38.7 ms and a single 224.4 ms aircraft-route maximum; see PROGRESS.md for the workload, separate diagnostic counters and sample limits. Active police pursuit and repeated runs remain unmeasured. The car route hit an obstacle after 7.6 m/s, while the separate plane run reached 34 m/s. Investigate the shadow contribution and repeat representative routes before claiming a performance gate passes.

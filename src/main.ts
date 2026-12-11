@@ -6,7 +6,7 @@ import type { Paint } from './gameplay/workshop.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
 import { nearestEntrance } from './world/interiors.ts';
 import type { Interior } from './world/interiors.ts';
-import { ISLAND_INTERIORS } from './world/island-interiors.ts';
+import { getIslandInterior, ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } from './world/island-interiors.ts';
 import { createVehicleJobs, JOB_OFFER_RADIUS } from './gameplay/vehicle-jobs.ts';
 import { islandVehicleJobs } from './world/vehicle-jobs.ts';
 import { createDeliveries } from './gameplay/deliveries.ts';
@@ -174,7 +174,7 @@ async function start(): Promise<void> {
     const [left, right] = inspectionBuilding.approach;
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
   }
-  const doorInspection = ISLAND_INTERIORS.find(room => inspectionStart === 'door-' + room.id);
+  const doorInspection = ISLAND_INTERIOR_DOORS.find(room => inspectionStart === 'door-' + room.id);
   if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
@@ -770,7 +770,7 @@ async function start(): Promise<void> {
     function nearbyInterior(position: PhysicsPose['position']) {
       if (!allowInteriors || !canBoardOnFoot() || transfer.active(animationTime()) ||
           minimap?.isOpen() || combatInput?.wheelOpen() || !flightReady(position.x, position.z, .5)) return;
-      const room = nearestEntrance(ISLAND_INTERIORS, position);
+      const room = nearestEntrance(ISLAND_INTERIOR_DOORS, position);
       if (!room || physics.traceSight(position, { ...room.entrance, y: position.y }, [player.physicsBody()])) return;
       return room;
     }
@@ -1283,11 +1283,12 @@ async function start(): Promise<void> {
             workshopView.open();
           } else if (room && !doorBlocked()) {
             const returnTo = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
-            if (returnTo) {
+            const interior = returnTo && getIslandInterior(room.id);
+            if (returnTo && interior) {
               input.reset();
               if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
               if (audio) progress.audioSettings = { muted: audio.isMuted(), volume: audio.getVolume() };
-              void changeWorld({ room, returnTo });
+              void changeWorld({ room: interior, returnTo });
             }
           } else if (!room) {
             const handover=readyVehicleHandover();

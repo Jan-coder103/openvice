@@ -99,7 +99,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const caption = document.createElement('p');
   caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
     + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '')
-    + (landmarks.some(p => p.label === 'IN') ? ' · IN: enterable building' : '')
+    + (landmarks.some(p => p.label === 'IN') ? ' · IN: landmark interior' : '')
     + (landmarks.some(p => p.label === 'W') ? ' · W: workshop and garage' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';

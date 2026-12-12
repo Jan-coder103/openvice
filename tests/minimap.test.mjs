@@ -28,3 +28,12 @@ test('F019 static map preserves detailed island geometry at its native aspect', 
   assert.match(svg, /viewBox="-468 -268 936 503"/);
   assert.equal(svg.match(/<rect /g)?.length, 1 + DISTRICT_BUILDINGS.length);
 });
+
+test('F077 static map labels the café and both roadside vendors', () => {
+  const image = buildMinimapImage(ISLAND_BOUNDS, [], [], [
+    { x: 239.4, z: -169, label: 'C' }, { x: 232, z: -91.5, label: 'F' }, { x: 250, z: -95.1, label: 'F' },
+  ]);
+  const svg = decodeURIComponent(image.split(',')[1]);
+  assert.equal(svg.match(/>C<\/text>/g)?.length, 1);
+  assert.equal(svg.match(/>F<\/text>/g)?.length, 2);
+});

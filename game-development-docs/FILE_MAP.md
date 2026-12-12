@@ -62,6 +62,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/local-save.test.mjs | Verifies durable checkpoint contracts |
 | tests/wallet.test.mjs | Verifies safe reward transactions |
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
+| src/gameplay/retail.ts | Samples bounded shop routines |
+| src/gameplay/island-retail.ts | Authors island customer routes |
+| src/world/retail-fixtures.ts | Defines roadside service fixtures |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
 | src/world/interiors.ts | Defines namespaced room portals |
 | src/world/island-interiors.ts | Indexes island interior doors |
@@ -74,6 +77,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/interiors.test.mjs | Verifies room identity contracts |
 | tests/deliveries.test.mjs | Verifies delivery lifecycle rules |
 | tests/browser/interiors.spec.mjs | Exercises real building doors |
+| tests/retail.test.mjs | Verifies retail route geometry |
+| tests/browser/retail.spec.mjs | Exercises live shop routines |
 | tests/browser/delivery.spec.mjs | Plays through harbor delivery |
 | src/audio/index.ts | Owns streamed game audio |
 | src/audio/engine-model.ts | Models virtual gearbox rpm |

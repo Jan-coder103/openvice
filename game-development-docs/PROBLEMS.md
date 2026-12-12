@@ -1,5 +1,7 @@
 # Open problems
 
+F077 follow-up: staff and customers are non-blocking scripted ambient figures local to the current shop, not full pedestrian navigation or a player purchase system. The first-pass visual placement and pacing still need an owner playtest; no target laptop or phone performance claim. F070 remains pending.
+
 D-111 follow-up (issue #43): the latest fixed-High owner capture re-established rendering cost on slow intervals without a recurring fixed-step cap or material rebuild. The static batch experiment reduces submission calls locally, but does not establish a frame-interval gain, explain the earlier sustained block or satisfy F056. Batch-union culling can submit instances that would be individually outside the frustum; compare per-pass draws, triangles and intervals with identical hardware/settings using `?scenery-batches=original` as the reference.
 
 D-108 follow-up: the owner’s Firefox WebGL 2 capture shows several long CPU-side Three.js node builds, including outside shadow submission. Stutters also occurred without shadows; the two moving routes were not matched, and a stationary capture had slow intervals without chunk or model loading events. The Firefox stacks do not identify the concrete meshes, and not every spike was a node build. Inspect material-build events from a future ordinary recording before choosing prewarming, cache retention or other performance changes. F056 remains open.

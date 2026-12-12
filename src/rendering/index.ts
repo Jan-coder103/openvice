@@ -182,7 +182,7 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
-  addResident(id: string, uniform?: 'police'): ResidentVisual;
+  addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };

@@ -14,6 +14,9 @@ import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
 import type { WorkshopAction } from './ui/workshop.ts';
 import type { Paint } from './gameplay/workshop.ts';
+import { ISLAND_RETAIL } from './gameplay/island-retail.ts';
+import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
+import type { RetailSite } from './gameplay/retail.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
 import { nearestEntrance } from './world/interiors.ts';
 import type { Interior } from './world/interiors.ts';
@@ -226,6 +229,8 @@ async function start(): Promise<void> {
   const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const allowInteriors = !overview && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
+  const retailEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || query.get('retail') === '1');
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1');
   const landmarks = [
@@ -283,6 +288,7 @@ async function start(): Promise<void> {
       stolen: new Set<string>(),
       daylight: 0,
       outdoorSeconds: 0,
+      retail: createRetailClock(),
     };
   };
   let playthrough = createPlaythrough();
@@ -351,8 +357,10 @@ async function start(): Promise<void> {
     const progress = playthrough, returnPoint = arrival;
     const { garage, paints } = progress;
     if (currentRoom) {
+      const shop = retailEnabled ? ISLAND_RETAIL.find(shop => shop.id === currentRoom?.room.id) : undefined;
       const interior = await createInteriorSession({
-      host, room: currentRoom.room, assets, health: progress.health, wallet: progress.wallet,
+      host, room: currentRoom.room, assets,
+      ...(shop ? { retail: { site: shop, clock: progress.retail } } : {}), health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
@@ -366,7 +374,7 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
-      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
@@ -422,6 +430,8 @@ async function start(): Promise<void> {
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
     const residentHalf = { x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS };
+    const retailCast = retailEnabled ? createRetailCast(scene) : null;
+    let activeShop: RetailSite | undefined;
     const residents = residentsEnabled ? createResidents(scene.addResident,{
       ...(reactionInspection ? { fixture: reactionInspection } : {}),
       body(point) {
@@ -1305,6 +1315,7 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
+      if (retailCast) progress.retail.advance(activeShop?.id, PHYSICS_STEP_SECONDS);
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();
@@ -1620,6 +1631,7 @@ async function start(): Promise<void> {
         traffic: traffic?.snapshot() ?? null,
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
+        ...(retailCast ? { retail: { id: activeShop?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
@@ -1780,6 +1792,19 @@ async function start(): Promise<void> {
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
       if (weatherEnabled) scene.updateWeather(weather, pose.position, progress.outdoorSeconds);
+      if (retailCast) {
+        const distance = (shop: RetailSite) => Math.hypot(shop.anchor.x - pose.position.x, shop.anchor.z - pose.position.z);
+        if (!activeShop || distance(activeShop) > 31) {
+          let nearest = 26;
+          activeShop = undefined;
+          for (const shop of ISLAND_RETAIL) {
+            const metres = distance(shop);
+            if (metres < nearest) { nearest = metres; activeShop = shop; }
+          }
+        }
+        const actors = activeShop ? sampleRetail(activeShop, progress.retail.seconds(activeShop.id), 'exterior') : [];
+        retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
+      }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
@@ -1951,7 +1976,7 @@ async function start(): Promise<void> {
         try {
           try {
             try { try { police?.dispose(); } finally { wildlife?.dispose(); } } finally {
-              try { try { residents?.dispose(); } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+              try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
             }
           }
           finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }

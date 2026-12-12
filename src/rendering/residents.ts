@@ -29,6 +29,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   const abort = new AbortController();
   const geometry = new CapsuleGeometry(.22,1.08,4,8);
   const material = new MeshStandardMaterial({color:'#82756e',roughness:.9});
+  let apron: { geometry: BoxGeometry; material: MeshStandardMaterial } | undefined;
   let uniformArt: {cap:CylinderGeometry; brim:BoxGeometry; badge:BoxGeometry; navy:MeshStandardMaterial; silver:MeshStandardMaterial}|undefined;
   function officerUniform(root:Group){
     const kit=uniformArt??={cap:new CylinderGeometry(.145,.153,.09,12),
@@ -197,7 +198,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     const reaction = !actor.externalFallback && pose.reaction ? sampleResidentReaction(pose.reaction) : undefined;
     const lift = reaction ? (actor.rig ? reaction.lift : reactionCapsuleLift(reaction.pitch)) : 0;
     const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
-    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift,
+    const seat = pose.shopPose === 'sit' && actor.rig ? -.37 : 0;
+    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift + seat,
       pose.z - Math.cos(pose.yaw) * offset);
     actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');
     if(!actor.mixer||!art)return;
@@ -218,6 +220,18 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     if(reaction)applyReaction(actor,reaction);
     else if(pose.transfer)applyTransfer(actor,pose.transfer);
     else if(pose.swimming)applySwim(actor,pose.seconds);
+    else if (pose.shopPose) {
+      const turn = overlay(actor);
+      if (pose.shopPose === 'sit') {
+        turn('Spine', X, .1);
+        turn('LeftUpLeg', X, -1.32); turn('RightUpLeg', X, -1.32);
+        turn('LeftLeg', X, 1.35); turn('RightLeg', X, 1.35);
+      } else {
+        const reach = .5 + .13 * Math.sin(pose.seconds * 4);
+        turn('RightArm', X, -reach);
+        turn('RightForeArm', Y, -.65);
+      }
+    }
     else if(pose.riding){
       const turn=overlay(actor);
       turn('Spine',X,.28); turn('Spine1',X,.18);
@@ -258,7 +272,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   }
 
   return {
-    add(id:string, externalFallback=false, uniform?:'police'): ResidentVisual & { move(pose: VisualPose): void;
+    add(id:string, externalFallback=false, uniform?:'police' | 'retail'): ResidentVisual & { move(pose: VisualPose): void;
       setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
       root.userData.traceSubjectId=id;
@@ -272,6 +286,13 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       residents.set(id,actor);
       if(art)install(actor,art);
       else if(state==='unrequested')void load();
+      if (uniform === 'retail') {
+        apron ??= { geometry: new BoxGeometry(.36, .51, .045),
+          material: new MeshStandardMaterial({ color: '#427a6c', roughness: .88 }) };
+        const cloth = new Mesh(apron.geometry, apron.material);
+        cloth.position.set(0, 1.03, .14);
+        root.add(cloth);
+      }
       return {move:pose=>move(actor,pose),setVisible:visible=>{root.visible=visible;},
         state:()=>actor.rig?'ready':state,dispose(){
         if(!residents.delete(id))return;
@@ -281,6 +302,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     snapshot:()=>({state,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
       fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
     dispose(){
+      apron?.geometry.dispose(); apron?.material.dispose();
       abort.abort();
       for(const actor of residents.values())detach(actor);
       residents.clear();

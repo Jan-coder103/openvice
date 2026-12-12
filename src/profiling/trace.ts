@@ -24,6 +24,8 @@ type TraceFrame = {
   stepCapHit: boolean;
   /** First-use program/pipeline calls and material builds counted in this frame. */
   pipelineCalls: number; materialBuilds: number;
+  /** Why the game requested a timed shadow refresh, not whether the map changed. */
+  shadowRefreshRequest: ShadowRefreshRequest | null;
   /**
    * Render submission not attributed to the main pass, shadow pass or world
    * matrix traversal (output/auxiliary passes and renderer setup). Derived
@@ -40,6 +42,7 @@ type TraceFrame = {
    */
   renderCounterDeltas: RenderCounters | null;
 };
+export type ShadowRefreshRequest = 'invalidated-or-refit' | 'interval-only';
 export type MaterialPass = 'main' | 'shadow' | 'other';
 export type MaterialBuild = {
   pass: MaterialPass; cacheKey: number; objectId: number; objectType: string; assetId: string | null;
@@ -122,7 +125,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
         collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
         fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null };
+        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null };
       frames.push(current);
     },
     /** Record the fixed-step clock outcome for the current frame. */
@@ -134,6 +137,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     /** Count one outermost first-use program/pipeline call in the current frame. */
     pipelineCall() { if (current) current.pipelineCalls++; },
+    shadowRefresh(request: ShadowRefreshRequest) { if (current) current.shadowRefreshRequest = request; },
     endFrame(triangles: number, drawCalls: number, quality?: string, counters?: RenderCounters) {
       if (current) {
         current.triangles = triangles; current.drawCalls = drawCalls;
@@ -185,6 +189,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     report() {
       const intervals = frames.flatMap(frame => frame.nextFrameMs === null ? [] : [frame.nextFrameMs]);
       const stepped = frames.filter(frame => frame.fixedSteps !== null);
+      const shadowFrames = frames.filter(frame => frame.cpuMs['shadow-pass-submission'] !== undefined);
       return { schema: 1, backend, initialRenderSettings: settings, recording, elapsedMs: ms((recording ? now() : finished) - started), budgetsMs: [1000 / 60, 1000 / 30],
         intervalsMs: frameSummary(intervals), droppedEvents: dropped,
         simulation: {
@@ -193,6 +198,12 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           maxFixedStepsPerFrame: stepped.reduce((max, frame) => Math.max(max, frame.fixedSteps ?? 0), 0),
           stepCapHitFrames: stepped.filter(frame => frame.stepCapHit).length,
           maxStepBacklogMs: stepped.reduce((max, frame) => Math.max(max, frame.stepBacklogMs ?? 0), 0),
+        },
+        shadowRefreshes: {
+          framesWithShadowPass: shadowFrames.length,
+          invalidatedOrRefit: shadowFrames.filter(frame => frame.shadowRefreshRequest === 'invalidated-or-refit').length,
+          intervalOnly: shadowFrames.filter(frame => frame.shadowRefreshRequest === 'interval-only').length,
+          noTimedRequest: shadowFrames.filter(frame => frame.shadowRefreshRequest === null).length,
         },
         gpuTiming: { status: frames.some(frame => frame.gpuMs !== null) ? 'sampled' : gpuAvailable ? 'no-valid-samples' : 'unavailable',
           scope: backend === 'webgl2'
@@ -210,6 +221,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
           'Missing timings are not measured zero.',
+          'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };
     },

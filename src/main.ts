@@ -598,8 +598,11 @@ async function start(): Promise<void> {
       }
       return result;
     };
-    const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
-      [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
+    const combined = (...sets: ReturnType<typeof tilesIn>[]) => {
+      const tiles = new Map<string, ReturnType<typeof world.getTile>>();
+      for (const set of sets) for (const tile of set) tiles.set(tile.id, tile);
+      return [...tiles.values()];
+    };
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,

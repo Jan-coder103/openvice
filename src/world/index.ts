@@ -66,6 +66,7 @@ function axisAt(position: number, size: number): number {
   // Correct division rounding at a representable seam, including negative underflow to -0.
   if (position < min) coordinate -= 1;
   else if (position >= max) coordinate += 1;
+  else return coordinate === 0 ? 0 : coordinate;
   const [correctedMin, correctedMax] = axisBounds(coordinate, size);
   if (position < correctedMin || position >= correctedMax) {
     throw new Error('World position cannot be assigned to a tile.');
@@ -76,15 +77,22 @@ function axisAt(position: number, size: number): number {
 /** Owns session validity only; adapters and their resources remain owned by the root. */
 export function createWorldContext(source: WorldDefinition): WorldContext {
   const definition = createWorldDefinition(source);
+  // Session-local direct-mapped cache. The hash selects a slot, never an identity:
+  // full coordinates still have to match, including beyond the 32-bit range.
+  const cache = new Array<TileIdentity | undefined>(1024);
+  const prefix = `${definition.id}@${definition.revision}:`;
   let disposed = false;
   const assertActive = (): void => { if (disposed) throw new Error('World context disposed.'); };
   const getTile = (coordinates: TileCoordinates): TileIdentity => {
     assertActive();
     const x = coordinates.x === 0 ? 0 : coordinates.x;
     const z = coordinates.z === 0 ? 0 : coordinates.z;
+    const index = (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) & (cache.length - 1);
+    const cached = cache[index];
+    if (cached && cached.coordinates.x === x && cached.coordinates.z === z) return cached;
     const [minX, maxX] = axisBounds(x, definition.tileSize);
     const [minZ, maxZ] = axisBounds(z, definition.tileSize);
-    return Object.freeze({ id: `${definition.id}@${definition.revision}:${x},${z}`,
+    return cache[index] = Object.freeze({ id: `${prefix}${x},${z}`,
       worldId: definition.id, worldRevision: definition.revision,
       coordinates: Object.freeze({ x, z }),
       bounds: Object.freeze({ min: Object.freeze({ x: minX, z: minZ }), max: Object.freeze({ x: maxX, z: maxZ }) }) });
@@ -96,7 +104,7 @@ export function createWorldContext(source: WorldDefinition): WorldContext {
       return getTile({ x: axisAt(position.x, definition.tileSize), z: axisAt(position.z, definition.tileSize) });
     },
     getSnapshot: (): WorldContextSnapshot => Object.freeze({ worldId: definition.id, revision: definition.revision, disposed }),
-    dispose() { disposed = true; },
+    dispose() { disposed = true; cache.fill(undefined); },
   });
 }
 
@@ -175,13 +183,20 @@ export function createTileStreamer(context: WorldContext, options: TileStreaming
         throw new Error('Relevance exceeds streaming budget.');
       }
       const desired = new Map<string, TileIdentity>();
-      for (const tile of [...relevance.protected, ...relevance.wanted]) {
+      const protectedNext = new Set<string>();
+      for (const tile of relevance.protected) {
+        const valid = canonical(tile);
+        protectedNext.add(valid.id);
+        desired.set(valid.id, valid);
+      }
+      for (const tile of relevance.wanted) {
         const valid = canonical(tile);
         desired.set(valid.id, valid);
       }
       if (desired.size > maxResident) throw new Error('Relevance exceeds streaming budget.');
-      const keep = new Set(relevance.retained.map(tile => canonical(tile).id));
-      protectedIds = new Set(relevance.protected.map(tile => canonical(tile).id));
+      const keep = new Set<string>();
+      for (const tile of relevance.retained) keep.add(canonical(tile).id);
+      protectedIds = protectedNext;
       wanted = new Set(desired.keys());
       retained = keep;
       let removals = 0;

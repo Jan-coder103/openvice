@@ -121,3 +121,20 @@ test('invalid definitions and unrepresentable spatial inputs reject instead of a
   assert.throws(() => huge.getTile({ x: 1, z: 0 }), /not representable/);
   huge.dispose();
 });
+
+test('hot tile lookups reuse immutable identities without aliasing colliding slots or sessions', () => {
+  const context = createWorldContext(definition);
+  const other = createWorldContext(definition);
+  try {
+    const near = context.getTile({ x: -1, z: 2 });
+    assert.equal(context.getTileAt({ x: -1, z: 161 }), near);
+    assert.equal(context.getTile({ x: -1, z: 2 }), near);
+    assert.notEqual(other.getTile({ x: -1, z: 2 }), near);
+
+    // Low 32 bits match, so the hash cannot distinguish these two coordinates.
+    const distant = context.getTile({ x: 2 ** 32 - 1, z: 2 });
+    assert.notEqual(distant.id, near.id);
+    assert.notEqual(distant.bounds.min.x, near.bounds.min.x);
+    assert.deepEqual(context.getTile({ x: -1, z: 2 }), near);
+  } finally { context.dispose(); other.dispose(); }
+});

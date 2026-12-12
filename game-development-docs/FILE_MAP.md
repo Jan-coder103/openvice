@@ -129,7 +129,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/performance.ts | Presents performance recording controls |
 | src/profiling/trace.ts | Records bounded performance timelines |
 | src/rendering/gpu-timing.ts | Samples supported GPU passes |
-| src/rendering/render-timing.ts | Measures exclusive render spans |
+| src/rendering/render-timing.ts | Measures render submission scopes |
 | src/rendering/webgl-timing.ts | Samples whole WebGL renders |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |

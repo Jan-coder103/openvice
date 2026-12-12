@@ -54,7 +54,7 @@ export const emptyVegetationSnapshot: VegetationSnapshot = {
 /** The three registered static variants own shared primitives; each tile owns only batches. */
 export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined) {
   type Model = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
-  type Tile = {
+  type Tile = { id: string;
     group: Group;
     sites: Map<VegetationModelId, Planting[]>;
     batches: Map<VegetationModelId, InstancedMesh[]>;
@@ -87,6 +87,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
       placement.updateMatrix();
       mesh.setMatrixAt(i, placement.matrix);
     });
+    mesh.userData.traceSubjectId = `vegetation-fallback:${tile.id}:${id}`;
     mesh.computeBoundingSphere();
     tile.group.add(mesh);
     tile.fallback.set(id, mesh);
@@ -104,6 +105,8 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
         placement.updateMatrix();
         mesh.setMatrixAt(i, matrix.multiplyMatrices(placement.matrix, part.matrix));
       });
+      mesh.userData.traceAssetId = id;
+      mesh.userData.traceSubjectId = `vegetation:${tile.id}`;
       // Cull per tile and primitive, using the full transformed canopies.
       // Instance transforms are immutable for this tile after upload.
       mesh.computeBoundingSphere();
@@ -172,9 +175,9 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
   }
 
   return {
-    addTile(plantings: readonly Planting[]) {
+    addTile(id: string, plantings: readonly Planting[]) {
       if (!plantings.length || requests.signal.aborted) return { dispose() {} };
-      const tile: Tile = { group: new Group(), sites: new Map(), batches: new Map(), fallback: new Map() };
+      const tile: Tile = { id, group: new Group(), sites: new Map(), batches: new Map(), fallback: new Map() };
       for (const site of plantings) {
         const list = tile.sites.get(site.model);
         if (list) list.push(site);

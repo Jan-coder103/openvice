@@ -1,5 +1,7 @@
 # Current progress
 
+- F012/F013 material diagnostics follow-up (D-108; R016,R023,R059,R061): the F3 timeline records actual synchronous Three.js material builds with asset/placement, pass, frame, material, cache key, live mesh and CPU elapsed time. Strict typecheck, 312 Node checks, production build and asset validation passed. All four focused production Chromium WebGL 2 tests passed: the normal world attributed a deliberately delayed resident rig and did not report warmed draws of the same mesh; matched captures stayed pixel-identical. Node checks cover repeat classification, limits, hook cleanup and tile reload identity. No Firefox, native GPU or owner-laptop acceptance result. Inspect a future ordinary-play trace before changing cache behavior or graphics.
+
 - F012/F013 render diagnostics follow-up (D-107; R016,R023,R059,R061): the F3 trace separates main/shadow pass submission, world matrix traversal, actor pose updates and first-use WebGL pipeline submission. Optional WebGL 2 whole-render GPU samples use a single native elapsed query; unsupported/disjoint samples remain unavailable. Graphics, gameplay, quality and dependencies are unchanged. Strict typecheck, 310 Node tests, the asset-gated build and focused Chromium WebGL 2 trace tests passed. Matched normal-world captures at the same frozen simulation time were pixel-identical with recording on and off. Native hardware GPU timing and recorder overhead on the owner laptop remain unverified; compare the same ordinary route there next.
 
 

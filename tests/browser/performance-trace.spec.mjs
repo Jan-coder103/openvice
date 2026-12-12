@@ -119,3 +119,52 @@ test('main-world view stays unchanged with recording enabled; High measures real
   expect(report.frames.some(f => f.cpuMs['main-pass-submission'] >= 0)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('ordinary world attributes late resident material builds without logging warmed draws', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 540 });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/suburban-resident-a9db9c.glb', async route => { await gate; await route.continue(); });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const recordButton = page.getByRole('button', { name: 'Record performance (30 s)' });
+  const asset = 'suburban-resident-a9db9c';
+  const afterFrames = () => page.evaluate(() => new Promise(resolve => {
+    let count = 6;
+    const frame = () => --count ? requestAnimationFrame(frame) : resolve();
+    requestAnimationFrame(frame);
+  }));
+  try {
+    await openGame(page, 'backend=webgl2&quality=high');
+    await page.keyboard.press('F3');
+    await recordButton.click();
+    await page.keyboard.press('F3');
+    await afterFrames();
+    const resident = page.waitForResponse(response => response.ok() && response.url().endsWith(`/${asset}.glb`));
+    release();
+    await (await resident).finished();
+    await afterFrames();
+    await page.keyboard.press('F3');
+    const report = await stopAndExport(page);
+    const build = report.events.find(e => e.kind === 'material-build' && e.assetId === asset && e.pass === 'main');
+    expect(report.backend).toBe('webgl2');
+    expect(build).toMatchObject({ occurrence: 'first-in-capture', objectType: 'SkinnedMesh', failed: false });
+    expect(build.subjectId).toBeTruthy();
+    expect(build.cacheKey).toEqual(expect.any(Number));
+    expect(build.objectId).toEqual(expect.any(Number));
+    expect(build.materialType).toBeTruthy();
+    expect(build.durationMs).toBeGreaterThanOrEqual(0);
+    expect(build.startMs).toBeGreaterThanOrEqual(report.frames[build.frameIndex].startMs);
+    await page.keyboard.press('F3');
+    await afterFrames();
+    await page.keyboard.press('F3');
+    await recordButton.click();
+    await page.keyboard.press('F3');
+    await afterFrames();
+    await page.keyboard.press('F3');
+    const warm = await stopAndExport(page);
+    expect(warm.frames.length).toBeGreaterThan(1);
+    expect(warm.events.filter(e => e.kind === 'material-build' && e.assetId === asset && e.objectId === build.objectId)).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally { release(); }
+});

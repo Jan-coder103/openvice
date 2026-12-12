@@ -627,7 +627,7 @@ async function start(): Promise<void> {
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
               }
-              visual = scene.addIslandTile(data, plants, [
+              visual = scene.addIslandTile(tile.id, data, plants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),

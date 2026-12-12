@@ -178,7 +178,7 @@ export interface MainScene {
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
-  addIslandTile(data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
+  addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
@@ -738,6 +738,7 @@ export async function createMainScene(
         geometry.translate(...placement.position);
         const material = new MeshStandardMaterial({ color: '#f0d7b2', roughness: .9 });
         const fallback = new Mesh(geometry, material);
+        fallback.userData.traceSubjectId = `vehicle-fallback:${placement.id}`;
         fallback.castShadow = fallback.receiveShadow = true;
         terrainGroup.add(fallback);
         const sign = marker === 'taxi' ? new Mesh(new BoxGeometry(.76,.28,.44),
@@ -794,9 +795,10 @@ export async function createMainScene(
           }
         }
       },
-      addIslandTile(data, plantings = [], placements = []) {
+      addIslandTile(tileId, data, plantings = [], placements = []) {
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
+        mesh.userData.traceSubjectId = `terrain:${tileId}`;
         shadows?.invalidate();
         // Authored walls, roofs and rails live in the tile mesh and shade their own ground.
         mesh.castShadow = true;
@@ -814,11 +816,12 @@ export async function createMainScene(
         }
         terrain.set(mesh, collider);
         if (data.positions.length) terrainGroup.add(mesh);
-        const plants = vegetation?.addTile(plantings);
+        const plants = vegetation?.addTile(tileId, plantings);
         const pieces = new Map<string, Mesh>();
         for (const fallback of data.fallbacks ?? []) {
           if (!fallback.positions.length) continue;
           const part = createSurface(fallback);
+          part.userData.traceSubjectId = `scenery-fallback:${fallback.id}`;
           part.castShadow = true;
           pieces.set(fallback.id, part);
           terrainGroup.add(part);

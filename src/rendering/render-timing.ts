@@ -1,6 +1,6 @@
 import { InspectorBase } from 'three/webgpu';
-import type { Camera, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
-import type { CpuKind, PerformanceTrace } from '../profiling/trace.ts';
+import type { Camera, Material, Object3D, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
+import type { CpuKind, MaterialPass, PerformanceTrace } from '../profiling/trace.ts';
 
 type RecordElapsed = (kind: CpuKind, elapsed: number) => void;
 
@@ -44,15 +44,21 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   const backend = renderer.backend as unknown as Partial<PipelineBackend>;
   const restorations: (() => void)[] = [];
   const passes = createPassAccounting(trace.cpuElapsed);
-  let depth = 0;
+  const passStack: MaterialPass[] = [];
+  const previousBuilder = renderer.debug.onNodeBuilderCreated;
+  // The pinned runtime exposes these fields, but its declarations omit them.
+  type RuntimeBuilder = { material: Material; objectSpecific: boolean; build(): unknown };
+  type RuntimeRenderObject = { object: Object3D; initialCacheKey: number };
+  const label = (value: unknown) => typeof value === 'string' && value ? value.slice(0, 120) : null;
   let pipelineDepth = 0;
   class TimingInspector extends InspectorBase {
     override beginRender(_uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
-      const kind = depth++ === 0 && scene === world ? 'main-pass-submission'
+      const kind = passStack.length === 0 && scene === world ? 'main-pass-submission'
         : target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ') ? 'shadow-pass-submission' : null;
+      passStack.push(kind === 'main-pass-submission' ? 'main' : kind === 'shadow-pass-submission' ? 'shadow' : 'other');
       passes.begin(kind);
     }
-    override finishRender() { passes.end(); depth--; }
+    override finishRender() { passes.end(); passStack.pop(); }
   }
   const updateMatrices = world.updateMatrixWorld;
   const createProgram = backend.createProgram;
@@ -66,6 +72,32 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   };
   try {
     renderer.inspector = new TimingInspector();
+    restorations.push(hook(renderer.debug, 'onNodeBuilderCreated', function (this: WebGPURenderer['debug'], node, renderObject) {
+      previousBuilder?.call(this, node, renderObject);
+      const builder = node as unknown as RuntimeBuilder;
+      const { object, initialCacheKey } = renderObject as RuntimeRenderObject;
+      const build = builder.build;
+      restorations.push(hook(builder, 'build', function (this: RuntimeBuilder) {
+        const material = this.material;
+        const span = trace.span();
+        if (!span) return build.call(this);
+        let failed = true;
+        try {
+          const result = build.call(this);
+          failed = false;
+          return result;
+        } finally {
+          const end = performance.now();
+          trace.materialBuild(span, end, {
+            pass: passStack.at(-1) ?? 'other', cacheKey: initialCacheKey, objectId: object.id, objectType: object.type,
+            assetId: label(object.userData.traceAssetId), subjectId: label(object.userData.traceSubjectId),
+            objectName: label(object.name), materialId: material.id, materialType: material.type,
+            materialName: label(material.name), materialVersion: material.version,
+            objectSpecific: failed ? null : this.objectSpecific, failed,
+          });
+        }
+      }));
+    }));
     restorations.push(hook(world, 'updateMatrixWorld', function (this: Scene, ...args) {
       const start = performance.now();
       try { return updateMatrices.apply(this, args); }

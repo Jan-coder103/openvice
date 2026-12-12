@@ -72,7 +72,34 @@ const supermarket: Interior = {
   ],
 };
 
-export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket];
+const cafeId = 'north-front-5';
+const cafePlot = DISTRICT_BUILDINGS.find(plot => plot.id === cafeId)!;
+const cafe: Interior = {
+  ...frontDoor(cafePlot, surfaceAt)!, name: 'Palm Cup Café',
+  spawn: { x: 0, z: 2.8 }, exit: { x: 0, z: 3.25 },
+  boxes: [
+    ...room(10, 8, '#bca082', '#f7e9d2', '#498982'),
+    box('#587d74', 1.65, -1.87, 4.25, .78, 1.02, true),
+    box('#a76d49', 1.65, -1.87, 4.4, .94, .08, false, 1.02),
+    box('#38434a', 2.85, -1.97, .70, .44, .36, false, 1.10),
+    box('#c9c5b7', 2.84, -1.66, .53, .13, .08, false, 1.17),
+    box('#f3e7d0', 2.82, -1.6, .13, .12, .13, false, 1.25),
+    box('#437a73', 2.3, -3.48, 4.15, .55, 1.13, true),
+    ...[-.8, 1.02].flatMap((z) => [
+      box('#79583f', -3.10, z, .24, .24, .79, true),
+      box('#ad774f', -3.10, z, 1.06, .84, .09, true, .77),
+      box('#e4aa59', -3.10, z + .78, .51, .49, .47, true),
+      box('#e4aa59', -3.10, z + 1.02, .51, .08, .39, false, .47),
+      box('#eee2cb', -3.15, z + .14, .14, .14, .14, false, .86),
+    ]),
+    box('#79583f', -1.35, -3.83, 2.2, .08, .86, false, 1.27),
+    ...Array.from({ length: 5 }, (_, i) =>
+      box('#eadcc2', -2.05 + i * .35, -3.77, .23, .035, .035, false, 1.48 + i * .085)),
+    box('#327d77', 0, 1.05, 2.15, 2.7, .011),
+  ],
+};
+
+export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket, cafe];
 
 const authored = new Map(ISLAND_INTERIORS.map(interior => [interior.id, interior]));
 const plots = new Map(DISTRICT_BUILDINGS.map(plot => [plot.id, plot]));

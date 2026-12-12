@@ -119,7 +119,10 @@ test('main-world view stays unchanged with recording enabled; High measures real
   await page.keyboard.press('F3');
   const withoutTrace = await canvas.screenshot();
   expect(withTrace.equals(withoutTrace)).toBe(true);
-  expect(report.frames.some(f => f.cpuMs['shadow-pass-submission'] >= 0)).toBe(true);
+  const { framesWithShadowPass, invalidatedOrRefit, intervalOnly, noTimedRequest } = report.shadowRefreshes;
+  expect(framesWithShadowPass).toBe(report.frames.filter(f => f.cpuMs['shadow-pass-submission'] >= 0).length);
+  expect(framesWithShadowPass).toBe(invalidatedOrRefit + intervalOnly + noTimedRequest);
+  expect(intervalOnly).toBeGreaterThan(0);
   expect(report.frames.some(f => f.cpuMs['main-pass-submission'] >= 0)).toBe(true);
   expect(errors).toEqual([]);
 });

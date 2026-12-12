@@ -28,7 +28,7 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
     cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
     fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null });
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -160,4 +160,22 @@ test('trace derives other submission and renderer counter deltas per frame', () 
     attributes: 6, uniformBuffers: 1, gpuBytes: 400 });
   assert.equal(afterGap.renderCounterDeltas, null); // Gaps reset the baseline.
   assert.equal(afterGap.otherSubmissionMs, null);
+});
+
+test('shadow refresh summary counts observed pass frames, not unfulfilled timed requests', () => {
+  const trace = createPerformanceTrace('webgl2', false, () => 0);
+  trace.start();
+  for (const [index, reason, submitted] of [
+    [0, 'invalidated-or-refit', true], [1, 'interval-only', true],
+    [2, null, true], [3, 'interval-only', false], [4, null, false],
+  ]) {
+    trace.beginFrame(index * 16, 'high');
+    if (reason) trace.shadowRefresh(reason);
+    if (submitted) trace.cpuElapsed('shadow-pass-submission', 0);
+    trace.endFrame(1, 1);
+  }
+  assert.deepEqual(trace.report().shadowRefreshes,
+    { framesWithShadowPass: 3, invalidatedOrRefit: 1, intervalOnly: 1, noTimedRequest: 1 });
+  assert.equal(trace.report().frames[3].shadowRefreshRequest, 'interval-only');
+  assert.equal(trace.report().frames[4].shadowRefreshRequest, null);
 });

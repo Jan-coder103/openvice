@@ -647,8 +647,10 @@ export async function createMainScene(
       combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
         ? {position:playerPose.position,yaw:gait.yaw,slot:gait.weapon} : undefined);
       const shadowStart = trace && shadows && renderer.shadowMap.enabled ? performance.now() : undefined;
-      if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
-      else if (sample) {
+      if (shadows && renderer.shadowMap.enabled) {
+        const refresh = shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
+        if (trace && refresh) trace.shadowRefresh(refresh);
+      } else if (sample) {
         sun.target.position.set(0, 0, 0);
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }

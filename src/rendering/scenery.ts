@@ -110,6 +110,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       const colored = entry.paint && paintVehicleGeometry(part.geometry, placement.model, entry.paint);
       if (colored) (entry.painted ??= []).push(colored);
       const mesh = new InstancedMesh(colored || part.geometry, part.material, 1);
+      mesh.userData.traceAssetId = placement.model;
+      mesh.userData.traceSubjectId = placement.id;
       mesh.computeBoundingSphere();
       mesh.castShadow = mesh.receiveShadow = true;
       instance.add(mesh);

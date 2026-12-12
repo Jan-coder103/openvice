@@ -10,6 +10,7 @@ export function createPropVisual(parent: Object3D, assets: AssetRegistry, defini
   const h=definition.collider.halfExtents, c=definition.collider.center;
   const geometry=new BoxGeometry(h[0]*2,h[1]*2,h[2]*2), material=new MeshStandardMaterial({color:'#c6bda5'});
   const fallback=new Mesh(geometry,material); fallback.position.set(...c);
+  fallback.userData.traceSubjectId=`prop-fallback:${definition.id}`;
   fallback.castShadow=fallback.receiveShadow=true; root.add(fallback);
   let disposed=false, model: Object3D | undefined, state='loading';
   const abort=new AbortController();
@@ -34,7 +35,10 @@ export function createPropVisual(parent: Object3D, assets: AssetRegistry, defini
       const center=bounds.getCenter(new Vector3());
       model.position.set(c[0]-center.x*model.scale.x,c[1]-h[1]-bounds.min.y*scale,c[2]-center.z*scale);
       if(definition.id.includes('light')) { model.position.x=c[0]; model.position.z=c[2]; }
-      model.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=true;}});
+      model.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh){
+        mesh.userData.traceAssetId=definition.model;mesh.userData.traceSubjectId=definition.id;
+        mesh.castShadow=true;mesh.receiveShadow=true;
+      }});
       root.add(model); fallback.visible=false; state='ready';
     } catch { if(model) { release(model); model.removeFromParent(); model=undefined; } state='unavailable'; }
   })();

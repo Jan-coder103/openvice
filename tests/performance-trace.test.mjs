@@ -69,3 +69,34 @@ test('GPU timers fail closed on software and unclassified adapters', () => {
   assert.equal(canTimeHardwareAdapter({ vendor: 'amd', architecture: 'llvmpipe', isFallbackAdapter: false }), false);
   assert.equal(canTimeHardwareAdapter({ vendor: 'intel', architecture: 'gen-9', isFallbackAdapter: false }), true);
 });
+
+test('material builds link to the current frame and distinguish repeated keys from repeated live objects', () => {
+  let now = 10;
+  const trace = createPerformanceTrace('webgl2', false, () => now);
+  const build = { pass: 'main', cacheKey: 42, objectId: 1, objectType: 'Mesh', assetId: 'deck', objectName: null,
+    subjectId: 'pier', materialId: 3, materialType: 'MeshBasicMaterial', materialName: null, materialVersion: 0,
+    objectSpecific: false, failed: false };
+  trace.start();
+  const old = trace.span();
+  trace.materialBuild(old, ++now, build); // Not in a sampled frame.
+  trace.beginFrame(11, 'high');
+  const record = value => { const span = trace.span(); trace.materialBuild(span, now += 1.25, value); };
+  record(build);
+  record({ ...build, objectId: 9, objectSpecific: true });
+  record({ ...build, objectId: 9 });
+  trace.endFrame(42, 3);
+  assert.deepEqual(trace.report().events.map(e => [e.kind, e.id, e.frameIndex, e.occurrence, e.durationMs]), [
+    ['material-build', 'deck', 0, 'first-in-capture', 1.25],
+    ['material-build', 'deck', 0, 'different-object', 1.25],
+    ['material-build', 'deck', 0, 'same-object', 1.25],
+  ]);
+  trace.start();
+  trace.beginFrame(20, 'high');
+  trace.materialBuild(old, now, build);
+  for (let i = 0; i <= TRACE_LIMITS.events; i++) record(build);
+  trace.stop();
+  const report = trace.report();
+  assert.equal(report.events.length, TRACE_LIMITS.events);
+  assert.equal(report.droppedEvents, 1);
+  assert.equal(report.events[0].occurrence, 'first-in-capture');
+});

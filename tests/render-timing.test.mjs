@@ -28,7 +28,7 @@ test('recording hooks restore originals even if render throws', () => {
     createRenderPipeline() { return this.createProgram('nested'); },
   });
   const oldInspector = {};
-  const renderer = { inspector: oldInspector, backend };
+  const renderer = { inspector: oldInspector, backend, debug: { onNodeBuilderCreated: null } };
   const crash = new Error('test render failure');
   const trace = { cpuElapsed: kind => calls.push(kind), cpu: kind => calls.push(kind) };
   assert.throws(() => measureRender(renderer, world, trace, true, () => {
@@ -108,4 +108,43 @@ test('WebGL timer drops disjoint, unavailable and stopped samples and preserves 
   createWebGlTiming(unsupported.gl).render(noSample, submit, ok => assert.equal(ok, false));
   assert.deepEqual(unsupported.calls, ['EXT_disjoint_timer_query_webgl2']);
   assert.equal(renders, 10);
+});
+
+test('material hook preserves the previous callback, times actual builds and restores builder methods', () => {
+  const calls = [], events = [];
+  const previous = function (builder, ro) { calls.push([this, builder, ro]); };
+  const renderer = { backend: {}, inspector: {}, debug: { onNodeBuilderCreated: previous } };
+  const world = { updateMatrixWorld() {} };
+  const trace = { cpuElapsed() {}, span: () => ({ start: performance.now(), generation: 1 }),
+    materialBuild: (span, end, build) => events.push({ ...build, duration: end - span.start }) };
+  const object = { id: 2, type: 'Mesh', name: 'deck', userData: { traceAssetId: 'pier', traceSubjectId: 'pier:1' } };
+  const ro = { object, initialCacheKey: 123 };
+  const material = { id: 3, type: 'MeshStandardNodeMaterial', name: 'wood', version: 1 };
+  const original = function () { assert.equal(this.material, material); this.objectSpecific = true; return this; };
+  const builder = Object.create({ build: original });
+  const failure = new Error('node builder failed');
+  const failingBuilder = { build() { throw failure; }, material };
+  measureRender(renderer, world, trace, true, () => {
+    renderer.inspector.beginRender('main', world, {}, null);
+    renderer.debug.onNodeBuilderCreated(builder, ro);
+    assert.deepEqual(calls, [[renderer.debug, builder, ro]]);
+    assert.equal(events.length, 0);
+    builder.material = material;
+    assert.equal(builder.build(), builder);
+    renderer.inspector.beginRender('shadow', { name: 'Shadow Map [ sun ]' }, {}, { texture: { name: 'ShadowMap' } });
+    renderer.debug.onNodeBuilderCreated(failingBuilder, ro);
+    assert.throws(() => failingBuilder.build(), error => error === failure);
+    renderer.inspector.finishRender();
+    renderer.inspector.finishRender();
+  });
+  assert.equal(renderer.debug.onNodeBuilderCreated, previous);
+  assert.equal(Object.hasOwn(builder, 'build'), false);
+  assert.deepEqual(events.map(({ duration, ...build }) => {
+    assert.ok(duration >= 0);
+    return build;
+  }), ['main', 'shadow'].map((pass, i) => ({
+    pass, cacheKey: 123, objectId: 2, objectType: 'Mesh', objectName: 'deck', subjectId: 'pier:1', assetId: 'pier',
+    materialId: 3, materialType: 'MeshStandardNodeMaterial', materialName: 'wood', materialVersion: 1,
+    objectSpecific: i ? null : true, failed: Boolean(i),
+  })));
 });

@@ -87,7 +87,11 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     // The animation is small and bounded; avoid stale rest-pose skin bounding boxes.
     rig.traverse(object=>{const mesh=object as SkinnedMesh;
       if(mesh.isSkinnedMesh)mesh.frustumCulled=false;
-      if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=true;}});
+      if(mesh.isMesh){
+        mesh.userData.traceAssetId=RESIDENT_MODEL;
+        mesh.userData.traceSubjectId=actor.root.userData.traceSubjectId;
+        mesh.castShadow=true;mesh.receiveShadow=true;
+      }});
     actor.root.add(rig);
     actor.rig=rig;
     actor.mixer=new AnimationMixer(rig);
@@ -257,6 +261,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     add(id:string, externalFallback=false, uniform?:'police'): ResidentVisual & { move(pose: VisualPose): void;
       setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
+      root.userData.traceSubjectId=id;
+      fallback.userData.traceSubjectId=`resident-fallback:${id}`;
       if(uniform==='police')officerUniform(root);
       fallback.position.y=.76;
       fallback.castShadow=fallback.receiveShadow=true;

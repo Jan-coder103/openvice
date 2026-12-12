@@ -67,7 +67,11 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
     root.traverse(object=>{
       const mesh = object as SkinnedMesh;
       if (mesh.isSkinnedMesh) mesh.frustumCulled = false;
-      if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true;
+      if (mesh.isMesh) {
+        mesh.userData.traceAssetId = actor.site.model;
+        mesh.userData.traceSubjectId = actor.site.id;
+        mesh.castShadow = mesh.receiveShadow = true;
+      }
     });
     const mixer = new AnimationMixer(root);
     actor.rig = {root,mixer,idle:mixer.clipAction(source.idle),walk:mixer.clipAction(source.walk)};

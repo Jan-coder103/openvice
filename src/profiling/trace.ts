@@ -11,7 +11,16 @@ type TraceFrame = {
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
 };
-type TraceEvent = { kind: EventKind; id: string; startMs: number; durationMs: number | null };
+export type MaterialPass = 'main' | 'shadow' | 'other';
+export type MaterialBuild = {
+  pass: MaterialPass; cacheKey: number; objectId: number; objectType: string; assetId: string | null;
+  objectName: string | null; subjectId: string | null; materialId: number; materialType: string;
+  materialName: string | null; materialVersion: number; objectSpecific: boolean | null; failed: boolean;
+};
+type TraceEvent = { kind: EventKind; id: string; startMs: number; durationMs: number | null } | ({
+  kind: 'material-build'; id: string; startMs: number; durationMs: number; frameIndex: number;
+  occurrence: 'first-in-capture' | 'same-object' | 'different-object';
+} & MaterialBuild);
 type Span = { start: number; generation: number };
 const safe = (time: number) => Number.isFinite(time) && time >= 0;
 const ms = (time: number) => Math.round(time * 1000) / 1000;
@@ -25,6 +34,7 @@ export function frameSummary(intervals: readonly number[]) {
 export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailable: boolean, now = () => performance.now()) {
   let recording = false, started = 0, finished = 0, generation = 0, dropped = 0;
   let frames: TraceFrame[] = [], events: TraceEvent[] = [], current: TraceFrame | undefined;
+  const builtObjects = new Map<number, Set<number>>();
   let previousCallback: number | undefined, waiting = false;
   let settings: { cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number } | null = null;
   function cpuElapsed(kind: CpuKind, elapsed: number) {
@@ -34,6 +44,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     if (!recording) return;
     finished = now();
     recording = false;
+    builtObjects.clear();
     current = undefined;
     previousCallback = undefined;
   }
@@ -44,6 +55,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     generation: () => generation,
     start() {
       generation++;
+      builtObjects.clear();
       frames = []; events = []; dropped = 0; settings = null; started = now(); finished = started;
       current = undefined; previousCallback = undefined; waiting = false;
       recording = true;
@@ -57,6 +69,16 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       if (events.length === TRACE_LIMITS.events) { dropped++; return; }
       const end = now(), start = span?.start ?? end;
       events.push({ kind, id, startMs: ms(start - started), durationMs: span ? ms(Math.max(0, end - start)) : null });
+    },
+    materialBuild(span: Span, end: number, build: MaterialBuild) {
+      if (!current || span.generation !== generation || !safe(end - span.start)) return;
+      if (events.length === TRACE_LIMITS.events) { dropped++; return; }
+      const objects = builtObjects.get(build.cacheKey);
+      const occurrence = !objects ? 'first-in-capture' : objects.has(build.objectId) ? 'same-object' : 'different-object';
+      if (objects) objects.add(build.objectId);
+      else builtObjects.set(build.cacheKey, new Set([build.objectId]));
+      events.push({ ...build, kind: 'material-build', id: build.assetId ?? build.subjectId ?? build.objectType,
+        startMs: ms(span.start - started), durationMs: ms(end - span.start), frameIndex: current.index, occurrence });
     },
     beginFrame(time: number, quality: string) {
       if (!recording) return;
@@ -106,6 +128,8 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
           'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',
           'Actor animation covers player pose and rendered resident/wildlife batches. Shader pipeline submission measures first-use WebGL program/pipeline calls, not exact driver compilation.',
+          'Material builds time synchronous Three.js CPU node construction, not GPU work or driver compilation; they overlap render submission.',
+          'Material cache keys and live object IDs are local to the capture. A repeated key does not prove cache eviction.',
           'Missing timings are not measured zero.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };

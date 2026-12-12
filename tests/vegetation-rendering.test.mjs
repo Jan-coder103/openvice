@@ -24,8 +24,8 @@ test('tile batches share model resources and cull full canopy bounds; eviction r
   const scene = new Group();
   const layer = createVegetationLayer(scene, registry);
   t.after(() => layer.dispose());
-  const near = layer.addTile([planting(0, 0), planting(9, -1)]);
-  const far = layer.addTile([planting(160, 0)]);
+  const near = layer.addTile('test-tile', [planting(0, 0), planting(9, -1)]);
+  const far = layer.addTile('far-tile', [planting(160, 0)]);
   await until(() => layer.snapshot().models[palm] === 'ready');
   assert.equal(fetches, 1);
   assert.deepEqual(layer.snapshot(), {
@@ -53,6 +53,7 @@ test('tile batches share model resources and cull full canopy bounds; eviction r
       assert(a.boundingSphere.center.distanceTo(full.center) + full.radius <= a.boundingSphere.radius + 1e-8);
     }
   }
+  const oldBatch = nearGroup.children[0];
   let batchDisposals = 0, geometryDisposals = 0;
   nearGroup.children.forEach(batch => {
     batch.addEventListener('dispose', () => batchDisposals++);
@@ -63,9 +64,13 @@ test('tile batches share model resources and cull full canopy bounds; eviction r
   assert.equal(batchDisposals, 1);
   assert.equal(geometryDisposals, 0);
   assert.equal(layer.snapshot().instanceBufferBytes, 64);
-  const returned = layer.addTile([planting(0, 0), planting(9, -1)]);
+  const returned = layer.addTile('test-tile', [planting(0, 0), planting(9, -1)]);
   assert.equal(fetches, 1);
   assert.equal(layer.snapshot().instanceBufferBytes, 192);
+  const newBatch = scene.children.at(-1).children[0];
+  assert.equal(newBatch.userData.traceAssetId, palm);
+  assert.equal(newBatch.userData.traceSubjectId, oldBatch.userData.traceSubjectId);
+  assert.notEqual(newBatch.id, oldBatch.id);
   returned.dispose();
   far.dispose();
   assert.equal(layer.snapshot().batches, 0);
@@ -85,13 +90,13 @@ test('a late vegetation response cannot repopulate evicted tiles or a stopped sc
   });
   const scene = new Group();
   const layer = createVegetationLayer(scene, registry);
-  const evicted = layer.addTile([planting(0, 0)]);
+  const evicted = layer.addTile('test-tile', [planting(0, 0)]);
   evicted.dispose();
   assert.equal(scene.children.length, 0);
   respond(new Response(bytes));
   await until(() => layer.snapshot().models[palm] === 'ready');
   assert.equal(layer.snapshot().batches, 0);
-  const tile = layer.addTile([planting(0, 0)]);
+  const tile = layer.addTile('test-tile', [planting(0, 0)]);
   assert.equal(layer.snapshot().batches, 1);
   layer.dispose();
   tile.dispose();
@@ -100,7 +105,7 @@ test('a late vegetation response cannot repopulate evicted tiles or a stopped sc
   assert.equal(scene.children.length, 0);
 
   const stopped = createVegetationLayer(scene, registry);
-  stopped.addTile([planting(0, 0)]);
+  stopped.addTile('test-tile', [planting(0, 0)]);
   stopped.dispose();
   assert.equal(signal.aborted, true);
   // A deliberately non-cooperative request resolves despite the abort.
@@ -116,7 +121,7 @@ test('tree collision has a visible trunk fallback before loading and after an as
   const scene = new Group();
   const layer = createVegetationLayer(scene, registry);
   try {
-    const tile = layer.addTile([planting(4, 5), { ...planting(7, 8), model: 'bush-8bb596' }]);
+    const tile = layer.addTile('test-tile', [planting(4, 5), { ...planting(7, 8), model: 'bush-8bb596' }]);
     const [group] = scene.children;
     assert.equal(group.children.length, 1, 'only a tree gets fallback art');
     const [fallback] = group.children;

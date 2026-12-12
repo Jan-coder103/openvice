@@ -235,6 +235,17 @@ export function createLocalTraffic(
       ...physics.getPose(actor.body).position, ...physics.getDrivingVelocity(actor.body),
       halfWidth:actor.halfWidth,halfLength:actor.halfLength,
     })),
+    /** F076: lightweight identity/pose/speed feed for simplified engine audio. */
+    engineSources: () => [...actors.values()].map(actor=>{
+      const position = physics.getPose(actor.body).position;
+      const velocity = physics.getDrivingVelocity(actor.body);
+      return {
+        id: actor.id,
+        vehicleId: actor.taxi ? 'taxi' : LAND_CARS[actor.site.variant]!.id,
+        x: position.x, z: position.z,
+        speed: Math.hypot(velocity.vx, velocity.vz),
+      };
+    }),
     beforeStep(blockers: readonly Obstacle[], dt: number) {
       if (takeoverInspection) {
         for (const actor of actors.values()) physics.setDrivingVelocity(actor.body,{vx:0,vz:0,yawRate:0});

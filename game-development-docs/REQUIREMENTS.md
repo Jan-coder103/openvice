@@ -56,7 +56,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R050 | D020 | Ordinary damaged props reset automatically after unloading or delay | F034 |
 | R051 | D022 | Defer detailed NPC behavior decisions; preserve original activity ideas | F038, F039 |
 | R052 | D009,D017 | Weapons and police later, not initial sandbox | F052, F053, F054 |
-| R053 | D018 | Initially silent; audio later using owner-sourced assets | F055, F056 |
+| R053 | D018 | Initially silent; audio later using owner-sourced assets; procedural engine sound approved under D-109 | F055, F056, F076 |
 | R054 | D009,D018 | No initial economy or missions; add after living sandbox | F057, F058 |
 | R055 | D023 | Elevated downward-angled perspective camera with narrow configurable FOV; preserve walking/driving orientation | F009, F029 |
 | R056 | D024 | Official Rapier 3D JS/WASM bindings for bodies, collisions, forces and props; game-specific vehicle/boat handling above adapter; pin dependencies and check advisories | F001, F006, F027, F031, F033 |

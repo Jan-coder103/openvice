@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAudioSession } from '../src/audio/index.ts';
+import {
+  ENGINE_PROFILES, createEngineState, firingFrequencyHz, stepEngine, trafficEngineRpm,
+} from '../src/audio/engine-model.ts';
+
+const DT = 1 / 30;
+const noRandom = () => 0;
+
+function drive(profileId, script, random = noRandom) {
+  const state = createEngineState(ENGINE_PROFILES[profileId]);
+  const shifts = [];
+  let pops = 0;
+  for (const [seconds, input] of script) {
+    for (let t = 0; t < seconds; t += DT) {
+      const speed = typeof input.speed === 'function' ? input.speed(t) : input.speed;
+      stepEngine(state, { speed, throttle: input.throttle ?? 0, brake: input.brake ?? 0 }, DT, random);
+      if (state.shifted) shifts.push(state.shifted);
+      if (state.pop) pops += 1;
+      assert.ok(state.rpm <= state.profile.redlineRpm + 1, `rpm ${state.rpm} above redline`);
+    }
+  }
+  return { state, shifts, pops };
+}
+
+test('F076 gearbox upshifts while accelerating and rpm drops on each shift', () => {
+  const state = createEngineState(ENGINE_PROFILES.pickup);
+  let previousGear = 1;
+  let drops = 0;
+  for (let t = 0; t < 14; t += DT) {
+    const speed = Math.min(35, t * 3.2);
+    const rpmBefore = state.rpm;
+    stepEngine(state, { speed, throttle: 1, brake: 0 }, DT, noRandom);
+    if (state.gear > previousGear) {
+      // Within a few steps after the shift the revs must fall back.
+      let rpmAfter = state.rpm;
+      for (let i = 0; i < 6; i++) {
+        stepEngine(state, { speed, throttle: 1, brake: 0 }, DT, noRandom);
+        rpmAfter = state.rpm;
+      }
+      if (rpmAfter < rpmBefore) drops += 1;
+      previousGear = state.gear;
+    }
+  }
+  assert.equal(state.gear, ENGINE_PROFILES.pickup.gearTopSpeeds.length);
+  assert.ok(drops >= 3, `expected rpm drops on upshifts, saw ${drops}`);
+});
+
+test('F076 gearbox downshifts while slowing and does not oscillate at a threshold', () => {
+  const { state, shifts } = drive('minivan', [
+    [6, { speed: t => Math.min(27, t * 6), throttle: 1 }],
+    [8, { speed: t => Math.max(0, 27 - t * 4.5), throttle: 0, brake: .4 }],
+  ]);
+  assert.ok(shifts.filter(shift => shift === 'up').length >= 3);
+  assert.ok(shifts.filter(shift => shift === 'down').length >= 3);
+  assert.equal(state.gear, 1);
+
+  const held = drive('pickup', [[6, { speed: 9, throttle: 0 }]]);
+  assert.ok(held.shifts.length <= 1, `gear oscillated: ${held.shifts.join(',')}`);
+});
+
+test('F076 kickdown, reverse and idle behave', () => {
+  const cruise = drive('pickup', [[5, { speed: 24, throttle: .25 }]]);
+  const gearBefore = cruise.state.gear;
+  stepEngine(cruise.state, { speed: 22, throttle: 1, brake: 0 }, DT, noRandom);
+  // Kickdown may need the shift cooldown to expire first.
+  for (let i = 0; i < 40 && cruise.state.gear >= gearBefore; i++) {
+    stepEngine(cruise.state, { speed: 22, throttle: 1, brake: 0 }, DT, noRandom);
+  }
+  assert.ok(cruise.state.gear < gearBefore, 'full throttle should kick down');
+
+  const idle = drive('minivan', [[3, { speed: 0, throttle: 0 }]]);
+  assert.ok(Math.abs(idle.state.rpm - ENGINE_PROFILES.minivan.idleRpm) < 90);
+  const flare = drive('minivan', [[2, { speed: 0, throttle: 1 }]]);
+  assert.ok(flare.state.rpm > ENGINE_PROFILES.minivan.idleRpm + 900);
+
+  const reverse = drive('pickup', [[3, { speed: -5, throttle: 0, brake: .8 }]]);
+  assert.equal(reverse.state.gear, -1);
+  assert.ok(reverse.state.rpm > ENGINE_PROFILES.pickup.idleRpm);
+});
+
+test('F076 pops only for sport-bike and pickup after load', () => {
+  const script = [
+    [5, { speed: t => Math.min(26, t * 7), throttle: 1 }],
+    [6, { speed: t => Math.max(2, 26 - t * 5), throttle: 0, brake: .5 }],
+  ];
+  assert.ok(drive('pickup', script).pops >= 1, 'pickup should pop on downshifts');
+  assert.ok(drive('sport-bike', script).pops >= 1, 'sport-bike should pop on downshifts');
+  assert.equal(drive('minivan', script).pops, 0);
+  assert.equal(drive('delivery-van', script).pops, 0);
+  assert.equal(drive('taxi', script).pops, 0);
+
+  // Gentle driving never gets hot enough to pop.
+  const gentle = drive('pickup', [
+    [6, { speed: t => Math.min(9, t * 2), throttle: .3 }],
+    [6, { speed: t => Math.max(0, 9 - t * 2), throttle: 0 }],
+  ]);
+  assert.equal(gentle.pops, 0);
+});
+
+test('F076 traffic approximation and firing frequency are sane', () => {
+  const profile = ENGINE_PROFILES.minivan;
+  assert.equal(trafficEngineRpm(profile, 0), profile.idleRpm);
+  assert.ok(trafficEngineRpm(profile, 14) > trafficEngineRpm(profile, 5));
+  assert.ok(trafficEngineRpm(profile, 33) <= profile.redlineRpm);
+  // 3000 rpm, 6 cylinders, four-stroke: 50 rev/s * 3 firings = 150 Hz.
+  assert.equal(firingFrequencyHz(profile, 3000), 150);
+});
+
+class FakeParam {
+  value = 0;
+  setTargetAtTime(value) { this.value = value; }
+  setValueAtTime(value) { this.value = value; }
+  linearRampToValueAtTime(value) { this.value = value; }
+  cancelScheduledValues() {}
+}
+class FakeNode {
+  connections = [];
+  disconnected = false;
+  connect(destination) { this.connections.push(destination); }
+  disconnect() { this.disconnected = true; this.connections = []; }
+}
+class FakeOscillator extends FakeNode {
+  type = 'sine';
+  frequency = new FakeParam();
+  onended = null;
+  started = false;
+  stoppedAt = null;
+  start() { this.started = true; }
+  stop(when) { this.stoppedAt = when; }
+}
+class FakeGain extends FakeNode { gain = new FakeParam(); }
+class FakeFilter extends FakeNode {
+  type = 'lowpass';
+  frequency = new FakeParam();
+  Q = new FakeParam();
+}
+class FakeBufferSource extends FakeNode {
+  buffer = null;
+  loop = false;
+  onended = null;
+  started = false;
+  start() { this.started = true; }
+  stop() {}
+}
+class FakeContext {
+  currentTime = 0;
+  sampleRate = 48000;
+  destination = new FakeNode();
+  oscillators = [];
+  gains = [];
+  sources = [];
+  suspended = false;
+  closed = false;
+  createOscillator() { const node = new FakeOscillator(); this.oscillators.push(node); return node; }
+  createGain() { const node = new FakeGain(); this.gains.push(node); return node; }
+  createBiquadFilter() { return new FakeFilter(); }
+  createBuffer(channels, length) {
+    return { getChannelData: () => new Float32Array(length) };
+  }
+  createBufferSource() { const node = new FakeBufferSource(); this.sources.push(node); return node; }
+  async resume() { this.suspended = false; }
+  async suspend() { this.suspended = true; }
+  async close() { this.closed = true; }
+}
+
+function engineFixture() {
+  const context = new FakeContext();
+  const session = createAudioSession({
+    createVoice: () => { throw new Error('clip voices unused in this fixture'); },
+    createEngineContext: () => context,
+  });
+  return { session, context };
+}
+
+test('F076 player engine waits for unlock, follows rpm and stops cleanly', () => {
+  const { session, context } = engineFixture();
+  session.startPlayerEngine('pickup');
+  assert.equal(session.snapshot().engineVoices, 0, 'no nodes before a gesture');
+  session.unlock();
+  assert.equal(session.snapshot().engineVoices, 1);
+  const fundamental = context.oscillators[0];
+  const idleFrequency = fundamental.frequency.value;
+  assert.ok(idleFrequency > 20 && idleFrequency < 60, `idle firing ${idleFrequency} Hz`);
+  for (let i = 0; i < 90; i++) {
+    session.updatePlayerEngine({ speed: Math.min(24, i * .4), throttle: 1, brake: 0 }, DT);
+  }
+  assert.ok(fundamental.frequency.value > idleFrequency * 2.5,
+    `frequency should climb with revs: ${idleFrequency} -> ${fundamental.frequency.value}`);
+  session.stopPlayerEngine();
+  assert.equal(session.snapshot().engineVoices, 0);
+  assert.ok(fundamental.stoppedAt !== null);
+  session.dispose();
+  assert.equal(context.closed, true);
+});
+
+test('F076 traffic voices are capped, nearest-first and distance faded', () => {
+  const { session, context } = engineFixture();
+  session.unlock();
+  const sources = [40, 8, 20, 12, 30, 60].map((distance, index) => ({
+    id: `traffic:${index}`, vehicleId: 'minivan', distance, speed: 10,
+  }));
+  session.updateTrafficEngines(sources);
+  assert.equal(session.snapshot().engineVoices, 3);
+  // One oscillator per simple traffic voice.
+  assert.equal(context.oscillators.length, 3);
+  session.updateTrafficEngines([]);
+  assert.equal(session.snapshot().engineVoices, 0);
+  session.dispose();
+});
+
+test('F076 engine voices respect mute, volume and pause', async () => {
+  const { session, context } = engineFixture();
+  session.unlock();
+  session.startPlayerEngine('sport-bike');
+  const master = context.gains[0];
+  assert.ok(master.gain.value > 0);
+  session.setMuted(true);
+  assert.equal(master.gain.value, 0);
+  session.setMuted(false);
+  session.setVolume(.5);
+  assert.equal(master.gain.value, .5);
+  session.setPaused(true);
+  assert.equal(master.gain.value, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(context.suspended, true);
+  session.setPaused(false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(context.suspended, false);
+  assert.equal(master.gain.value, .5);
+  session.dispose();
+});

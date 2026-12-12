@@ -48,7 +48,7 @@ import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPT
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
-import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
+import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
@@ -1846,6 +1846,8 @@ async function start(): Promise<void> {
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
+        visibleTrace?.fixedSteps(timing.steps, timing.backlogSeconds * 1000,
+          timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
         const streamingStart = visibleTrace ? performance.now() : undefined;
         if (profiler?.isRecording()) {
@@ -1860,9 +1862,9 @@ async function start(): Promise<void> {
         profiler?.endFrame();
         if (visibleTrace) {
           const counts = scene.getRenderCounts();
-          const { triangles, drawCalls, ...settings } = counts;
+          const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
-          visibleTrace.endFrame(triangles, drawCalls, quality.getTier());
+          visibleTrace.endFrame(triangles, drawCalls, quality.getTier(), counters);
           if (!visibleTrace.active()) performancePanel?.update();
         }
         if (debugActive) debug.update(time, () => {

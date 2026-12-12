@@ -26,7 +26,9 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.equal(result.intervalsMs.p99, 42);
   assert.equal(result.intervalsMs.over33_3ms, 1);
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
-    cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null } });
+    cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
+    fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -85,6 +87,7 @@ test('material builds link to the current frame and distinguish repeated keys fr
   record({ ...build, objectId: 9, objectSpecific: true });
   record({ ...build, objectId: 9 });
   trace.endFrame(42, 3);
+  assert.equal(trace.report().frames[0].materialBuilds, 3);
   assert.deepEqual(trace.report().events.map(e => [e.kind, e.id, e.frameIndex, e.occurrence, e.durationMs]), [
     ['material-build', 'deck', 0, 'first-in-capture', 1.25],
     ['material-build', 'deck', 0, 'different-object', 1.25],
@@ -99,4 +102,62 @@ test('material builds link to the current frame and distinguish repeated keys fr
   assert.equal(report.events.length, TRACE_LIMITS.events);
   assert.equal(report.droppedEvents, 1);
   assert.equal(report.events[0].occurrence, 'first-in-capture');
+});
+
+test('trace records fixed steps, backlog, cap hits and a simulation summary', () => {
+  let now = 0;
+  const trace = createPerformanceTrace('webgl2', false, () => now);
+  trace.start();
+  trace.beginFrame(0, 'high');
+  trace.fixedSteps(1, 2.5, false);
+  trace.endFrame(100, 5);
+  now += 50;
+  trace.beginFrame(50, 'high');
+  trace.fixedSteps(8, 41.667, true);
+  trace.fixedSteps(Number.NaN, 0, false); // Invalid samples never overwrite a recorded outcome.
+  trace.endFrame(100, 5);
+  now += 17;
+  trace.beginFrame(67, 'high');
+  trace.endFrame(100, 5); // Unsampled frames stay null, not zero.
+  trace.stop();
+  const result = trace.report();
+  assert.deepEqual(result.frames.map(f => [f.fixedSteps, f.stepBacklogMs, f.stepCapHit]), [
+    [1, 2.5, false], [8, 41.667, true], [null, null, false],
+  ]);
+  assert.deepEqual(result.simulation, { sampledFrames: 2, totalFixedSteps: 9,
+    maxFixedStepsPerFrame: 8, stepCapHitFrames: 1, maxStepBacklogMs: 41.667 });
+});
+
+test('trace derives other submission and renderer counter deltas per frame', () => {
+  let now = 0;
+  const trace = createPerformanceTrace('webgl2', false, () => now);
+  const counters = (programs, geometries, textures, gpuBytes) =>
+    ({ programs, geometries, textures, attributes: geometries * 2, uniformBuffers: programs, gpuBytes });
+  trace.start();
+  trace.beginFrame(0, 'high');
+  trace.cpuElapsed('render-submission', 20);
+  trace.cpuElapsed('main-pass-submission', 9);
+  trace.cpuElapsed('shadow-pass-submission', 5);
+  trace.cpuElapsed('scene-matrices', 2);
+  trace.pipelineCall(); trace.pipelineCall();
+  trace.endFrame(100, 5, 'high', counters(10, 40, 12, 1_000));
+  now += 17;
+  trace.beginFrame(17, 'high');
+  trace.cpuElapsed('render-submission', 22.7);
+  trace.cpuElapsed('main-pass-submission', 15);
+  trace.endFrame(110, 6, 'high', counters(11, 43, 12, 1_400));
+  trace.gap();
+  now += 17;
+  trace.beginFrame(34, 'high');
+  trace.endFrame(110, 6, 'high', counters(11, 50, 13, 2_000));
+  trace.stop();
+  const [first, second, afterGap] = trace.report().frames;
+  assert.equal(first.otherSubmissionMs, 4);
+  assert.equal(first.pipelineCalls, 2);
+  assert.equal(first.renderCounterDeltas, null); // First sampled frame is the baseline.
+  assert.equal(second.otherSubmissionMs, 7.7); // Absent shadow/matrix spans count as unattributed.
+  assert.deepEqual(second.renderCounterDeltas, { programs: 1, geometries: 3, textures: 0,
+    attributes: 6, uniformBuffers: 1, gpuBytes: 400 });
+  assert.equal(afterGap.renderCounterDeltas, null); // Gaps reset the baseline.
+  assert.equal(afterGap.otherSubmissionMs, null);
 });

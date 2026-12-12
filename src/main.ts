@@ -855,7 +855,7 @@ async function start(): Promise<void> {
       try { physics.removeBody(car.body); } finally { owned.art.dispose(); }
     }
     function leaveTaxiWhenStopped(): void {
-      const now = physics.getSnapshot().steps;
+      const now = physics.getStepCount();
       if (now < nextTaxiExitCheck) return;
       const choices = traffic?.taxiDropoff();
       if (!choices) return;
@@ -992,7 +992,7 @@ async function start(): Promise<void> {
         driven.set(site.id,car);
         residentParking.set(site.id,site);
         parked.set(site.id,carOwner);
-        adopted.set(site.id,{art:transferred.visual,unlockStep:physics.getSnapshot().steps+Math.ceil(DRIVER_PULL_SECONDS/PHYSICS_STEP_SECONDS)});
+        adopted.set(site.id,{art:transferred.visual,unlockStep:physics.getStepCount()+Math.ceil(DRIVER_PULL_SECONDS/PHYSICS_STEP_SECONDS)});
         physics.setDrivingVelocity(car.body,motor);
         driver.start();
         mounted={site,vehicle:carOwner,pose:mountedPose(car)};
@@ -1087,7 +1087,7 @@ async function start(): Promise<void> {
       if (mounted) {
         const { site, vehicle } = mounted;
         const car = driven.get(site.id);
-        if (!car || physics.getSnapshot().steps < (adopted.get(site.id)?.unlockStep ?? 0)) return;
+        if (!car || physics.getStepCount() < (adopted.get(site.id)?.unlockStep ?? 0)) return;
         const { vx, vz, yawRate } = physics.getDrivingVelocity(car.body);
         if (Math.hypot(vx, vz) > .85 || Math.abs(yawRate) > .35) return;
         const pose = mountedPose(car);
@@ -1265,7 +1265,7 @@ async function start(): Promise<void> {
       else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
       return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
     };
-    function animationTime(alpha = 0) { return Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS; }
+    function animationTime(alpha = 0) { return Math.max(0, physics.getStepCount() - 1 + alpha) * PHYSICS_STEP_SECONDS; }
     function observeSeatChange(action: () => void): void {
       const old = seatMode();
       const previousVehicle = mounted?.site.definition.id;
@@ -1275,7 +1275,7 @@ async function start(): Promise<void> {
       const kind = mode ?? old;
       if (mode !== old && kind) {
         touch?.reset();
-        const step = physics.getSnapshot().steps;
+        const step = physics.getStepCount();
         doorCloseAtStep = 0;
         engineStartAtStep = 0;
         if (mode === 'road' && old === null) {
@@ -1326,7 +1326,7 @@ async function start(): Promise<void> {
       } else if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
-        const locked = physics.getSnapshot().steps < (adopted.get(car.site.id)?.unlockStep ?? 0);
+        const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
         const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle: locked ? 0 : Number(actions.moveUp), brake: locked ? 1 : Number(actions.moveDown),
@@ -1347,7 +1347,7 @@ async function start(): Promise<void> {
       const physicsStart = performanceTrace?.active() ? performance.now() : undefined;
       physics.step();
       if (physicsStart !== undefined) performanceTrace?.cpu('physics', physicsStart);
-      const stepped = physics.getSnapshot().steps;
+      const stepped = physics.getStepCount();
       if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
         audio.play('carDoorClosing', .4);
         doorCloseAtStep = 0;
@@ -1745,7 +1745,7 @@ async function start(): Promise<void> {
           yaw: carPose ? yawOf(carPose) : site.pose.yaw,
           size: site.definition.size.map(n => n * site.scale) as [number, number, number],
           damage: parked.get(site.id)!.getDamage() };
-      }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
+      }), Math.max(0, physics.getStepCount() - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       const seconds = animationTime(timing.alpha);
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
@@ -1813,7 +1813,7 @@ async function start(): Promise<void> {
       }
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
       wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
-      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
+      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
       let plan = relevance(bounds);

@@ -6,6 +6,8 @@ D-108 follow-up: the owner’s Firefox WebGL 2 capture shows several long CPU-si
 
 D-112 follow-up: the tile query fixture isolates CPU metadata work, not total game time. No owner-laptop FPS gain is established. The new shadow refresh breakdown cannot prove that the rendered depth map was unchanged; caster and animation evidence is still required before skipping any refresh. F056 remains open.
 
+D-113 follow-up: the physics adapter reduces repeated pose and snapshot work without reducing the simulation budget. Controlled Chromium timings are CPU-side evidence, not proof of extra delivered FPS or an explanation for the laptop's hitches. F056 remains open.
+
 D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
 
 GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.

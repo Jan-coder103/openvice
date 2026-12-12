@@ -117,7 +117,7 @@ export async function createInteriorSession(options: {
         hint.hidden = !message;
       }
       hasRendered = true;
-      scene.renderFrame(undefined, pose, true, { motion, yaw, seconds: physics.getSnapshot().steps * PHYSICS_STEP_SECONDS });
+      scene.renderFrame(undefined, pose, true, { motion, yaw, seconds: physics.getStepCount() * PHYSICS_STEP_SECONDS });
       if (debug.active()) debug.update(time, () => {
         const { backend, triangles, drawCalls } = scene.getSnapshot();
         return { backend, triangles, drawCalls, activeTiles: 0, pendingLoads: 0, actors: 1, physicsMs: 0, quality: 'Interior' };

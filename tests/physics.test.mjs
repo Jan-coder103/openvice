@@ -97,3 +97,31 @@ test('invalid physics configuration does not allocate bodies or colliders', () =
     assert.equal(simulation.getSnapshot().colliders, 0);
   } finally { simulation.dispose(); }
 });
+
+test('fixed shapes keep their exact sampled poses and direct step counts match the full snapshot', () => {
+  const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    const fixed = simulation.createCuboid(floor);
+    const tile = simulation.createStaticTriangleMesh({
+      vertices: Float32Array.of(100, 0, 0, 101, 0, 0, 100, 0, 1),
+      indices: Uint32Array.of(0, 2, 1),
+    });
+    const dynamic = simulation.createCuboid(box());
+    const fixedPoses = [fixed, tile].map(body => simulation.getPose(body));
+    assert.equal(simulation.getStepCount(), 0);
+    for (let step = 1; step <= 60; step++) {
+      simulation.step();
+      assert.equal(simulation.getStepCount(), step);
+      assert.equal(simulation.getStepCount(), simulation.getSnapshot().steps);
+      for (const alpha of [0, .33, .8, 1])
+        assert.deepEqual([fixed, tile].map(body => simulation.getPose(body, alpha)), fixedPoses);
+    }
+    assert.ok(simulation.getPose(dynamic).position.y < 8);
+    simulation.removeBody(tile);
+    simulation.step();
+    assert.throws(() => simulation.getPose(tile), /Unknown/);
+    simulation.dispose();
+    assert.equal(simulation.getStepCount(), 61);
+    assert.equal(simulation.getSnapshot().steps, 61);
+  } finally { simulation.dispose(); }
+});

@@ -24,10 +24,10 @@ test('nearby doors are bounded and resolve to the closest stable entrance', () =
   assert.equal(nearDoor({x: 0, z: -DOOR_RANGE-.01}, point), false);
 });
 
-test('both authored rooms keep door and spawn clear on collidable ground', async () => {
+test('all authored rooms keep door and spawn clear on collidable ground', async () => {
   const { ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
   const { DISTRICT_BUILDINGS, surfaceAt } = await import('../src/world/island.ts');
-  assert.deepEqual(ISLAND_INTERIORS.map(room => room.id), ['marina', 'supermarket']);
+  assert.deepEqual(ISLAND_INTERIORS.map(room => room.id), ['marina', 'supermarket', 'north-front-5']);
   for (const room of ISLAND_INTERIORS) {
     const plot = DISTRICT_BUILDINGS.find(plot => plot.id === room.id);
     assert.equal(room.entrance.x, plot.center.x);

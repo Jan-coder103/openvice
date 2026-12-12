@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRetailClock, sampleRetail, createRetailCast } from '../src/gameplay/retail.ts';
-import { MARKET_RETAIL, CAFE_RETAIL } from '../src/gameplay/island-retail.ts';
+import { MARKET_RETAIL, CAFE_RETAIL, STAND_RETAIL, TRUCK_RETAIL } from '../src/gameplay/island-retail.ts';
 import { getIslandInterior } from '../src/world/island-interiors.ts';
-import { isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
+import { ROADSIDE_FIXTURES } from '../src/world/retail-fixtures.ts';
+import { ISLAND_TILE_SIZE, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
 
 function verifyRoute(site, room) {
   for (const route of site.routes) for (const leg of route) {
@@ -17,7 +18,8 @@ function verifyRoute(site, room) {
         for (const box of room.boxes) {
           if (!box.solid || box.position.y <= 0) continue;
           // The seated pose is intentionally aligned to the chair.
-          if (leg.activity === 'sit' && box.halfExtents.y < .28 || (leg.activity === 'carry' && box.halfExtents.y === .235 && point.z === box.position.z)) continue;
+          const chair = box.halfExtents.y === .235 && box.halfExtents.x === .255;
+          if (chair && ((leg.activity === 'sit') || (leg.activity === 'carry' && point.z === box.position.z))) continue;
           const hits = Math.abs(point.x - box.position.x) < box.halfExtents.x + .21
             && Math.abs(point.z - box.position.z) < box.halfExtents.z + .21;
           assert.equal(hits, false, JSON.stringify({ point, box, leg }));
@@ -73,4 +75,27 @@ test('café alternates a counter order followed by sitting or taking a cup outsi
   }
   assert.ok(inside.has('order') && inside.has('sit'));
   assert.ok(outside.has('carry'));
+});
+
+
+test('both roadside vendors serve outdoors with a clear walk and off-lane tile ownership', () => {
+  for (const [site, fixture] of [[STAND_RETAIL, ROADSIDE_FIXTURES[0]], [TRUCK_RETAIL, ROADSIDE_FIXTURES[1]]]) {
+    verifyRoute(site);
+    const { min, max } = fixture.bounds;
+    for (let x = min.x; x <= max.x; x += .25) for (let z = min.z; z <= max.z; z += .25) {
+      assert.equal(surfaceAt({ x, z }), 'grass', JSON.stringify({ site: site.id, x, z }));
+      assert.equal(isInsideBuildingSolid({ x, z }, .3), false);
+    }
+    for (const axis of ['x', 'z'])
+      assert.equal(Math.floor(min[axis] / ISLAND_TILE_SIZE), Math.floor(max[axis] / ISLAND_TILE_SIZE));
+    const solids = fixture.boxes.filter(box => box.solid).concat(fixture.collision ?? []);
+    const clear = p => solids.every(box => Math.abs(p.x - box.position.x) >= box.halfExtents.x + .21
+      || Math.abs(p.z - box.position.z) >= box.halfExtents.z + .21);
+    for (let time = 0; time < 18; time += .075) {
+      const actors = sampleRetail(site, time, 'exterior');
+      assert.equal(actors.length, 2);
+      for (const actor of actors) assert.ok(clear(actor.pose), JSON.stringify(actor));
+      assert.deepEqual(sampleRetail(site, time, 'interior'), []);
+    }
+  }
 });

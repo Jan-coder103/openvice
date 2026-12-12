@@ -1,5 +1,6 @@
 import { hold, place as p, walk } from './retail.ts';
 import type { RetailLeg, RetailSite } from './retail.ts';
+import { FOOD_TRUCK, STAND } from '../world/retail-fixtures.ts';
 import { getIslandInterior } from '../world/island-interiors.ts';
 
 const outside = 'exterior', inside = 'interior';
@@ -46,4 +47,17 @@ export const CAFE_RETAIL: RetailSite = {
   staff: { zone: inside, point: p(1.48, -2.72), yaw: 0 }, routes: [withSeat, takeaway],
 };
 
-export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL, CAFE_RETAIL];
+function sidewalkService(fixture: typeof STAND, name: string, staff: ReturnType<typeof p>,
+  counter: ReturnType<typeof p>, approach: readonly ReturnType<typeof p>[], carry: boolean): RetailSite {
+  const arrive = [...approach, counter];
+  return { id: fixture.id, name, anchor: fixture.anchor,
+    staff: { zone: outside, point: staff, yaw: 0 },
+    routes: [[...walk(outside, 'approach', arrive), hold(outside, 'order', counter, 3, Math.PI),
+      ...walk(outside, carry ? 'carry' : 'leave', [...arrive].reverse())]] };
+}
+
+export const STAND_RETAIL = sidewalkService(STAND, 'Sunset Snacks', p(232, -92.94), p(232, -91.57),
+  [p(227.75, -90.04), p(230.40, -90.76)], false);
+export const TRUCK_RETAIL = sidewalkService(FOOD_TRUCK, 'Boulevard Food Truck', p(246, -95.25), p(246, -93.91),
+  [p(255.08, -92.50), p(251.6, -93.2), p(247.45, -93.5)], true);
+export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL, CAFE_RETAIL, STAND_RETAIL, TRUCK_RETAIL];

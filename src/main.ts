@@ -14,7 +14,8 @@ import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
 import type { WorkshopAction } from './ui/workshop.ts';
 import type { Paint } from './gameplay/workshop.ts';
-import { ISLAND_RETAIL } from './gameplay/island-retail.ts';
+import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
+import { overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
 import type { RetailSite } from './gameplay/retail.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
@@ -194,6 +195,8 @@ async function start(): Promise<void> {
   }
   const doorInspection = ISLAND_INTERIOR_DOORS.find(room => inspectionStart === 'door-' + room.id);
   if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
+  const fixtureInspection = query.get('retail') === '1' ? ROADSIDE_FIXTURES.find(f => f.id === inspectionStart) : undefined;
+  if (fixtureInspection) playerSpawn = { x: fixtureInspection.anchor.x, y: ISLAND_SPAWN.y, z: fixtureInspection.anchor.z + 3 };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -237,7 +240,8 @@ async function start(): Promise<void> {
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
-    ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: 'IN' as const })) : []),
+    ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: room.id === CAFE_RETAIL.id ? 'C' as const : 'IN' as const })) : []),
+    ...(retailEnabled ? ROADSIDE_FIXTURES.map(fixture => ({ ...fixture.anchor, label: 'F' as const })) : []),
   ];
   const inspection = query.get('inspect') === '1';
   const saveEnabled = economyEnabled && profileMode !== '1' && (!inspection || query.get('save') === '1');
@@ -431,7 +435,7 @@ async function start(): Promise<void> {
 
     const residentHalf = { x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS };
     const retailCast = retailEnabled ? createRetailCast(scene) : null;
-    let activeShop: RetailSite | undefined;
+    let activeShops: readonly RetailSite[] = [];
     const residents = residentsEnabled ? createResidents(scene.addResident,{
       ...(reactionInspection ? { fixture: reactionInspection } : {}),
       body(point) {
@@ -626,7 +630,12 @@ async function start(): Promise<void> {
         const plants = flightEnabled
           ? plannedPlants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2))
           : plannedPlants;
-        const trunks = plants?.flatMap(getPlantTrunks) ?? [];
+        const fixtures = retailEnabled ? ROADSIDE_FIXTURES.filter(f => {
+          const { min, max } = tile.bounds;
+          return f.anchor.x >= min.x && f.anchor.x < max.x && f.anchor.z >= min.z && f.anchor.z < max.z;
+        }) : [];
+        const retailPlants = retailEnabled ? plants?.filter(p => !ROADSIDE_FIXTURES.some(f => overlapsRetail(p.clearance, f.bounds))) : plants;
+        const trunks = retailPlants?.flatMap(getPlantTrunks) ?? [];
         return {
           activate() {
             const activationSpan = performanceTrace?.span();
@@ -634,14 +643,26 @@ async function start(): Promise<void> {
             const body = data.collider ? physics.createStaticTriangleMesh(data.collider, false, trunks) : null;
             let vehicleBarrier: ReturnType<typeof physics.createStaticTriangleMesh> | null = null;
             let visual: ReturnType<typeof scene.addIslandTile>;
+            const retailBodies: ReturnType<typeof physics.createCuboid>[] = [];
+            const retailArt: { dispose(): void }[] = [];
+            const releaseRetail = () => {
+              try { for (const handle of retailArt) handle.dispose(); }
+              finally { for (const fixtureBody of retailBodies) physics.removeBody(fixtureBody); }
+            };
             try {
+              for (const fixture of fixtures) {
+                for (const box of [...fixture.boxes, ...(fixture.collision ? [fixture.collision] : [])])
+                  if (box.solid) retailBodies.push(physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents }));
+                retailArt.push(scene.addFixtureBoxes(fixture.boxes));
+                if (fixture.truck) retailArt.push(scene.addVehicle(fixture.truck.placement, fixture.truck.size));
+              }
               if (data.vehicleBarrier) { vehicleBarrier = physics.createStaticTriangleMesh(data.vehicleBarrier, true); shorelineBarrierCount++; }
               for (const { id, shape } of data.parkedColliders ?? []) {
                 if (garage?.suppresses(id)) continue;
                 parkedHullShapes.set(id, shape);
                 restoreParkedHull(id);
               }
-              visual = scene.addIslandTile(tile.id, data, plants, [
+              visual = scene.addIslandTile(tile.id, data, retailPlants, [
                 ...(scenery?.inTile(tile.bounds) ?? []),
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
@@ -656,6 +677,7 @@ async function start(): Promise<void> {
                 }
               }
             } catch (error: unknown) {
+              releaseRetail();
               for (const { id } of carSites) { removeParkedHull(id); parkedHullShapes.delete(id); }
               if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
               if (body) physics.removeBody(body);
@@ -684,7 +706,7 @@ async function start(): Promise<void> {
               try {
                 if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
                 if (body) { physics.removeBody(body); treeColliderCount -= trunks.length; }
-              } finally { visual.dispose(); }
+              } finally { try { releaseRetail(); } finally { visual.dispose(); } }
               if (unloadSpan) performanceTrace?.event('chunk-unload', tile.id, unloadSpan);
             } };
           },
@@ -1315,7 +1337,7 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
-      if (retailCast) progress.retail.advance(activeShop?.id, PHYSICS_STEP_SECONDS);
+      for (const shop of activeShops) progress.retail.advance(shop.id, PHYSICS_STEP_SECONDS);
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();
@@ -1631,7 +1653,7 @@ async function start(): Promise<void> {
         traffic: traffic?.snapshot() ?? null,
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
-        ...(retailCast ? { retail: { id: activeShop?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
+        ...(retailCast ? { retail: { id: activeShops[0]?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
@@ -1794,15 +1816,12 @@ async function start(): Promise<void> {
       if (weatherEnabled) scene.updateWeather(weather, pose.position, progress.outdoorSeconds);
       if (retailCast) {
         const distance = (shop: RetailSite) => Math.hypot(shop.anchor.x - pose.position.x, shop.anchor.z - pose.position.z);
-        if (!activeShop || distance(activeShop) > 31) {
-          let nearest = 26;
-          activeShop = undefined;
-          for (const shop of ISLAND_RETAIL) {
-            const metres = distance(shop);
-            if (metres < nearest) { nearest = metres; activeShop = shop; }
-          }
-        }
-        const actors = activeShop ? sampleRetail(activeShop, progress.retail.seconds(activeShop.id), 'exterior') : [];
+        // A pair of adjacent vendors should both look open. Keep the budget
+        // small and retain a shop briefly at the edge to avoid actor churn.
+        activeShops = ISLAND_RETAIL.map(shop => ({ shop, metres: distance(shop), retained: activeShops.includes(shop) }))
+          .filter(({ metres, retained }) => metres <= (retained ? 31 : 26))
+          .sort((a, b) => a.metres - b.metres).slice(0, 2).map(({ shop }) => shop);
+        const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior'));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
       scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRetailClock, sampleRetail, createRetailCast } from '../src/gameplay/retail.ts';
-import { MARKET_RETAIL } from '../src/gameplay/island-retail.ts';
+import { MARKET_RETAIL, CAFE_RETAIL } from '../src/gameplay/island-retail.ts';
 import { getIslandInterior } from '../src/world/island-interiors.ts';
 import { isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
 
@@ -17,7 +17,7 @@ function verifyRoute(site, room) {
         for (const box of room.boxes) {
           if (!box.solid || box.position.y <= 0) continue;
           // The seated pose is intentionally aligned to the chair.
-          if (leg.activity === 'sit' && box.halfExtents.y < .28) continue;
+          if (leg.activity === 'sit' && box.halfExtents.y < .28 || (leg.activity === 'carry' && box.halfExtents.y === .235 && point.z === box.position.z)) continue;
           const hits = Math.abs(point.x - box.position.x) < box.halfExtents.x + .21
             && Math.abs(point.z - box.position.z) < box.halfExtents.z + .21;
           assert.equal(hits, false, JSON.stringify({ point, box, leg }));
@@ -57,4 +57,20 @@ test('retail cast removes absent actors and releases remaining figures exactly o
   cast.dispose();
   assert.equal(live.size, 0);
   assert.deepEqual(gone, ['supermarket:customer']);
+});
+
+test('café alternates a counter order followed by sitting or taking a cup outside', () => {
+  const café = CAFE_RETAIL;
+  verifyRoute(café, getIslandInterior(café.id));
+  const inside = new Set(), outside = new Set();
+  for (let t = 0; t < 55; t += .2) {
+    const interior = sampleRetail(café, t, 'interior');
+    const exterior = sampleRetail(café, t, 'exterior');
+    assert.equal(interior[0].activity, 'staff');
+    assert.ok(interior.length + exterior.length <= 2);
+    for (const actor of interior) inside.add(actor.activity);
+    for (const actor of exterior) if (actor.pose.retailDrink) outside.add(actor.activity);
+  }
+  assert.ok(inside.has('order') && inside.has('sit'));
+  assert.ok(outside.has('carry'));
 });

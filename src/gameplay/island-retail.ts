@@ -22,4 +22,28 @@ export const MARKET_RETAIL: RetailSite = {
   staff: { zone: inside, point: p(2.77, 3.48), yaw: -.75 }, routes: [marketRoute],
 };
 
-export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL];
+const cafe = getIslandInterior('north-front-5')!;
+const cafeFront = p(cafe.entrance.x, cafe.entrance.z - 3.25);
+const cafeDoor = p(-.65, 3.47), order = p(1.48, -1), seat = p(-3.10, 1.80);
+const cafeArrive = [
+  ...walk(outside, 'approach', [cafeFront, cafe.entrance]),
+  ...walk(inside, 'approach', [cafeDoor, p(-.65, .25), order]),
+  hold(inside, 'order', order, 2.8, Math.PI),
+];
+const cafeLeave = walk(outside, 'leave', [cafe.entrance, cafeFront]);
+const withSeat = [
+  ...cafeArrive,
+  ...walk(inside, 'carry', [order, p(-1.45, .70), p(-1.94, 1.8), seat]),
+  hold(inside, 'sit', seat, 6, Math.PI),
+  ...walk(inside, 'carry', [seat, p(-1.94, 1.8), cafeDoor]),
+  ...cafeLeave,
+];
+const takeaway = [...cafeArrive, ...walk(inside, 'carry', [order, p(-.65, .25), cafeDoor]),
+  ...walk(outside, 'carry', [cafe.entrance, cafeFront])];
+
+export const CAFE_RETAIL: RetailSite = {
+  id: cafe.id, name: cafe.name, anchor: cafe.entrance,
+  staff: { zone: inside, point: p(1.48, -2.72), yaw: 0 }, routes: [withSeat, takeaway],
+};
+
+export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL, CAFE_RETAIL];

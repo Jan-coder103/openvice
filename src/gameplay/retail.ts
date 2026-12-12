@@ -3,7 +3,7 @@ import type { ResidentPose } from '../pedestrians/index.ts';
 import type { MainScene } from '../rendering/index.ts';
 
 export type RetailZone = 'exterior' | 'interior';
-export type RetailActivity = 'approach' | 'browse' | 'order' | 'sit' | 'leave' | 'staff';
+export type RetailActivity = 'approach' | 'browse' | 'order' | 'carry' | 'sit' | 'leave' | 'staff';
 export type RetailLeg = Readonly<{
   zone: RetailZone; from: Point; to: Point; seconds: number; activity: RetailActivity; yaw?: number;
 }>;
@@ -45,6 +45,7 @@ export function sampleRetail(site: RetailSite, seconds: number, zone: RetailZone
       result.push({ id: site.id + ':customer', activity: leg.activity,
         pose: { x: leg.from.x + dx * t, z: leg.from.z + dz * t, seconds,
           yaw: leg.yaw ?? Math.atan2(dx, dz), motion: moving ? 'walk' : 'idle',
+          ...(leg.activity === 'carry' || leg.activity === 'sit' ? { retailDrink: true } : {}),
           ...(leg.activity === 'sit' ? { shopPose: 'sit' as const } : leg.activity === 'order' ? { shopPose: 'order' as const } : {}) } });
     }
     break;

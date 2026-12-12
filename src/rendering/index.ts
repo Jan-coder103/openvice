@@ -1,7 +1,7 @@
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
-import type { PerformanceTrace } from '../profiling/trace.ts';
+import type { PerformanceTrace, RenderCounters } from '../profiling/trace.ts';
 import { createRainLayer } from './rain.ts';
 import type { WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
@@ -169,7 +169,7 @@ export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
-  getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number };
+  getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
@@ -221,6 +221,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
+    readonly originalStaticBatches?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
@@ -291,7 +292,7 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -647,8 +648,10 @@ export async function createMainScene(
       combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
         ? {position:playerPose.position,yaw:gait.yaw,slot:gait.weapon} : undefined);
       const shadowStart = trace && shadows && renderer.shadowMap.enabled ? performance.now() : undefined;
-      if (shadows && renderer.shadowMap.enabled) shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
-      else if (sample) {
+      if (shadows && renderer.shadowMap.enabled) {
+        const refresh = shadows.fit(groundViewBounds(), sample?.direction, cycleMilliseconds);
+        if (trace && refresh) trace.shadowRefresh(refresh);
+      } else if (sample) {
         sun.target.position.set(0, 0, 0);
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }
@@ -677,7 +680,10 @@ export async function createMainScene(
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
       gpuTimingAvailable: gpuTiming.available,
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
-        cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100) }),
+        cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
+        counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures, attributes: renderer.info.memory.attributes,
+          uniformBuffers: renderer.info.memory.uniformBuffers, gpuBytes: renderer.info.memory.total } }),
       updateWeather(sample, focus, seconds) {
         if (disposed) return;
         finishes?.setWetness(sample.asphaltWetness);

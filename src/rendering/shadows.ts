@@ -1,5 +1,6 @@
 import type { DirectionalLight, Node, NodeMaterial } from 'three/webgpu';
 import { attribute, float, Fn, nodeObject, positionWorld, shadow, vec3 } from 'three/tsl';
+import type { ShadowRefreshRequest } from '../profiling/trace.ts';
 import { planShadowWindow, SHADOW_PLAN, SUN_ATTRIBUTE, SUN_DIRECT, SUN_FILL, WATER_GRADE } from './shadow-plan.ts';
 import type { GroundBounds, SunVector } from './shadow-plan.ts';
 
@@ -67,14 +68,16 @@ export function createSunShadow(sun: DirectionalLight, direction: SunVector, ena
     /** Unlit receivers lift their lookup instead of offsetting along a missing normal. */
     receive(material: NodeMaterial): void { material.receivedShadowPositionNode = lifted; },
     /** The timed path retains a padded window and bounds refresh latency for moving casters. */
-    fit(view: GroundBounds, activeDirection = direction, milliseconds = 0): void {
+    fit(view: GroundBounds, activeDirection = direction, milliseconds = 0): ShadowRefreshRequest | undefined {
       const wasFitted = fitted;
       if (timed && (!fitted || !inside(view, fitted))) {
         fitted = { min: { x: view.min.x - 2, z: view.min.z - 2 },
           max: { x: view.max.x + 2, z: view.max.z + 2 } };
       }
       const changed = !timed || fitted !== wasFitted || activeDirection !== previousDirection;
+      let request: ShadowRefreshRequest | undefined;
       if (timed && (dirty || changed || milliseconds - lastRefresh >= 32)) {
+        request = dirty || changed ? 'invalidated-or-refit' : 'interval-only';
         // Direction, newly resident geometry and window changes get a fresh map immediately.
         // Moving/animated casters can wait at most one 32 ms interval plus frame scheduling.
         sun.shadow.needsUpdate = true;
@@ -82,7 +85,7 @@ export function createSunShadow(sun: DirectionalLight, direction: SunVector, ena
         dirty = false;
         refreshes++;
       }
-      if (!changed) return;
+      if (!changed) return request;
       previousDirection = activeDirection;
       current = planShadowWindow(fitted ?? view, activeDirection);
       const { target } = current;
@@ -99,6 +102,7 @@ export function createSunShadow(sun: DirectionalLight, direction: SunVector, ena
       camera.near = current.near;
       camera.far = current.far;
       camera.updateProjectionMatrix();
+      return request;
     },
     snapshot: (): ShadowSnapshot => ({ enabled: enabled(), mapWidth: SHADOW_PLAN.mapWidth,
       mapHeight: SHADOW_PLAN.mapHeight, ...(timed ? { refreshes } : {}), texelWidth: current?.texelWidth ?? 0, texelHeight: current?.texelHeight ?? 0,

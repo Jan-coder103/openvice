@@ -139,7 +139,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/camera.ts | Smooths heading and orbit |
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
-| src/rendering/scenery.ts | Streams shared scenery meshes |
+| src/rendering/scenery.ts | Batches streamed static scenery |
 | src/rendering/rain.ts | Renders bounded camera streaks |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
@@ -263,6 +263,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/render-timing.test.mjs | Verifies scoped render timing |
 | tests/browser/debug-zoom.spec.mjs | Verifies playable zoom calibration |
 | tests/browser/debug-chunks.spec.mjs | Verifies read-only chunk controls |
+| tests/browser/scenery-batches.spec.mjs | Compares matched scenery rendering |
 | tests/browser/performance-trace.spec.mjs | Verifies live performance recording |
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |

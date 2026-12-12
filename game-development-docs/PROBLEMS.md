@@ -1,6 +1,12 @@
 # Open problems
 
+D-111 follow-up (issue #43): the latest fixed-High owner capture re-established rendering cost on slow intervals without a recurring fixed-step cap or material rebuild. The static batch experiment reduces submission calls locally, but does not establish a frame-interval gain, explain the earlier sustained block or satisfy F056. Batch-union culling can submit instances that would be individually outside the frustum; compare per-pass draws, triangles and intervals with identical hardware/settings using `?scenery-batches=original` as the reference.
+
 D-108 follow-up: the owner’s Firefox WebGL 2 capture shows several long CPU-side Three.js node builds, including outside shadow submission. Stutters also occurred without shadows; the two moving routes were not matched, and a stationary capture had slow intervals without chunk or model loading events. The Firefox stacks do not identify the concrete meshes, and not every spike was a node build. Inspect material-build events from a future ordinary recording before choosing prewarming, cache retention or other performance changes. F056 remains open.
+
+D-112 follow-up: the tile query fixture isolates CPU metadata work, not total game time. No owner-laptop FPS gain is established. The new shadow refresh breakdown cannot prove that the rendered depth map was unchanged; caster and animation evidence is still required before skipping any refresh. F056 remains open.
+
+D-113 follow-up: the physics adapter reduces repeated pose and snapshot work without reducing the simulation budget. Controlled Chromium timings are CPU-side evidence, not proof of extra delivered FPS or an explanation for the laptop's hitches. F056 remains open.
 
 D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
 

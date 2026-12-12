@@ -1,5 +1,5 @@
 import type { ParkingModel } from './parking.ts';
-import { DISTRICT_BUILDINGS, DOCK, sampleIsland, surfaceAt, isVegetationFootprintClear } from './island.ts';
+import { DISTRICT_BUILDINGS, DOCK, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import type { Bounds } from './island.ts';
 import type { BuildingPlot } from './district.ts';
@@ -23,6 +23,7 @@ export interface SceneryPlacement {
   readonly trim?: Trim;
   readonly replaces?: true;
   readonly optional?: true;
+  readonly staticBatch?: string;
 }
 type Triple = SceneryPlacement['position'];
 const bounds = (x1: number, x2: number, z1: number, z2: number): Bounds => ({
@@ -81,6 +82,34 @@ function dock(): SceneryPlacement[] {
 const prop = (id: string, model: SceneryModel, position: Triple, radius: number, yaw = 0): SceneryPlacement =>
   ({ id, model, position, yaw, scale: [1,1,1], bounds: around(position[0], position[2], radius) });
 
+// Favor the largest group that actually shares a tile. The key partitions
+// rendering only: every intersecting tile still references its placements.
+function groupStaticScenery(placements: readonly SceneryPlacement[]): SceneryPlacement[] {
+  const size = ISLAND_TILE_SIZE;
+  const candidates = new Map<string, SceneryPlacement[]>();
+  for (const p of placements) {
+    if ((!p.replaces && p.trim !== 'deck') || p.optional) continue;
+    const { min, max } = p.bounds;
+    for (let x = Math.floor(min.x / size); x < Math.ceil(max.x / size); x++) {
+      for (let z = Math.floor(min.z / size); z < Math.ceil(max.z / size); z++) {
+        const key = `${p.model}:${p.trim ?? 'full'}@${x},${z}`;
+        const group = candidates.get(key);
+        if (group) group.push(p);
+        else candidates.set(key, [p]);
+      }
+    }
+  }
+  const assigned = new Map<string, string>();
+  for (const [key, members] of [...candidates].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'en'))) {
+    const free = members.filter(p => !assigned.has(p.id));
+    if (free.length > 1) for (const p of free) assigned.set(p.id, key);
+  }
+  return placements.map(p => {
+    const staticBatch = assigned.get(p.id);
+    return staticBatch ? { ...p, staticBatch } : p;
+  });
+}
+
 /** A small authored visual pass; not a new physics or level-generation layer. */
 export function createSceneryPlan(seed: string) {
   const planting = createVegetationPlanner(seed);
@@ -107,7 +136,7 @@ export function createSceneryPlan(seed: string) {
       break;
     }
   }
-  const placements = [...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props];
+  const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props]);
   // Every overlapped cell references the same placement. It survives a seam
   // as long as any one of those cells is still resident.
   const changes = new Set(placements.filter(p => p.replaces).map(p => p.id));

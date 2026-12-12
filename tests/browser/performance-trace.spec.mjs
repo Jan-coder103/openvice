@@ -60,6 +60,10 @@ test('F3 records real frame intervals and subsystem CPU times while the menu is 
   for (const name of ['simulation', 'light-update', 'streaming', 'render-submission', 'main-pass-submission', 'scene-matrices', 'actor-animation'])
     expect(report.frames.some(frame => frame.cpuMs[name] >= 0)).toBe(true);
   expect(report.frames.some(frame => frame.triangles > 0 && frame.drawCalls > 0)).toBe(true);
+  expect(report.frames.every(frame => Number.isInteger(frame.fixedSteps) && frame.stepBacklogMs >= 0)).toBe(true);
+  expect(report.simulation.totalFixedSteps).toBeGreaterThan(0);
+  expect(report.frames.some(frame => frame.renderCounters.programs > 0
+    && frame.renderCounterDeltas !== null && frame.otherSubmissionMs >= 0)).toBe(true);
   expect(report.frames.every(frame => frame.gpuMs === null && frame.cpuMs['shadow-pass-submission'] === undefined)).toBe(true);
   await expect(panel.getByRole('list', { name: 'Slowest frame intervals' })).toContainText('ms at');
 });
@@ -115,7 +119,10 @@ test('main-world view stays unchanged with recording enabled; High measures real
   await page.keyboard.press('F3');
   const withoutTrace = await canvas.screenshot();
   expect(withTrace.equals(withoutTrace)).toBe(true);
-  expect(report.frames.some(f => f.cpuMs['shadow-pass-submission'] >= 0)).toBe(true);
+  const { framesWithShadowPass, invalidatedOrRefit, intervalOnly, noTimedRequest } = report.shadowRefreshes;
+  expect(framesWithShadowPass).toBe(report.frames.filter(f => f.cpuMs['shadow-pass-submission'] >= 0).length);
+  expect(framesWithShadowPass).toBe(invalidatedOrRefit + intervalOnly + noTimedRequest);
+  expect(intervalOnly).toBeGreaterThan(0);
   expect(report.frames.some(f => f.cpuMs['main-pass-submission'] >= 0)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -28,9 +28,10 @@ test('recording hooks restore originals even if render throws', () => {
     createRenderPipeline() { return this.createProgram('nested'); },
   });
   const oldInspector = {};
-  const renderer = { inspector: oldInspector, backend, debug: { onNodeBuilderCreated: null } };
+  const renderer = { inspector: oldInspector, backend, info: { render: { drawCalls: 0 } }, debug: { onNodeBuilderCreated: null } };
   const crash = new Error('test render failure');
-  const trace = { cpuElapsed: kind => calls.push(kind), cpu: kind => calls.push(kind) };
+  const trace = { cpuElapsed: kind => calls.push(kind), cpu: kind => calls.push(kind),
+    pipelineCall: () => calls.push('pipeline-call') };
   assert.throws(() => measureRender(renderer, world, trace, true, () => {
     renderer.inspector.beginRender('main', world, {}, null);
     world.updateMatrixWorld(true);
@@ -41,7 +42,7 @@ test('recording hooks restore originals even if render throws', () => {
   assert.equal(Object.hasOwn(world, 'updateMatrixWorld'), false);
   assert.equal(Object.hasOwn(backend, 'createProgram'), false);
   assert.equal(Object.hasOwn(backend, 'createRenderPipeline'), false);
-  assert.deepEqual(calls, ['matrix', 'scene-matrices', 'shader-pipeline-submit']);
+  assert.deepEqual(calls, ['matrix', 'scene-matrices', 'pipeline-call', 'shader-pipeline-submit']);
 });
 
 function browserQueries({ supported = true } = {}) {
@@ -111,11 +112,11 @@ test('WebGL timer drops disjoint, unavailable and stopped samples and preserves 
 });
 
 test('material hook preserves the previous callback, times actual builds and restores builder methods', () => {
-  const calls = [], events = [];
+  const calls = [], events = [], passDraws = [];
   const previous = function (builder, ro) { calls.push([this, builder, ro]); };
-  const renderer = { backend: {}, inspector: {}, debug: { onNodeBuilderCreated: previous } };
+  const renderer = { backend: {}, inspector: {}, info: { render: { drawCalls: 5 } }, debug: { onNodeBuilderCreated: previous } };
   const world = { updateMatrixWorld() {} };
-  const trace = { cpuElapsed() {}, span: () => ({ start: performance.now(), generation: 1 }),
+  const trace = { cpuElapsed() {}, passDrawCalls: (pass, draws) => passDraws.push([pass, draws]), span: () => ({ start: performance.now(), generation: 1 }),
     materialBuild: (span, end, build) => events.push({ ...build, duration: end - span.start }) };
   const object = { id: 2, type: 'Mesh', name: 'deck', userData: { traceAssetId: 'pier', traceSubjectId: 'pier:1' } };
   const ro = { object, initialCacheKey: 123 };
@@ -131,12 +132,16 @@ test('material hook preserves the previous callback, times actual builds and res
     assert.equal(events.length, 0);
     builder.material = material;
     assert.equal(builder.build(), builder);
+    renderer.info.render.drawCalls += 3;
     renderer.inspector.beginRender('shadow', { name: 'Shadow Map [ sun ]' }, {}, { texture: { name: 'ShadowMap' } });
     renderer.debug.onNodeBuilderCreated(failingBuilder, ro);
     assert.throws(() => failingBuilder.build(), error => error === failure);
+    renderer.info.render.drawCalls += 11;
     renderer.inspector.finishRender();
+    renderer.info.render.drawCalls += 7;
     renderer.inspector.finishRender();
   });
+  assert.deepEqual(passDraws, [['shadow', 11], ['main', 10]]);
   assert.equal(renderer.debug.onNodeBuilderCreated, previous);
   assert.equal(Object.hasOwn(builder, 'build'), false);
   assert.deepEqual(events.map(({ duration, ...build }) => {

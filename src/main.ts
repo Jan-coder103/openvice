@@ -48,7 +48,7 @@ import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPT
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion } from './pedestrians/index';
-import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS } from './core/index';
+import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
@@ -372,6 +372,7 @@ async function start(): Promise<void> {
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
+      originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
@@ -597,8 +598,11 @@ async function start(): Promise<void> {
       }
       return result;
     };
-    const combined = (...sets: ReturnType<typeof tilesIn>[]) =>
-      [...new Map(sets.flat().map(tile => [tile.id, tile])).values()];
+    const combined = (...sets: ReturnType<typeof tilesIn>[]) => {
+      const tiles = new Map<string, ReturnType<typeof world.getTile>>();
+      for (const set of sets) for (const tile of set) tiles.set(tile.id, tile);
+      return [...tiles.values()];
+    };
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
@@ -851,7 +855,7 @@ async function start(): Promise<void> {
       try { physics.removeBody(car.body); } finally { owned.art.dispose(); }
     }
     function leaveTaxiWhenStopped(): void {
-      const now = physics.getSnapshot().steps;
+      const now = physics.getStepCount();
       if (now < nextTaxiExitCheck) return;
       const choices = traffic?.taxiDropoff();
       if (!choices) return;
@@ -988,7 +992,7 @@ async function start(): Promise<void> {
         driven.set(site.id,car);
         residentParking.set(site.id,site);
         parked.set(site.id,carOwner);
-        adopted.set(site.id,{art:transferred.visual,unlockStep:physics.getSnapshot().steps+Math.ceil(DRIVER_PULL_SECONDS/PHYSICS_STEP_SECONDS)});
+        adopted.set(site.id,{art:transferred.visual,unlockStep:physics.getStepCount()+Math.ceil(DRIVER_PULL_SECONDS/PHYSICS_STEP_SECONDS)});
         physics.setDrivingVelocity(car.body,motor);
         driver.start();
         mounted={site,vehicle:carOwner,pose:mountedPose(car)};
@@ -1083,7 +1087,7 @@ async function start(): Promise<void> {
       if (mounted) {
         const { site, vehicle } = mounted;
         const car = driven.get(site.id);
-        if (!car || physics.getSnapshot().steps < (adopted.get(site.id)?.unlockStep ?? 0)) return;
+        if (!car || physics.getStepCount() < (adopted.get(site.id)?.unlockStep ?? 0)) return;
         const { vx, vz, yawRate } = physics.getDrivingVelocity(car.body);
         if (Math.hypot(vx, vz) > .85 || Math.abs(yawRate) > .35) return;
         const pose = mountedPose(car);
@@ -1262,7 +1266,7 @@ async function start(): Promise<void> {
       else if (player.getSnapshot().locomotion === 'swimming') y = pose.position.y - .1;
       return { x: pose.position.x, y, z: pose.position.z, yaw: mode ? yawOf(pose) : playerYaw };
     };
-    function animationTime(alpha = 0) { return Math.max(0, physics.getSnapshot().steps - 1 + alpha) * PHYSICS_STEP_SECONDS; }
+    function animationTime(alpha = 0) { return Math.max(0, physics.getStepCount() - 1 + alpha) * PHYSICS_STEP_SECONDS; }
     function observeSeatChange(action: () => void): void {
       const old = seatMode();
       const previousVehicle = mounted?.site.definition.id;
@@ -1272,7 +1276,7 @@ async function start(): Promise<void> {
       const kind = mode ?? old;
       if (mode !== old && kind) {
         touch?.reset();
-        const step = physics.getSnapshot().steps;
+        const step = physics.getStepCount();
         doorCloseAtStep = 0;
         engineStartAtStep = 0;
         if (mode === 'road' && old === null) {
@@ -1324,7 +1328,7 @@ async function start(): Promise<void> {
       } else if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
-        const locked = physics.getSnapshot().steps < (adopted.get(car.site.id)?.unlockStep ?? 0);
+        const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
         const throttle = locked ? 0 : Number(actions.moveUp);
         const brake = locked ? 1 : Number(actions.moveDown);
@@ -1357,7 +1361,7 @@ async function start(): Promise<void> {
       const physicsStart = performanceTrace?.active() ? performance.now() : undefined;
       physics.step();
       if (physicsStart !== undefined) performanceTrace?.cpu('physics', physicsStart);
-      const stepped = physics.getSnapshot().steps;
+      const stepped = physics.getStepCount();
       if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
         audio.play('carDoorClosing', .4);
         doorCloseAtStep = 0;
@@ -1769,7 +1773,7 @@ async function start(): Promise<void> {
           yaw: carPose ? yawOf(carPose) : site.pose.yaw,
           size: site.definition.size.map(n => n * site.scale) as [number, number, number],
           damage: parked.get(site.id)!.getDamage() };
-      }), Math.max(0, physics.getSnapshot().steps - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
+      }), Math.max(0, physics.getStepCount() - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       const seconds = animationTime(timing.alpha);
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
@@ -1837,7 +1841,7 @@ async function start(): Promise<void> {
       }
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
       wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
-      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getSnapshot().steps*PHYSICS_STEP_SECONDS,
+      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
       let plan = relevance(bounds);
@@ -1874,6 +1878,8 @@ async function start(): Promise<void> {
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
+        visibleTrace?.fixedSteps(timing.steps, timing.backlogSeconds * 1000,
+          timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
         const streamingStart = visibleTrace ? performance.now() : undefined;
         if (profiler?.isRecording()) {
@@ -1888,9 +1894,9 @@ async function start(): Promise<void> {
         profiler?.endFrame();
         if (visibleTrace) {
           const counts = scene.getRenderCounts();
-          const { triangles, drawCalls, ...settings } = counts;
+          const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
-          visibleTrace.endFrame(triangles, drawCalls, quality.getTier());
+          visibleTrace.endFrame(triangles, drawCalls, quality.getTier(), counters);
           if (!visibleTrace.active()) performancePanel?.update();
         }
         if (debugActive) debug.update(time, () => {

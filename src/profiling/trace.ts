@@ -6,11 +6,43 @@ export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 
 export type EventKind = 'chunk-mesh' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
 type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number };
+/** Renderer-tracked live resource counts, sampled at the end of a captured frame. */
+export type RenderCounters = {
+  programs: number; geometries: number; textures: number; attributes: number;
+  uniformBuffers: number; gpuBytes: number;
+};
 type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
+  passDrawCalls?: Partial<Record<'main' | 'shadow', number>>;
+  /** Fixed simulation steps executed for this frame; null when not sampled. */
+  fixedSteps: number | null;
+  /** Simulation debt left in the accumulator after this frame, in milliseconds. */
+  stepBacklogMs: number | null;
+  /** True when the per-frame step cap stopped catch-up with debt remaining. */
+  stepCapHit: boolean;
+  /** First-use program/pipeline calls and material builds counted in this frame. */
+  pipelineCalls: number; materialBuilds: number;
+  /** Why the game requested a timed shadow refresh, not whether the map changed. */
+  shadowRefreshRequest: ShadowRefreshRequest | null;
+  /**
+   * Render submission not attributed to the main pass, shadow pass or world
+   * matrix traversal (output/auxiliary passes and renderer setup). Derived
+   * at frame end; null when render submission was not sampled.
+   */
+  otherSubmissionMs: number | null;
+  /** Live renderer resource counts at frame end; null when not sampled. */
+  renderCounters: RenderCounters | null;
+  /**
+   * Change in live resource counts since the previous sampled frame end.
+   * Includes resources created by streaming between renders, so a positive
+   * delta marks new uploads becoming live around this frame, not binding
+   * time. Null for the first sampled frame and after a recording gap.
+   */
+  renderCounterDeltas: RenderCounters | null;
 };
+export type ShadowRefreshRequest = 'invalidated-or-refit' | 'interval-only';
 export type MaterialPass = 'main' | 'shadow' | 'other';
 export type MaterialBuild = {
   pass: MaterialPass; cacheKey: number; objectId: number; objectType: string; assetId: string | null;
@@ -36,6 +68,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
   let frames: TraceFrame[] = [], events: TraceEvent[] = [], current: TraceFrame | undefined;
   const builtObjects = new Map<number, Set<number>>();
   let previousCallback: number | undefined, waiting = false;
+  let previousCounters: RenderCounters | null = null;
   let settings: { cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number } | null = null;
   function cpuElapsed(kind: CpuKind, elapsed: number) {
     if (current && safe(elapsed)) current.cpuMs[kind] = ms((current.cpuMs[kind] ?? 0) + elapsed);
@@ -57,12 +90,12 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       generation++;
       builtObjects.clear();
       frames = []; events = []; dropped = 0; settings = null; started = now(); finished = started;
-      current = undefined; previousCallback = undefined; waiting = false;
+      current = undefined; previousCallback = undefined; waiting = false; previousCounters = null;
       recording = true;
     },
     stop,
     captureSettings(value: NonNullable<typeof settings>) { settings ??= value; },
-    gap() { previousCallback = undefined; waiting = false; },
+    gap() { previousCallback = undefined; waiting = false; previousCounters = null; },
     span(): Span | undefined { return recording ? { start: now(), generation } : undefined; },
     event(kind: EventKind, id: string, span?: Span) {
       if (!recording || (span && span.generation !== generation)) return;
@@ -72,6 +105,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     materialBuild(span: Span, end: number, build: MaterialBuild) {
       if (!current || span.generation !== generation || !safe(end - span.start)) return;
+      current.materialBuilds++;
       if (events.length === TRACE_LIMITS.events) { dropped++; return; }
       const objects = builtObjects.get(build.cacheKey);
       const occurrence = !objects ? 'first-in-capture' : objects.has(build.objectId) ? 'same-object' : 'different-object';
@@ -89,15 +123,52 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       if (at - started >= TRACE_LIMITS.milliseconds || frames.length >= TRACE_LIMITS.frames) { stop(); return; }
       previousCallback = time;
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
-        collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality };
+        collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
+        fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
+        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null };
       frames.push(current);
     },
-    endFrame(triangles: number, drawCalls: number, quality?: string) {
+    /** Record the fixed-step clock outcome for the current frame. */
+    fixedSteps(steps: number, backlogMs: number, capHit: boolean) {
+      if (!current || !Number.isFinite(steps) || steps < 0 || !safe(backlogMs)) return;
+      current.fixedSteps = Math.floor(steps);
+      current.stepBacklogMs = ms(backlogMs);
+      current.stepCapHit = capHit;
+    },
+    /** Count one outermost first-use program/pipeline call in the current frame. */
+    pipelineCall() { if (current) current.pipelineCalls++; },
+    shadowRefresh(request: ShadowRefreshRequest) { if (current) current.shadowRefreshRequest = request; },
+    endFrame(triangles: number, drawCalls: number, quality?: string, counters?: RenderCounters) {
       if (current) {
         current.triangles = triangles; current.drawCalls = drawCalls;
         if (quality) current.quality = quality;
+        const cpu = current.cpuMs;
+        if (cpu['render-submission'] !== undefined) {
+          current.otherSubmissionMs = ms(Math.max(0, cpu['render-submission']
+            - (cpu['main-pass-submission'] ?? 0) - (cpu['shadow-pass-submission'] ?? 0)
+            - (cpu['scene-matrices'] ?? 0)));
+        }
+        if (counters) {
+          current.renderCounters = counters;
+          if (previousCounters) {
+            current.renderCounterDeltas = {
+              programs: counters.programs - previousCounters.programs,
+              geometries: counters.geometries - previousCounters.geometries,
+              textures: counters.textures - previousCounters.textures,
+              attributes: counters.attributes - previousCounters.attributes,
+              uniformBuffers: counters.uniformBuffers - previousCounters.uniformBuffers,
+              gpuBytes: counters.gpuBytes - previousCounters.gpuBytes,
+            };
+          }
+          previousCounters = counters;
+        }
       }
       current = undefined;
+    },
+    passDrawCalls(pass: 'main' | 'shadow', count: number) {
+      if (!current || !safe(count)) return;
+      const draws = current.passDrawCalls ??= {};
+      draws[pass] = (draws[pass] ?? 0) + count;
     },
     cpuElapsed,
     cpu(kind: CpuKind, start: number) {
@@ -117,8 +188,23 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     report() {
       const intervals = frames.flatMap(frame => frame.nextFrameMs === null ? [] : [frame.nextFrameMs]);
+      const stepped = frames.filter(frame => frame.fixedSteps !== null);
+      const shadowFrames = frames.filter(frame => frame.cpuMs['shadow-pass-submission'] !== undefined);
       return { schema: 1, backend, initialRenderSettings: settings, recording, elapsedMs: ms((recording ? now() : finished) - started), budgetsMs: [1000 / 60, 1000 / 30],
         intervalsMs: frameSummary(intervals), droppedEvents: dropped,
+        simulation: {
+          sampledFrames: stepped.length,
+          totalFixedSteps: stepped.reduce((sum, frame) => sum + (frame.fixedSteps ?? 0), 0),
+          maxFixedStepsPerFrame: stepped.reduce((max, frame) => Math.max(max, frame.fixedSteps ?? 0), 0),
+          stepCapHitFrames: stepped.filter(frame => frame.stepCapHit).length,
+          maxStepBacklogMs: stepped.reduce((max, frame) => Math.max(max, frame.stepBacklogMs ?? 0), 0),
+        },
+        shadowRefreshes: {
+          framesWithShadowPass: shadowFrames.length,
+          invalidatedOrRefit: shadowFrames.filter(frame => frame.shadowRefreshRequest === 'invalidated-or-refit').length,
+          intervalOnly: shadowFrames.filter(frame => frame.shadowRefreshRequest === 'interval-only').length,
+          noTimedRequest: shadowFrames.filter(frame => frame.shadowRefreshRequest === null).length,
+        },
         gpuTiming: { status: frames.some(frame => frame.gpuMs !== null) ? 'sampled' : gpuAvailable ? 'no-valid-samples' : 'unavailable',
           scope: backend === 'webgl2'
             ? 'Sparse WebGL 2 whole-render elapsed queries (renderMs), including nested passes. Not CPU time.'
@@ -130,7 +216,12 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'Actor animation covers player pose and rendered resident/wildlife batches. Shader pipeline submission measures first-use WebGL program/pipeline calls, not exact driver compilation.',
           'Material builds time synchronous Three.js CPU node construction, not GPU work or driver compilation; they overlap render submission.',
           'Material cache keys and live object IDs are local to the capture. A repeated key does not prove cache eviction.',
+          'fixedSteps counts simulation steps executed for the frame; stepBacklogMs is accumulator debt left afterwards and stepCapHit marks frames where the step cap stopped catch-up. A late first frame followed by high fixedSteps indicates catch-up amplification, not its cause.',
+          'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
+          'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
+          'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
           'Missing timings are not measured zero.',
+          'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };
     },

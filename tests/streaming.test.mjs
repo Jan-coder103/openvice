@@ -181,3 +181,18 @@ test('missing collision retains physics time debt; streamed seams preserve walki
     assert.ok(streamer.isReady(tiles));
   } finally { await streamer.dispose(); player.dispose(); physics.dispose(); context.dispose(); }
 });
+
+test('protected work still takes priority and rejected relevance leaves residency unchanged', async () => {
+  const f = fixture();
+  try {
+    const a = f.tile(0), b = f.tile(1);
+    f.streamer.update(relevant([a, b], [a, b], [b]));
+    f.streamer.update(relevant([a, b], [a, b], [b]));
+    assert.ok(f.streamer.isReady([b]));
+    assert.equal(f.streamer.isReady([a]), false);
+    const before = f.streamer.getSnapshot();
+    // Even a forged object that maps to a warm cache entry cannot change relevance.
+    assert.throws(() => f.streamer.update(relevant([a], [{ ...b, worldRevision: 2 }], [a])), /Foreign/);
+    assert.deepEqual(f.streamer.getSnapshot(), before);
+  } finally { await f.dispose(); }
+});

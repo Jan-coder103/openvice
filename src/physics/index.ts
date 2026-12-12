@@ -48,6 +48,7 @@ export interface PhysicsSimulation {
   getDrivingImpact(body: PhysicsBody): { readonly speed: number; readonly bodies: readonly PhysicsBody[] };
   setDrivingActive(body: PhysicsBody, active: boolean): void;
   step(): void;
+  getStepCount(): number;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getWalkerRoadImpact(body: PhysicsBody): number;
   traceSight(from: PhysicsPose['position'], to: PhysicsPose['position'], ignore: readonly PhysicsBody[]): PhysicsPose['position'] | null;
@@ -62,7 +63,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new Error('Invalid physics timestep.');
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
-  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; character?: boolean; driving?: boolean;
+  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; permanentlyFixed?: boolean; character?: boolean; driving?: boolean;
     resident?: { radius: number; halfHeight: number; prone: boolean };
     beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
   const events = new RAPIER.EventQueue(true);
@@ -154,7 +155,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         const half = options.halfExtents;
         world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
         const id = Object.freeze({ id: ++nextId });
-        entries.set(id, { body, previous: readPose(body) });
+        entries.set(id, { body, previous: readPose(body), permanentlyFixed: options.kind === 'fixed' });
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
@@ -194,7 +195,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
           world.createCollider(RAPIER.ColliderDesc.cylinder(halfHeight, radius).setTranslation(x, y, z), body);
         }
         const id = Object.freeze({ id: ++nextId });
-        entries.set(id, { body, previous: readPose(body) });
+        entries.set(id, { body, previous: readPose(body), permanentlyFixed: true });
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
@@ -372,6 +373,9 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     step() {
       assertActive();
       for (const entry of entries.values()) {
+        // Terrain and fixed cuboids never change pose. Parkable chassis and
+        // impact props can change type, so retain their interpolation history.
+        if (entry.permanentlyFixed) continue;
         entry.previous = readPose(entry.body);
         if (entry.driving) entry.beforeVelocity = entry.body.linvel();
       }
@@ -432,6 +436,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         y: blend(previous.position.y, current.position.y), z: blend(previous.position.z, current.position.z) },
       rotation: { x: rotation.x / norm, y: rotation.y / norm, z: rotation.z / norm, w: rotation.w / norm } };
     },
+    getStepCount: () => steps,
     getSnapshot: () => ({ bodies: disposed ? 0 : world.bodies.len(), colliders: disposed ? 0 : world.colliders.len(), characters: disposed ? 0 : [...entries.values()].filter(entry => entry.character).length, steps, disposed }),
     dispose() {
       if (disposed) return;

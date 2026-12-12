@@ -1,4 +1,25 @@
 import { publicAssetUrl } from '../assets/public-url.ts';
+import {
+  createEngineState, engineProfileFor, resetEngineState, stepEngine, trafficEngineRpm,
+} from './engine-model.ts';
+import type { EngineInput, EngineState } from './engine-model.ts';
+import { createEngineVoice } from './engine-voice.ts';
+import type { EngineAudioContext, EngineGain, EngineVoice } from './engine-voice.ts';
+
+export type { EngineInput } from './engine-model.ts';
+
+/** One nearby traffic car that may receive a simplified engine voice. */
+export interface TrafficEngineSource {
+  readonly id: string;
+  readonly vehicleId: string;
+  /** Distance to the listener in metres. */
+  readonly distance: number;
+  /** Absolute speed in m/s. */
+  readonly speed: number;
+}
+
+const MAX_TRAFFIC_ENGINE_VOICES = 3;
+const TRAFFIC_ENGINE_RANGE = 45;
 
 /** Runtime cues for the owner-reviewed audio catalog. Paths mirror public/audio/manifest.json. */
 export const AUDIO_CLIPS = {
@@ -34,6 +55,8 @@ interface LoopVoice {
 export interface AudioSnapshot {
   readonly activeOneShots: number;
   readonly activeLoops: number;
+  /** Live procedural engine voices (player plus simplified traffic). */
+  readonly engineVoices: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -45,6 +68,16 @@ export interface AudioSession {
   play(clip: AudioClip, gain?: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
+  /** Start (or switch) the player's procedural engine voice; idles until stopped. */
+  startPlayerEngine(vehicleId: string): void;
+  /** Advance the player gearbox; synth parameters update at a throttled rate. */
+  updatePlayerEngine(input: EngineInput, dt: number): void;
+  stopPlayerEngine(): void;
+  /**
+   * Offer nearby traffic cars for simplified engine voices. At most three
+   * nearest cars within range sound at once; call at roughly 10 Hz.
+   */
+  updateTrafficEngines(sources: readonly TrafficEngineSource[]): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -62,6 +95,8 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 export function createAudioSession(options: {
   readonly createVoice?: (url: string) => AudioVoice;
   readonly inputTarget?: AudioInputTarget;
+  /** Injectable WebAudio factory for tests; defaults to the browser context. */
+  readonly createEngineContext?: () => EngineAudioContext | null;
 } = {}): AudioSession {
   const createVoice = options.createVoice ?? (_url => {
     const voice = new Audio();
@@ -76,6 +111,102 @@ export function createAudioSession(options: {
   let unlocked = false;
   let paused = false;
   let disposed = false;
+
+  // F076 procedural engine voices, owned by this session like the clips.
+  let engineContext: EngineAudioContext | null = null;
+  let engineMaster: EngineGain | null = null;
+  let engineFailed = false;
+  const engineNoise: { buffer: unknown } = { buffer: null };
+  let playerVehicleId: string | null = null;
+  let playerVoice: EngineVoice | null = null;
+  let playerEngine: EngineState | null = null;
+  let playerSynthAccumulator = 0;
+  let trafficSources: readonly TrafficEngineSource[] = [];
+  const trafficVoices = new Map<string, EngineVoice>();
+
+  function applyEngineMaster(): void {
+    if (!engineContext || !engineMaster) return;
+    const level = muted || paused || !unlocked ? 0 : volume;
+    engineMaster.gain.setTargetAtTime(level, engineContext.currentTime, .03);
+  }
+
+  function ensureEngineGraph(): boolean {
+    if (disposed || !unlocked || engineFailed) return false;
+    if (engineContext && engineMaster) return true;
+    try {
+      const factory = options.createEngineContext ?? (() => {
+        const scope = globalThis as {
+          AudioContext?: new () => EngineAudioContext;
+          webkitAudioContext?: new () => EngineAudioContext;
+        };
+        const Context = scope.AudioContext ?? scope.webkitAudioContext;
+        return Context ? new Context() : null;
+      });
+      engineContext = factory();
+      if (!engineContext) { engineFailed = true; return false; }
+      engineMaster = engineContext.createGain();
+      engineMaster.gain.value = 0;
+      engineMaster.connect(engineContext.destination);
+      applyEngineMaster();
+      return true;
+    } catch {
+      engineContext = null;
+      engineMaster = null;
+      engineFailed = true;
+      return false;
+    }
+  }
+
+  function syncPlayerVoice(): void {
+    if (!playerVehicleId) {
+      playerVoice?.stop();
+      playerVoice = null;
+      return;
+    }
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+    const profile = engineProfileFor(playerVehicleId);
+    if (playerVoice && playerVoice.profile.id !== profile.id) {
+      playerVoice.stop();
+      playerVoice = null;
+    }
+    if (!playerVoice) {
+      playerVoice = createEngineVoice(engineContext, engineMaster, profile, { noise: engineNoise });
+      playerVoice.update(profile.idleRpm, 0, 1);
+    }
+  }
+
+  function syncTrafficVoices(): void {
+    const wanted = new Map<string, TrafficEngineSource>();
+    if (unlocked && !disposed) {
+      const nearest = trafficSources
+        .filter(source => Number.isFinite(source.distance) && source.distance <= TRAFFIC_ENGINE_RANGE)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, MAX_TRAFFIC_ENGINE_VOICES);
+      for (const source of nearest) wanted.set(source.id, source);
+    }
+    for (const [id, voice] of trafficVoices) {
+      const source = wanted.get(id);
+      if (!source || voice.profile.id !== engineProfileFor(source.vehicleId).id) {
+        voice.stop();
+        trafficVoices.delete(id);
+      }
+    }
+    if (!wanted.size) return;
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+    for (const source of wanted.values()) {
+      const profile = engineProfileFor(source.vehicleId);
+      let voice = trafficVoices.get(source.id);
+      if (!voice) {
+        voice = createEngineVoice(engineContext, engineMaster, profile,
+          { simple: true, noise: engineNoise });
+        trafficVoices.set(source.id, voice);
+      }
+      const distanceGain = Math.pow(clamp(1 - source.distance / TRAFFIC_ENGINE_RANGE), 1.5);
+      const speedGain = .45 + .55 * clamp(Math.abs(source.speed) / 18);
+      voice.update(trafficEngineRpm(profile, source.speed), clamp(Math.abs(source.speed) / 24),
+        .55 * distanceGain * speedGain);
+    }
+  }
 
   const cleanups = new Map<AudioVoice, () => void>();
 
@@ -141,10 +272,15 @@ export function createAudioSession(options: {
     unlock() {
       if (disposed) return;
       unlocked = true;
+      engineFailed = false;
       if (!muted) for (const loop of loops.values()) {
         loop.failed = false;
         ensureLoop(loop);
       }
+      syncPlayerVoice();
+      syncTrafficVoices();
+      applyEngineMaster();
+      if (!paused) void engineContext?.resume?.().catch(() => undefined);
     },
     play(clip, gain = 1) {
       if (oneShots.size >= MAX_ONE_SHOTS) return;
@@ -172,32 +308,73 @@ export function createAudioSession(options: {
       loops.set(key, next);
       ensureLoop(next);
     },
+    startPlayerEngine(vehicleId) {
+      if (disposed) return;
+      const profile = engineProfileFor(vehicleId);
+      if (playerVehicleId !== vehicleId || !playerEngine) {
+        playerVehicleId = vehicleId;
+        if (playerEngine) resetEngineState(playerEngine, profile);
+        else playerEngine = createEngineState(profile);
+        playerSynthAccumulator = 0;
+      }
+      syncPlayerVoice();
+    },
+    updatePlayerEngine(input, dt) {
+      if (disposed || !playerVehicleId || !playerEngine) return;
+      stepEngine(playerEngine, input, dt);
+      if (playerEngine.pop) playerVoice?.pop(.45 + .55 * playerEngine.load);
+      playerSynthAccumulator += Math.max(0, Math.min(dt, .1));
+      if (playerSynthAccumulator >= 1 / 30) {
+        playerSynthAccumulator = 0;
+        if (!playerVoice) syncPlayerVoice();
+        playerVoice?.update(playerEngine.rpm, playerEngine.load, 1);
+      }
+    },
+    stopPlayerEngine() {
+      playerVehicleId = null;
+      playerEngine = null;
+      syncPlayerVoice();
+    },
+    updateTrafficEngines(sources) {
+      if (disposed) return;
+      trafficSources = sources;
+      syncTrafficVoices();
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
+      applyEngineMaster();
     },
     isMuted: () => muted,
     setPaused(next) {
       if (disposed || next === paused) return;
       paused = next;
+      applyEngineMaster();
       if (next) {
         for (const voice of cleanups.keys()) voice.pause();
+        void engineContext?.suspend?.().catch(() => undefined);
       } else {
         for (const voice of cleanups.keys()) {
           try { void voice.play().catch(() => release(voice, true)); }
           catch { release(voice, true); }
         }
         for (const loop of loops.values()) ensureLoop(loop);
+        syncPlayerVoice();
+        syncTrafficVoices();
+        applyEngineMaster();
+        if (unlocked) void engineContext?.resume?.().catch(() => undefined);
       }
     },
     setVolume(next) {
       if (!Number.isFinite(next)) return;
       volume = clamp(next);
       updateVoiceVolumes();
+      applyEngineMaster();
     },
     getVolume: () => volume,
     snapshot: () => ({ activeOneShots: oneShots.size,
       activeLoops: [...loops.values()].filter(loop => loop.voice !== null).length,
+      engineVoices: (playerVoice ? 1 : 0) + trafficVoices.size,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -209,6 +386,17 @@ export function createAudioSession(options: {
       for (const voice of [...cleanups.keys()]) release(voice);
       loops.clear();
       oneShots.clear();
+      playerVoice?.stop();
+      playerVoice = null;
+      playerVehicleId = null;
+      playerEngine = null;
+      for (const voice of trafficVoices.values()) voice.stop();
+      trafficVoices.clear();
+      trafficSources = [];
+      engineMaster?.disconnect();
+      engineMaster = null;
+      void engineContext?.close?.().catch(() => undefined);
+      engineContext = null;
     },
   };
   return session;

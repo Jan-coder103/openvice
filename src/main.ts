@@ -1251,7 +1251,8 @@ async function start(): Promise<void> {
     let audio: AudioSession | null = null;
     let audioControls: ReturnType<typeof createAudioControls> | null = null;
     let doorCloseAtStep = 0, engineStartAtStep = 0;
-    let collisionSoundCooldown = 0, ambienceRefresh = 0;
+    let collisionSoundCooldown = 0, ambienceRefresh = 0, trafficEngineRefresh = 0;
+    const engineInput = { speed: 0, throttle: 0, brake: 0 };
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
@@ -1280,8 +1281,9 @@ async function start(): Promise<void> {
             doorCloseAtStep = step + 27;
           }
           if (mounted) engineStartAtStep = step + 43;
-        } else if (mode === null && old === 'road' && previousVehicle !== 'sport-bike') {
-          audio?.play('carDoorOpening', .45);
+        } else if (mode === null && old === 'road') {
+          audio?.stopPlayerEngine();
+          if (previousVehicle !== 'sport-bike') audio?.play('carDoorOpening', .45);
         }
         combatInput?.clear();
         if (!mode) {
@@ -1324,13 +1326,25 @@ async function start(): Promise<void> {
         const actual = physics.getDrivingVelocity(car.body);
         const locked = physics.getSnapshot().steps < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
+        const throttle = locked ? 0 : Number(actions.moveUp);
+        const brake = locked ? 1 : Number(actions.moveDown);
         const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
-          throttle: locked ? 0 : Number(actions.moveUp), brake: locked ? 1 : Number(actions.moveDown),
+          throttle, brake,
           steer: locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position), weather.asphaltWetness), car.tuning,
         mounted!.vehicle.getDamage().accelerationScale);
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
+        if (audio) {
+          if (mounted!.vehicle.getDamage().disabled) audio.stopPlayerEngine();
+          else {
+            const yaw = yawOf(pose);
+            engineInput.speed = actual.vx * Math.sin(yaw) + actual.vz * Math.cos(yaw);
+            engineInput.throttle = throttle;
+            engineInput.brake = brake;
+            audio.updatePlayerEngine(engineInput, PHYSICS_STEP_SECONDS);
+          }
+        }
       } else if (aboard && boat) {
         boat.motor = stepBoating({ ...boat.motor, ...physics.getDrivingVelocity(boat.body), yaw: yawOf(boatPose()) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
@@ -1349,7 +1363,11 @@ async function start(): Promise<void> {
         doorCloseAtStep = 0;
       }
       if (audio && engineStartAtStep > 0 && stepped >= engineStartAtStep) {
-        if (mounted && seatMode() === 'road') audio.play('engineStartup', .42);
+        if (mounted && seatMode() === 'road') {
+          audio.play('engineStartup', .42);
+          // F076: the procedural engine idles on after the startup clip.
+          audio.startPlayerEngine(mounted.site.definition.id);
+        }
         engineStartAtStep = 0;
       }
       if(police&&car){
@@ -1506,6 +1524,16 @@ async function start(): Promise<void> {
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
         audio.setLoop('footsteps', walking ? 'footsteps' : null, playerMotion === 'run' ? .68 : .52);
+        // F076: simplified traffic engine voices, refreshed at 10 Hz.
+        trafficEngineRefresh -= PHYSICS_STEP_SECONDS;
+        if (trafficEngineRefresh <= 0) {
+          trafficEngineRefresh = .1;
+          const listener = getPlayerPose().position;
+          audio.updateTrafficEngines((traffic?.engineSources() ?? []).map(source => ({
+            id: source.id, vehicleId: source.vehicleId, speed: source.speed,
+            distance: Math.hypot(source.x - listener.x, source.z - listener.z),
+          })));
+        }
         const response = police?.snapshot();
         audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);
         ambienceRefresh -= PHYSICS_STEP_SECONDS;

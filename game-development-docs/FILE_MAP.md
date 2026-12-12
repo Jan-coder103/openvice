@@ -76,6 +76,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/interiors.spec.mjs | Exercises real building doors |
 | tests/browser/delivery.spec.mjs | Plays through harbor delivery |
 | src/audio/index.ts | Owns streamed game audio |
+| src/audio/engine-model.ts | Models virtual gearbox rpm |
+| src/audio/engine-voice.ts | Synthesizes procedural engine voices |
+| tests/engine-audio.test.mjs | Tests gearbox engine audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |
 | src/police/wanted.ts | Tracks wanted level timing |

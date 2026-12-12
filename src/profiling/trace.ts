@@ -15,6 +15,7 @@ type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
+  passDrawCalls?: Partial<Record<'main' | 'shadow', number>>;
   /** Fixed simulation steps executed for this frame; null when not sampled. */
   fixedSteps: number | null;
   /** Simulation debt left in the accumulator after this frame, in milliseconds. */
@@ -160,6 +161,11 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       }
       current = undefined;
     },
+    passDrawCalls(pass: 'main' | 'shadow', count: number) {
+      if (!current || !safe(count)) return;
+      const draws = current.passDrawCalls ??= {};
+      draws[pass] = (draws[pass] ?? 0) + count;
+    },
     cpuElapsed,
     cpu(kind: CpuKind, start: number) {
       if (current) cpuElapsed(kind, Math.max(0, now() - start));
@@ -202,6 +208,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'fixedSteps counts simulation steps executed for the frame; stepBacklogMs is accumulator debt left afterwards and stepCapHit marks frames where the step cap stopped catch-up. A late first frame followed by high fixedSteps indicates catch-up amplification, not its cause.',
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
+          'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
           'Missing timings are not measured zero.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };

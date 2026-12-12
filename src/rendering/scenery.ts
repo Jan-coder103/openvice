@@ -1,7 +1,7 @@
 import type { ModelTracer } from '../profiling/trace.ts';
 import { paintVehicleGeometry } from './vehicle-paint.ts';
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
-import type { BufferGeometry, Material, Mesh, Object3D } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
+import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
 import type { createSurfaceFinishes } from './surface-texture';
@@ -74,10 +74,13 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined) {
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number };
-  type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
+  type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; batch?: Batch; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
+  type Batch = { key: string; members: Set<Entry>; parts: readonly Part[]; meshes: InstancedMesh[] };
+  const batches = new Map<string, Batch>(), dirtyBatches = new Set<Batch>();
+  const staticTransform = new Object3D();
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
     new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(0, pose.yaw, pose.lean ?? 0, 'YXZ')),
     new Vector3(1, 1, 1));
@@ -95,8 +98,46 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       mesh.matrixWorldNeedsUpdate = true;
     }
   }
+  function clearBatch(batch: Batch): void {
+    for (const mesh of batch.meshes) { mesh.removeFromParent(); mesh.dispose(); }
+    batch.meshes = [];
+  }
+  function flushBatches(): void {
+    for (const batch of dirtyBatches) {
+      clearBatch(batch);
+      if (!batch.members.size) { batches.delete(batch.key); continue; }
+      const members = [...batch.members];
+      for (const part of batch.parts) {
+        const mesh = new InstancedMesh(part.geometry, part.material, members.length);
+        for (const [i, { placement }] of members.entries()) {
+          staticTransform.position.set(...placement.position);
+          staticTransform.rotation.set(0, placement.yaw, 0, 'YXZ');
+          staticTransform.scale.set(...placement.scale);
+          staticTransform.updateMatrix();
+          mesh.setMatrixAt(i, staticTransform.matrix);
+        }
+        mesh.userData.traceAssetId = members[0]!.placement.model;
+        mesh.userData.traceSubjectId = `static-batch:${batch.key}`;
+        mesh.computeBoundingSphere();
+        mesh.castShadow = mesh.receiveShadow = true;
+        parent.add(mesh);
+        batch.meshes.push(mesh);
+      }
+    }
+    dirtyBatches.clear();
+  }
   function attach(entry: Entry, parts: readonly Part[]): void {
     const { placement } = entry;
+    const key = batchStatic && placement.staticBatch;
+    if (key && !placement.optional && parts.every(p => !p.spin && !p.material.transparent && (!('transmission' in p.material) || p.material.transmission === 0))) {
+      const batch = batches.get(key) ?? { key, members: new Set<Entry>(), parts, meshes: [] };
+      batches.set(key, batch);
+      batch.members.add(entry);
+      entry.batch = batch;
+      dirtyBatches.add(batch);
+      fallbacks.get(placement.id)?.forEach(fallback => { fallback.visible = false; });
+      return;
+    }
     const instance = new Group();
     instance.visible = !entry.hidden && (!placement.optional || optionalVisible);
     entry.original = parts;
@@ -126,6 +167,13 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     fallbacks.get(placement.id)?.forEach(fallback => { fallback.visible = false; });
   }
   function detach(entry: Entry): void {
+    if (entry.batch) {
+      entry.batch.members.delete(entry);
+      dirtyBatches.add(entry.batch);
+      delete entry.batch;
+      fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = true; });
+      return;
+    }
     const instance = entry.instance;
     if (!instance) return;
     instance.removeFromParent();
@@ -180,10 +228,12 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         if (!parts.length) throw new Error('No usable scenery parts.');
         result.parts = parts;
         for (const entry of entries.values()) if (entry.placement.model === model) attach(entry, parts);
+        flushBatches();
         result.state = 'ready';
         if (install) report?.event('building-install', model, install);
       } catch {
         for (const entry of entries.values()) if (entry.placement.model === model) detach(entry);
+        flushBatches();
         if (result.parts) { release(result.parts); delete result.parts; }
         result.state = 'unavailable';
       }
@@ -198,7 +248,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         const siblings = fallbacks.get(id) ?? new Set<Mesh>();
         siblings.add(piece);
         fallbacks.set(id, siblings);
-        piece.visible = !entries.get(id)?.instance;
+        const entry = entries.get(id);
+        piece.visible = !entry?.instance && !entry?.batch;
       }
       for (const placement of placements) {
         let entry = entries.get(placement.id);
@@ -214,6 +265,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
             report?.event('building-install', placement.model, install);
         }
       }
+      flushBatches();
       let removed = false;
       return { dispose() {
         if (removed) return;
@@ -229,6 +281,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
           detach(entry);
           entries.delete(id);
         }
+        flushBatches();
       } };
     },
     moveVehicle(id: string, transform: Transform): void {
@@ -290,7 +343,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     },
     snapshot(): ScenerySnapshot {
       return { models: Object.fromEntries([...assets].map(([id, asset]) => [id, asset.state])),
-        placed: [...entries].filter(([, entry]) => entry.instance?.visible).map(([id]) => id).sort(),
+        placed: [...entries].filter(([, entry]) => (entry.batch || entry.instance?.visible)).map(([id]) => id).sort(),
         fallbackPieces: [...fallbacks.values()].reduce((sum, pieces) =>
           sum + [...pieces].filter(piece => piece.visible).length, 0) };
     },
@@ -298,6 +351,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       if (abort.signal.aborted) return;
       abort.abort();
       for (const entry of entries.values()) detach(entry);
+      flushBatches();
       entries.clear();
       fallbacks.clear();
       for (const { parts } of assets.values()) if (parts) release(parts);

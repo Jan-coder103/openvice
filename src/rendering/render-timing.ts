@@ -44,7 +44,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   const backend = renderer.backend as unknown as Partial<PipelineBackend>;
   const restorations: (() => void)[] = [];
   const passes = createPassAccounting(trace.cpuElapsed);
-  const passStack: MaterialPass[] = [];
+  const passStack: { pass: MaterialPass; drawStart: number; nestedDraws: number }[] = [];
   const previousBuilder = renderer.debug.onNodeBuilderCreated;
   // The pinned runtime exposes these fields, but its declarations omit them.
   type RuntimeBuilder = { material: Material; objectSpecific: boolean; build(): unknown };
@@ -55,10 +55,19 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
     override beginRender(_uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
       const kind = passStack.length === 0 && scene === world ? 'main-pass-submission'
         : target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ') ? 'shadow-pass-submission' : null;
-      passStack.push(kind === 'main-pass-submission' ? 'main' : kind === 'shadow-pass-submission' ? 'shadow' : 'other');
+      passStack.push({ pass: kind === 'main-pass-submission' ? 'main' : kind === 'shadow-pass-submission' ? 'shadow' : 'other',
+        drawStart: renderer.info.render.drawCalls, nestedDraws: 0 });
       passes.begin(kind);
     }
-    override finishRender() { passes.end(); passStack.pop(); }
+    override finishRender() {
+      passes.end();
+      const completed = passStack.pop();
+      if (!completed) return;
+      const inclusive = renderer.info.render.drawCalls - completed.drawStart;
+      const parent = passStack.at(-1);
+      if (parent) parent.nestedDraws += inclusive;
+      if (completed.pass !== 'other') trace.passDrawCalls(completed.pass, inclusive - completed.nestedDraws);
+    }
   }
   const updateMatrices = world.updateMatrixWorld;
   const createProgram = backend.createProgram;
@@ -90,7 +99,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
         } finally {
           const end = performance.now();
           trace.materialBuild(span, end, {
-            pass: passStack.at(-1) ?? 'other', cacheKey: initialCacheKey, objectId: object.id, objectType: object.type,
+            pass: passStack.at(-1)?.pass ?? 'other', cacheKey: initialCacheKey, objectId: object.id, objectType: object.type,
             assetId: label(object.userData.traceAssetId), subjectId: label(object.userData.traceSubjectId),
             objectName: label(object.name), materialId: material.id, materialType: material.type,
             materialName: label(material.name), materialVersion: material.version,

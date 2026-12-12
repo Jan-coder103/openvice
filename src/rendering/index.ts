@@ -221,6 +221,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
+    readonly originalStaticBatches?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
@@ -291,7 +292,7 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();

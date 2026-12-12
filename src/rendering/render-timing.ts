@@ -68,6 +68,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
       try { return run(); } finally { pipelineDepth--; }
     }
     const start = performance.now();
+    trace.pipelineCall();
     try { return run(); } finally { pipelineDepth--; trace.cpu('shader-pipeline-submit', start); }
   };
   try {

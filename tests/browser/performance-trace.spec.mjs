@@ -60,6 +60,10 @@ test('F3 records real frame intervals and subsystem CPU times while the menu is 
   for (const name of ['simulation', 'light-update', 'streaming', 'render-submission', 'main-pass-submission', 'scene-matrices', 'actor-animation'])
     expect(report.frames.some(frame => frame.cpuMs[name] >= 0)).toBe(true);
   expect(report.frames.some(frame => frame.triangles > 0 && frame.drawCalls > 0)).toBe(true);
+  expect(report.frames.every(frame => Number.isInteger(frame.fixedSteps) && frame.stepBacklogMs >= 0)).toBe(true);
+  expect(report.simulation.totalFixedSteps).toBeGreaterThan(0);
+  expect(report.frames.some(frame => frame.renderCounters.programs > 0
+    && frame.renderCounterDeltas !== null && frame.otherSubmissionMs >= 0)).toBe(true);
   expect(report.frames.every(frame => frame.gpuMs === null && frame.cpuMs['shadow-pass-submission'] === undefined)).toBe(true);
   await expect(panel.getByRole('list', { name: 'Slowest frame intervals' })).toContainText('ms at');
 });

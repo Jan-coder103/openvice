@@ -30,7 +30,8 @@ test('recording hooks restore originals even if render throws', () => {
   const oldInspector = {};
   const renderer = { inspector: oldInspector, backend, debug: { onNodeBuilderCreated: null } };
   const crash = new Error('test render failure');
-  const trace = { cpuElapsed: kind => calls.push(kind), cpu: kind => calls.push(kind) };
+  const trace = { cpuElapsed: kind => calls.push(kind), cpu: kind => calls.push(kind),
+    pipelineCall: () => calls.push('pipeline-call') };
   assert.throws(() => measureRender(renderer, world, trace, true, () => {
     renderer.inspector.beginRender('main', world, {}, null);
     world.updateMatrixWorld(true);
@@ -41,7 +42,7 @@ test('recording hooks restore originals even if render throws', () => {
   assert.equal(Object.hasOwn(world, 'updateMatrixWorld'), false);
   assert.equal(Object.hasOwn(backend, 'createProgram'), false);
   assert.equal(Object.hasOwn(backend, 'createRenderPipeline'), false);
-  assert.deepEqual(calls, ['matrix', 'scene-matrices', 'shader-pipeline-submit']);
+  assert.deepEqual(calls, ['matrix', 'scene-matrices', 'pipeline-call', 'shader-pipeline-submit']);
 });
 
 function browserQueries({ supported = true } = {}) {

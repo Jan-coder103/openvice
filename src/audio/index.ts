@@ -5,11 +5,14 @@ import {
 import type { EngineInput, EngineState } from './engine-model.ts';
 import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
+import { createBlockedHonkTracker, playHonk } from './honk.ts';
+import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
 import type { EngineAudioContext, EngineGain, EngineVoice } from './engine-voice.ts';
 
 export type { EngineInput } from './engine-model.ts';
 export type { FootstepInput, FootstepMotion, FootstepSurface } from './footsteps.ts';
+export type { HonkCandidate } from './honk.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -62,6 +65,8 @@ export interface AudioSnapshot {
   readonly engineVoices: number;
   /** Procedural footstep contacts triggered since session creation. */
   readonly footsteps: number;
+  /** Blocked-traffic honks played since session creation. */
+  readonly horns: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -85,6 +90,11 @@ export interface AudioSession {
    * nearest cars within range sound at once; call at roughly 10 Hz.
    */
   updateTrafficEngines(sources: readonly TrafficEngineSource[]): void;
+  /**
+   * Advance blocked-traffic horn timers. A car blocked by the player honks
+   * after 3 s, then every 4 s until free; call from the fixed step.
+   */
+  updateBlockedHorns(candidates: readonly HonkCandidate[], dt: number): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -135,6 +145,8 @@ export function createAudioSession(options: {
   const footstepTracker = createFootstepPhaseTracker();
   let footstepSynth: FootstepSynth | null = null;
   let footstepCount = 0;
+  const honkTracker = createBlockedHonkTracker();
+  let hornCount = 0;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -375,6 +387,19 @@ export function createAudioSession(options: {
       trafficSources = sources;
       syncTrafficVoices();
     },
+    updateBlockedHorns(candidates, dt) {
+      if (disposed) return;
+      if (!unlocked || muted || paused) {
+        // Timers restart after mute/pause instead of firing a stale honk.
+        honkTracker.reset();
+        return;
+      }
+      const event = honkTracker.update(dt, candidates);
+      if (!event) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      playHonk(engineContext, engineMaster, event);
+      hornCount += 1;
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -411,6 +436,7 @@ export function createAudioSession(options: {
       activeLoops: [...loops.values()].filter(loop => loop.voice !== null).length,
       engineVoices: (playerVoice ? 1 : 0) + trafficVoices.size,
       footsteps: footstepCount,
+      horns: hornCount,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -432,6 +458,7 @@ export function createAudioSession(options: {
       footstepSynth?.stop();
       footstepSynth = null;
       footstepTracker.reset();
+      honkTracker.reset();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

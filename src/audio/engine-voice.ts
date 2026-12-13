@@ -7,6 +7,9 @@
  * player voice now buries detuned/inharmonic partials under intake/exhaust
  * noise, formant resonances, mild waveshaping and cycle jitter. Traffic
  * voices keep one oscillator plus a smaller noise layer to stay cheap.
+ * Owner listening round 2: the remaining unpleasant top end is rolled off
+ * (lower cutoff, quieter high partials and air noise) and the sub/crank
+ * body is lifted with a low shelf instead.
  */
 import { firingFrequencyHz } from './engine-model.ts';
 import type { EngineProfile } from './engine-model.ts';
@@ -43,6 +46,10 @@ export interface EngineFilter extends EngineAudioNode {
   gain: EngineAudioParam;
 }
 
+export interface EnginePanner extends EngineAudioNode {
+  pan: EngineAudioParam;
+}
+
 export interface EngineWaveShaper extends EngineAudioNode {
   curve: Float32Array | null;
   oversample: string;
@@ -64,6 +71,7 @@ export interface EngineAudioContext {
   createGain(): EngineGain;
   createBiquadFilter(): EngineFilter;
   createWaveShaper(): EngineWaveShaper;
+  createStereoPanner?(): EnginePanner;
   createBuffer(channels: number, length: number, sampleRate: number): unknown;
   createBufferSource(): EngineBufferSource;
   resume?(): Promise<void>;
@@ -123,12 +131,12 @@ export function createEngineVoice(
   const formants: EngineFilter[] = [];
   if (!simple) {
     let tail: EngineAudioNode = filter;
-    for (const [frequency, q] of [[430, 1.15], [980, .9]] as const) {
+    for (const [frequency, q] of [[380, 1.15], [720, .9]] as const) {
       const formant = context.createBiquadFilter();
       formant.type = 'peaking';
       formant.frequency.value = frequency * (profile.cylinders === 4 ? 1.12 : 1);
       formant.Q.value = q;
-      formant.gain.value = 3;
+      formant.gain.value = formants.length === 0 ? 3 : 1.5;
       tail.connect(formant);
       formants.push(formant);
       tail = formant;
@@ -137,6 +145,17 @@ export function createEngineVoice(
   } else {
     filter.connect(voiceGain);
   }
+
+  // Sub-bass body: a low shelf under the exhaust formants. It lifts the
+  // crank/sub partials without raising the overall voice level.
+  const lowShelf = context.createBiquadFilter();
+  lowShelf.type = 'lowshelf';
+  lowShelf.frequency.value = 150;
+  lowShelf.gain.value = simple ? 4 : 7;
+  // Re-route the filter/formant tail through the shelf into the voice gain.
+  (formants.at(-1) ?? filter).disconnect();
+  (formants.at(-1) ?? filter).connect(lowShelf);
+  lowShelf.connect(voiceGain);
 
   const driveGain = context.createGain();
   driveGain.gain.value = .8;
@@ -190,9 +209,9 @@ export function createEngineVoice(
   if (!simple) {
     // Crank/sub body, a slightly detuned twin for beating, and an inharmonic
     // partial: together they smear the exact harmonic ladder of a synth note.
-    addPartial('triangle', .5, .46, .34, .11);
-    addPartial('sawtooth', 1.004, .13, .22, .1);
-    addPartial('square', 2.76, .035, .13, .07);
+    addPartial('triangle', .5, .62, .55, .11);
+    addPartial('sawtooth', 1.004, .09, .15, .1);
+    addPartial('square', 2.76, .012, .045, .07);
   }
 
   // Intake/exhaust air is now a first-class layer for every voice, not a
@@ -204,7 +223,7 @@ export function createEngineVoice(
   noiseSource.loop = true;
   const noiseFilter = context.createBiquadFilter();
   noiseFilter.type = 'bandpass';
-  noiseFilter.frequency.value = 620;
+  noiseFilter.frequency.value = 420;
   noiseFilter.Q.value = .55;
   const noiseGain = context.createGain();
   noiseGain.gain.value = 0;
@@ -251,7 +270,7 @@ export function createEngineVoice(
     source.buffer = options.noise?.buffer ?? createNoiseBuffer(context);
     const band = context.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = 750 + strength * 650;
+    band.frequency.value = 420 + strength * 320;
     band.Q.value = 1.1;
     const gain = context.createGain();
     gain.gain.setValueAtTime(0, at);
@@ -272,7 +291,7 @@ export function createEngineVoice(
     thump.frequency.setValueAtTime(95, at);
     thump.frequency.linearRampToValueAtTime(48, at + .12);
     const thumpGain = context.createGain();
-    thumpGain.gain.setValueAtTime(.34 * strength, at);
+    thumpGain.gain.setValueAtTime(.42 * strength, at);
     thumpGain.gain.linearRampToValueAtTime(0, at + .14);
     thump.connect(thumpGain);
     thumpGain.connect(destination);
@@ -296,19 +315,20 @@ export function createEngineVoice(
           partial.idleLevel + (partial.loadLevel - partial.idleLevel) * clampedLoad,
           time, .08);
       }
-      const cutoff = profile.filterMinHz + (profile.filterMaxHz - profile.filterMinHz)
-        * (.12 + .88 * Math.pow(clampedLoad, 1.3));
+      // Round 2: keep the top end rolled off even at full load.
+      const cutoff = (profile.filterMinHz + (profile.filterMaxHz - profile.filterMinHz)
+        * (.12 + .88 * Math.pow(clampedLoad, 1.3))) * .58;
       filter.frequency.setTargetAtTime(cutoff, time, .09);
       formants.forEach((formant, index) => {
-        const base = index === 0 ? 430 : 980;
+        const base = index === 0 ? 380 : 720;
         formant.frequency.setTargetAtTime(
           base * (profile.cylinders === 4 ? 1.12 : 1) * (1 + clampedLoad * .08), time, .12);
-        formant.gain.setTargetAtTime((index === 0 ? 3 : 2) + clampedLoad * 5, time, .12);
+        formant.gain.setTargetAtTime((index === 0 ? 3 : 1) + clampedLoad * (index === 0 ? 4 : 2), time, .12);
       });
       driveGain.gain.setTargetAtTime(.72 + clampedLoad * .65, time, .08);
-      noiseFilter.frequency.setTargetAtTime(clamp(firing * 3.2, 280, 2600), time, .09);
+      noiseFilter.frequency.setTargetAtTime(clamp(firing * 1.9, 200, 1150), time, .09);
       noiseGain.gain.setTargetAtTime(
-        simple ? .025 + .075 * clampedLoad : .04 + .17 * clampedLoad, time, .08);
+        simple ? .018 + .05 * clampedLoad : .03 + .11 * clampedLoad, time, .08);
       pitchJitterDepth?.gain.setTargetAtTime(firing * (.004 + .008 * clampedLoad), time, .1);
       levelJitterDepth?.gain.setTargetAtTime(.006 + .02 * clampedLoad, time, .1);
       const idleLevel = .34;
@@ -343,6 +363,7 @@ export function createEngineVoice(
         noiseGain.disconnect();
         shaper?.disconnect();
         for (const formant of formants) formant.disconnect();
+        lowShelf.disconnect();
         filter.disconnect();
         voiceGain.disconnect();
       };

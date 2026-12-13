@@ -1,0 +1,73 @@
+import type { AssetRegistry } from '../assets/index.ts';
+import { createEditHistory, createIslandDraft, loadIsland } from './map.ts';
+import type { IslandDraft, MapStorage } from './map.ts';
+
+type Options={host:HTMLElement; assets():AssetRegistry; storage():MapStorage|null; inspect:boolean; touch:boolean;
+  forceWebGL:boolean; title(message?:string):void};
+
+export function createMapModes(options:Options) {
+  const history=createEditHistory();
+  let current:'editor'|'play'|null=null, version=0, draft:IslandDraft|undefined;
+  let editor:{dispose():void}|undefined, play:{dispose():Promise<void>}|undefined;
+  const originalChrome = options.host.ownerDocument.querySelectorAll<HTMLElement>('#game-notice, #developer-menu');
+  function mark(active:boolean) {
+    for (const element of originalChrome) element.classList.toggle('map-mode-hidden',active);
+  }
+  function safeStorage(){try{return options.storage();}catch {return null;}}
+  async function close(){
+    version++;current=null;mark(false);
+    editor?.dispose();editor=undefined;
+    const active=play;play=undefined;
+    if(active)await active.dispose();
+  }
+  async function goTitle(){
+    try{await close();options.title();}
+    catch(error){options.title(String(error));}
+  }
+  async function edit(message?:string){
+    const pending=close(), token=version; current='editor';mark(true);
+    try{
+      await pending;
+      const {openMapEditor}=await import('./editor.ts');
+      if(token!==version)return;
+      if(!draft){try{draft=loadIsland(options.storage())??createIslandDraft();}catch {draft=createIslandDraft();message='The saved custom map could not be read. You can import a backup.';}}
+      editor=openMapEditor(options.host,{
+        map:draft,storage:safeStorage(),history,onChange(map){draft=map;},
+        test(map){draft=map;void start(map,true);},exit(){void goTitle();},
+      });
+      if(message){
+        const note=options.host.querySelector('.map-editor__status');
+        if(note)note.textContent=message;
+      }
+    }catch(error){if(token===version){await close();options.title(String(error));}}
+  }
+  async function start(map:IslandDraft,fromEditor:boolean){
+    const pending=close(), token=version;current='play';mark(true);
+    const loading=document.createElement('p');loading.className='custom-map-hud';loading.setAttribute('role','status');
+    loading.textContent='Starting custom map…';options.host.append(loading);
+    try{
+      await pending;
+      const {playCustomIsland}=await import('./play.ts');
+      if(token!==version)return;
+      const session=await playCustomIsland({host:options.host,assets:options.assets(),map,forceWebGL:options.forceWebGL,
+        inspect:options.inspect,touch:options.touch,exit:()=>{if(fromEditor)void edit();else void goTitle();},
+        onError:error=>{if(token===version)void close().then(()=>options.title(String(error)));}});
+      if(token===version)play=session;
+      else await session.dispose();
+    }catch(error){
+      if(token===version){
+        const message=error instanceof Error?error.message:String(error);
+        if(fromEditor)await edit(message);
+        else{await close();options.title(message);}
+      }
+    }finally{loading.remove();}
+  }
+  async function saved(){
+    try{
+      const data=loadIsland(options.storage());
+      if(!data){await edit('No saved custom map. Paint an island and save it here first.');return;}
+      await start(data,false);
+    }catch(error){await edit(error instanceof Error?error.message:'Could not read the custom map.');}
+  }
+  return {edit,saved,active:()=>current!==null,close};
+}

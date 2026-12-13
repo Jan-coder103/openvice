@@ -49,3 +49,7 @@
   text-align: center;
 }
 .pause-menu__title h2 { font-size: clamp(2.2rem, 10vw, 4rem); line-height: 1.15; }
+
+.pause-menu__title button { min-width: 13.5rem; }
+.pause-menu__title button small { display:block; font-size:.72rem; color:#b5d5cd; }
+.pause-menu__title > p { max-width:32rem; margin:.4rem 0 0; color:#ffd0a6; }

@@ -10,6 +10,8 @@ interface PauseMenuOptions {
   onPause(paused: boolean): void;
   onExit(): void;
   onStart(): void;
+  onEditMap?(): void;
+  onCustomMap?(): void;
   onSettings(settings: PauseSettings): void;
   onReset(): void;
   blocked(): boolean;
@@ -79,6 +81,15 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   });
   const settingsButton = button('Settings', () => screenTo('settings'));
   const start = button('Start game', options.onStart);
+  start.title = 'Play the original island';
+  const custom = options.onCustomMap ? button('Play custom map', options.onCustomMap) : null;
+  const editor = options.onEditMap ? button('Map editor', options.onEditMap) : null;
+  const titleNotice = page.createElement('p'); titleNotice.setAttribute('role','status'); titleNotice.hidden = true;
+  if (editor) {
+    const original = page.createElement('small');original.textContent='Original island';
+    original.setAttribute('aria-hidden','true');
+    start.append(original);
+  }
 
   const volumeLabel = page.createElement('label');
   volumeLabel.className = 'pause-menu__volume';
@@ -154,6 +165,9 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);
+  if (custom) titleScreen.append(custom);
+  if (editor) titleScreen.append(editor);
+  titleScreen.append(titleNotice);
   screenTo('pause');
   host.append(modal, titleScreen);
   modal.addEventListener('cancel', cancelNative);
@@ -168,6 +182,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     },
     close,
     showTitle,
+    showTitleNotice(message = '') { titleNotice.textContent=message; titleNotice.hidden=!message; },
     hideTitle() { titleScreen.hidden = true; },
     isOpen: () => modal.open,
     dispose(): void {

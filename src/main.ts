@@ -1,3 +1,4 @@
+import { createMapModes } from './editor/modes.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createPerformancePanel } from './debug/performance.ts';
@@ -341,6 +342,26 @@ async function start(): Promise<void> {
     runtime?.setAudio?.(settings);
     pauseMenu?.sync(settings);
   };
+  const mapModes = menuEnabled ? createMapModes({
+    host,storage,assets:()=>assets,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
+    title(message) {
+      titleShown=true;
+      pauseMenu?.showTitle();
+      pauseMenu?.showTitleNotice(message);
+    },
+  }) : null;
+  async function openMapMode(mode:'editor'|'play') {
+    if(!ready||hidden||destroyed||!mapModes||mapModes.active()||restarting)return;
+    restarting=true;
+    titleShown=true;
+    pauseMenu?.showTitleNotice();
+    await stopScene();
+    restarting=false;
+    if(hidden||destroyed)return;
+    pauseMenu?.hideTitle();
+    if(mode==='editor')await mapModes.edit();
+    else await mapModes.saved();
+  }
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
     version: gameVersion, settings: audioSettings, resetEnabled: saveEnabled,
     blocked: () => !running || changingWorld || restarting || !!runtime?.blocked?.(),
@@ -353,7 +374,9 @@ async function start(): Promise<void> {
       titleShown = true;
       void stopScene();
     },
-    onStart() { void startScene(); },
+    onStart() { pauseMenu?.showTitleNotice(); void startScene(); },
+    onEditMap() { void openMapMode('editor'); },
+    onCustomMap() { void openMapMode('play'); },
     onSettings: setAudioSettings,
     onReset() {
       if (restarting) return;
@@ -2195,7 +2218,7 @@ async function start(): Promise<void> {
     }
   }
   async function startScene(): Promise<void> {
-    if (!ready || hidden || destroyed || changingWorld || restarting || running) return;
+    if (!ready || hidden || destroyed || changingWorld || restarting || running || mapModes?.active()) return;
     const token = ++transition;
     view.showSceneState('starting');
     try {
@@ -2249,7 +2272,11 @@ async function start(): Promise<void> {
     });
   }
   const unbind = view.bindSceneControls(() => { void startScene(); }, () => { void stopScene(); });
-  const pageHide = (): void => { hidden = true; void stopScene(); };
+  const pageHide = (): void => {
+    hidden=true;
+    if(mapModes?.active()){titleShown=true;void mapModes.close().finally(()=>pauseMenu?.showTitle());}
+    void stopScene();
+  };
   const pageShow = (): void => { hidden = false; if (!titleShown) void startScene(); };
   const saveIfHidden = () => {
     if (document.hidden && running && !changingWorld) {
@@ -2271,6 +2298,7 @@ async function start(): Promise<void> {
     document.removeEventListener('visibilitychange', saveIfHidden);
     window.removeEventListener('pagehide', pageHide);
     window.removeEventListener('pageshow', pageShow);
+    void mapModes?.close().catch(error=>console.error('Custom map teardown failed:',error));
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));
   });
   try {

@@ -78,7 +78,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F077 | 11 | Living shops and roadside food | R045,R048,R066 | Local shop staff and customer door/counter routines at the supermarket, café, snack stand and off-lane food truck. Build on F061/F062/F071 before F070. |
 | [x] | F070 | 11 | Local random events | R018,R042,R045 | Roadside breakdown, optional supermarket orange pickup and return, dockside catch, and café guests taking shelter during showers. At most one active event; optional interaction has no economy impact. |
 | [x] | F076 | 9 | Dynamic procedural engine sound | R053 | Owner-approved insertion after F055 audio integration (D-109): virtual gearbox with automatic up/downshifts, kickdown and idle for the player vehicle, pops/bangs for sport-bike and pickup only, and simplified capped engine voices for the nearest traffic cars. Procedural WebAudio, no new assets; owner listening review remains under P-013. |
-| [ ] | F075 | 11 | Map editor | R065 | Terrain brush, placement of house and car props, lasso regions for procedural vegetation, and save/export. Editor workflow and file format require separate scope approval. |
+| [x] | F075 | 11 | Map editor | R065 | Paint the land mask and materials, adjust heights, draw Bézier roads with a directed traffic preview, place and rotate props, lasso seeded vegetation, and save/import/export JSON. Play a separate custom sandbox from the editor or title. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Story scope owner-approved; free roam independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | License clearance, setup docs, tests and benchmark evidence complete. |
 

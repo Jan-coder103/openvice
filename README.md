@@ -293,3 +293,9 @@ Normal play auto-saves in the current browser profile and site origin. It keeps 
 ## Touch controls (F064 first pass)
 
 On a touch-first phone, the minimap moves to the upper left and the pause button sits at the upper right. Use the inset left stick to walk and steer. Tap the fullscreen toggle below Pause where the browser supports it, or tap **Loadout** on foot to select hands, pistol or snowball. The right side switches from **Sprint** and context actions on foot to **Gas**, **Brake / reverse**, and car actions at the wheel. Tap the minimap to open the island map. Cars, walking, doors and delivery interactions work with touch; touch aiming and firing, dedicated boat and flight controls, and phone performance measurements are still pending. Landscape gives the clearest play area, but the controls also fit in portrait.
+
+### Custom map editor
+
+Press **Esc → Exit → Map editor**. Start with **Sand island** on the water. Use **Shift + mouse wheel** (or the radius slider) to resize the brush, and right-drag to pan. Ground cover and heights only modify land. Draw the main roads first; click knots, then **Finish shape**. Blue arrows preview the generated vehicle routes, orange dots mark dead ends, and invalid roads are shown in red. Place house/car props, then drag a vegetation lasso with a density selected. Set a clear start point and choose **Test map**; **Esc** returns to the draft.
+
+**Save locally**, **Export JSON**, and **Import JSON** operate on the custom map only. Choose **Play custom map** on the title screen to play the saved version. **Start game** still opens the original island and original save.

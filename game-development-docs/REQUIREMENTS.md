@@ -6,7 +6,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 |---|---|---|---|
 | R001 | N01–02 | GTA-inspired top-down fully 3D world | F005 |
 | R002 | N03–04 | Mainly Polyfork assets; simpler models appropriate to camera distance | F004 |
-| R003 | N05 | Use suitable Three.js lighting and graphics capabilities | F005, F018, F041 |
+| R003 | N05 | Use suitable Three.js lighting and graphics capabilities | F005, F018, F041, F078 |
 | R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 (first wildlife pass; distinct alligator deferred per D-077) |
 | R005 | N07 | Tile-based load/unload for FPS | F010, F011, F021 |
 | R006 | N08 | Walking and swimming | F008, F042 |
@@ -22,7 +22,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R016 | N10 | 60 FPS target, stable 30 FPS acceptable | F013, F021, F056 |
 | R017 | N11 | Physics largely independent of rendering FPS | F006 |
 | R018 | N12 | Later vehicle entry animations, NPC reactions and separately scoped random events | F048, F050, F070 |
-| R019 | N13 | Good visual quality despite simpler models | F018, F041 |
+| R019 | N13 | Good visual quality despite simpler models | F018, F041, F078 |
 | R020 | N14 | Later texture/material upgrades on initial models | F004, F040, F068 |
 | R021 | N15 | Adaptive FPS safety net removes optional small details such as grass/trash | F022 |
 | R022 | N15 | At high speeds defer small details; lazy loading when slow/stopped | F023 |
@@ -46,7 +46,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R040 | D013 | Accessible semi-realistic arcade handling: mass, inertia, throttle oversteer where appropriate, speed/braking understeer and less grip on dirt | F015, F027, F028 |
 | R041 | D015 | Early boats with shared lifecycle and distinct drift/coasting/propulsion | F017, F024, F031, F042 |
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
-| R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle, with subtle short midday shadows | F018, F049 |
+| R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle, with subtle short midday shadows | F018, F049, F078 |
 | R044 | D017 | Player-centered camera-up minimap (top-left on touch), four-phase clock and mapped garage; full north-up map on M or minimap click; separate health footer | F019, F029, F053 |
 | R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |

@@ -353,7 +353,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     render(alpha:number):PoliceVisuals {
       if(!car)return {cones:[],cruiser:null,seconds,pulse:null};
       const {position,rotation}=physics.getPose(car.body,alpha),yaw=yawOf(rotation);
-      scene.moveVehicle(ID,[position.x,position.y-HALF.y,position.z],yaw);
+      scene.moveVehicle(ID,[position.x,position.y-HALF.y,position.z],yaw); scene.setVehicleNightState(ID,{on:true});
       if(officer){
         const {point:p,previous:q}=officer;
         officer.visual.move({x:q.x+(p.x-q.x)*alpha,z:q.z+(p.z-q.z)*alpha,footY:p.y-FOOT.y,

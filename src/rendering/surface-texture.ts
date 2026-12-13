@@ -3,7 +3,7 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, mix, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { SunShadow } from './shadows.ts';
@@ -93,14 +93,14 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   map.needsUpdate = true;
 
   const kind = attribute(FINISH_ATTRIBUTE, 'float');
-  const concrete = kind.greaterThan(4.5);
+  const concrete = kind.greaterThan(4.5).and(kind.lessThan(5.5));
   const horizontal = kind.lessThan(2.5).or(concrete);
   const wood = kind.greaterThan(1.5).and(kind.lessThan(2.5));
   const along = wood.or(kind.greaterThan(3.5).and(concrete.not())).select(positionWorld.z, positionWorld.x);
   const cross = wood.select(positionWorld.x, horizontal.select(positionWorld.z, positionWorld.y));
   const detail = texture(map, vec2(along, cross).div(period));
   const signed = concrete.select(detail.a, kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b))).sub(.5);
-  const strength = kind.lessThan(.5).select(0, concrete.select(.8,
+  const strength = kind.lessThan(.5).or(kind.greaterThan(5.5)).select(0, concrete.select(.8,
     kind.lessThan(1.5).select(.72, horizontal.select(1.05, .86))));
   const shade = signed.mul(strength).add(1);
   const upgraded = new Set<string>();
@@ -117,11 +117,18 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // no new texture, and no effect on wood, plaster or painted markings.
   const color = wet ? dryColor.mul(vec3(1).sub(wet.mul(vec3(.39, .29, .21))))
     .add(vec3(.019, .026, .035).mul(wet).mul(detail.r.mul(.6).add(.7))) : dryColor;
-  terrainMaterial.outputNode = vec4(grade ? color.mul(grade) : color, diffuseColor.a);
+  // F078: lit panes bypass the night grade with a warm interior glow; the
+  // finish id already encodes the deterministic ~60% choice per window.
+  const night = uniform(0);
+  const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
+  const graded = grade ? color.mul(grade) : color;
+  const glow = vec3(1.15, .74, .36);
+  terrainMaterial.outputNode = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
 
   return {
     terrainMaterial,
     setWetness(value: number) { if (wetness) wetness.value = value; },
+    setNightFactor(value: number) { night.value = value; },
     upgrade(model: string, source: Material, geometries: readonly BufferGeometry[]): Material {
       if (disposed || (model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;
       if (!(source instanceof MeshStandardMaterial) || source.map || !source.vertexColors || source.transparent) return source;

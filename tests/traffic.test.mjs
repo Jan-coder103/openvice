@@ -47,7 +47,7 @@ function run(fps){
  const art=new Set();
  const traffic=createLocalTraffic(sim,{
   addVehicle({id}){art.add(id);return {dispose(){assert(art.delete(id));}}},
-  moveVehicle(id){assert(art.has(id));},
+  moveVehicle(id){assert(art.has(id));}, setVehicleNightState(){},
  });
  let earlier;
  try{

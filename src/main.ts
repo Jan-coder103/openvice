@@ -64,6 +64,7 @@ import type { ResidentMotion } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
+import { createStreetLightSites } from './world/street-lights';
 import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
@@ -512,11 +513,12 @@ async function start(): Promise<void> {
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
-    const propSites=includeScenery ? createPropSites(worldDefinition.seed,props.get) : [];
+    const propSites=includeScenery ? [...createPropSites(worldDefinition.seed,props.get), ...createStreetLightSites(props.get)] : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];
     const deferredPropSites = new Set<string>();
     function releaseProp(prop: ResidentProp): void {
+      scene.removeStreetLight(prop.id);
       try { physics.removeBody(prop.body); } finally { prop.visual.dispose(); }
     }
     function updateProps(view: Bounds): void {
@@ -1937,6 +1939,10 @@ async function start(): Promise<void> {
         const { x,y,z } = carPose.position;
         scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose), undefined,
           car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0);
+        const isMounted = mounted?.site.id === car.site.id;
+        scene.setVehicleNightState(car.site.id, {
+          on: isMounted, player: isMounted, braking: isMounted && engineInput.brake > 0,
+        });
       }
       if (boat) {
         const pose = boatPose(timing.alpha);
@@ -1966,7 +1972,15 @@ async function start(): Promise<void> {
       residents?.render(timing.alpha);
       wildlife?.render(timing.alpha);
       if (actorStart !== undefined) performanceTrace?.cpu('actor-animation', actorStart);
-      for(const prop of interactiveProps) prop.visual.update(physics.getPose(prop.body,timing.alpha));
+      for(const prop of interactiveProps) {
+        const pose = physics.getPose(prop.body,timing.alpha);
+        prop.visual.update(pose);
+        if (prop.definition.id === 'street-light') {
+          const upright = Math.abs(pose.rotation.x) < .35 && Math.abs(pose.rotation.z) < .35;
+          scene.updateStreetLight(prop.id,
+            [pose.position.x, pose.position.y, pose.position.z], upright);
+        }
+      }
       scene.setVehicleDamage([...residentParking.values()].map(site => {
         const car = driven.get(site.id);
         const p = site.pose.position;

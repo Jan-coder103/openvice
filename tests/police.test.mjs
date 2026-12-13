@@ -144,7 +144,7 @@ test('F054 officer holds close, reacts to a second star, pursues and searches wi
   let sample=0;
   let pose;
   const police=createPolice(physics,{
-    addVehicle(){return {dispose(){}};}, moveVehicle(){},
+    addVehicle(){return {dispose(){}};}, moveVehicle(){}, setVehicleNightState(){},
     addResident(){return {move(p){pose=p;},dispose(){}};},
   },()=>sequence[sample++%sequence.length]);
   try {

@@ -38,6 +38,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | src/world/props.ts | Places and streams props |
+| src/world/street-lights.ts | Places knockdown street lights |
+| tests/street-lights.test.mjs | Verifies street light placement |
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
@@ -172,6 +174,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
 | src/rendering/day-night.ts | Samples authored lighting phases |
+| src/rendering/night-lights.ts | Owns pooled night lighting |
+| tests/night-lights.test.mjs | Verifies night lamp logic |
 | src/rendering/terrain-light.ts | Shades terrain through phases |
 | src/rendering/shadows.ts | Owns shared sun shadows |
 | src/world/surface-finish.ts | Classifies authored surface finishes |

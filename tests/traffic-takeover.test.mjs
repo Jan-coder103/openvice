@@ -25,7 +25,7 @@ function fixture(taxiMode = 'off', inspection = true) {
       visuals.push(handle);
       return handle;
     },
-    moveVehicle(...args){moves.push(args);},
+    moveVehicle(...args){moves.push(args);}, setVehicleNightState(){},
   };
   const traffic = createLocalTraffic(physics,scene,false,taxiMode,inspection);
   const spawn = (player, blockers = [], ready = () => true) =>

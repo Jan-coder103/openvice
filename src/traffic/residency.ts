@@ -55,7 +55,7 @@ export function getTakeoverInspection() {
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
   physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody'>,
-  scene: Pick<MainScene, 'addVehicle' | 'moveVehicle'>,
+  scene: Pick<MainScene, 'addVehicle' | 'moveVehicle' | 'setVehicleNightState'>,
   inspection = false,
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
   takeoverInspection = false,
@@ -373,6 +373,7 @@ export function createLocalTraffic(
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body,alpha);
         scene.moveVehicle(actor.id,[pose.position.x,pose.position.y-actor.halfHeight,pose.position.z],yawOf(pose));
+        scene.setVehicleNightState(actor.id,{on:true});
       }
     },
     hitboxes(alpha: number) {

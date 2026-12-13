@@ -1,5 +1,7 @@
 # Open problems
 
+F070 follow-up: the roadside breakdown is an ambient first pass with an idle non-blocking driver, not a help, towing or burglary interaction. Further event types, pacing feedback and target-device FPS remain open.
+
 F077 follow-up: staff and customers are non-blocking scripted ambient figures local to the current shop, not full pedestrian navigation or a player purchase system. The first-pass visual placement and pacing still need an owner playtest; no target laptop or phone performance claim. F070 remains pending.
 
 D-111 follow-up (issue #43): the latest fixed-High owner capture re-established rendering cost on slow intervals without a recurring fixed-step cap or material rebuild. The static batch experiment reduces submission calls locally, but does not establish a frame-interval gain, explain the earlier sustained block or satisfy F056. Batch-union culling can submit instances that would be individually outside the frustum; compare per-pass draws, triangles and intervals with identical hardware/settings using `?scenery-batches=original` as the reference.

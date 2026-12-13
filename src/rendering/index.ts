@@ -186,6 +186,9 @@ export interface MainScene {
   addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
+  addHazardLamps(placement: SceneryPlacement, size: readonly [number, number, number]): {
+    showHazards(on: boolean): void; dispose(): void;
+  };
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
   hideVehicle(id: string): void;
@@ -770,6 +773,31 @@ export async function createMainScene(
         const handle = { ...visual, dispose() {
           vehicleHandles.delete(handle);
           visual.dispose();
+        } };
+        vehicleHandles.add(handle);
+        return handle;
+      },
+      addHazardLamps(placement, size) {
+        if (disposed) throw Error('Hazard lamp art unavailable.');
+        const group = new Group();
+        group.position.set(...placement.position);
+        group.rotation.y = placement.yaw;
+        const glass = new BoxGeometry(.22, .095, .15);
+        const amber = new MeshBasicMaterial({ color: '#ffac28' });
+        for (const end of [-1, 1]) for (const side of [-1, 1]) {
+          const lamp = new Mesh(glass, amber);
+          lamp.position.set(side * size[0] * .38, size[1] * .49, end * size[2] * .485);
+          group.add(lamp);
+        }
+        group.visible = false;
+        terrainGroup.add(group);
+        let removed = false;
+        const handle = { showHazards(on: boolean) { if (!removed) group.visible = on; }, dispose() {
+          if (removed) return;
+          removed = true;
+          group.removeFromParent();
+          glass.dispose(); amber.dispose();
+          vehicleHandles.delete(handle);
         } };
         vehicleHandles.add(handle);
         return handle;

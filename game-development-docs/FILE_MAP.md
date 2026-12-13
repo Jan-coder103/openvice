@@ -104,6 +104,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/index.ts | Owns streamed game audio |
 | src/audio/engine-model.ts | Models virtual gearbox rpm |
 | src/audio/engine-voice.ts | Synthesizes procedural engine voices |
+| src/audio/footsteps.ts | Synthesizes gait-synced footsteps |
+| tests/footsteps.test.mjs | Tests procedural footstep timing |
 | tests/engine-audio.test.mjs | Tests gearbox engine audio |
 | src/police/index.ts | Owns local police response |
 | src/police/routes.ts | Routes cruisers along lanes |

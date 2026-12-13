@@ -64,9 +64,9 @@ export interface EngineAudioContext {
   close?(): Promise<void>;
 }
 
-interface NoiseBufferHolder { buffer: unknown }
+export interface NoiseBufferHolder { buffer: unknown }
 
-function createNoiseBuffer(context: EngineAudioContext): unknown {
+export function createNoiseBuffer(context: EngineAudioContext): unknown {
   const length = Math.max(1, Math.floor(context.sampleRate));
   const buffer = context.createBuffer(1, length, context.sampleRate) as {
     getChannelData(channel: number): Float32Array;

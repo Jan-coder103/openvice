@@ -18,7 +18,7 @@ D-106 follow-up: the four camera presets still need owner calibration. Compare t
 
 GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
 
-F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Owner Pixel 10a/Chrome evidence (2026-12-13, D-118): a 30 s native-WebGPU High capture covering walking/running and stealing/driving held 60 FPS (p99 16.8 ms, max 17.1 ms); the owner reports the touch joystick feels good, but the right-side buttons sit too close to the right and bottom screen edges and need repositioning. Dedicated boat/flight controls, touch aim/fire, a rain run and Safari/iOS compatibility remain open before closing F064.
+F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Owner Pixel 10a/Chrome evidence (2026-12-13, D-118): a 30 s native-WebGPU High capture covering walking/running and stealing/driving held 60 FPS (p99 16.8 ms, max 17.1 ms); the owner reports the touch joystick feels good, but the right-side buttons sat too close to the right and bottom screen edges; the cluster now keeps an added thumb margin (right +0.9rem, bottom +1.15rem beyond the safe-area inset) and awaits owner re-check on the Pixel. Dedicated boat/flight controls, touch aim/fire, a rain run and Safari/iOS compatibility remain open before closing F064.
 
 Playtest follow-up: taxi destinations currently use the reachable paved lanes and fitted cross-street turns of the local traffic graph. Arbitrary multi-junction taxi navigation is not implemented. Route, landing and drivability acceptance on the owner’s hardware still require a playtest.
 

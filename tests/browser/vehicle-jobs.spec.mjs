@@ -262,3 +262,52 @@ for(const persistent of [false,true]) test(persistent
   expect((await read()).garage.slot).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test('Open garage bay keeps a stored van driveable and the roof cutaway follows the player', async ({page}) => {
+  test.setTimeout(80000);
+  const slot = {source:'parked:6',definition:'delivery-van',scale:.84,integrity:.92,paint:'teal'};
+  await page.addInitScript(record => {
+    if (localStorage.getItem('openvice.progress.inspection')) return;
+    localStorage.setItem('openvice.progress.inspection',JSON.stringify({version:1,
+      place:{x:225,z:16,worldRevision:6},balance:130,completedDeliveries:[],vehicleDeliveries:0,garage:record}));
+  },slot);
+  const {advance,read}=await setup(page,'&workshop=1&save=1&time=day');
+  const dialog=page.getByRole('dialog',{name:'Beachside Workshop'});
+  expect((await read()).workshopRoofVisible).toBe(false);
+  await advance(1,['KeyE']);
+  await dialog.getByRole('button',{name:'Retrieve car'}).click();
+  await advance(1);
+  await expect(dialog).toBeHidden();
+  expect((await read()).garage.checkedOut).toBe(true);
+  await advance(1,['KeyE']);
+  expect((await read()).interaction.mounted).toBe('garage:personal');
+  await advance(8);
+  await advance(1,['KeyE']);
+  await dialog.getByRole('button',{name:'Coral red · $50'}).click();
+  await advance(1);
+  await expect(page.locator('#wallet-balance')).toHaveText('$80');
+  await dialog.getByRole('button',{name:'Store car'}).click();
+  await advance(1);
+  await expect(dialog).toBeHidden();
+  expect((await read()).garage.slot).toMatchObject({...slot,paint:'coral'});
+
+  await page.reload();
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:20000});
+  await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
+  await advance(8);
+  expect((await read()).garage.slot).toMatchObject({...slot,paint:'coral'});
+  await advance(1,['KeyE']);
+  await dialog.getByRole('button',{name:'Retrieve car'}).click();
+  await advance(1);
+  await expect(dialog).toBeHidden();
+  await advance(1,['KeyE']);
+  expect((await read()).interaction.mounted).toBe('garage:personal');
+  let van;
+  for(let i=0;i<40;i++){
+    await advance(1,['KeyW'],90);
+    van=(await read()).driving.find(car=>car.id==='garage:personal');
+    if(van.pose.position.z<9.5)break;
+  }
+  expect(van.pose.position.z).toBeLessThan(9.5);
+  expect((await read()).workshopRoofVisible).toBe(true);
+});

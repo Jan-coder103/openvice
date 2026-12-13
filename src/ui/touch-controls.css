@@ -145,3 +145,30 @@
 }
 .touch-game__fullscreen[aria-pressed="true"]::before { width: .68rem; height: .53rem; }
 .touch-game__pause[hidden], .touch-game__fullscreen[hidden] { display: none; }
+
+/* Separate from the driving buttons so holding the lens never shifts them. */
+.touch-controls__button[data-control="zoom"] {
+  position: absolute;
+  right: var(--touch-actions-right);
+  bottom: calc(var(--touch-actions-bottom) + 6.1rem);
+  display: grid;
+  place-items: center;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-controls__button[data-control="zoom"]::before {
+  content: '';
+  width: .68rem;
+  aspect-ratio: 1;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  transform: translate(-2px, -2px);
+}
+.touch-controls__button[data-control="zoom"]::after {
+  content: '';
+  position: absolute;
+  width: .38rem;
+  height: 2px;
+  background: currentColor;
+  transform: translate(6px, 6px) rotate(45deg);
+}

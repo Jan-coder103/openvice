@@ -49,7 +49,9 @@ test('lighting and every projected shadow direction blend continuously across al
   }
   const noon = sampleDayNight(120), moon = sampleDayNight(360);
   assert.ok(moon.beamIntensity < noon.beamIntensity / 2);
-  assert.ok(moon.shadowStrength < noon.shadowStrength / 2);
+  assert.ok(moon.shadowStrength < noon.shadowStrength && noon.shadowStrength < .5);
+  assert.ok(noon.shadowStrength < sampleDayNight(0).shadowStrength * .6);
+  assert.ok(noon.shadowStrength < sampleDayNight(240).shadowStrength * .6);
   assert.ok(moon.terrainFill.every((channel, c) => channel > .2 && channel < noon.terrainFill[c]));
 });
 

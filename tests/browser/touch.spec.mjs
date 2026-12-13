@@ -212,3 +212,25 @@ test('phone without the fullscreen API still has a working pause menu',async({pa
   await page.getByRole('button',{name:'Pause game'}).tap();
   await expect(page.getByRole('dialog',{name:'Paused'})).toBeVisible();
 });
+
+test('Phone close zoom uses a held pointer and restores the calibrated camera on release or cancellation', async ({page}) => {
+  const {advance,read}=await setup(page,'start=parking&camera=calibrated');
+  const zoom=page.getByRole('button',{name:'Hold to zoom in'});
+  const client=await page.context().newCDPSession(page);
+  expect((await read()).camera.zoomPercent).toBe(160);
+  const point=await center(zoom);
+  for (const type of ['touchEnd','touchCancel']) {
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await expect(zoom).toHaveAttribute('data-held','true');
+    await advance(12);
+    expect((await read()).camera.zoomPercent).toBe(275);
+    await client.send('Input.dispatchTouchEvent',{type,touchPoints:[]});
+    await expect(zoom).not.toHaveAttribute('data-held','true');
+    await advance(18);
+    expect((await read()).camera.zoomPercent).toBe(160);
+  }
+  await page.getByRole('button',{name:'Enter vehicle'}).tap();
+  await advance(18);
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  expect((await read()).camera.zoomPercent).toBe(125);
+});

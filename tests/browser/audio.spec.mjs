@@ -29,6 +29,12 @@ test('F055 plays continuous footsteps and coastal ambience, then releases all me
     && voice.src.endsWith('/foot_steps_hard_ground_looped.wav') && voice.currentTime > .05))).toBe(true);
   const feet = await page.evaluate(() => window.__audioVoices.findIndex(voice => voice.src.endsWith('/foot_steps_hard_ground_looped.wav')));
   await expect.poll(async () => page.evaluate(index => window.__audioVoices[index]?.paused, feet)).toBe(false);
+  const rate = () => page.evaluate(index => window.__audioVoices[index]?.playbackRate, feet);
+  await expect.poll(rate).toBe(1);
+  await page.keyboard.down('Shift');
+  await expect.poll(rate).toBe(.87);
+  await page.keyboard.up('Shift');
+  await expect.poll(rate).toBe(1);
   await page.keyboard.up('w');
   await expect.poll(async () => page.evaluate(index => window.__audioVoices[index]?.paused, feet)).toBe(true);
 

@@ -110,3 +110,29 @@ test('Manual camera orbit holds its offset and is reversible without a yaw jump'
   for (let i = 0; i < 180; i++) heading.step(null, 1 / 60);
   assert.ok(Math.abs(heading.getYaw()) < 1e-5);
 });
+
+test('playtest lens uses calibrated walking and smooth speed-dependent car endpoints', async () => {
+  const {createCameraLens, drivingCameraZoom, CLOSE_CAMERA_ZOOM} = await import('../src/rendering/camera.ts');
+  for (const [touch, walk, slow, fast] of [[false,150,140,70], [true,160,125,95]]) {
+    assert.equal(drivingCameraZoom(0, touch), slow);
+    assert.equal(drivingCameraZoom(3, touch), slow);
+    assert.equal(drivingCameraZoom(13.5, touch), (slow + fast) / 2);
+    assert.equal(drivingCameraZoom(24, touch), fast);
+    assert.equal(drivingCameraZoom(36, touch), fast);
+    const lens = createCameraLens(touch, true);
+    assert.equal(lens.getZoom(), walk);
+    lens.step(0, true, false, 1/60);
+    assert.ok(lens.getZoom() < walk && lens.getZoom() > slow);
+    assert.ok(lens.getZoom(.5) < walk && lens.getZoom(.5) > lens.getZoom());
+    for (let i=0;i<100;i++) lens.step(24, true, false, 1/60);
+    assert.equal(lens.getZoom(), fast);
+    lens.step(24, true, true, 1/60);
+    assert.ok(lens.isClose() && lens.getZoom() > fast && lens.getZoom() < CLOSE_CAMERA_ZOOM);
+    for (let i=0;i<100;i++) lens.step(null, false, true, 1/60);
+    assert.equal(lens.getZoom(), CLOSE_CAMERA_ZOOM);
+    for (let i=0;i<100;i++) lens.step(null, false, false, 1/60);
+    assert.equal(lens.getZoom(), walk);
+    assert.equal(lens.isClose(), false);
+  }
+  assert.equal(createCameraLens(true, false).getZoom(), 100);
+});

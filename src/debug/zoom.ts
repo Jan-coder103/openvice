@@ -27,7 +27,7 @@ export function createCameraZoomControls(host: HTMLElement) {
   let percent = DEFAULT_CAMERA_ZOOM, enabled = false, limited = false;
   function refresh() {
     level.value = `${percent}%`;
-    hud.title = limited ? 'Terrain budget reached at this view' : '100% is the standard camera';
+    hud.title = limited ? 'Terrain budget reached at this view' : 'Manual lens calibration (100% reference)';
     hud.dataset.limited = String(limited);
     closer.disabled = percent >= MAX_CAMERA_ZOOM;
     farther.disabled = percent <= MIN_CAMERA_ZOOM;
@@ -44,7 +44,7 @@ export function createCameraZoomControls(host: HTMLElement) {
       if (!next) { percent = DEFAULT_CAMERA_ZOOM; limited = false; }
       refresh();
     },
-    percent: () => enabled ? percent : DEFAULT_CAMERA_ZOOM,
+    percent: () => enabled ? percent : undefined,
     limit(next: number) {
       if (!enabled || next <= percent) return;
       percent = next;

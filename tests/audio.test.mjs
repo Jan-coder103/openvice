@@ -11,6 +11,7 @@ class FakeVoice {
   src = '';
   volume = 1;
   loop = false;
+  playbackRate = 1;
   currentTime = 0;
   preload = 'auto';
   paused = true;
@@ -138,5 +139,20 @@ test('F074 pausing retains one voice per loop and resumes with changed audio set
   session.setMuted(false);
   assert.equal(voices[0].volume,.12);
   assert.equal(voices.length,2);
+  session.dispose();
+});
+
+test('footstep playback rate changes in place and retains the current media position', () => {
+  const {session, voices} = audioFixture();
+  session.setLoop('feet', 'footsteps', .52);
+  session.unlock();
+  const voice = voices[0];
+  voice.currentTime = 1.3;
+  session.setLoop('feet', 'footsteps', .68, .87);
+  assert.equal(voice.playbackRate, .87);
+  assert.equal(voice.currentTime, 1.3);
+  assert.equal(voices.length, 1);
+  session.setLoop('feet', 'footsteps', .52);
+  assert.equal(voice.playbackRate, 1);
   session.dispose();
 });

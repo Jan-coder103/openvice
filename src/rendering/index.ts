@@ -1,3 +1,4 @@
+import { CLOSE_CAMERA_ZOOM } from './camera.ts';
 import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
@@ -25,6 +26,7 @@ import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import type { RoomBox } from '../world/interiors.ts';
+import { WORKSHOP, type WorkshopBox } from '../world/workshop.ts';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
 import { sampleDayNight } from './day-night.ts';
@@ -141,6 +143,7 @@ export interface MainSceneSnapshot {
   readonly triangles: number;
   readonly drawCalls: number;
   readonly rainStreaks: number;
+  readonly workshopRoofVisible?: boolean;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -218,7 +221,7 @@ export async function createMainScene(
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
     readonly outdoorWeather?: boolean;
-    readonly landmarkBoxes?: readonly RoomBox[];
+    readonly landmarkBoxes?: readonly WorkshopBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
     readonly deliveries?:boolean;
@@ -266,7 +269,7 @@ export async function createMainScene(
   const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
-  const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
+  const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
@@ -368,14 +371,37 @@ export async function createMainScene(
     }
     return material;
   };
-  const coloredBoxes = [...(options.roomBoxes ?? []), ...(options.landmarkBoxes ?? [])];
-  for (const box of coloredBoxes) {
+  for (const box of options.roomBoxes ?? []) {
     const mesh = new Mesh(obstacleGeometry, boxMaterial(box.color));
     const { position: p, halfExtents: h } = box;
     mesh.position.set(p.x, p.y, p.z);
     mesh.scale.set(h.x * 2, h.y * 2, h.z * 2);
     scene.add(mesh);
   }
+  const landmarkBoxes = options.landmarkBoxes;
+  const landmarkBatches = new Map<WorkshopBox['part'], InstancedMesh>();
+  if (landmarkBoxes?.length) {
+    const transform = new Object3D();
+    const tint = new Color();
+    for (const part of ['paint', 'shell', 'cutaway'] as const) {
+      const boxes = landmarkBoxes.filter(box => box.part === part);
+      if (!boxes.length) continue;
+      const batch = new InstancedMesh(obstacleGeometry, boxMaterial('#ffffff'), boxes.length);
+      for (const [i, box] of boxes.entries()) {
+        transform.position.copy(box.position);
+        transform.scale.copy(box.halfExtents).multiplyScalar(2);
+        transform.updateMatrix();
+        batch.setMatrixAt(i, transform.matrix);
+        batch.setColorAt(i, tint.set(box.color));
+      }
+      batch.computeBoundingSphere();
+      batch.castShadow = part !== 'paint';
+      batch.receiveShadow = true;
+      landmarkBatches.set(part, batch);
+      scene.add(batch);
+    }
+  }
+  const workshopRoof = landmarkBatches.get('cutaway');
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
   const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
   const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
@@ -446,7 +472,7 @@ export async function createMainScene(
       const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false });
       const tiles = new Map<Mesh, LineSegments>();
       for (const box of options.obstacles ?? []) group.add(boxOutline(box, geometry, material));
-      for (const box of coloredBoxes) if (box.solid) group.add(boxOutline(box, geometry, material));
+      for (const box of [...(options.roomBoxes ?? []), ...(landmarkBoxes ?? [])]) if (box.solid) group.add(boxOutline(box, geometry, material));
       for (const [tile, collider] of terrain) {
         if (!collider) continue;
         const line = meshOutline(collider, material);
@@ -569,6 +595,7 @@ export async function createMainScene(
     shadows?.dispose();
     surfaceMaterial.dispose();
     finishes?.dispose();
+    for (const batch of landmarkBatches.values()) batch.dispose();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
     for (const material of roomMaterials.values()) material.dispose();
@@ -633,6 +660,15 @@ export async function createMainScene(
         const avatarSwimming = !handoff && playerSwimming;
         const riding = !handoff ? gait.riding : undefined;
         const { position } = playerPose;
+        if (workshopRoof) {
+          const close = Math.hypot(position.x - WORKSHOP.x, position.z - WORKSHOP.z) <
+            (workshopRoof.visible ? 5.7 : 6.3);
+          const roofVisible = !close || position.y >= 3.65;
+          if (roofVisible !== workshopRoof.visible) {
+            workshopRoof.visible = roofVisible;
+            shadows?.invalidate();
+          }
+        }
         const halfHeight = options.player!.halfExtents.y;
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
         const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight);
@@ -708,7 +744,7 @@ export async function createMainScene(
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setCameraZoom(percent) {
-        if (!Number.isFinite(percent) || percent < 70 || percent > 160) throw new Error('Invalid diagnostic zoom.');
+        if (!Number.isFinite(percent) || percent < 70 || percent > CLOSE_CAMERA_ZOOM) throw new Error('Invalid camera zoom.');
         if (camera.zoom !== percent / 100) {
           camera.zoom = percent / 100;
           camera.updateProjectionMatrix();
@@ -966,6 +1002,7 @@ export async function createMainScene(
           elevationDegrees: Math.asin(sample.direction.y) * 180 / Math.PI,
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
+        ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };

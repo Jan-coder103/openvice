@@ -38,7 +38,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R032 | D004 | Modular stable architecture, monthly agent iterations, contributor extensibility | F001, F002, F003, F063 |
 | R033 | D005 | Stable recognizable places, fixed seed allowed, prioritize performance | F014, F020 |
 | R034 | D006 | English development and documents, German discussion | AGENTS.md, F001 |
-| R035 | D007 | Default north-up walking camera; arrow-key orbit and view-relative WASD, hold Shift to sprint; heading-follow driving camera | F007, F008, F009, F029 |
+| R035 | D007 | Default north-up walking camera; arrow-key orbit and view-relative WASD, hold Shift to sprint; heading-follow driving camera with device-specific speed-based zoom and a held close-up | F007, F008, F009, F029 |
 | R036 | D008 | Small Florida island with two bridges, main/side/connecting roads, shops, homes and marina | F014, F015, F016, F017 |
 | R037 | D009 | Early land walking and cars; swimming and other transport deferred except boats | F008, F026, F042 |
 | R038 | D012 | Persistent ordered feature queue with owner approval, tests and completion tracking | AGENTS.md, FEATURE_ROADMAP.md |
@@ -46,7 +46,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R040 | D013 | Accessible semi-realistic arcade handling: mass, inertia, throttle oversteer where appropriate, speed/braking understeer and less grip on dirt | F015, F027, F028 |
 | R041 | D015 | Early boats with shared lifecycle and distinct drift/coasting/propulsion | F017, F024, F031, F042 |
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
-| R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle | F018, F049 |
+| R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle, with subtle short midday shadows | F018, F049 |
 | R044 | D017 | Player-centered camera-up minimap (top-left on touch), four-phase clock and mapped garage; full north-up map on M or minimap click; separate health footer | F019, F029, F053 |
 | R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |
@@ -65,7 +65,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R059 | D027, superseded by D-118 | Target device is the owner phone/modern hardware; the old integrated-GPU laptop is best effort, not an acceptance gate; retain 60/30 FPS goals | F013, F021, F022, F056 |
 | R060 | D028 | Firefox primary and Chrome officially targeted from start; Safari deferred until testing possible | F001, F003, F005, F063 |
 | R061 | D029 | Three.js WebGPURenderer with automatic WebGL 2 fallback; prefer cross-backend TSL shaders; early forced fallback and backend performance comparisons | F001, F003, F005, F013, F040, F041 |
-| R062 | D098 | Use earned cash for workshop repair and repainting; store and retrieve one vehicle before cross-restart persistence | F072, F074 |
+| R062 | D098 | Use earned cash for workshop repair and repainting; store and retrieve one vehicle at a recognizable open-bay garage with cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers with rain audio, wet asphalt, modestly reduced asphalt grip and drying; no puddles or flooding initially | F073 |
 | R064 | D098,D102 | Local resume from a safe exterior location with durable progress and the stored garage vehicle; regenerate ambient actors. Pause menu provides resume, exit, settings, and confirmed progress reset | F074 |
 | R065 | D098,D117 | Separate map editor and sandbox: water-first land mask, surface and height brushes, Bézier roads with generated traffic, placeable props, seeded lasso vegetation, and local/JSON persistence. Keep the original map and save | F075 |

@@ -62,7 +62,9 @@ test('F049 renders four distinct harbor grades with moving solar shadows and wea
   expect(dawn.lighting.elevationDegrees).toBeLessThan(20);
   expect(dusk.lighting.elevationDegrees).toBeLessThan(20);
   expect(day.lighting.elevationDegrees).toBeGreaterThan(50);
-  expect(night.lighting.shadowStrength).toBeLessThan(day.lighting.shadowStrength / 2);
+  expect(night.lighting.shadowStrength).toBeLessThan(day.lighting.shadowStrength);
+  expect(day.lighting.shadowStrength).toBeLessThan(dawn.lighting.shadowStrength * .6);
+  expect(day.lighting.shadowStrength).toBeLessThan(dusk.lighting.shadowStrength * .6);
   const measured = await page.evaluate(async captures => {
     const images = await Promise.all(captures.map(async capture => {
       const img = new Image();

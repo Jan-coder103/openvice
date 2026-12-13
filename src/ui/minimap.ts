@@ -201,7 +201,10 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const shell = document.createElement('div');
   shell.className = 'game-minimap-shell';
   map.append(orbit, compass, marker, phaseBadge);
-  shell.append(map, trigger);
+  const viewport = document.createElement('div');
+  viewport.className = 'game-minimap-viewport';
+  viewport.append(map, trigger);
+  shell.append(viewport);
   const open = () => {
     if (!canOpen()) return;
     resetInput();

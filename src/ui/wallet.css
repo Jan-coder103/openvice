@@ -26,8 +26,4 @@
   color: #c9f8b2;
   font: 600 .83rem/1.3 system-ui, sans-serif;
 }
-.game-minimap-shell:has(> .game-wallet) { --wallet-footer-height: 1.45rem; }
-.game-minimap-shell:has(> .game-wallet) > .game-minimap__open {
-  bottom: calc(var(--health-footer-height, 0rem) + var(--wallet-footer-height));
-}
-.game-wallet { box-sizing: border-box; height: var(--wallet-footer-height, 1.45rem); }
+.game-wallet { box-sizing: border-box; height: 1.45rem; }

@@ -38,16 +38,8 @@ Source: [owner issue #1](https://github.com/Jan-coder103/openvice/issues/1) (202
 - D-030: Vehicle traffic precedes pedestrian NPCs, reconfirming D-010 and the existing queue. Detailed pedestrian behavior remains deferred. D-011 fixed warm lighting is reconfirmed; weather remains open.
 
 ## Open decisions
-- Final camera tuning beyond provisional F009 defaults, zoom and reverse-driving behavior; F031 boats share the heading-follow camera/minimap.
-- Exact island width and coastline, bridge destinations, street geometry, seed and hybrid generation workflow; length target is approximately 800 m.
-- GPU backend feature compatibility and later CI/browser tooling; F001 package/build selection is recorded in D-031.
-- Exact integrated-GPU laptop specifications, resolution and measured streaming/simulation budgets; Firefox/Chrome backend testing and later Safari validation.
-- Polyfork packs, redistribution rights and UV/material workflow; repository code license is MIT (root LICENSE), which does not establish third-party asset rights.
-- Vehicle tuning, boat buoyancy detail, damage thresholds, reset delays, spawn radii and NPC density.
-- NPC activities and intelligence, traffic rules, wildlife, weather, audio timing, combat/police, economy, saves, mission details and story/interior ordering.
-- Mobile controls, contribution workflow, release/deployment.
 
-Architecture details and feature ordering within these constraints are proposed, not individually approved. Record changes with rationale and affected IDs. Latest owner decisions take precedence over the original sequencing where they conflict.
+See [open problems](PROBLEMS.md) and the [roadmap](FEATURE_ROADMAP.md) for unresolved tuning, mobile support, story and release. Earlier open items remain in the [historical decisions record](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/DECISIONS.md); later owner decisions supersede initial sequencing and provisional defaults.
 
 ## Implementation decisions
 
@@ -233,3 +225,5 @@ Architecture details and feature ordering within these constraints are proposed,
 - D-119 (playtest polish; R027,R035,R043,R044,R053,R062): use the owner's desktop/touch lens values for ordinary outdoor play. Ease car zoom from the slow endpoint below 3 m/s to the wide endpoint at 24 m/s, with a temporary 275% lens on held Z or touch magnifier. Keep the existing stream budget, manual F3 calibration and inspection/benchmark reference framing. Separate the minimap viewport and health/footer. Adjust player walk animation to 1.08× and sprint footstep playback to 0.87× of the previous rate; do not change game speed, the sprint animation or NPC animation. Give the garage a solid coastal building with an open bay and a nearby visual-only roof cutaway. Daytime High shadows remain active but get shorter and weaker; dawn, dusk, moonlight and timing stay unchanged.
 
 - D-120 (F078 night lighting; R003,R019,R043): the owner approved night lighting ahead of F060. Lights switch on only in the night phase with the existing 2 s transitions; dawn/dusk and phase timing stay unchanged. Driven cars and the sport bike get headlights and red taillights that brighten under braking (traffic braking derived from deceleration); parked cars stay dark and the boat gets no lights. About 60% of house/shop windows glow warm, shops no brighter than houses. Street lights are knockdown props, dense along the boulevard and sparse on local roads. Because terrain/buildings use unlit vertex-color materials, real dynamic lights are pooled and capped for actors/objects (player headlights cast shadows; a nearby brake light tints the player red), while additive ground-glow decals fake the pool of light on asphalt. Low quality drops the real-light pool first; lamp/glow art remains. Owner visual acceptance on the Pixel 10a remains open, so F078 stays in progress.
+
+- D-121 (owner-approved cleanup; F006/F055/F076; R017,R025,R053,R056): remove the superseded step, siren and collision WAVs from public distribution and retire the sampled loop playback-rate option. Keep the intake evidence and all other assets. Remove the falling test cube and its tile protection from both playable render paths; keep the isolated Rapier checks and real player/camera browser parity. Retain all other diagnostics, features and roadmap IDs. Consolidate duplicate historical docs, with links to the previous evidence.

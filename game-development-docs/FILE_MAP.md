@@ -63,6 +63,16 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/wallet.test.mjs | Verifies safe reward transactions |
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/retail.ts | Samples bounded shop routines |
+| src/editor/map.ts | Validates versioned island drafts |
+| src/editor/roads.ts | Builds directed Bézier lanes |
+| src/editor/terrain.ts | Builds custom terrain geometry |
+| src/editor/traffic.ts | Animates bounded custom traffic |
+| src/editor/play.ts | Runs isolated custom sandbox |
+| src/editor/editor.ts | Drives canvas editing interactions |
+| src/editor/editor.css | Styles editor and sandbox |
+| src/editor/modes.ts | Switches alternate title modes |
+| tests/map-editor.test.mjs | Verifies custom map contracts |
+| tests/browser/map-editor.spec.mjs | Exercises authored island roundtrip |
 | src/gameplay/breakdown.ts | Schedules bounded roadside events |
 | src/gameplay/oranges.ts | Samples interactive orange spills |
 | src/gameplay/angler.ts | Samples dockside fishing poses |

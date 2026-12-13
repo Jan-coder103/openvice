@@ -99,7 +99,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
     const batches = parts.map(part => {
       const mesh = new InstancedMesh(part.geometry, part.material, sites.length);
       sites.forEach((site, i) => {
-        placement.position.set(site.origin.x, PLANT_BASE_Y, site.origin.z);
+        placement.position.set(site.origin.x, (site.height ?? 0) + PLANT_BASE_Y, site.origin.z);
         placement.rotation.y = site.yaw;
         placement.scale.setScalar(site.scale);
         placement.updateMatrix();

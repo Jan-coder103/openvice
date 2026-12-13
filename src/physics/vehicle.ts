@@ -6,6 +6,7 @@ export interface DrivingBodyOptions {
   readonly halfExtents: Vector;
   readonly yaw: number;
   readonly mass: number;
+  readonly collisionGroups?: number;
 }
 export interface DrivingVelocity {
   readonly vx: number;
@@ -14,7 +15,7 @@ export interface DrivingVelocity {
 }
 
 /** Rapier owns contacts and CCD. Vehicle policies own propulsion and medium resistance. */
-export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw, mass }: DrivingBodyOptions): RAPIER.RigidBody {
+export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw, mass, collisionGroups }: DrivingBodyOptions): RAPIER.RigidBody {
   if (![position.x, position.y, position.z, yaw].every(Number.isFinite)
     || ![halfExtents.x, halfExtents.y, halfExtents.z, mass].every(n => Number.isFinite(n) && n > 0)) {
     throw new Error('Invalid driving body.');
@@ -25,9 +26,10 @@ export function addDrivingBody(world: RAPIER.World, { position, halfExtents, yaw
     .setCcdEnabled(true).setCanSleep(false).setTranslation(position.x, position.y, position.z)
     .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }));
   try {
-    world.createCollider(RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
-      .setMass(mass).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-      .setRestitution(0), body);
+    const collider = RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
+      .setMass(mass).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0);
+    if (collisionGroups !== undefined) collider.setCollisionGroups(collisionGroups);
+    world.createCollider(collider, body);
     return body;
   } catch (error) {
     world.removeRigidBody(body);

@@ -111,6 +111,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/siren.ts | Fades police siren distance |
 | src/audio/impacts.ts | Synthesizes crash prop impacts |
 | src/audio/tires.ts | Synthesizes tire road noise |
+| src/audio/craft.ts | Synthesizes boat aircraft engines |
+| tests/craft-audio.test.mjs | Tests boat aircraft audio |
 | tests/tires.test.mjs | Tests tire squeal levels |
 | tests/impacts.test.mjs | Tests procedural impact sounds |
 | tests/siren.test.mjs | Tests siren distance cutoff |

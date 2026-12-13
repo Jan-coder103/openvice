@@ -1521,8 +1521,17 @@ async function start(): Promise<void> {
       const car = mounted ? driven.get(mounted.site.id) : undefined;
       const walkingFrom = !seated() ? player.getPose().position : null;
       if (flight.active()) {
-        flight.step({ throttle: Number(actions.moveUp) - Number(actions.moveDown), turn: steer,
+        const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
+        flight.step({ throttle: flightThrottle, turn: steer,
           lift: Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint) }, PHYSICS_STEP_SECONDS, flightReady);
+        const pilot = flight.pilotState();
+        if (audio && pilot) audio.updateCraft({
+          kind: pilot.id === PLANE_ID ? 'plane' : 'helicopter',
+          speed: pilot.speed,
+          throttle: flightThrottle,
+          verticalSpeed: pilot.verticalSpeed,
+          grounded: pilot.grounded,
+        }, PHYSICS_STEP_SECONDS);
       } else if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
@@ -1561,6 +1570,14 @@ async function start(): Promise<void> {
           steer,
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
+        if (audio) {
+          const yaw = yawOf(boatPose());
+          audio.updateCraft({
+            kind: 'boat',
+            speed: boat.motor.vx * Math.sin(yaw) + boat.motor.vz * Math.cos(yaw),
+            throttle: Number(actions.moveUp) - Number(actions.moveDown),
+          }, PHYSICS_STEP_SECONDS);
+        }
       } else if (!mounted && !taxiPose()) player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
@@ -1760,6 +1777,7 @@ async function start(): Promise<void> {
       }
       if (audio) {
         if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
+        if (!aboard && !flight.active()) audio.updateCraft(null, PHYSICS_STEP_SECONDS);
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
         audio.updateFootsteps({

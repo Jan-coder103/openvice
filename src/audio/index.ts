@@ -11,6 +11,8 @@ import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
 import type { ImpactEvent } from './impacts.ts';
 import { createTireLevelTracker, createTireVoice } from './tires.ts';
 import type { TireInput, TireLevels, TireVoice } from './tires.ts';
+import { craftLevels, createCraftVoice } from './craft.ts';
+import type { CraftInput, CraftKind, CraftVoice } from './craft.ts';
 import type { SirenVoice } from './siren.ts';
 import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
@@ -23,6 +25,7 @@ export { SIREN_RANGE_METRES, sirenGain } from './siren.ts';
 export type { ImpactEvent, ImpactMaterial } from './impacts.ts';
 export { propImpactMaterial } from './impacts.ts';
 export type { TireInput, TireSurface } from './tires.ts';
+export type { CraftInput, CraftKind } from './craft.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -83,6 +86,8 @@ export interface AudioSnapshot {
   readonly impacts: number;
   /** Current normalized tire-squeal level, capped by the synth mix. */
   readonly tireSqueal: number;
+  /** Active boat/aircraft voice kind, or null on foot/in a road vehicle. */
+  readonly craft: CraftKind | null;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -117,6 +122,8 @@ export interface AudioSession {
   playImpact(event: ImpactEvent): void;
   /** Advance driven-vehicle tire squeal and road/wind rush; null stops it. */
   updateTires(input: TireInput | null, dt: number): void;
+  /** Advance the boat/aircraft engine voice; null stops it. */
+  updateCraft(input: CraftInput | null, dt: number): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -178,6 +185,9 @@ export function createAudioSession(options: {
   let tireInput: TireInput | null = null;
   let tireLevels: TireLevels = { squeal: 0, road: 0, wind: 0, slip: 0 };
   let tireAccumulator = 0;
+  let craftVoice: CraftVoice | null = null;
+  let craftInput: CraftInput | null = null;
+  let craftAccumulator = 0;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -257,6 +267,22 @@ export function createAudioSession(options: {
     if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
     tireVoice ??= createTireVoice(engineContext, engineMaster, { noise: engineNoise });
     tireVoice.update(tireInput, tireLevels);
+  }
+
+  function syncCraftVoice(): void {
+    if (!craftInput) {
+      craftVoice?.stop();
+      craftVoice = null;
+      return;
+    }
+    if (craftVoice && craftVoice.kind !== craftInput.kind) {
+      craftVoice.stop();
+      craftVoice = null;
+    }
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+    craftVoice ??= createCraftVoice(engineContext, engineMaster, craftInput.kind,
+      { noise: engineNoise });
+    craftVoice.update(craftInput, craftLevels(craftInput));
   }
 
   function syncTrafficVoices(): void {
@@ -366,6 +392,7 @@ export function createAudioSession(options: {
       syncTrafficVoices();
       syncSirenVoice();
       syncTireVoice();
+      syncCraftVoice();
       applyEngineMaster();
       if (!paused) void engineContext?.resume?.().catch(() => undefined);
     },
@@ -483,6 +510,21 @@ export function createAudioSession(options: {
         syncTireVoice();
       }
     },
+    updateCraft(input, dt) {
+      if (disposed) return;
+      const kindChanged = input?.kind !== craftInput?.kind;
+      craftInput = input;
+      if (!input || kindChanged) {
+        craftAccumulator = 0;
+        syncCraftVoice();
+        return;
+      }
+      craftAccumulator += Math.max(0, Math.min(dt, .1));
+      if (craftAccumulator >= 1 / 20) {
+        craftAccumulator = 0;
+        syncCraftVoice();
+      }
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -506,6 +548,7 @@ export function createAudioSession(options: {
         syncTrafficVoices();
         syncSirenVoice();
         syncTireVoice();
+        syncCraftVoice();
         applyEngineMaster();
         if (unlocked) void engineContext?.resume?.().catch(() => undefined);
       }
@@ -525,6 +568,7 @@ export function createAudioSession(options: {
       sirenGain: sirenSource ? sirenGain(sirenSource.distance) : 0,
       impacts: impactCount,
       tireSqueal: tireLevels.squeal,
+      craft: craftInput?.kind ?? null,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -555,6 +599,9 @@ export function createAudioSession(options: {
       tireVoice = null;
       tireInput = null;
       tireTracker.reset();
+      craftVoice?.stop();
+      craftVoice = null;
+      craftInput = null;
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

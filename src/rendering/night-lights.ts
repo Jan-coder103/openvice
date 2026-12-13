@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, Color, DataTexture, Group, Mesh, MeshBasicMaterial,
-  PlaneGeometry, RGBAFormat,
+  PlaneGeometry, PointLight, RGBAFormat, SpotLight,
 } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { QualityTier } from '../quality/index.ts';
@@ -27,6 +27,13 @@ export function brakeLampIntensity(braking: boolean): number {
 /** Traffic braking derived from deceleration (m/s^2) above walking pace. */
 export function derivedBraking(previousSpeed: number, speed: number, dt: number): boolean {
   return dt > 0 && previousSpeed > 1 && (previousSpeed - speed) / dt > 1.1;
+}
+
+/** Hard caps for real dynamic lights; Low keeps lamp/glow art only. */
+export function lightBudget(tier: QualityTier): { spots: number; brakePoints: number; lampPoints: number } {
+  return tier === 'high' ? { spots: 5, brakePoints: 4, lampPoints: 4 }
+    : tier === 'balanced' ? { spots: 3, brakePoints: 2, lampPoints: 2 }
+    : { spots: 0, brakePoints: 0, lampPoints: 0 };
 }
 
 export interface NightVehicleState {
@@ -78,6 +85,28 @@ export function createNightLights(parent: Object3D) {
   });
   const glowGeometry = new PlaneGeometry(1, 1);
   const vehicles = new Map<string, VehicleEntry>();
+  const spots: SpotLight[] = [];
+  const brakePoints: PointLight[] = [];
+  const lampPoints: PointLight[] = [];
+  for (let i = 0; i < 5; i++) {
+    const spot = new SpotLight('#ffe2a8', 0, 34, .62, .55, 1.6);
+    spot.visible = false;
+    root.add(spot, spot.target);
+    spots.push(spot);
+  }
+  for (let i = 0; i < 4; i++) {
+    const point = new PointLight('#ff2d20', 0, 10, 1.8);
+    point.visible = false;
+    root.add(point);
+    brakePoints.push(point);
+  }
+  for (let i = 0; i < 4; i++) {
+    const point = new PointLight('#ffb45e', 0, 17, 1.7);
+    point.visible = false;
+    root.add(point);
+    lampPoints.push(point);
+  }
+  const lampSites = new Map<string, { x: number; y: number; z: number; on: boolean }>();
   let night = 0;
   let tier: QualityTier = 'high';
   let disposed = false;
@@ -177,9 +206,64 @@ export function createNightLights(parent: Object3D) {
       entry.tail.dispose();
       entry.rearGlow.dispose();
     },
+    /** Street-light sites feed the pooled lamp point lights (commit: placement). */
+    setLampSite(id: string, position: readonly [number, number, number], on = true): void {
+      lampSites.set(id, { x: position[0], y: position[1], z: position[2], on });
+    },
+    removeLampSite(id: string): void { lampSites.delete(id); },
+    /** Assign the capped real-light pool to the nearest lit vehicles/lamps. */
+    update(focus: { readonly x: number; readonly z: number }): void {
+      const budget = lightBudget(tier);
+      const active = night > .01 && !disposed;
+      const lit = active ? [...vehicles.values()].filter(entry => entry.on)
+        .sort((a, b) => Number(b.player) - Number(a.player)
+          || Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z)) : [];
+      spots.forEach((spot, i) => {
+        const entry = i < budget.spots ? lit[i] : undefined;
+        spot.visible = Boolean(entry);
+        if (!entry) { spot.intensity = 0; spot.castShadow = false; return; }
+        const fx = Math.sin(entry.yaw), fz = Math.cos(entry.yaw);
+        const front = entry.size[2] / 2;
+        spot.position.set(entry.x + fx * front, entry.y + .8, entry.z + fz * front);
+        spot.target.position.set(entry.x + fx * (front + 16), entry.y, entry.z + fz * (front + 16));
+        spot.intensity = 260 * night;
+        // Only the player headlight casts shadows: one extra shadow pass.
+        spot.castShadow = entry.player && tier === 'high';
+        if (spot.castShadow) {
+          spot.shadow.mapSize.set(512, 512);
+          spot.shadow.camera.near = 1;
+          spot.shadow.camera.far = 34;
+          spot.shadow.bias = -.0004;
+        }
+      });
+      const now = performance.now();
+      brakePoints.forEach((point, i) => {
+        const entry = i < budget.brakePoints ? lit[i] : undefined;
+        point.visible = Boolean(entry);
+        if (!entry) { point.intensity = 0; return; }
+        const fx = Math.sin(entry.yaw), fz = Math.cos(entry.yaw);
+        const rear = entry.size[2] / 2 + .4;
+        point.position.set(entry.x - fx * rear, entry.y + .8, entry.z - fz * rear);
+        const braking = entry.braking || now < entry.derivedBrakeUntil;
+        point.intensity = (braking ? 26 : 7) * night;
+      });
+      const lamps = active ? [...lampSites.values()].filter(lamp => lamp.on)
+        .sort((a, b) => Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z)) : [];
+      lampPoints.forEach((point, i) => {
+        const lamp = i < budget.lampPoints ? lamps[i] : undefined;
+        point.visible = Boolean(lamp);
+        if (!lamp) { point.intensity = 0; return; }
+        point.position.set(lamp.x, lamp.y + 5.6, lamp.z);
+        point.intensity = 90 * night;
+      });
+    },
     snapshot: () => ({
       night, tier, vehicles: vehicles.size,
       lit: [...vehicles.values()].filter(entry => entry.group.visible).length,
+      spots: spots.filter(spot => spot.visible).length,
+      brakePoints: brakePoints.filter(point => point.visible).length,
+      lampPoints: lampPoints.filter(point => point.visible).length,
+      lampSites: lampSites.size,
     }),
     dispose(): void {
       disposed = true;

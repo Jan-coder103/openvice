@@ -19,3 +19,10 @@ test('F078 brake lamps brighten under braking, traffic braking derives from dece
   assert.equal(derivedBraking(0.5, 0, 1), false);
   assert.equal(derivedBraking(9, 6, 0), false);
 });
+
+test('F078 real dynamic lights are hard-capped per quality tier', async () => {
+  const { lightBudget } = await import('../src/rendering/night-lights.ts');
+  assert.deepEqual(lightBudget('high'), { spots: 5, brakePoints: 4, lampPoints: 4 });
+  assert.deepEqual(lightBudget('balanced'), { spots: 3, brakePoints: 2, lampPoints: 2 });
+  assert.deepEqual(lightBudget('low'), { spots: 0, brakePoints: 0, lampPoints: 0 });
+});

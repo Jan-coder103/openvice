@@ -714,6 +714,7 @@ export async function createMainScene(
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
+      nightLights?.update(cameraPlacement.target);
       const view = overviewMesh ? overviewCamera : camera;
       if (trace) {
         const submissionStart = performance.now();

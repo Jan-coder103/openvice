@@ -4,7 +4,7 @@ import './touch-controls.css';
 
 type Mode = 'walk' | 'drive' | 'other';
 type Command = 'interact' | 'exit';
-type Hold = 'sprint' | 'throttle' | 'brake';
+type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom';
 
 export function createTouchPause(host: HTMLElement, open: () => void) {
   const button = host.ownerDocument.createElement('button');
@@ -67,7 +67,7 @@ export function createTouchFullscreen(host: HTMLElement) {
 }
 
 /** Native touch pointer capture; all state is polled by the existing fixed-step loop. */
-export function createTouchControls(host: HTMLElement, suspended: () => boolean, openWheel?: () => void) {
+export function createTouchControls(host: HTMLElement, suspended: () => boolean, openWheel?: () => void, closeZoom = false) {
   const page = host.ownerDocument;
   const screen = page.defaultView!;
   const listeners = new AbortController();
@@ -172,6 +172,12 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   const alternate = button('Exit car','exit');
   alternate.hidden = true;
   const action = button('Interact','interact');
+  if (closeZoom) {
+    const zoom = button('','zoom');
+    zoom.setAttribute('aria-label','Hold to zoom in');
+    zoom.title = 'Hold to zoom in';
+    layer.append(zoom);
+  }
   const loadout = openWheel ? page.createElement('button') : null;
   if (loadout) {
     loadout.type = 'button';
@@ -191,6 +197,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
 
   return {
     reset,
+    zoomHeld: () => !suspended() && holdButtons.get('zoom')?.dataset.held === 'true',
     showLoadout(visible: boolean) { if (loadout && loadout.hidden === visible) loadout.hidden = !visible; },
     update(nextMode: Mode, label: string, showExit = false) {
       if (nextMode !== mode) {

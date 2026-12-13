@@ -199,3 +199,20 @@ test('Camera arrows are independent of WASD, cancel each other and clear on blur
     assert.equal(input.cameraOrbit(), 0);
   } finally { input.dispose(); }
 });
+
+test('Close camera is held independently and clears on release, blur and modified input', () => {
+  const { target, input, key } = fixture();
+  try {
+    assert.equal(key('keydown', 'KeyZ').defaultPrevented, true);
+    assert.equal(input.cameraCloseHeld(), true);
+    assert.deepEqual(input.getSnapshot(), neutral);
+    key('keyup', 'KeyZ');
+    assert.equal(input.cameraCloseHeld(), false);
+    key('keydown', 'KeyZ', { ctrlKey: true });
+    assert.equal(input.cameraCloseHeld(), false);
+    key('keydown', 'KeyZ');
+    target.dispatchEvent(new Event('blur'));
+    key('keydown', 'KeyZ', { repeat: true });
+    assert.equal(input.cameraCloseHeld(), false);
+  } finally { input.dispose(); }
+});

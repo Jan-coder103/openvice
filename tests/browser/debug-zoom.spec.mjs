@@ -60,3 +60,22 @@ test('Phone can open and close F3 and change zoom without a keyboard', async ({b
     expect(box.y + box.height).toBeLessThan(280);
   } finally { await context.close(); }
 });
+
+test('Calibrated desktop camera zooms on hold and adapts to actual driving', async ({page}) => {
+  await page.setViewportSize({width:900,height:600});
+  await running(page, '/?inspect=1&camera=calibrated&start=parking&backend=webgl2&quality=low');
+  await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
+  const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
+  const zoom = async () => (await read()).camera.zoomPercent;
+  await expect.poll(zoom).toBe(150);
+  await page.keyboard.down('KeyZ');
+  await expect.poll(zoom).toBe(275);
+  await page.keyboard.up('KeyZ');
+  await expect.poll(zoom).toBe(150);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await read()).interaction.mounted).toBe('parked:6');
+  await expect.poll(zoom).toBe(140);
+  await page.keyboard.down('KeyW');
+  try { await expect.poll(zoom, {timeout:14000}).toBeLessThan(137); }
+  finally { await page.keyboard.up('KeyW'); }
+});

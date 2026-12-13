@@ -1,3 +1,4 @@
+import { CLOSE_CAMERA_ZOOM } from './camera.ts';
 import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
@@ -708,7 +709,7 @@ export async function createMainScene(
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setCameraZoom(percent) {
-        if (!Number.isFinite(percent) || percent < 70 || percent > 160) throw new Error('Invalid diagnostic zoom.');
+        if (!Number.isFinite(percent) || percent < 70 || percent > CLOSE_CAMERA_ZOOM) throw new Error('Invalid camera zoom.');
         if (camera.zoom !== percent / 100) {
           camera.zoom = percent / 100;
           camera.updateProjectionMatrix();

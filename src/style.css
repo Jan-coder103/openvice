@@ -117,7 +117,8 @@ button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 3px; }
   background: #1b4e60;
   box-shadow: 0 2px 8px #101e2a99;
 }
-.game-minimap { width: 100%; }
+.game-minimap-viewport { position: relative; overflow: hidden; }
+.game-minimap { position: relative; width: 100%; }
 .game-minimap img { display: block; width: 100%; height: auto; }
 .game-minimap__orbit { position: absolute; inset: 0; }
 .game-minimap__layer { position: absolute; top: 50%; left: 50%; }

@@ -70,6 +70,7 @@ import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
+import { createCameraLens } from './rendering/camera.ts';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import './debug/zoom.css';
@@ -441,6 +442,10 @@ async function start(): Promise<void> {
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }
+    // Keep explicit inspection and benchmark reference framing reproducible.
+    const calibratedCamera = menuEnabled && (!inspection || query.get('camera') === 'calibrated');
+    const cameraLens = createCameraLens(touchLayout, calibratedCamera);
+    scene.setCameraZoom(cameraLens.getZoom());
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
     type DriveSite = Pick<ParkingSite,'id'|'definition'|'pose'|'scale'>;
@@ -969,7 +974,7 @@ async function start(): Promise<void> {
     const suspended = () => paused || changingWorld || !!workshopView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
-    const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined) : null;
+    const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen());
@@ -1739,6 +1744,11 @@ async function start(): Promise<void> {
       wallet?.step(PHYSICS_STEP_SECONDS);
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
         suspended() || profileMode === 'benchmark' ? 0 : input.cameraOrbit());
+      const carBody = mounted ? driven.get(mounted.site.id)?.body : undefined;
+      const carVelocity = calibratedCamera && carBody ? physics.getDrivingVelocity(carBody) : undefined;
+      const close = menuEnabled && !suspended() && !debug.active() && !document.hidden &&
+        (input.cameraCloseHeld() || touch?.zoomHeld() === true);
+      cameraLens.step(carVelocity ? Math.hypot(carVelocity.vx, carVelocity.vz) : null, seated(), close, PHYSICS_STEP_SECONDS);
       playerTile = world.getTileAt(getPlayerPose().position);
       if (saveEnabled && (progress.dirty || stepped % 300 === 0)) {
         capturePlace();
@@ -2023,11 +2033,13 @@ async function start(): Promise<void> {
       const target = getPlayerPose(timing.alpha).position;
       scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : target, cameraHeading.getYaw(timing.alpha));
       updateBoat();
-      const requestedZoom = cameraZoom?.percent() ?? DEFAULT_CAMERA_ZOOM;
+      const manualZoom = cameraZoom?.percent();
+      const lensZoom = cameraLens.getZoom(timing.alpha);
+      const requestedZoom = cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;
       scene.setCameraZoom(requestedZoom);
       const wide = requestedZoom < DEFAULT_CAMERA_ZOOM
         ? fitDebugZoom(requestedZoom, sampleZoom, sample => fits(sample.plan)) : null;
-      if (wide) cameraZoom?.limit(wide.percent);
+      if (wide && manualZoom !== undefined && !cameraLens.isClose()) cameraZoom?.limit(wide.percent);
       const bounds = wide?.value.bounds ?? scene.getGroundViewBounds();
       flight.update(target, bounds, flightReady);
       updateProps(bounds);
@@ -2061,7 +2073,7 @@ async function start(): Promise<void> {
       // Actor interest can change the protected set between planning and update.
       if (wide && !fits(plan)) {
         const adjusted = fitDebugZoom(wide.percent, sampleZoom, sample => fits(sample.plan));
-        cameraZoom?.limit(adjusted.percent);
+        if (manualZoom !== undefined && !cameraLens.isClose()) cameraZoom?.limit(adjusted.percent);
         plan = adjusted.value.plan;
       }
       streaming.update(plan);

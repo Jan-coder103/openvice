@@ -23,3 +23,34 @@ export function createCameraHeading() {
     },
   };
 }
+
+export const CLOSE_CAMERA_ZOOM = 275;
+const REFERENCE_ZOOM = 100;
+const LENS = {
+  desktop: { walk: 150, slow: 140, fast: 70 },
+  touch: { walk: 160, slow: 125, fast: 95 },
+} as const;
+
+/** A slow manoeuvre stays close; 24 m/s (86 km/h) reaches the wide endpoint. */
+export function drivingCameraZoom(speed: number, touch: boolean): number {
+  const { slow, fast } = touch ? LENS.touch : LENS.desktop;
+  const t = Math.max(0, Math.min(1, (speed - 3) / 21));
+  return slow + (fast - slow) * t * t * (3 - 2 * t);
+}
+
+/** Fixed-step lens. Zoom changes projection only, not the tracking point or orbit. */
+export function createCameraLens(touch: boolean, calibrated: boolean) {
+  const walk = calibrated ? (touch ? LENS.touch : LENS.desktop).walk : REFERENCE_ZOOM;
+  let previous: number = walk, zoom = previous, close = false;
+  return {
+    step(carSpeed: number | null, seated: boolean, held: boolean, dt: number) {
+      close = held;
+      const target = held ? CLOSE_CAMERA_ZOOM : !calibrated ? REFERENCE_ZOOM :
+        carSpeed !== null ? drivingCameraZoom(carSpeed, touch) : seated ? REFERENCE_ZOOM : walk;
+      previous = zoom;
+      zoom = Math.abs(target - zoom) < .02 ? target : zoom + (target - zoom) * -Math.expm1(-(held ? 16 : 7) * dt);
+    },
+    isClose: () => close,
+    getZoom: (alpha = 1) => previous + (zoom - previous) * alpha,
+  };
+}

@@ -46,7 +46,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F038 | 5 | NPC navigation and population | R002,R014,R051 | Pedestrians spawn locally and navigate sidewalks; use the registered suburban resident as an initial presentation model where suitable, subject to owner approval of scope. |
 | [x] | F039 | 5 | Pedestrian activity variants | R014,R051 | Owner approved occasional jogging using the supplied resident; preserve phone and bench as future candidates, not required for this pass. |
 | [x] | F040 | 6 | Material and texture upgrades | R020,R061 | Models accept improved materials without gameplay changes. |
-| [~] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
+| [x] | F041 | 6 | Lighting shadows and visual polish | R003,R019,R061 | Visual upgrade passes measured performance budget. |
 | [~] | F067 | 6 | Neighborhood and vegetation infill | R011,R020,R045,R059 | Fill visibly empty road frontages with additional houses and varied planting; preserve entrances, sidewalks, sight lines, streaming and collision. Compare matching views and profile the richer island. |
 | [x] | F042 | 6 | Swimming and open-water boat exit | R006,R037,R041 | Enter and leave water safely. A sufficiently slow boat can be exited into clear water; reject obstructed or unsafe exits and preserve the existing dock exit. |
 | [x] | F043 | 6 | Motorcycle dynamics | R007 | Distinct controllable handling and safe transitions. Original sport bike has separate handling, visible rider/banking, safe exit/reentry and verified streaming/cleanup (D-086). |
@@ -64,7 +64,7 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [x] | F055 | 7 | Audio integration | R053 | Registered owner-supplied audio plays on existing game events, continuous footsteps and local ambience are integrated, and scene-owned playback releases resources. Sound assets and rain trim are recorded under D-088/D-089; runtime ownership follows D-090. |
 | [x] | F068 | 7 | Working traffic lights | R013,R020,R045 | Place the registered traffic-light model at selected junctions. Visible phases and stop lines agree with AI behavior; prevent conflicting greens and keep blocked exits clear. |
 | [x] | F069 | 7 | Increased local traffic density | R013,R016,R039,R045,R059 | Increase useful traffic encounters above the initial four-car cap without visible spawning or routine gridlock; compare same-route counts, queues and frame timings on the target laptop. |
-| [~] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053,R059 | Living world is playable without missions; agreed benchmarks pass. |
+| [x] | F056 | 7 | Sandbox performance and detail gate | R016,R029,R045,R053,R059 | Living world is playable without missions; agreed benchmarks pass. |
 | [x] | F057 | 8 | Economy and money rewards | R030,R054 | Zero-start session wallet accepts each completion once; show cash and reward notice. Spending is deferred. |
 | [x] | F058 | 8 | Reusable mission framework | R030,R054 | The optional supermarket-to-marina parcel job supports cancel/retry and pays $150 only once per session. Markers and cleanup verified. |
 | [x] | F059 | 8 | Repeatable theft delivery missions | R030 | Two optional beach contracts pay $200 per valid stopped handoff of the assigned car. Cancellation, wrong cars and lost cars do not pay. |

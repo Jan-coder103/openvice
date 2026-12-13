@@ -102,14 +102,16 @@ interface SurfaceVoice {
   readonly thumpHz: number;
 }
 
+// Owner listening (round 2): every surface sits roughly an octave lower than
+// the first procedural pass, with dirt/grass the dullest of all.
 const SURFACES: Readonly<Record<FootstepSurface, SurfaceVoice>> = {
-  asphalt: { bandHz: 950, decaySeconds: .085, gain: .5, thumpHz: 84 },
-  concrete: { bandHz: 900, decaySeconds: .09, gain: .5, thumpHz: 82 },
-  wood: { bandHz: 620, decaySeconds: .11, gain: .46, thumpHz: 98 },
-  dirt: { bandHz: 520, decaySeconds: .12, gain: .42, thumpHz: 76 },
-  grass: { bandHz: 380, decaySeconds: .14, gain: .34, thumpHz: 68 },
-  sand: { bandHz: 300, decaySeconds: .16, gain: .3, thumpHz: 62 },
-  water: { bandHz: 720, decaySeconds: .18, gain: .26, thumpHz: 58 },
+  asphalt: { bandHz: 470, decaySeconds: .09, gain: .42, thumpHz: 76 },
+  concrete: { bandHz: 440, decaySeconds: .095, gain: .42, thumpHz: 74 },
+  wood: { bandHz: 330, decaySeconds: .115, gain: .4, thumpHz: 88 },
+  dirt: { bandHz: 260, decaySeconds: .13, gain: .36, thumpHz: 66 },
+  grass: { bandHz: 205, decaySeconds: .15, gain: .3, thumpHz: 58 },
+  sand: { bandHz: 175, decaySeconds: .17, gain: .27, thumpHz: 54 },
+  water: { bandHz: 360, decaySeconds: .19, gain: .22, thumpHz: 52 },
 };
 
 const clamp = (value: number, low: number, high: number): number =>
@@ -150,17 +152,24 @@ export function createFootstepSynth(
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
       band.frequency.value = voice.bandHz * sidePitch * variation * (running ? 1.08 : 1);
-      band.Q.value = .75;
+      band.Q.value = .55;
       const noiseGain = context.createGain();
+      // A second lowpass above the band keeps the scuff from hissing: the
+      // contact should read as a dull thud, not a bright click.
+      const dull = context.createBiquadFilter();
+      dull.type = 'lowpass';
+      dull.frequency.value = voice.bandHz * 1.7;
+      dull.Q.value = .4;
       noiseGain.gain.setValueAtTime(0, at);
-      noiseGain.gain.linearRampToValueAtTime(level, at + .006);
+      noiseGain.gain.linearRampToValueAtTime(level * .72, at + .01);
       noiseGain.gain.linearRampToValueAtTime(0, at + decay);
       noise.connect(band);
-      band.connect(noiseGain);
+      band.connect(dull);
+      dull.connect(noiseGain);
       noiseGain.connect(destination);
       noise.onended = () => {
         active -= 1;
-        noise.disconnect(); band.disconnect(); noiseGain.disconnect();
+        noise.disconnect(); band.disconnect(); dull.disconnect(); noiseGain.disconnect();
       };
       noise.start(at);
       noise.stop(at + decay + .03);
@@ -170,7 +179,7 @@ export function createFootstepSynth(
       thump.frequency.setValueAtTime(voice.thumpHz * sidePitch * variation, at);
       thump.frequency.linearRampToValueAtTime(voice.thumpHz * .62, at + decay);
       const thumpGain = context.createGain();
-      thumpGain.gain.setValueAtTime(level * .55, at);
+      thumpGain.gain.setValueAtTime(level * .85, at);
       thumpGain.gain.linearRampToValueAtTime(0, at + decay + .025);
       thump.connect(thumpGain);
       thumpGain.connect(destination);

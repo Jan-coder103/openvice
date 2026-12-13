@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioSession } from '../src/audio/index.ts';
 import {
-  createFootstepPhaseTracker, footstepPhase,
+  createFootstepPhaseTracker, createFootstepSynth, footstepPhase,
 } from '../src/audio/footsteps.ts';
 
 function collect(motion, secondsList, surface = 'concrete') {
@@ -61,7 +61,7 @@ class FakeOscillator extends FakeNode {
 }
 class FakeGain extends FakeNode { gain = new FakeParam(); }
 class FakeFilter extends FakeNode {
-  type = 'lowpass'; frequency = new FakeParam(); Q = new FakeParam();
+  type = 'lowpass'; frequency = new FakeParam(); Q = new FakeParam(); gain = new FakeParam();
 }
 class FakeWaveShaper extends FakeNode { curve = null; oversample = 'none'; }
 class FakeBufferSource extends FakeNode {
@@ -112,4 +112,26 @@ test('procedural footsteps respect unlock, mute and pause without a sample loop'
   assert.equal(session.snapshot().footsteps, 1, 'paused contacts do not queue up');
   session.dispose();
   assert.equal(context.closed, true);
+});
+
+test('footstep surfaces are dull, with dirt and grass dullest', () => {
+  const bandFor = surface => {
+    const context = new FakeContext();
+    const synth = createFootstepSynth(context, context.destination, { random: () => .5 });
+    synth.trigger({ motion: 'walk', side: 'left', surface, phase: .05 });
+    // Bandpass first, then the extra lowpass that keeps the scuff from hissing.
+    assert.equal(context.filters[0].type, 'bandpass');
+    assert.equal(context.filters[1].type, 'lowpass');
+    assert.ok(context.filters[1].frequency.value < context.filters[0].frequency.value * 2);
+    return context.filters[0].frequency.value;
+  };
+  const asphalt = bandFor('asphalt');
+  const concrete = bandFor('concrete');
+  const wood = bandFor('wood');
+  const dirt = bandFor('dirt');
+  const grass = bandFor('grass');
+  const sand = bandFor('sand');
+  assert.ok(asphalt < 550 && concrete < 550, 'hard ground stays below the old bright band');
+  assert.ok(asphalt > wood && wood > dirt && dirt > grass && grass > sand,
+    `surface order ${[asphalt, wood, dirt, grass, sand].join(' > ')}`);
 });

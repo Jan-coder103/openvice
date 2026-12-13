@@ -40,7 +40,7 @@ import { createWallet } from './gameplay/wallet.ts';
 import { createWalletView } from './ui/wallet.ts';
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
 import { createAudioSession, propImpactMaterial } from './audio/index.ts';
-import type { AudioSession } from './audio/index.ts';
+import type { AudioSession, TireSurface } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createHealthView } from './ui/health.ts';
@@ -1453,6 +1453,7 @@ async function start(): Promise<void> {
       return { distance, pan };
     };
     const engineInput = { speed: 0, throttle: 0, brake: 0 };
+    const tireInput = { forwardSpeed: 0, lateralSpeed: 0, yawRate: 0, steer: 0, brake: 0, throttle: 0, surface: 'asphalt' as TireSurface };
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
@@ -1544,6 +1545,14 @@ async function start(): Promise<void> {
             engineInput.throttle = throttle;
             engineInput.brake = brake;
             audio.updatePlayerEngine(engineInput, PHYSICS_STEP_SECONDS);
+            tireInput.forwardSpeed = engineInput.speed;
+            tireInput.lateralSpeed = actual.vx * Math.cos(yaw) - actual.vz * Math.sin(yaw);
+            tireInput.yawRate = actual.yawRate;
+            tireInput.steer = steer;
+            tireInput.brake = brake;
+            tireInput.throttle = throttle;
+            tireInput.surface = drivingSurface(pose.position);
+            audio.updateTires(tireInput, PHYSICS_STEP_SECONDS);
           }
         }
       } else if (aboard && boat) {
@@ -1750,6 +1759,7 @@ async function start(): Promise<void> {
         }
       }
       if (audio) {
+        if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
         audio.updateFootsteps({

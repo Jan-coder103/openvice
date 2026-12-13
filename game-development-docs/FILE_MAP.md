@@ -110,6 +110,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/honk.ts | Times blocked-traffic honks |
 | src/audio/siren.ts | Fades police siren distance |
 | src/audio/impacts.ts | Synthesizes crash prop impacts |
+| src/audio/tires.ts | Synthesizes tire road noise |
+| tests/tires.test.mjs | Tests tire squeal levels |
 | tests/impacts.test.mjs | Tests procedural impact sounds |
 | tests/siren.test.mjs | Tests siren distance cutoff |
 | tests/honk.test.mjs | Tests blocked-traffic honking |

@@ -9,6 +9,8 @@ import { createBlockedHonkTracker, playHonk } from './honk.ts';
 import { createSirenVoice, sirenGain } from './siren.ts';
 import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
 import type { ImpactEvent } from './impacts.ts';
+import { createTireLevelTracker, createTireVoice } from './tires.ts';
+import type { TireInput, TireLevels, TireVoice } from './tires.ts';
 import type { SirenVoice } from './siren.ts';
 import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
@@ -20,6 +22,7 @@ export type { HonkCandidate } from './honk.ts';
 export { SIREN_RANGE_METRES, sirenGain } from './siren.ts';
 export type { ImpactEvent, ImpactMaterial } from './impacts.ts';
 export { propImpactMaterial } from './impacts.ts';
+export type { TireInput, TireSurface } from './tires.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -78,6 +81,8 @@ export interface AudioSnapshot {
   readonly sirenGain: number;
   /** Procedural crash/prop impacts played since session creation. */
   readonly impacts: number;
+  /** Current normalized tire-squeal level, capped by the synth mix. */
+  readonly tireSqueal: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -110,6 +115,8 @@ export interface AudioSession {
   updateSiren(source: { readonly distance: number; readonly pan: number } | null): void;
   /** Play a strength/material crash or prop-knockdown sound. */
   playImpact(event: ImpactEvent): void;
+  /** Advance driven-vehicle tire squeal and road/wind rush; null stops it. */
+  updateTires(input: TireInput | null, dt: number): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -166,6 +173,11 @@ export function createAudioSession(options: {
   let sirenVoice: SirenVoice | null = null;
   const impactGate = createImpactGate();
   let impactCount = 0;
+  const tireTracker = createTireLevelTracker();
+  let tireVoice: TireVoice | null = null;
+  let tireInput: TireInput | null = null;
+  let tireLevels: TireLevels = { squeal: 0, road: 0, wind: 0, slip: 0 };
+  let tireAccumulator = 0;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -234,6 +246,17 @@ export function createAudioSession(options: {
     if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
     sirenVoice ??= createSirenVoice(engineContext, engineMaster);
     sirenVoice.update(sirenSource.distance, sirenSource.pan);
+  }
+
+  function syncTireVoice(): void {
+    if (!tireInput) {
+      tireVoice?.stop();
+      tireVoice = null;
+      return;
+    }
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+    tireVoice ??= createTireVoice(engineContext, engineMaster, { noise: engineNoise });
+    tireVoice.update(tireInput, tireLevels);
   }
 
   function syncTrafficVoices(): void {
@@ -342,6 +365,7 @@ export function createAudioSession(options: {
       syncPlayerVoice();
       syncTrafficVoices();
       syncSirenVoice();
+      syncTireVoice();
       applyEngineMaster();
       if (!paused) void engineContext?.resume?.().catch(() => undefined);
     },
@@ -444,6 +468,21 @@ export function createAudioSession(options: {
       if (playImpact(engineContext, engineMaster, event,
         { noise: engineNoise, random: options.random })) impactCount += 1;
     },
+    updateTires(input, dt) {
+      if (disposed) return;
+      tireInput = input;
+      tireLevels = tireTracker.update(input);
+      if (!input) {
+        tireAccumulator = 0;
+        syncTireVoice();
+        return;
+      }
+      tireAccumulator += Math.max(0, Math.min(dt, .1));
+      if (tireAccumulator >= 1 / 20) {
+        tireAccumulator = 0;
+        syncTireVoice();
+      }
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -466,6 +505,7 @@ export function createAudioSession(options: {
         syncPlayerVoice();
         syncTrafficVoices();
         syncSirenVoice();
+        syncTireVoice();
         applyEngineMaster();
         if (unlocked) void engineContext?.resume?.().catch(() => undefined);
       }
@@ -484,6 +524,7 @@ export function createAudioSession(options: {
       horns: hornCount,
       sirenGain: sirenSource ? sirenGain(sirenSource.distance) : 0,
       impacts: impactCount,
+      tireSqueal: tireLevels.squeal,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -510,6 +551,10 @@ export function createAudioSession(options: {
       sirenVoice = null;
       sirenSource = null;
       impactGate.reset();
+      tireVoice?.stop();
+      tireVoice = null;
+      tireInput = null;
+      tireTracker.reset();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

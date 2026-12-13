@@ -235,6 +235,14 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     if(reaction)applyReaction(actor,reaction);
     else if(pose.transfer)applyTransfer(actor,pose.transfer);
     else if(pose.swimming)applySwim(actor,pose.seconds);
+    else if (pose.eventBend) {
+      const bend = pose.eventBend;
+      const turn = overlay(actor);
+      turn('Spine', X, bend * .62);
+      turn('Spine1', X, bend * .27);
+      turn('RightArm', X, -bend * .45);
+      turn('RightForeArm', Y, -bend * .4);
+    }
     else if (pose.shopPose || pose.retailDrink) {
       const turn = overlay(actor);
       if (pose.shopPose === 'sit') {

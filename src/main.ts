@@ -18,7 +18,9 @@ import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
 import type { RetailSite } from './gameplay/retail.ts';
-import { createRoadsideBreakdown } from './gameplay/breakdown.ts';
+import { ORANGE_SITE, ORANGE_INSPECTION_START } from './world/neighborhood-sites.ts';
+import { createOrangeSpill, orangeMessage } from './gameplay/oranges.ts';
+import { createOffscreenEvent, createRoadsideBreakdown } from './gameplay/breakdown.ts';
 import { BREAKDOWN_BASE, BREAKDOWN_INSPECTION_SITE, BREAKDOWN_INSPECTION_START,
   BREAKDOWN_SITES, BREAKDOWN_SIZE, breakdownPlacement } from './world/breakdown-sites.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
@@ -112,6 +114,7 @@ async function start(): Promise<void> {
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
+  const orangeInspection = inspectionStart === 'oranges';
   const breakdownInspection = inspectionStart === 'breakdown';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
@@ -202,6 +205,7 @@ async function start(): Promise<void> {
   const fixtureInspection = query.get('retail') === '1' ? ROADSIDE_FIXTURES.find(f => f.id === inspectionStart) : undefined;
   if (fixtureInspection) playerSpawn = { x: fixtureInspection.anchor.x, y: ISLAND_SPAWN.y, z: fixtureInspection.anchor.z + 3 };
   if (breakdownInspection) playerSpawn = { ...BREAKDOWN_INSPECTION_START, y: ISLAND_SPAWN.y };
+  if (orangeInspection) playerSpawn = { ...ORANGE_INSPECTION_START, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -214,6 +218,8 @@ async function start(): Promise<void> {
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || query.get('missions') === '1');
+  const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || orangeInspection);
   const breakdownEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || breakdownInspection);
   const combatEnabled=!overview && profileMode!=='benchmark';
@@ -385,7 +391,7 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
-      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || breakdownEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || breakdownEnabled || neighborhoodEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
@@ -762,6 +768,31 @@ async function start(): Promise<void> {
           }
         },
       }, breakdownInspection ? { firstDelay: 1.25 } : {}) : null;
+    let orangeSpill: ReturnType<typeof createOrangeSpill> | undefined;
+    const neighborhood = neighborhoodEnabled ? createOffscreenEvent([ORANGE_SITE], {
+      ready: site => streaming.isReady([world.getTileAt(site.position)]),
+      mount(site) {
+        const driver = scene.addResident(site.id + ':shopper');
+        const art = scene.addOrangeArt();
+        const oranges = createOrangeSpill();
+        orangeSpill = oranges;
+        let firstLook: number | undefined;
+        function draw() {
+          const sample = oranges.sample();
+          driver.move(sample.pose);
+          art.update(sample);
+        }
+        draw();
+        return { animate(age: number) {
+          firstLook ??= age;
+          oranges.advance(age - firstLook);
+          draw();
+        }, dispose() {
+          orangeSpill = undefined;
+          try { art.dispose(); } finally { driver.dispose(); }
+        } };
+      },
+    }, orangeInspection ? { firstDelay: 1.25 } : { firstDelay: 6 + Math.random() * 18 }) : null;
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = () => {
@@ -835,7 +866,7 @@ async function start(): Promise<void> {
         retained.splice(0,retained.length,...future);
         wanted.splice(0,wanted.length,...combined(wanted,tiles));
       }
-      const roadside = breakdown?.interest();
+      const roadside = breakdown?.interest() ?? neighborhood?.interest();
       if (roadside) {
         const tile = world.getTileAt(roadside.position);
         if (!retained.some(t => t.id === tile.id) && retained.length < tileBudget) retained.push(tile);
@@ -1576,7 +1607,8 @@ async function start(): Promise<void> {
       } else if ((keyInteract || tap === 'interact') && !cancelled && !overview && profileMode !== 'benchmark') {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
-        if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
+        if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
+        else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
           const room = nearbyInterior(point);
           if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && (workshopCar() || workshopOnFoot()) &&
@@ -1708,6 +1740,7 @@ async function start(): Promise<void> {
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         ...(breakdown ? { breakdown: breakdown.snapshot() } : {}),
+        ...(neighborhood ? { neighborhood: { ...neighborhood.snapshot(), oranges: orangeSpill?.sample() } } : {}),
         ...(retailCast ? { retail: { id: activeShops[0]?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
@@ -1752,7 +1785,10 @@ async function start(): Promise<void> {
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
         (workshopCar() || workshopOnFoot());
       const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
-      const message = readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
+      const orangeAction = canBoardOnFoot() ? orangeSpill?.action(pose.position) : undefined;
+      const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
+      const message = orangeAction ? 'E · ' + orangeMessage[orangeAction] : orangeThanks ? orangeMessage.thanks
+        : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
         : workshopReady ?
@@ -1781,7 +1817,8 @@ async function start(): Promise<void> {
       if (touch) {
         const advanced = seated() && !mounted;
         let label = 'Interact';
-        if (readyHandover) label = 'Deliver vehicle';
+        if (orangeAction) label = orangeMessage[orangeAction];
+        else if (readyHandover) label = 'Deliver vehicle';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
         else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
@@ -1794,7 +1831,8 @@ async function start(): Promise<void> {
         else if (takeover) label = 'Take over vehicle';
         touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, !!workshopReady && !!mounted);
         touch.showLoadout(!!combatInput && canUseCombat());
-        if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
+        if (orangeThanks) hint = orangeMessage.thanks;
+        else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
           : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
         else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
@@ -1943,7 +1981,10 @@ async function start(): Promise<void> {
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
-      breakdown?.update(physics.getStepCount() * PHYSICS_STEP_SECONDS, target, bounds, !flight.active() && !aboard);
+      const eventSeconds = physics.getStepCount() * PHYSICS_STEP_SECONDS;
+      const canStageEvent = !flight.active() && !aboard;
+      neighborhood?.update(eventSeconds, target, bounds, canStageEvent && !breakdown?.interest());
+      breakdown?.update(eventSeconds, target, bounds, canStageEvent && !neighborhood?.interest());
       let plan = relevance(bounds);
       // Actor interest can change the protected set between planning and update.
       if (wide && !fits(plan)) {
@@ -2050,7 +2091,7 @@ async function start(): Promise<void> {
         flight.dispose();
         try {
           try {
-            try { try { breakdown?.dispose(); } finally { police?.dispose(); } }
+            try { try { try { neighborhood?.dispose(); } finally { breakdown?.dispose(); } } finally { police?.dispose(); } }
             finally {
               try { wildlife?.dispose(); } finally {
                 try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }

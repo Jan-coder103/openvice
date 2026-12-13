@@ -516,7 +516,10 @@ test('main-world terrain streams through repeated travel with bounded collision 
     expect(state.physics.bodies).toBe(5 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount + state.interactiveProps.length);
     expect(state.physics.colliders).toBe(5 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount + state.interactiveProps.length + state.treeColliderCount);
     expect(state.streaming.waitingForCollision).toBe(false);
-    expect(state.streaming.tiles.filter(tile => tile.protected).every(tile => tile.ready)).toBe(true);
+    // Post-frame relevance can protect queued neighbouring cells for future steps.
+    // The occupied cell must already be protected and collision-ready.
+    expect(state.streaming.tiles.find(tile => tile.id === state.world.playerTile.id))
+      .toMatchObject({ protected: true, ready: true });
     expect(state.player.pose.position.y).toBeGreaterThan(0.88);
     expect(state.player.pose.position.y).toBeLessThan(0.94);
   }

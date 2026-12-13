@@ -7,13 +7,16 @@ import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, t
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
 import { LAND_CARS } from '../world/parking.ts';
 import { surfaceAt, sampleIsland } from '../world/island.ts';
+import { blockedByPlayerObstacle } from '../audio/honk.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { PhysicsSimulation, PhysicsBody } from '../physics/index';
 import type { MainScene } from '../rendering/index';
 import type { PhysicsPose } from '../core/index';
 import type { TrafficCandidate } from './traffic';
 
-type Obstacle = Point & { readonly halfWidth: number; readonly halfLength: number };
+type Obstacle = Point & { readonly halfWidth: number; readonly halfLength: number;
+  /** Player/driven-vehicle obstacles provoke a honk when they block a car. */
+  readonly honk?: boolean };
 const FOOTPRINT = 5.5;
 const SCALE = .84;
 const HEIGHT = .035;
@@ -84,6 +87,7 @@ export function createLocalTraffic(
     taxi?: ReturnType<typeof createTaxiRide>;
     routedPlan?: TrafficPlan;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
+    honkBlocked?: boolean;
   };
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
@@ -246,6 +250,11 @@ export function createLocalTraffic(
         speed: Math.hypot(velocity.vx, velocity.vz),
       };
     }),
+    /** Cars currently held by the player, for blocked-traffic honking. */
+    honkCandidates: () => [...actors.values()].map(actor=>{
+      const position = physics.getPose(actor.body).position;
+      return { id: actor.id, blocked: actor.honkBlocked === true, x: position.x, z: position.z };
+    }),
     beforeStep(blockers: readonly Obstacle[], dt: number) {
       if (takeoverInspection) {
         for (const actor of actors.values()) physics.setDrivingVelocity(actor.body,{vx:0,vz:0,yawRate:0});
@@ -285,8 +294,17 @@ export function createLocalTraffic(
         const taxiStop=actor.taxi?.stop() ?? undefined;
         const stop=gateStop === undefined ? taxiStop
           : taxiStop === undefined ? gateStop : Math.min(taxiStop,gateStop);
+        const velocity = physics.getDrivingVelocity(actor.body);
+        // Honk only when this car wants to drive (no junction/signal/taxi
+        // stop), is effectively standing, and the player blocks its lane.
+        // Queued cars behind traffic, props or police stay silent.
+        actor.honkBlocked = stop === undefined
+          && actor.site.lane.length - actor.progress > 6
+          && Math.hypot(velocity.vx, velocity.vz) < .6
+          && blockedByPlayerObstacle(pose.position,
+            sampleLane(actor.site.lane, actor.progress), obstacles);
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
-          yawOf(pose),physics.getDrivingVelocity(actor.body),obstacles,dt,{stop,slow}));
+          yawOf(pose),velocity,obstacles,dt,{stop,slow}));
       }
     },
     afterStep() {

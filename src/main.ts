@@ -864,8 +864,8 @@ async function start(): Promise<void> {
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = () => {
       const player = getPlayerPose().position;
-      return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5 }]),
-        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6 })),
+      return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5, honk: true }]),
+        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6, honk: true })),
         ...interactiveProps.map(prop => {
           const [x,y,z] = prop.definition.collider.halfExtents;
           const radius = physics.isPropActive(prop.body) ? Math.min(3,2*Math.hypot(x,y,z)) : Math.hypot(x,z);
@@ -1727,6 +1727,21 @@ async function start(): Promise<void> {
             id: source.id, vehicleId: source.vehicleId, speed: source.speed,
             distance: Math.hypot(source.x - listener.x, source.z - listener.z),
           })));
+        }
+        // Blocked traffic honks after 3 s, then every 4 s until free.
+        {
+          const listener = getPlayerPose();
+          const yaw = 2 * Math.atan2(listener.rotation.y, listener.rotation.w);
+          audio.updateBlockedHorns((traffic?.honkCandidates() ?? []).map(candidate => {
+            const dx = candidate.x - listener.position.x;
+            const dz = candidate.z - listener.position.z;
+            const distance = Math.hypot(dx, dz);
+            // Pan by bearing relative to the player's facing.
+            const pan = distance > .01
+              ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
+              : 0;
+            return { id: candidate.id, blocked: candidate.blocked, distance, pan };
+          }), PHYSICS_STEP_SECONDS);
         }
         const response = police?.snapshot();
         audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);

@@ -46,6 +46,10 @@ export interface EngineFilter extends EngineAudioNode {
   gain: EngineAudioParam;
 }
 
+export interface EnginePanner extends EngineAudioNode {
+  pan: EngineAudioParam;
+}
+
 export interface EngineWaveShaper extends EngineAudioNode {
   curve: Float32Array | null;
   oversample: string;
@@ -67,6 +71,7 @@ export interface EngineAudioContext {
   createGain(): EngineGain;
   createBiquadFilter(): EngineFilter;
   createWaveShaper(): EngineWaveShaper;
+  createStereoPanner?(): EnginePanner;
   createBuffer(channels: number, length: number, sampleRate: number): unknown;
   createBufferSource(): EngineBufferSource;
   resume?(): Promise<void>;

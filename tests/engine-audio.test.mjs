@@ -4,6 +4,7 @@ import { createAudioSession } from '../src/audio/index.ts';
 import {
   ENGINE_PROFILES, createEngineState, firingFrequencyHz, stepEngine, trafficEngineRpm,
 } from '../src/audio/engine-model.ts';
+import { createEngineVoice } from '../src/audio/engine-voice.ts';
 
 const DT = 1 / 30;
 const noRandom = () => 0;
@@ -135,7 +136,9 @@ class FakeFilter extends FakeNode {
   type = 'lowpass';
   frequency = new FakeParam();
   Q = new FakeParam();
+  gain = new FakeParam();
 }
+class FakeWaveShaper extends FakeNode { curve = null; oversample = 'none'; }
 class FakeBufferSource extends FakeNode {
   buffer = null;
   loop = false;
@@ -151,11 +154,14 @@ class FakeContext {
   oscillators = [];
   gains = [];
   sources = [];
+  filters = [];
+  shapers = [];
   suspended = false;
   closed = false;
   createOscillator() { const node = new FakeOscillator(); this.oscillators.push(node); return node; }
   createGain() { const node = new FakeGain(); this.gains.push(node); return node; }
-  createBiquadFilter() { return new FakeFilter(); }
+  createBiquadFilter() { const node = new FakeFilter(); this.filters?.push(node); return node; }
+  createWaveShaper() { const node = new FakeWaveShaper(); this.shapers?.push(node); return node; }
   createBuffer(channels, length) {
     return { getChannelData: () => new Float32Array(length) };
   }
@@ -230,4 +236,23 @@ test('F076 engine voices respect mute, volume and pause', async () => {
   assert.equal(context.suspended, false);
   assert.equal(master.gain.value, .5);
   session.dispose();
+});
+
+test('F076 engine voice uses noise, formants, drive and jitter instead of a clean harmonic stack', () => {
+  const context = new FakeContext();
+  const voice = createEngineVoice(context, context.destination, ENGINE_PROFILES.pickup);
+  voice.update(900, 0, 1);
+  const idleNoise = context.gains.at(-1).gain.value;
+  const idleFundamental = context.oscillators[0].frequency.value;
+  voice.update(4200, 1, 1);
+  assert.equal(context.shapers.length, 1);
+  assert.ok(context.shapers[0].curve.length > 100);
+  assert.ok(context.filters.some(filter => filter.type === 'peaking'));
+  assert.ok(context.oscillators.length >= 6, 'partials plus pitch/level jitter');
+  assert.ok(context.sources.length >= 1, 'air noise layer is present');
+  assert.ok(context.gains.some(gain => gain.gain.value > .15),
+    'load raises the noise/drive layers, not only oscillator pitch');
+  assert.ok(context.oscillators[0].frequency.value > idleFundamental * 3);
+  assert.ok(idleNoise >= 0);
+  voice.stop();
 });

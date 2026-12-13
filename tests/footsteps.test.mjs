@@ -63,6 +63,7 @@ class FakeGain extends FakeNode { gain = new FakeParam(); }
 class FakeFilter extends FakeNode {
   type = 'lowpass'; frequency = new FakeParam(); Q = new FakeParam();
 }
+class FakeWaveShaper extends FakeNode { curve = null; oversample = 'none'; }
 class FakeBufferSource extends FakeNode {
   buffer = null; loop = false; onended = null; started = false;
   start() { this.started = true; }

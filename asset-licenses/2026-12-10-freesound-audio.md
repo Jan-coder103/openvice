@@ -32,6 +32,8 @@ License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The trim
 | `engine-startup` | `audio/effects/vehicles/engine_startup.wav` | 725344 | 2.516 | wav / pcm_s24le | 48000 Hz | 2 | `30eaef41175be0448eac04695d89ee3454f9bbc981f6acbdc3975d03628201ea` |
 | `siren-loop` | `audio/effects/vehicles/siren_loop.wav` | 701324 | 31.680 | wav / pcm_u8 | 22050 Hz | 1 | `c6b0be58912d763fb31b3bd2327971ee06b9dbdabe4ff1f741738ce8bd60a2e4` |
 
+The table preserves the original review. The footstep loop, siren loop and collision sample were later replaced by procedural audio and are no longer distributed (D-121).
+
 ## Owner-approved trim (D-089)
 
 The owner requested that `raining_background.wav` retain the first 20% of its original duration: 72.000 seconds from the 360.000-second source. The trim keeps the original PCM signed 24-bit, stereo, 48 kHz audio format. The decoded output was compared byte-for-byte against the first 3,456,000 source sample frames per channel; all 20,736,000 PCM bytes matched.

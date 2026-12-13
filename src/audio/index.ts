@@ -47,11 +47,9 @@ const TRAFFIC_ENGINE_RANGE = 45;
 export const AUDIO_CLIPS = {
   gunShot: '/audio/effects/combat/gun_shot.wav',
   bulletImpact: '/audio/effects/impacts/bullet_impact.flac',
-  collision: '/audio/effects/impacts/collision.wav',
   carDoorOpening: '/audio/effects/vehicles/car_door_opening.wav',
   carDoorClosing: '/audio/effects/vehicles/car_door_closing.wav',
   engineStartup: '/audio/effects/vehicles/engine_startup.wav',
-  siren: '/audio/effects/vehicles/siren_loop.wav',
   traffic: '/audio/ambience/urban/traffic_background_noise.wav',
   waves: '/audio/ambience/coast/waves_background_noise.wav',
   seagulls: '/audio/ambience/coast/seagull_with_background.mp3',
@@ -62,14 +60,13 @@ export const AUDIO_CLIPS = {
 export type AudioClip = keyof typeof AUDIO_CLIPS;
 
 type AudioVoice = Pick<HTMLAudioElement,
-  'volume' | 'loop' | 'playbackRate' | 'currentTime' | 'preload' | 'play' | 'pause' | 'load' | 'removeAttribute'
+  'volume' | 'loop' | 'currentTime' | 'preload' | 'play' | 'pause' | 'load' | 'removeAttribute'
   | 'addEventListener' | 'removeEventListener'> & { src: string };
 type AudioInputTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
 
 interface LoopVoice {
   readonly clip: AudioClip;
   gain: number;
-  playbackRate: number;
   failed: boolean;
   voice: AudioVoice | null;
 }
@@ -103,7 +100,7 @@ export interface AudioSession {
   unlock(): void;
   play(clip: AudioClip, gain?: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
-  setLoop(key: string, clip: AudioClip | null, gain?: number, playbackRate?: number): void;
+  setLoop(key: string, clip: AudioClip | null, gain?: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's procedural engine voice; idles until stopped. */
@@ -344,7 +341,7 @@ export function createAudioSession(options: {
     }
   }
 
-  function start(clip: AudioClip, looped: boolean, gain: number, playbackRate = 1): AudioVoice | null {
+  function start(clip: AudioClip, looped: boolean, gain: number): AudioVoice | null {
     if (disposed || !unlocked || muted || paused || !Number.isFinite(gain)) return null;
     const url = publicAssetUrl(AUDIO_CLIPS[clip]);
     let voice: AudioVoice;
@@ -353,7 +350,6 @@ export function createAudioSession(options: {
     voice.src = url;
     voice.preload = 'none';
     voice.loop = looped;
-    voice.playbackRate = playbackRate;
     voice.volume = clamp(volume * gain);
     const onEnded = () => release(voice);
     const onError = () => release(voice, true);
@@ -375,7 +371,7 @@ export function createAudioSession(options: {
 
   function ensureLoop(loop: LoopVoice): void {
     if (loop.voice || loop.failed || !unlocked || muted || paused || disposed) return;
-    loop.voice = start(loop.clip, true, loop.gain, loop.playbackRate);
+    loop.voice = start(loop.clip, true, loop.gain);
     if (!loop.voice) loop.failed = true;
   }
 
@@ -412,30 +408,26 @@ export function createAudioSession(options: {
       if (oneShots.size >= MAX_ONE_SHOTS) return;
       start(clip, false, gain);
     },
-    setLoop(key, clip, gain = 1, playbackRate = 1) {
+    setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
         if (current?.voice) release(current.voice);
         loops.delete(key);
         return;
       }
-      if (!Number.isFinite(gain) || !Number.isFinite(playbackRate) || playbackRate < .5 || playbackRate > 2) return;
+      if (!Number.isFinite(gain)) return;
       if (current?.clip === clip) {
         const nextGain = clamp(gain);
         if (current.gain !== nextGain) {
           current.gain = nextGain;
           if (current.voice) current.voice.volume = muted ? 0 : clamp(volume * current.gain);
         }
-        if (current.playbackRate !== playbackRate) {
-          current.playbackRate = playbackRate;
-          if (current.voice) current.voice.playbackRate = playbackRate;
-        }
         if (!current.voice) ensureLoop(current);
         return;
       }
       if (!current && loops.size >= MAX_LOOPS) return;
       if (current?.voice) release(current.voice);
-      const next = { clip, gain: clamp(gain), playbackRate, failed: false, voice: null };
+      const next = { clip, gain: clamp(gain), failed: false, voice: null };
       loops.set(key, next);
       ensureLoop(next);
     },

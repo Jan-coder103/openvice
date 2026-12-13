@@ -232,27 +232,6 @@
       }
     },
     {
-      "id": "collision",
-      "path": "audio/effects/impacts/collision.wav",
-      "originalFilename": "collision.wav",
-      "category": "effects/impacts",
-      "mimeType": "audio/wav",
-      "format": "wav",
-      "codec": "pcm_s16le",
-      "durationSeconds": 0.666,
-      "sampleRateHz": 44100,
-      "channels": 1,
-      "bitsPerSample": 16,
-      "bytes": 59334,
-      "sha256": "b3989ba4755b30aa3212be47572b29245542475a92f9d322d0034ed8d6cfe265",
-      "approvedSha256": "b3989ba4755b30aa3212be47572b29245542475a92f9d322d0034ed8d6cfe265",
-      "sourcePlatform": "Freesound",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "reviewDecision": "D-088",
-      "reviewBasis": "owner-confirmed-manual-review"
-    },
-    {
       "id": "explosion",
       "path": "audio/effects/impacts/explosion.wav",
       "originalFilename": "explosion.wav",
@@ -293,33 +272,6 @@
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
       "reviewDecision": "D-088",
       "reviewBasis": "owner-confirmed-manual-review"
-    },
-    {
-      "id": "foot-steps-hard-ground-looped",
-      "path": "audio/effects/movement/foot_steps_hard_ground_looped.wav",
-      "originalFilename": "foot_steps_hard_ground_looped.wav",
-      "category": "effects/movement",
-      "mimeType": "audio/wav",
-      "format": "wav",
-      "codec": "pcm_s16le",
-      "durationSeconds": 4.629,
-      "sampleRateHz": 44100,
-      "channels": 1,
-      "bitsPerSample": 16,
-      "bytes": 408582,
-      "sha256": "316da92ef90e29593e50d64f2e9e870a145c3c4fa4041f4377d71dc8de40964b",
-      "approvedSha256": "316da92ef90e29593e50d64f2e9e870a145c3c4fa4041f4377d71dc8de40964b",
-      "sourcePlatform": "Freesound",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "reviewDecision": "D-088",
-      "reviewBasis": "owner-confirmed-manual-review",
-      "embeddedMetadata": {
-        "title": "Footsteps w Clothes Loop",
-        "artist": "qubodup, jtnewlin13",
-        "genre": "Sound Clip",
-        "date": "2025"
-      }
     },
     {
       "id": "car-door-closing",
@@ -389,27 +341,6 @@
       "embeddedMetadata": {
         "date": "2017-04-24"
       }
-    },
-    {
-      "id": "siren-loop",
-      "path": "audio/effects/vehicles/siren_loop.wav",
-      "originalFilename": "siren_loop.wav",
-      "category": "effects/vehicles",
-      "mimeType": "audio/wav",
-      "format": "wav",
-      "codec": "pcm_u8",
-      "durationSeconds": 31.68,
-      "sampleRateHz": 22050,
-      "channels": 1,
-      "bitsPerSample": 8,
-      "bytes": 701324,
-      "sha256": "c6b0be58912d763fb31b3bd2327971ee06b9dbdabe4ff1f741738ce8bd60a2e4",
-      "approvedSha256": "c6b0be58912d763fb31b3bd2327971ee06b9dbdabe4ff1f741738ce8bd60a2e4",
-      "sourcePlatform": "Freesound",
-      "license": "CC0-1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "reviewDecision": "D-088",
-      "reviewBasis": "owner-confirmed-manual-review"
     }
   ]
 }

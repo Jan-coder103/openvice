@@ -64,9 +64,14 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/retail.ts | Samples bounded shop routines |
 | src/gameplay/breakdown.ts | Schedules bounded roadside events |
+| src/gameplay/oranges.ts | Samples interactive orange spills |
+| src/gameplay/angler.ts | Samples dockside fishing poses |
+| src/gameplay/cafe-shelter.ts | Reacts to patio rainfall |
 | src/gameplay/island-retail.ts | Authors island customer routes |
 | src/world/retail-fixtures.ts | Defines roadside service fixtures |
 | src/world/breakdown-sites.ts | Authors clear roadside sites |
+| src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
+| src/rendering/neighborhood-art.ts | Renders oranges and catches |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
 | src/world/interiors.ts | Defines namespaced room portals |
 | src/world/island-interiors.ts | Indexes island interior doors |
@@ -81,8 +86,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/interiors.spec.mjs | Exercises real building doors |
 | tests/retail.test.mjs | Verifies retail route geometry |
 | tests/breakdown.test.mjs | Verifies roadside event scheduling |
+| tests/neighborhood.test.mjs | Verifies neighborhood event rules |
 | tests/browser/retail.spec.mjs | Exercises live shop routines |
 | tests/browser/breakdown.spec.mjs | Exercises roadside event lifecycle |
+| tests/browser/neighborhood.spec.mjs | Exercises live neighborhood events |
 | tests/browser/delivery.spec.mjs | Plays through harbor delivery |
 | src/audio/index.ts | Owns streamed game audio |
 | src/audio/engine-model.ts | Models virtual gearbox rpm |

@@ -43,3 +43,29 @@ test('the angler lifts a fish out of the bay while the watcher stays on the pier
   assert.deepEqual(end.watcher.x, before.watcher.x);
   assert.equal(end.fish.shown, false);
 });
+
+test('café guests keep their seats in dry weather, shelter when rain starts, and walk back after rain', async () => {
+  const { createCafeShelter, CAFE_SEATS, CAFE_COVER } = await import('../src/gameplay/cafe-shelter.ts');
+  const { CAFE_PATIO } = await import('../src/world/retail-fixtures.ts');
+  const shelter = createCafeShelter();
+  const dry = { phase: 'dry', precipitation: 0 };
+  const rain = { phase: 'shower', precipitation: .7 };
+  let s = shelter.step(0, dry, true);
+  assert.equal(s.phase, 'seated');
+  assert.equal(shelter.busy(), false);
+  assert.equal(shelter.step(.25, rain, false).phase, 'seated');
+  assert.equal(shelter.step(.5, rain, true).phase, 'running-in');
+  for (let t = .75; t <= 2; t += .25) s = shelter.step(t, rain, true);
+  assert.equal(s.phase, 'sheltered');
+  assert.deepEqual(s.poses.map(({x,z})=>({x,z})), CAFE_COVER);
+  assert.equal(shelter.busy(), true);
+  assert.equal(shelter.step(2.25, dry, true).phase, 'walking-out');
+  for (let t = 2.5; t <= 5; t += .25) s = shelter.step(t, dry, true);
+  assert.equal(s.phase, 'seated');
+  assert.deepEqual(s.poses.map(({x,z})=>({x,z})), CAFE_SEATS);
+  assert.equal(shelter.busy(), false);
+  const roof = CAFE_PATIO.boxes.find(b => b.position.y > 2.3);
+  assert.ok(roof);
+  for (const {x,z} of CAFE_COVER)
+    assert.ok(Math.abs(x - roof.position.x) < roof.halfExtents.x && Math.abs(z - roof.position.z) < roof.halfExtents.z);
+});

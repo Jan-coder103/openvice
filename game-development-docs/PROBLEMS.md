@@ -1,6 +1,6 @@
 # Open problems
 
-F070 follow-up: the roadside breakdown is an ambient first pass with an idle non-blocking driver, not a help, towing or burglary interaction. Further event types, pacing feedback and target-device FPS remain open.
+F070 follow-up: the roadside breakdown is an ambient first pass with an idle non-blocking driver, not a help, towing or burglary interaction. D-116 separately adds the supermarket, pier and café encounters. Pacing feedback and target-device FPS remain open.
 
 F077 follow-up: staff and customers are non-blocking scripted ambient figures local to the current shop, not full pedestrian navigation or a player purchase system. The first-pass visual placement and pacing still need an owner playtest; no target laptop or phone performance claim. F070 remains pending.
 

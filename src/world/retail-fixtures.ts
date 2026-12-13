@@ -52,3 +52,24 @@ export const ROADSIDE_FIXTURES = [STAND, FOOD_TRUCK] as const;
 
 export const overlapsRetail = (a: Bounds, b: Bounds): boolean =>
   a.min.x < b.max.x && a.max.x > b.min.x && a.min.z < b.max.z && a.max.z > b.min.z;
+
+/** Side terrace: the shop's centre entrance and the public sidewalk stay open. */
+export const CAFE_PATIO: RoadsideFixture = {
+  id: 'palm-cup-patio', anchor: { x: 247.8, z: -169.15 },
+  bounds: { min: { x: 245.85, z: -172.05 }, max: { x: 250.35, z: -166.06 } },
+  boxes: [
+    box('#bca486', 248.1, -169.06, 4.4, 5.94, .06, false, -.027),
+    box('#367d74', 248.04, -167.73, 3.70, 2.98, .16, false, 2.29),
+    ...[246.37, 249.71].flatMap(x => [-168.98, -166.47].map(z =>
+      box('#795a45', x, z, .13, .13, 2.31, true, .025))),
+    ...Array.from({ length: 7 }, (_, i) =>
+      box(i % 2 ? '#f5e1b1' : '#47988d', 246.45 + i * .53, -169.19, .53, .24, .20, false, 2.16)),
+    ...[247.38, 248.77].flatMap(x => [
+      box('#936443', x, -171.30, .20, .20, .76, true, .036),
+      box('#cc986b', x, -171.30, .67, .60, .08, true, .75),
+      box('#fff3d4', x, -171.27, .13, .13, .12, false, .83),
+      box('#b08443', x, -170.65, .49, .43, .48, true, .036),
+      box('#b08443', x, -170.45, .49, .075, .38, false, .49),
+    ]),
+  ],
+};

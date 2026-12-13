@@ -1,5 +1,7 @@
 # Open problems
 
+D-119 regression baseline: three older Chromium delivery routes fail to reach the drop-off on both main at `edf5719` and the playtest branch, before the workshop steps. The new targeted garage test is independent of those routes. The older failure remains open; this PR does not change delivery logic.
+
 F075 v1: one local custom-map slot (retain more via JSON), fixed 192 m workspace, a top-down editor, same-grade roads and a separate free-roam sandbox. No bridge/tunnel editing, original-island editing, swimming/aircraft, imported assets, missions, or published maps. Original driving and mobile modes remain separately tracked. Target-device editor/playtest performance (the D-118 capture covers the original island, not the editor) and advanced custom traffic policies remain open.
 
 F070 follow-up: the roadside breakdown is an ambient first pass with an idle non-blocking driver, not a help, towing or burglary interaction. D-116 separately adds the supermarket, pier and café encounters. Pacing feedback remains open; target-device FPS is evidenced by the owner's Pixel 10a capture (D-118), which held 60 FPS across city/coast play.
@@ -14,7 +16,7 @@ D-112 follow-up: the tile query fixture isolates CPU metadata work, not total ga
 
 D-113 follow-up: the physics adapter reduces repeated pose and snapshot work without reducing the simulation budget. Controlled Chromium timings are CPU-side evidence, not proof of extra delivered FPS or an explanation for the laptop's hitches. F056 closed on target-device evidence (D-118); no laptop FPS gain is claimed.
 
-D-106 follow-up: the four camera presets still need owner calibration. Compare the same ordinary gameplay route on the Intel laptop and Pixel with cold and warm cache. Local browser smoke cannot determine the owner’s bottleneck or satisfy F056. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
+D-106 follow-up: the owner supplied the camera presets, implemented in D-119. Confirm feel, gait and sprint sound on the owner’s devices; Chromium touch emulation is not a physical-device check. Local browser smoke cannot determine the owner’s bottleneck. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
 
 GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
 

@@ -185,7 +185,7 @@ Node integration tests cover equal 30/60 FPS trajectories, contact settling, int
 
 ## Input actions (F007)
 
-While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Either Shift key holds sprint. Hold multiple directions together; release clears each action independently. These actions control the player capsule and its animated visual. The original orange marker remains a separate falling physics object. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
+While the scene runs, physical W/A/S/D positions map to up/left/down/right actions. Either Shift key holds sprint. Hold **Z** for a close view; release to restore the normal camera. Hold multiple directions together; release clears each action independently. These actions control the player capsule and its animated visual. The original orange marker remains a separate falling physics object. Add `?inspect=1` to inspect logical input booleans in scene diagnostics.
 
 Text fields and browser Ctrl/Meta/Alt shortcuts retain normal behavior. Moving focus into an editor, losing window focus, hiding the page or stopping the scene clears held actions; press again after returning. Each scene owns and removes its keyboard listeners. The pure action state and copied snapshot contract allow later devices to supply actions without exposing keyboard events or simulation timing. Touch/gamepad controls and a rebinding interface remain future work.
 
@@ -220,7 +220,7 @@ At most 64 cells are resident, four preparations run concurrently, and each fram
 
 Press **F3** or click **Diagnostics (F3)** in **Developer tools** if the browser reserves the key. The panel shows delivered FPS and frame interval, triangles and draw calls, active tiles and pending loads, actor count, CPU simulation time, and the active graphics backend. Enable world collision shapes or actor hitboxes independently. The lines are visual aids: neither toggle changes collision behavior. Closing the panel removes them. On a touch device, open `/?debug=1` and tap **Debug**; this does not enable the reduced-activity inspection scene.
 
-- **Camera zoom controls** adds ▲/▼ and a percentage to the normal outdoor HUD when F3 is closed. **100%** is the unchanged default; the control adjusts the real view in five-point steps. A too-wide view backs off before exceeding the terrain budget. Record your preferred value walking and driving on each device. Unchecking the control or restarting the outdoor session restores 100%.
+- **Camera zoom controls** adds ▲/▼ and a percentage to the normal outdoor HUD when F3 is closed. It starts from the **100%** reference and adjusts the real view in five-point steps. A too-wide view backs off before exceeding the terrain budget. Turn it off to resume the calibrated lens: desktop 150% on foot and 140–70% in a car; touch 160% on foot and 125–95% in a car. The camera widens with speed. Hold **Z** or the touch magnifier for a temporary close view.
 - **Chunk overview** shows a north-up map of the player, real camera bounds and current chunk states, with dashed outlines for collision protection. Tap **Fit island** to see much farther without changing the game camera or which chunks load.
 - **Record performance (30 s)** captures ordinary play, including with F3 closed. Reopen F3, stop if needed, and **Export performance trace**. The report lists slow frames next to chunk activity, CPU timings and model download/decode/install events. Use `/?debug=1&trace=1` to capture terrain and model work from scene start. The capture is local; it does not upload data.
 
@@ -292,7 +292,7 @@ Normal play auto-saves in the current browser profile and site origin. It keeps 
 
 ## Touch controls (F064 first pass)
 
-On a touch-first phone, the minimap moves to the upper left and the pause button sits at the upper right. Use the inset left stick to walk and steer. Tap the fullscreen toggle below Pause where the browser supports it, or tap **Loadout** on foot to select hands, pistol or snowball. The right side switches from **Sprint** and context actions on foot to **Gas**, **Brake / reverse**, and car actions at the wheel. Tap the minimap to open the island map. Cars, walking, doors and delivery interactions work with touch; touch aiming and firing, dedicated boat and flight controls, and phone performance measurements are still pending. Landscape gives the clearest play area, but the controls also fit in portrait.
+On a touch-first phone, the minimap moves to the upper left and the pause button sits at the upper right. Use the inset left stick to walk and steer. Tap the fullscreen toggle below Pause where the browser supports it, or tap **Loadout** on foot to select hands, pistol or snowball. The right side switches from **Sprint** and context actions on foot to **Gas**, **Brake / reverse**, and car actions at the wheel. Hold the magnifier for the close view and release to return to the calibrated zoom. Tap the minimap to open the island map. Cars, walking, doors and delivery interactions work with touch; touch aiming and firing, dedicated boat and flight controls, and phone performance measurements are still pending. Landscape gives the clearest play area, but the controls also fit in portrait.
 
 ### Custom map editor
 

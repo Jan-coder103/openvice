@@ -45,7 +45,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/workshop.ts | Owns service garage state |
-| src/world/workshop.ts | Places beach workshop geometry |
+| src/world/workshop.ts | Defines coastal garage geometry |
 | src/ui/workshop.ts | Presents workshop controls accessibly |
 | src/ui/workshop.css | Styles workshop service dialog |
 | src/rendering/vehicle-paint.ts | Recolors private body geometry |
@@ -162,7 +162,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/webgl-timing.ts | Samples whole WebGL renders |
 | src/profiling/index.ts | Profiles main world performance |
 | src/rendering/index.ts | Owns main graphics lifecycle |
-| src/rendering/camera.ts | Smooths heading and orbit |
+| src/rendering/camera.ts | Smooths heading and zoom |
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Batches streamed static scenery |

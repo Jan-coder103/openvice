@@ -9,6 +9,7 @@ export interface Planting {
   readonly id: string;
   readonly model: VegetationModelId;
   readonly origin: Point;
+  readonly height?: number;
   readonly scale: number;
   readonly yaw: number;
   readonly clearance: Bounds;
@@ -30,8 +31,8 @@ const treeTrunks: ReadonlyMap<string, Trunk> = new Map([
   ['codex-mangrove-tree', [0, 3.35, .39]],
 ]);
 
-export function getPlantTrunks({ model, origin, scale, yaw }: {
-  readonly model: string; readonly origin: Point; readonly scale: number; readonly yaw: number;
+export function getPlantTrunks({ model, origin, scale, yaw, height:ground = 0 }: {
+  readonly model: string; readonly origin: Point; readonly height?: number; readonly scale: number; readonly yaw: number;
 }): readonly FixedCylinder[] {
   const shape = treeTrunks.get(model);
   if (!shape) return [];
@@ -41,7 +42,7 @@ export function getPlantTrunks({ model, origin, scale, yaw }: {
   // Tilting the proxy itself can ramp a player or car up off the ground.
   return [{
     position: { x: origin.x + Math.cos(yaw) * centerX,
-      y: PLANT_BASE_Y + baseY + halfHeight, z: origin.z - Math.sin(yaw) * centerX },
+      y: ground + PLANT_BASE_Y + baseY + halfHeight, z: origin.z - Math.sin(yaw) * centerX },
     radius: radius * scale, halfHeight,
   }];
 }

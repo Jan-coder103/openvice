@@ -27,10 +27,10 @@ export interface PhysicsSimulation {
   createImpactProp(definition: PropDefinition, position: PhysicsPose['position'], yaw: number): PhysicsBody;
   isPropActive(body: PhysicsBody): boolean;
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
-  createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): PhysicsBody;
+  createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): PhysicsBody;
   moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
-  isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
-  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean, cylinders?: readonly FixedCylinder[]): PhysicsBody;
+  isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): boolean;
+  createStaticTriangleMesh(mesh: StaticTriangleMesh, vehiclesOnly?: boolean, cylinders?: readonly FixedCylinder[], groups?: number): PhysicsBody;
   createCharacter(position: PhysicsPose['position'], halfExtents: PhysicsPose['position']): PhysicsBody;
   createResidentBody(position: PhysicsPose['position'], radius: number, halfHeight: number): PhysicsBody;
   moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
@@ -47,6 +47,7 @@ export interface PhysicsSimulation {
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
   getDrivingImpact(body: PhysicsBody): { readonly speed: number; readonly bodies: readonly PhysicsBody[] };
   setDrivingActive(body: PhysicsBody, active: boolean): void;
+  setDrivingHeight(body: PhysicsBody, height: number): void;
   step(): void;
   getStepCount(): number;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
@@ -137,6 +138,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       entry.body.setBodyType(active ? RAPIER.RigidBodyType.Dynamic : RAPIER.RigidBodyType.Fixed, true);
       entry.previous = readPose(entry.body);
     },
+    setDrivingHeight(id, height) {
+      if (!Number.isFinite(height)) throw new Error('Invalid driving support height.');
+      const { body } = drivingFor(id), position = body.translation();
+      if (Math.abs(position.y - height) > 1e-5) body.setTranslation({ x: position.x, y: height, z: position.z }, true);
+    },
     createCuboid(options) {
       assertActive();
       if (options.kind !== 'fixed' && options.kind !== 'dynamic') throw new Error('Invalid body kind.');
@@ -159,12 +165,14 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
-    createAircraftBody(position, half, yaw) {
+    createAircraftBody(position, half, yaw, groups) {
       assertActive();
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(position.x, position.y, position.z).setRotation(yawRotation(yaw)));
       try {
-        world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
+        const collider = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z);
+        if (groups !== undefined) collider.setCollisionGroups(groups);
+        world.createCollider(collider, body);
         const id = Object.freeze({ id: ++nextId });
         entries.set(id, { body, previous: readPose(body) });
         return id;
@@ -175,11 +183,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       body.setNextKinematicTranslation(position);
       body.setNextKinematicRotation(yawRotation(yaw));
     },
-    isAircraftClear(id, position, half, yaw) {
+    isAircraftClear(id, position, half, yaw, groups) {
       return !world.intersectionWithShape(position, yawRotation(yaw), new RAPIER.Cuboid(half.x, half.y, half.z),
-        undefined, undefined, undefined, entryFor(id).body);
+        undefined, groups, undefined, entryFor(id).body);
     },
-    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false, cylinders = []) {
+    createStaticTriangleMesh({ vertices, indices }, vehiclesOnly = false, cylinders = [], groups) {
       assertActive();
       if (vertices.length < 9 || vertices.length % 3 || indices.length < 3 || indices.length % 3
         || !vertices.every(Number.isFinite) || !indices.every(index => index < vertices.length / 3)) {
@@ -188,7 +196,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
       try {
         world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)
-          .setCollisionGroups(vehiclesOnly ? 0x0004fffd : 0xffffffff), body);
+          .setCollisionGroups(groups ?? (vehiclesOnly ? 0x0004fffd : 0xffffffff)), body);
         // The terrain owner releases its fixed primitives in the same removal;
         // it does not allocate a separately tracked rigid body per tree.
         for (const { position: { x, y, z }, radius, halfHeight } of cylinders) {

@@ -1744,7 +1744,17 @@ async function start(): Promise<void> {
           }), PHYSICS_STEP_SECONDS);
         }
         const response = police?.snapshot();
-        audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);
+        if (response?.cruiser && !response.cruiser.returning && response.stars > 0) {
+          const listener = getPlayerPose();
+          const yaw = 2 * Math.atan2(listener.rotation.y, listener.rotation.w);
+          const dx = response.cruiser.position.x - listener.position.x;
+          const dz = response.cruiser.position.z - listener.position.z;
+          const distance = Math.hypot(dx, dz);
+          const pan = distance > .01
+            ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
+            : 0;
+          audio.updateSiren({ distance, pan });
+        } else audio.updateSiren(null);
         ambienceRefresh -= PHYSICS_STEP_SECONDS;
         if (ambienceRefresh <= 0) {
           ambienceRefresh = .5;

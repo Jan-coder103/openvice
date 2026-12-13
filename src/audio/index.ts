@@ -6,6 +6,8 @@ import type { EngineInput, EngineState } from './engine-model.ts';
 import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
+import { createSirenVoice, sirenGain } from './siren.ts';
+import type { SirenVoice } from './siren.ts';
 import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
 import type { EngineAudioContext, EngineGain, EngineVoice } from './engine-voice.ts';
@@ -13,6 +15,7 @@ import type { EngineAudioContext, EngineGain, EngineVoice } from './engine-voice
 export type { EngineInput } from './engine-model.ts';
 export type { FootstepInput, FootstepMotion, FootstepSurface } from './footsteps.ts';
 export type { HonkCandidate } from './honk.ts';
+export { SIREN_RANGE_METRES, sirenGain } from './siren.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -67,6 +70,8 @@ export interface AudioSnapshot {
   readonly footsteps: number;
   /** Blocked-traffic honks played since session creation. */
   readonly horns: number;
+  /** Current police-siren gain before master volume; zero beyond 30 m. */
+  readonly sirenGain: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -95,6 +100,8 @@ export interface AudioSession {
    * after 3 s, then every 4 s until free; call from the fixed step.
    */
   updateBlockedHorns(candidates: readonly HonkCandidate[], dt: number): void;
+  /** Update the pursuing cruiser siren; null stops it. Cutoff is 30 m. */
+  updateSiren(source: { readonly distance: number; readonly pan: number } | null): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -147,6 +154,8 @@ export function createAudioSession(options: {
   let footstepCount = 0;
   const honkTracker = createBlockedHonkTracker();
   let hornCount = 0;
+  let sirenSource: { readonly distance: number; readonly pan: number } | null = null;
+  let sirenVoice: SirenVoice | null = null;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -204,6 +213,17 @@ export function createAudioSession(options: {
     footstepSynth ??= createFootstepSynth(engineContext, engineMaster,
       { noise: engineNoise, random: options.random });
     return footstepSynth;
+  }
+
+  function syncSirenVoice(): void {
+    if (!sirenSource || sirenGain(sirenSource.distance) <= 0) {
+      sirenVoice?.stop();
+      sirenVoice = null;
+      return;
+    }
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+    sirenVoice ??= createSirenVoice(engineContext, engineMaster);
+    sirenVoice.update(sirenSource.distance, sirenSource.pan);
   }
 
   function syncTrafficVoices(): void {
@@ -311,6 +331,7 @@ export function createAudioSession(options: {
       }
       syncPlayerVoice();
       syncTrafficVoices();
+      syncSirenVoice();
       applyEngineMaster();
       if (!paused) void engineContext?.resume?.().catch(() => undefined);
     },
@@ -400,6 +421,12 @@ export function createAudioSession(options: {
       playHonk(engineContext, engineMaster, event);
       hornCount += 1;
     },
+    updateSiren(source) {
+      if (disposed) return;
+      sirenSource = source && Number.isFinite(source.distance) && Number.isFinite(source.pan)
+        ? source : null;
+      syncSirenVoice();
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -421,6 +448,7 @@ export function createAudioSession(options: {
         for (const loop of loops.values()) ensureLoop(loop);
         syncPlayerVoice();
         syncTrafficVoices();
+        syncSirenVoice();
         applyEngineMaster();
         if (unlocked) void engineContext?.resume?.().catch(() => undefined);
       }
@@ -437,6 +465,7 @@ export function createAudioSession(options: {
       engineVoices: (playerVoice ? 1 : 0) + trafficVoices.size,
       footsteps: footstepCount,
       horns: hornCount,
+      sirenGain: sirenSource ? sirenGain(sirenSource.distance) : 0,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -459,6 +488,9 @@ export function createAudioSession(options: {
       footstepSynth = null;
       footstepTracker.reset();
       honkTracker.reset();
+      sirenVoice?.stop();
+      sirenVoice = null;
+      sirenSource = null;
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

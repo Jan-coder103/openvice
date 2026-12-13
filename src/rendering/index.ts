@@ -173,7 +173,7 @@ export type VehicleHitbox = { readonly id: string } & (
 
 export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
-  renderFrame(markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
+  renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
@@ -360,13 +360,7 @@ export async function createMainScene(
     overviewCamera.up.set(0, 0, -1);
     overviewCamera.lookAt(0, 0, -15);
   }
-  const markerGeometry = new BoxGeometry(3, 3, 3);
-  const markerMaterial = new MeshStandardMaterial({ color: '#ed9279', roughness: 0.8 });
-  const marker = new Mesh(markerGeometry, markerMaterial);
-  marker.position.y = 8;
-  marker.castShadow = true;
-  marker.visible = !overviewMesh && !options.roomBoxes;
-  scene.add(marker, sun, fill);
+  scene.add(sun, fill);
   const obstacleGeometry = new BoxGeometry(1, 1, 1);
   const obstacleMaterial = new MeshStandardMaterial({ color: '#b5a58b', roughness: 1 });
   for (const box of options.obstacles ?? []) {
@@ -498,11 +492,8 @@ export async function createMainScene(
     }
     if (visibility.hitboxes && !hitboxLayer) {
       const material = new LineBasicMaterial({ color: '#ffcb73', depthTest: false, depthWrite: false });
-      const markerEdges = new EdgesGeometry(markerGeometry);
-      const geometries: (EdgesGeometry | WireframeGeometry)[] = [markerEdges];
-      const markerOutline = new LineSegments(markerEdges, material);
-      marker.add(markerOutline);
-      const lines: LineSegments[] = [markerOutline];
+      const geometries: (EdgesGeometry | WireframeGeometry)[] = [];
+      const lines: LineSegments[] = [];
       if (player && playerGeometry) {
         const capsule = new WireframeGeometry(playerGeometry);
         const playerOutline = new LineSegments(capsule, material);
@@ -616,8 +607,6 @@ export async function createMainScene(
     for (const material of roomMaterials.values()) material.dispose();
     playerGeometry?.dispose();
     playerMaterial.dispose();
-    markerGeometry.dispose();
-    markerMaterial.dispose();
     disposal = (async () => {
       try {
         if (initialized) await renderer.dispose();
@@ -656,15 +645,11 @@ export async function createMainScene(
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
-    const renderFrame = (markerPose?: PhysicsPose, playerPose?: PhysicsPose, walkerVisible = true,
+    const renderFrame = (playerPose?: PhysicsPose, walkerVisible = true,
       gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
       const candidate = options.trace?.();
       const trace = candidate?.hasFrame() ? candidate : undefined;
-      if (markerPose) {
-        marker.position.set(markerPose.position.x, markerPose.position.y, markerPose.position.z);
-        marker.quaternion.set(markerPose.rotation.x, markerPose.rotation.y, markerPose.rotation.z, markerPose.rotation.w);
-      }
       if (player && playerPose) {
         const handoff = gait.transfer;
         playerTransfer = handoff ?? null;

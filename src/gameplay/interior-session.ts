@@ -126,7 +126,7 @@ export async function createInteriorSession(options: {
       hasRendered = true;
       const retail = options.retail;
       if (cast && retail) cast.update(sampleRetail(retail.site, retail.clock.seconds(room.id), 'interior'));
-      scene.renderFrame(undefined, pose, true, { motion, yaw, seconds: physics.getStepCount() * PHYSICS_STEP_SECONDS });
+      scene.renderFrame(pose, true, { motion, yaw, seconds: physics.getStepCount() * PHYSICS_STEP_SECONDS });
       if (debug.active()) debug.update(time, () => {
         const { backend, triangles, drawCalls } = scene.getSnapshot();
         return { backend, triangles, drawCalls, activeTiles: 0, pendingLoads: 0, actors: 1, physicsMs: 0, quality: 'Interior' };

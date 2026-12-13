@@ -29,7 +29,7 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(/[1-9][0-9]*(?:\.[0-9])? FPS/);
   await expect(panel).toContainText(/[1-9]\d* triangles · [1-9]\d* draw calls/);
-  await expect(panel).toContainText(/[1-9]\d* active tiles · \d+ pending loads · 2 actors/);
+  await expect(panel).toContainText(/[1-9]\d* active tiles · \d+ pending loads · 1 actors/);
 
   await page.evaluate(() => {
     const field = document.createElement('input');
@@ -49,7 +49,7 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
   await panel.getByLabel('Actor hitboxes').check();
   await expect.poll(async () => {
     const s = await sceneSnapshot();
-    return s.hitboxVisuals === 2 + Object.keys(s.vehicleHitboxes).length;
+    return s.hitboxVisuals === 1 + Object.keys(s.vehicleHitboxes).length;
   }).toBe(true);
   await testInfo.attach('world-diagnostics', { body: await page.locator('#world-view').screenshot(),
     contentType: 'image/png' });
@@ -64,7 +64,7 @@ test('R023 F3 and button show source metrics and opt-in collision visuals', asyn
   await expect(panel).toBeVisible();
   await expect.poll(async () => {
     const s = await sceneSnapshot();
-    return s.hitboxVisuals === 2 + Object.keys(s.vehicleHitboxes).length;
+    return s.hitboxVisuals === 1 + Object.keys(s.vehicleHitboxes).length;
   }).toBe(true);
 
   await page.getByRole('button', { name: 'Stop scene' }).click();

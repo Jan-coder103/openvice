@@ -166,7 +166,7 @@ export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch
       const text=driving?'WASD · Drive · E to exit':nearby?'E · Enter vehicle':'WASD · Walk · Esc to leave';
       if(hint.textContent!==text)hint.textContent=text;
       controls?.update(driving?'drive':'walk',driving?'Exit vehicle':nearby?'Enter vehicle':'Interact',!!driving);
-      scene.renderFrame(undefined,pose,!driving,{ motion:gait,yaw:heading,seconds:physics.getStepCount()*dt });
+      scene.renderFrame(pose,!driving,{ motion:gait,yaw:heading,seconds:physics.getStepCount()*dt });
       if(inspect) diagnostics.textContent=JSON.stringify({
         position:pose.position,driving:driving?.id??null,traffic:traffic.snapshot(),lanes:roads.lanes.length,
         invalidRoads:roads.roads.filter(r=>r.error).length,plantCount:plants.length,props:cars.length,

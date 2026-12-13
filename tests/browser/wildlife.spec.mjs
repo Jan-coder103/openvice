@@ -27,7 +27,7 @@ test('F047 approved crab and crocodile clips animate on the existing island and 
   await expect.poll(async()=>byId(await snapshot(),'shore-crab').x).toBeGreaterThan(byId(before,'shore-crab').x+.35);
   expect(byId(await snapshot(),'crocodile').x).toBeGreaterThan(byId(before,'crocodile').x+.2);
   expect(before.physics.characters).toBe(1);
-  expect(before.physics.bodies).toBe(before.terrainTiles+before.parkedHullCount+before.shorelineBarrierCount+before.interactiveProps.length+6);
+  expect(before.physics.bodies).toBe(before.terrainTiles+before.parkedHullCount+before.shorelineBarrierCount+before.interactiveProps.length+5);
   if(process.env.OPENVICE_CAPTURE_WILDLIFE){
     await page.locator('#developer-menu').evaluate(menu=>{menu.open=false;});
     await page.screenshot({path:'/tmp/OpenVice-F047-Wildlife.png'});

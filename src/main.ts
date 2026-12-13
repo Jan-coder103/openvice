@@ -39,8 +39,8 @@ import { ISLAND_DELIVERIES } from './world/deliveries.ts';
 import { createWallet } from './gameplay/wallet.ts';
 import { createWalletView } from './ui/wallet.ts';
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
-import { createAudioSession } from './audio/index.ts';
-import type { AudioSession } from './audio/index.ts';
+import { createAudioSession, propImpactMaterial } from './audio/index.ts';
+import type { AudioSession, TireSurface } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createHealthView } from './ui/health.ts';
@@ -1439,8 +1439,21 @@ async function start(): Promise<void> {
     let audio: AudioSession | null = null;
     let audioControls: ReturnType<typeof createAudioControls> | null = null;
     let doorCloseAtStep = 0, engineStartAtStep = 0;
-    let collisionSoundCooldown = 0, ambienceRefresh = 0, trafficEngineRefresh = 0;
+    let ambienceRefresh = 0, trafficEngineRefresh = 0;
+    const propWasActive = new Map<string, boolean>();
+    const spatialAudio = (point: { readonly x: number; readonly z: number }) => {
+      const listener = getPlayerPose();
+      const yaw = 2 * Math.atan2(listener.rotation.y, listener.rotation.w);
+      const dx = point.x - listener.position.x;
+      const dz = point.z - listener.position.z;
+      const distance = Math.hypot(dx, dz);
+      const pan = distance > .01
+        ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
+        : 0;
+      return { distance, pan };
+    };
     const engineInput = { speed: 0, throttle: 0, brake: 0 };
+    const tireInput = { forwardSpeed: 0, lateralSpeed: 0, yawRate: 0, steer: 0, brake: 0, throttle: 0, surface: 'asphalt' as TireSurface };
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
       let y = pose.position.y - PLAYER_HALF_EXTENTS.y;
@@ -1508,8 +1521,17 @@ async function start(): Promise<void> {
       const car = mounted ? driven.get(mounted.site.id) : undefined;
       const walkingFrom = !seated() ? player.getPose().position : null;
       if (flight.active()) {
-        flight.step({ throttle: Number(actions.moveUp) - Number(actions.moveDown), turn: steer,
+        const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
+        flight.step({ throttle: flightThrottle, turn: steer,
           lift: Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint) }, PHYSICS_STEP_SECONDS, flightReady);
+        const pilot = flight.pilotState();
+        if (audio && pilot) audio.updateCraft({
+          kind: pilot.id === PLANE_ID ? 'plane' : 'helicopter',
+          speed: pilot.speed,
+          throttle: flightThrottle,
+          verticalSpeed: pilot.verticalSpeed,
+          grounded: pilot.grounded,
+        }, PHYSICS_STEP_SECONDS);
       } else if (car) {
         const pose = drivenPose(car);
         const actual = physics.getDrivingVelocity(car.body);
@@ -1532,6 +1554,14 @@ async function start(): Promise<void> {
             engineInput.throttle = throttle;
             engineInput.brake = brake;
             audio.updatePlayerEngine(engineInput, PHYSICS_STEP_SECONDS);
+            tireInput.forwardSpeed = engineInput.speed;
+            tireInput.lateralSpeed = actual.vx * Math.cos(yaw) - actual.vz * Math.sin(yaw);
+            tireInput.yawRate = actual.yawRate;
+            tireInput.steer = steer;
+            tireInput.brake = brake;
+            tireInput.throttle = throttle;
+            tireInput.surface = drivingSurface(pose.position);
+            audio.updateTires(tireInput, PHYSICS_STEP_SECONDS);
           }
         }
       } else if (aboard && boat) {
@@ -1540,6 +1570,14 @@ async function start(): Promise<void> {
           steer,
         }, PHYSICS_STEP_SECONDS);
         physics.setDrivingVelocity(boat.body, boat.motor);
+        if (audio) {
+          const yaw = yawOf(boatPose());
+          audio.updateCraft({
+            kind: 'boat',
+            speed: boat.motor.vx * Math.sin(yaw) + boat.motor.vz * Math.cos(yaw),
+            throttle: Number(actions.moveUp) - Number(actions.moveDown),
+          }, PHYSICS_STEP_SECONDS);
+        }
       } else if (!mounted && !taxiPose()) player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
@@ -1573,19 +1611,43 @@ async function start(): Promise<void> {
         if(healthCooldown===0){
           const impact=car ? physics.getDrivingImpact(car.body).speed
             : walkingFrom && player.getSnapshot().locomotion==='walking' ? physics.getWalkerRoadImpact(player.physicsBody()) : 0;
-          if(health.damage(impactHealthCost(impact,Boolean(car)))>0){
+          const healthLost=health.damage(impactHealthCost(impact,Boolean(car)));
+          if(healthLost>0){
+            audio?.playPlayerHurt(healthLost);
             healthCooldown=.65;
             healthView?.update(health.snapshot());
           }
         }
       }
-      collisionSoundCooldown = Math.max(0, collisionSoundCooldown - PHYSICS_STEP_SECONDS);
-      if (audio && collisionSoundCooldown === 0) {
+      if (audio) {
         const collisionBody = car?.body ?? (aboard ? boat?.body : undefined);
-        const collisionSpeed = collisionBody ? physics.getDrivingImpact(collisionBody).speed : 0;
-        if (collisionSpeed >= 3.2) {
-          audio.play('collision', .62);
-          collisionSoundCooldown = .55;
+        const collision = collisionBody ? physics.getDrivingImpact(collisionBody) : null;
+        let propSounded = false;
+        for (const prop of interactiveProps) {
+          const active = physics.isPropActive(prop.body);
+          if (active && !propWasActive.get(prop.id)) {
+            const ownHit = collision?.bodies.includes(prop.body) ?? false;
+            audio.playImpact({
+              speed: ownHit ? Math.max(3.2, collision!.speed) : 4.5,
+              material: propImpactMaterial(prop.definition.id),
+              ...spatialAudio(physics.getPose(prop.body).position),
+            });
+            propSounded = true;
+          }
+          propWasActive.set(prop.id, active);
+        }
+        if (collision && collision.speed >= 1.4 && !propSounded) {
+          const trafficBodyIds = new Set((traffic?.snapshot().live ?? []).map(actor => actor.bodyId));
+          const vehicleHit = collision.bodies.some(body =>
+            trafficBodyIds.has(body.id)
+            || [...driven.values()].some(actor => actor.body === body)
+            || [...parkedHulls.values()].includes(body));
+          audio.playImpact({
+            speed: collision.speed,
+            material: vehicleHit ? 'vehicle' : 'structure',
+            distance: 0,
+            pan: 0,
+          });
         }
       }
       playerMotion = 'idle';
@@ -1618,6 +1680,11 @@ async function start(): Promise<void> {
         }
       }
       traffic?.afterStep();
+      if (audio && traffic) {
+        for (const event of traffic.takeImpactEvents()) {
+          audio.playImpact({ speed: event.speed, material: 'vehicle', ...spatialAudio(event) });
+        }
+      }
       if (taxiPose()) leaveTaxiWhenStopped();
       if (residents) {
         const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {
@@ -1707,10 +1774,24 @@ async function start(): Promise<void> {
         const hit=police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
         if(hit){
           audio?.play('gunShot',.44);
-          if(health && health.damage(hit)>0)healthView?.update(health.snapshot());
+          const hitLost=health ? health.damage(hit) : 0;
+          if(hitLost>0){audio?.playPlayerHurt(hitLost);healthView?.update(health!.snapshot());}
         }
       }
       if (audio) {
+        if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
+        if (!aboard && !flight.active()) audio.updateCraft(null, PHYSICS_STEP_SECONDS);
+        {
+          const pose = getPlayerPose().position;
+          const moved = walkingFrom
+            ? Math.hypot(pose.x - walkingFrom.x, pose.z - walkingFrom.z) > .005
+            : false;
+          audio.updatePlayerFeedback({
+            locomotion: seated() ? 'seated' : player.getSnapshot().locomotion,
+            moving: moved,
+            y: pose.y,
+          }, PHYSICS_STEP_SECONDS);
+        }
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
         audio.updateFootsteps({
@@ -1744,7 +1825,17 @@ async function start(): Promise<void> {
           }), PHYSICS_STEP_SECONDS);
         }
         const response = police?.snapshot();
-        audio.setLoop('police', response?.cruiser && !response.cruiser.returning && response.stars > 0 ? 'siren' : null, .42);
+        if (response?.cruiser && !response.cruiser.returning && response.stars > 0) {
+          const listener = getPlayerPose();
+          const yaw = 2 * Math.atan2(listener.rotation.y, listener.rotation.w);
+          const dx = response.cruiser.position.x - listener.position.x;
+          const dz = response.cruiser.position.z - listener.position.z;
+          const distance = Math.hypot(dx, dz);
+          const pan = distance > .01
+            ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
+            : 0;
+          audio.updateSiren({ distance, pan });
+        } else audio.updateSiren(null);
         ambienceRefresh -= PHYSICS_STEP_SECONDS;
         if (ambienceRefresh <= 0) {
           ambienceRefresh = .5;

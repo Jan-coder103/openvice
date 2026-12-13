@@ -57,7 +57,7 @@ export function getTakeoverInspection() {
 
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
-  physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody'>,
+  physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody' | 'getDrivingImpact'>,
   scene: Pick<MainScene, 'addVehicle' | 'moveVehicle' | 'setVehicleNightState'>,
   inspection = false,
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
@@ -88,6 +88,7 @@ export function createLocalTraffic(
     routedPlan?: TrafficPlan;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
     honkBlocked?: boolean;
+    impactCooldownSteps?: number;
   };
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
@@ -95,6 +96,7 @@ export function createLocalTraffic(
   let transferred = 0;
 
   let taxiActor: Actor | null = null;
+  const impactEvents: { id: string; x: number; z: number; speed: number }[] = [];
   function spawn(site: TrafficCandidate) {
     const id = `traffic:${++serial}`, car = LAND_CARS[site.variant]!;
     const size = car.size.map(value=>value*SCALE) as [number,number,number];
@@ -308,8 +310,21 @@ export function createLocalTraffic(
       }
     },
     afterStep() {
-      for (const actor of actors.values()) actor.progress = advanceTrafficProgress(actor.site.lane,actor.progress,
-        actor.before,physics.getPose(actor.body).position);
+      for (const actor of actors.values()) {
+        actor.progress = advanceTrafficProgress(actor.site.lane,actor.progress,
+          actor.before,physics.getPose(actor.body).position);
+        actor.impactCooldownSteps = Math.max(0, (actor.impactCooldownSteps ?? 0) - 1);
+        const impact = physics.getDrivingImpact(actor.body);
+        if (impact.speed >= 2 && actor.impactCooldownSteps === 0) {
+          const position = physics.getPose(actor.body).position;
+          impactEvents.push({ id: actor.id, x: position.x, z: position.z, speed: impact.speed });
+          actor.impactCooldownSteps = 33;
+        }
+      }
+    },
+    /** Drain traffic crash events for procedural impact audio. */
+    takeImpactEvents() {
+      return impactEvents.splice(0, impactEvents.length);
     },
     taxiPassengerBody:()=>taxiActor?.taxi?.hasPassenger() ? taxiActor.body : undefined,
     taxiPose(alpha?: number) {

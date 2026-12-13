@@ -108,6 +108,16 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/engine-voice.ts | Synthesizes procedural engine voices |
 | src/audio/footsteps.ts | Synthesizes gait-synced footsteps |
 | src/audio/honk.ts | Times blocked-traffic honks |
+| src/audio/siren.ts | Fades police siren distance |
+| src/audio/impacts.ts | Synthesizes crash prop impacts |
+| src/audio/tires.ts | Synthesizes tire road noise |
+| src/audio/craft.ts | Synthesizes boat aircraft engines |
+| src/audio/player-feedback.ts | Synthesizes player feedback sounds |
+| tests/player-feedback.test.mjs | Tests player feedback sounds |
+| tests/craft-audio.test.mjs | Tests boat aircraft audio |
+| tests/tires.test.mjs | Tests tire squeal levels |
+| tests/impacts.test.mjs | Tests procedural impact sounds |
+| tests/siren.test.mjs | Tests siren distance cutoff |
 | tests/honk.test.mjs | Tests blocked-traffic honking |
 | tests/footsteps.test.mjs | Tests procedural footstep timing |
 | tests/engine-audio.test.mjs | Tests gearbox engine audio |

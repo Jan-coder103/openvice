@@ -70,6 +70,10 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R064 | D098,D102 | Local resume from a safe exterior location with durable progress and the stored garage vehicle; regenerate ambient actors. Pause menu provides resume, exit, settings, and confirmed progress reset | F074 |
 | R065 | D098,D117 | Separate map editor and sandbox: water-first land mask, surface and height brushes, Bézier roads with generated traffic, placeable props, seeded lasso vegetation, and local/JSON persistence. Keep the original map and save | F075 |
 | R066 | D-114 | Make the supermarket, café, snack stand and boulevard food truck feel inhabited. Bound nearby staff and customer routines; leave random events separate | F077 |
+| R067 | D-122 | Living world before story: NPC daily routines, fixed ambient scenes, player reactions and fuller beach life, all bounded by streaming/residency | F079, F080, F081, F090 |
+| R068 | D-122 | Places with purpose and a simple economy: fuel/refuelling, car dealership, harbor boat sales/rental and supermarket delivery jobs paid in earned cash | F082, F083, F084, F087 |
+| R069 | D-122 | Coastal and air landmarks/activities: lighthouse, small airport on the existing runway and player fishing | F085, F086, F088 |
+| R070 | D-122 | Atmosphere and coast polish: lightning/fog weather, cheaper realistic water and a proper promenade | F089, F091, F092 |
 
 R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.
 

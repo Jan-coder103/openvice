@@ -254,6 +254,19 @@ test('F076 engine voice uses noise, formants, drive and jitter instead of a clea
     'load raises the noise/drive layers, not only oscillator pitch');
   assert.ok(context.oscillators[0].frequency.value > idleFundamental * 3);
   assert.ok(idleNoise >= 0);
+  // Round 2: top end rolled off, sub body lifted.
+  const lowpass = context.filters.find(filter => filter.type === 'lowpass');
+  assert.ok(lowpass.frequency.value < ENGINE_PROFILES.pickup.filterMaxHz * .65,
+    `full-load cutoff ${lowpass.frequency.value} Hz stays dull`);
+  const shelf = context.filters.find(filter => filter.type === 'lowshelf');
+  assert.ok(shelf && shelf.frequency.value <= 180 && shelf.gain.value >= 5,
+    'low shelf lifts the sub/crank body');
+  const bandpass = context.filters.find(filter => filter.type === 'bandpass');
+  assert.ok(bandpass.frequency.value <= 1150,
+    `air noise band ${bandpass.frequency.value} Hz stays out of the harsh top`);
+  const sub = context.oscillators[1];
+  assert.ok(Math.abs(sub.frequency.value - context.oscillators[0].frequency.value / 2) < 1,
+    'crank/sub partial tracks half the firing frequency');
   voice.stop();
 });
 

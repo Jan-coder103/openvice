@@ -68,7 +68,7 @@ test('F068 eight heads stand off roads, cover all approaches and match real AI s
 await initializePhysicsDependency();
 function simulate(fps){
  const physics=createPhysicsSimulation(dt),art=new Set(),fixture=getSignalInspection();
- const traffic=createLocalTraffic(physics,{addVehicle(p){art.add(p.id);return{dispose(){art.delete(p.id);}}},moveVehicle(){}},
+ const traffic=createLocalTraffic(physics,{addVehicle(p){art.add(p.id);return{dispose(){art.delete(p.id);}}},moveVehicle(){}, setVehicleNightState(){}},
   true,'off',false,true,true);
  const view={min:{x:260,z:-165},max:{x:340,z:-75}};
  const checkpoints=[];

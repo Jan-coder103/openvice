@@ -1937,6 +1937,10 @@ async function start(): Promise<void> {
         const { x,y,z } = carPose.position;
         scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose), undefined,
           car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0);
+        const isMounted = mounted?.site.id === car.site.id;
+        scene.setVehicleNightState(car.site.id, {
+          on: isMounted, player: isMounted, braking: isMounted && engineInput.brake > 0,
+        });
       }
       if (boat) {
         const pose = boatPose(timing.alpha);

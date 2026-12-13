@@ -74,7 +74,7 @@ export function createCustomTraffic(map:IslandDraft, network:RoadNetwork, physic
     render(alpha:number){
       for(const car of cars){
         const pose=physics.getPose(car.body,alpha), {x,y,z}=pose.position;
-        scene.moveVehicle(car.id,[x,y-half.y,z],2*Math.atan2(pose.rotation.y,pose.rotation.w));
+        scene.moveVehicle(car.id,[x,y-half.y,z],2*Math.atan2(pose.rotation.y,pose.rotation.w)); scene.setVehicleNightState(car.id,{on:true});
       }
     },
     snapshot:()=>cars.map(car=>({lane:car.lane.id,metres:car.at,at:physics.getPose(car.body).position})),

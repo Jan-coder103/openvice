@@ -172,6 +172,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
 | src/rendering/day-night.ts | Samples authored lighting phases |
+| src/rendering/night-lights.ts | Owns pooled night lighting |
+| tests/night-lights.test.mjs | Verifies night lamp logic |
 | src/rendering/terrain-light.ts | Shades terrain through phases |
 | src/rendering/shadows.ts | Owns shared sun shadows |
 | src/world/surface-finish.ts | Classifies authored surface finishes |

@@ -5,6 +5,8 @@ import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
 import type { PerformanceTrace, RenderCounters } from '../profiling/trace.ts';
 import { createRainLayer } from './rain.ts';
+import { createNightLights } from './night-lights.ts';
+import type { NightLights, NightVehicleState } from './night-lights.ts';
 import type { WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
 import { createSignalArt } from './signals.ts';
@@ -197,6 +199,8 @@ export interface MainScene {
   };
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
+  /** F078: night lamps for driven vehicles; parked vehicles stay dark. */
+  setVehicleNightState(id: string, state: NightVehicleState): void;
   hideVehicle(id: string): void;
   paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
@@ -286,7 +290,7 @@ export async function createMainScene(
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
   let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
-  let nightLights: { setNightFactor(value: number): void } | undefined;
+  let nightLights: NightLights | undefined;
   const applyDayNight = (next: DayNightSample): void => {
     if (sample === next) return;
     sample = next;
@@ -304,6 +308,8 @@ export async function createMainScene(
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
   finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
+  nightLights = cycle ? createNightLights(terrainGroup) : undefined;
+  if (sample) nightLights?.setNightFactor(sample.nightFactor);
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
@@ -592,6 +598,7 @@ export async function createMainScene(
     for (const mesh of fallbackMeshes) mesh.geometry.dispose();
     fallbackMeshes.clear();
     rain?.dispose();
+    nightLights?.dispose();
     scene.clear();
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
     terrain.clear();
@@ -761,6 +768,7 @@ export async function createMainScene(
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
+        nightLights?.setQualityTier(tier);
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         // The renderer rebuilds affected pipelines from its per-draw cache key.
         renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS[tier].shadows;
@@ -867,12 +875,14 @@ export async function createMainScene(
           terrainGroup.add(sign);
           taxiRoofSigns.set(placement.id, { sign, height: size[1] + .1 });
         }
+        nightLights?.registerVehicle(placement.id, placement.model, size, placement.position, placement.yaw);
         const art = scenery.addTile([placement], new Map([[placement.id, fallback]]));
         let removed = false;
         const handle = { dispose() {
           if (removed) return;
           removed = true;
           art.dispose();
+          nightLights?.unregisterVehicle(placement.id);
           fallback.removeFromParent();
           if (sign) {
             sign.removeFromParent();
@@ -890,13 +900,15 @@ export async function createMainScene(
       moveVehicle(id, position, yaw, spin, lean) {
         if (disposed) return;
         scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }), ...(spin === undefined ? {} : { spin }) });
+        nightLights?.moveVehicle(id, position, yaw);
         const roof = taxiRoofSigns.get(id);
         if (roof) {
           roof.sign.position.set(position[0],position[1] + roof.height,position[2]);
           roof.sign.rotation.y = yaw;
         }
       },
-      hideVehicle(id) { scenery?.hideVehicle(id); shadows?.invalidate(); },
+      hideVehicle(id) { scenery?.hideVehicle(id); nightLights?.setVehicleState(id, { on: false }); shadows?.invalidate(); },
+      setVehicleNightState(id, state) { nightLights?.setVehicleState(id, state); },
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {

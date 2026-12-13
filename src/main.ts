@@ -18,6 +18,9 @@ import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
 import type { RetailSite } from './gameplay/retail.ts';
+import { createRoadsideBreakdown } from './gameplay/breakdown.ts';
+import { BREAKDOWN_BASE, BREAKDOWN_INSPECTION_SITE, BREAKDOWN_INSPECTION_START,
+  BREAKDOWN_SITES, BREAKDOWN_SIZE, breakdownPlacement } from './world/breakdown-sites.ts';
 import { createInteriorSession } from './gameplay/interior-session.ts';
 import { nearestEntrance } from './world/interiors.ts';
 import type { Interior } from './world/interiors.ts';
@@ -109,6 +112,7 @@ async function start(): Promise<void> {
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
+  const breakdownInspection = inspectionStart === 'breakdown';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const includeScenery = query.get('overview') !== '1'
@@ -197,6 +201,7 @@ async function start(): Promise<void> {
   if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
   const fixtureInspection = query.get('retail') === '1' ? ROADSIDE_FIXTURES.find(f => f.id === inspectionStart) : undefined;
   if (fixtureInspection) playerSpawn = { x: fixtureInspection.anchor.x, y: ISLAND_SPAWN.y, z: fixtureInspection.anchor.z + 3 };
+  if (breakdownInspection) playerSpawn = { ...BREAKDOWN_INSPECTION_START, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -209,12 +214,14 @@ async function start(): Promise<void> {
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || query.get('missions') === '1');
+  const breakdownEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || breakdownInspection);
   const combatEnabled=!overview && profileMode!=='benchmark';
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection);
+    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
@@ -378,7 +385,7 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
-      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || breakdownEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
@@ -714,6 +721,47 @@ async function start(): Promise<void> {
         };
       },
     });
+    const breakdown = breakdownEnabled ? createRoadsideBreakdown(
+      breakdownInspection ? [BREAKDOWN_INSPECTION_SITE] : BREAKDOWN_SITES, {
+        ready: site => streaming.isReady([world.getTileAt(site.position)]),
+        mount(site) {
+          const [width, height, length] = BREAKDOWN_SIZE;
+          const center = { ...site.position, y: BREAKDOWN_BASE + height / 2 };
+          const hull = { x: width / 2, y: height / 2, z: length / 2 };
+          const driverPose = { ...site.driver, y: PLAYER_HALF_EXTENTS.y + .035 };
+          if (!physics.isRoadSpawnClear(center, hull, site.yaw)
+            || !physics.isCharacterClear(driverPose, PLAYER_HALF_EXTENTS)) return null;
+          const cleanup: (() => void)[] = [];
+          const dispose = () => {
+            const errors: unknown[] = [];
+            for (const close of cleanup.splice(0).reverse()) {
+              try { close(); } catch (error) { errors.push(error); }
+            }
+            if (errors.length) throw new AggregateError(errors, 'Breakdown cleanup failed.');
+          };
+          try {
+            const body = physics.createCuboid({ kind: 'fixed', position: center,
+              halfExtents: { x: hull.z, y: hull.y, z: hull.x } });
+            cleanup.push(() => physics.removeBody(body));
+            const placement = breakdownPlacement(site);
+            const car = scene.addVehicle(placement, BREAKDOWN_SIZE);
+            cleanup.push(car.dispose);
+            const driver = scene.addResident(placement.id + ':driver');
+            cleanup.push(driver.dispose);
+            const yaw = Math.atan2(site.position.x - site.driver.x, site.position.z - site.driver.z);
+            const animate = (seconds: number) => driver.move({ ...site.driver, yaw, seconds, motion: 'idle' });
+            animate(0);
+            const lamps = scene.addHazardLamps(placement, BREAKDOWN_SIZE);
+            cleanup.push(lamps.dispose);
+            return { showHazards: lamps.showHazards, animate, dispose };
+          } catch (error) {
+            try { dispose(); } catch (cleanupError) {
+              throw new AggregateError([error, cleanupError], 'Breakdown activation failed.');
+            }
+            throw error;
+          }
+        },
+      }, breakdownInspection ? { firstDelay: 1.25 } : {}) : null;
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = () => {
@@ -786,6 +834,12 @@ async function start(): Promise<void> {
         if (future.length > tileBudget) continue;
         retained.splice(0,retained.length,...future);
         wanted.splice(0,wanted.length,...combined(wanted,tiles));
+      }
+      const roadside = breakdown?.interest();
+      if (roadside) {
+        const tile = world.getTileAt(roadside.position);
+        if (!retained.some(t => t.id === tile.id) && retained.length < tileBudget) retained.push(tile);
+        if (retained.some(t => t.id === tile.id) && wanted.length < tileBudget && !wanted.some(t => t.id === tile.id)) wanted.push(tile);
       }
       return { protected: protectedTiles, wanted, retained };
     };
@@ -1653,6 +1707,7 @@ async function start(): Promise<void> {
         traffic: traffic?.snapshot() ?? null,
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
+        ...(breakdown ? { breakdown: breakdown.snapshot() } : {}),
         ...(retailCast ? { retail: { id: activeShops[0]?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
@@ -1888,6 +1943,7 @@ async function start(): Promise<void> {
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
+      breakdown?.update(physics.getStepCount() * PHYSICS_STEP_SECONDS, target, bounds, !flight.active() && !aboard);
       let plan = relevance(bounds);
       // Actor interest can change the protected set between planning and update.
       if (wide && !fits(plan)) {
@@ -1994,8 +2050,12 @@ async function start(): Promise<void> {
         flight.dispose();
         try {
           try {
-            try { try { police?.dispose(); } finally { wildlife?.dispose(); } } finally {
-              try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } } finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+            try { try { breakdown?.dispose(); } finally { police?.dispose(); } }
+            finally {
+              try { wildlife?.dispose(); } finally {
+                try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }
+                finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
+              }
             }
           }
           finally { try { await streaming.dispose(); } finally { try { player.dispose(); } finally { physics.dispose(); } } }

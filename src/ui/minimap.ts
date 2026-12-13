@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' | 'W' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' | 'W' | 'F' | 'C' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -136,7 +136,9 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
     + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '')
     + (landmarks.some(p => p.label === 'IN') ? ' · IN: landmark interior' : '')
-    + (landmarks.some(p => p.label === 'W') ? ' · W: workshop and garage' : '');
+    + (landmarks.some(p => p.label === 'W') ? ' · W: workshop and garage' : '')
+    + (landmarks.some(p => p.label === 'C') ? ' · C: café' : '')
+    + (landmarks.some(p => p.label === 'F') ? ' · F: roadside food' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

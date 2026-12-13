@@ -1,3 +1,5 @@
+import { createRetailCast, sampleRetail } from './retail.ts';
+import type { createRetailClock, RetailSite } from './retail.ts';
 import { createTouchControls } from '../ui/touch-controls.ts';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../core/index.ts';
@@ -18,6 +20,7 @@ import type { QualityMode } from '../quality/index.ts';
 export async function createInteriorSession(options: {
   host: HTMLElement;
   room: Interior;
+  retail?: { site: RetailSite; clock: ReturnType<typeof createRetailClock> };
   assets: AssetRegistry;
   health: ReturnType<typeof createPlayerHealth> | null;
   wallet: ReturnType<typeof createWallet> | null;
@@ -36,18 +39,21 @@ export async function createInteriorSession(options: {
     onError: options.onError, forceWebGL: options.forceWebGL, neutralLighting: true,
     walkingCamera: { fov: 40, pitchDegrees: 73, distance: 19 },
     player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
-    vegetationAssets: options.assets, originalMaterials: true, roomBoxes: room.boxes,
+    vegetationAssets: options.assets, residents: Boolean(options.retail), originalMaterials: true, roomBoxes: room.boxes,
   });
   const cleanups: (() => void)[] = [];
   let release = async () => { await scene.dispose(); };
   try {
     const physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+    const cast = options.retail ? createRetailCast(scene) : null;
+    if (cast) cleanups.push(cast.dispose);
     const world = createWorldContext(interiorDefinition(room.id));
     const publish = () => {
       if (!options.inspect) return;
       const p = physics.getSnapshot();
       const pose = p.disposed ? null : player.getPose();
       options.inspect({ ...scene.getSnapshot(), physics: p, interior: room.id,
+        ...(cast ? { retail: { id: room.id, actors: cast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         world: { ...world.getSnapshot(), playerTile: pose ? world.getTileAt(pose.position) : null },
         player: { pose }, health: health?.snapshot() ?? null, wallet: wallet?.snapshot() ?? null });
     };
@@ -97,6 +103,7 @@ export async function createInteriorSession(options: {
       const actions = touch?.movement(base) ?? base;
       player.step(actions);
       physics.step();
+      options.retail?.clock.advance(room.id, PHYSICS_STEP_SECONDS);
       wallet?.step(PHYSICS_STEP_SECONDS);
       const after = player.getPose().position;
       const dx = after.x - before.x, dz = after.z - before.z;
@@ -117,6 +124,8 @@ export async function createInteriorSession(options: {
         hint.hidden = !message;
       }
       hasRendered = true;
+      const retail = options.retail;
+      if (cast && retail) cast.update(sampleRetail(retail.site, retail.clock.seconds(room.id), 'interior'));
       scene.renderFrame(undefined, pose, true, { motion, yaw, seconds: physics.getStepCount() * PHYSICS_STEP_SECONDS });
       if (debug.active()) debug.update(time, () => {
         const { backend, triangles, drawCalls } = scene.getSnapshot();

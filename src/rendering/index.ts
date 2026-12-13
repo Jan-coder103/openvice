@@ -47,7 +47,7 @@ import {
   REVISION, WebGPURenderer, WebGPUBackend, WebGLBackend, Scene,
   OrthographicCamera, Mesh, PlaneGeometry, MeshBasicMaterial, RenderTarget,
   UnsignedByteType, CapsuleGeometry, Vector3,
-  PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight,
+  PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight, InstancedMesh, Object3D,
   EdgesGeometry, WireframeGeometry, LineBasicMaterial, LineSegments, Group, BufferGeometry, BufferAttribute,
   MeshBasicNodeMaterial,
 } from 'three/webgpu';
@@ -182,7 +182,8 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
-  addResident(id: string, uniform?: 'police'): ResidentVisual;
+  addFixtureBoxes(boxes: readonly RoomBox[]): { dispose(): void };
+  addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
   addProp(definition: PropDefinition): ReturnType<typeof createPropVisual>;
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
@@ -353,14 +354,17 @@ export async function createMainScene(
     scene.add(mesh);
   }
   const roomMaterials = new Map<string, MeshStandardMaterial>();
+  const boxMaterial = (color: string) => {
+    let material = roomMaterials.get(color);
+    if (!material) {
+      material = new MeshStandardMaterial({ color, roughness: .88 });
+      roomMaterials.set(color, material);
+    }
+    return material;
+  };
   const coloredBoxes = [...(options.roomBoxes ?? []), ...(options.landmarkBoxes ?? [])];
   for (const box of coloredBoxes) {
-    let material = roomMaterials.get(box.color);
-    if (!material) {
-      material = new MeshStandardMaterial({ color: box.color, roughness: .88 });
-      roomMaterials.set(box.color, material);
-    }
-    const mesh = new Mesh(obstacleGeometry, material);
+    const mesh = new Mesh(obstacleGeometry, boxMaterial(box.color));
     const { position: p, halfExtents: h } = box;
     mesh.position.set(p.x, p.y, p.z);
     mesh.scale.set(h.x * 2, h.y * 2, h.z * 2);
@@ -721,6 +725,40 @@ export async function createMainScene(
         return wildlifeLayer.add(site);
       },
       wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
+      addFixtureBoxes(boxes) {
+        if (disposed) throw Error('Fixture art unavailable.');
+        const groups = new Map<string, RoomBox[]>();
+        for (const box of boxes) {
+          const list = groups.get(box.color);
+          if (list) list.push(box);
+          else groups.set(box.color, [box]);
+        }
+        const transform = new Object3D();
+        const meshes = [...groups].map(([color, instances]) => {
+          const mesh = new InstancedMesh(obstacleGeometry, boxMaterial(color), instances.length);
+          for (const [i, { position, halfExtents }] of instances.entries()) {
+            transform.position.copy(position);
+            transform.scale.set(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2);
+            transform.updateMatrix();
+            mesh.setMatrixAt(i, transform.matrix);
+          }
+          mesh.computeBoundingSphere();
+          mesh.castShadow = mesh.receiveShadow = true;
+          terrainGroup.add(mesh);
+          return mesh;
+        });
+        shadows?.invalidate();
+        let removed = false;
+        const handle = { dispose() {
+          if (removed) return;
+          removed = true;
+          for (const mesh of meshes) { mesh.removeFromParent(); mesh.dispose(); }
+          vehicleHandles.delete(handle);
+          shadows?.invalidate();
+        } };
+        vehicleHandles.add(handle);
+        return handle;
+      },
       addResident(id, uniform) {
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id,false,uniform);

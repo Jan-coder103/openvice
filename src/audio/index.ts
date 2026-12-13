@@ -13,6 +13,8 @@ import { createTireLevelTracker, createTireVoice } from './tires.ts';
 import type { TireInput, TireLevels, TireVoice } from './tires.ts';
 import { craftLevels, createCraftVoice } from './craft.ts';
 import type { CraftInput, CraftKind, CraftVoice } from './craft.ts';
+import { createPlayerFeedbackTracker, playPlayerFeedback } from './player-feedback.ts';
+import type { PlayerFeedbackInput } from './player-feedback.ts';
 import type { SirenVoice } from './siren.ts';
 import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
@@ -26,6 +28,7 @@ export type { ImpactEvent, ImpactMaterial } from './impacts.ts';
 export { propImpactMaterial } from './impacts.ts';
 export type { TireInput, TireSurface } from './tires.ts';
 export type { CraftInput, CraftKind } from './craft.ts';
+export type { PlayerFeedbackInput, PlayerLocomotion } from './player-feedback.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -88,6 +91,8 @@ export interface AudioSnapshot {
   readonly tireSqueal: number;
   /** Active boat/aircraft voice kind, or null on foot/in a road vehicle. */
   readonly craft: CraftKind | null;
+  /** Splash/swim/land/hurt feedback sounds played since session creation. */
+  readonly playerFeedback: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -124,6 +129,10 @@ export interface AudioSession {
   updateTires(input: TireInput | null, dt: number): void;
   /** Advance the boat/aircraft engine voice; null stops it. */
   updateCraft(input: CraftInput | null, dt: number): void;
+  /** Advance splash, swim-stroke and landing feedback from locomotion. */
+  updatePlayerFeedback(input: PlayerFeedbackInput, dt: number): void;
+  /** Dull hurt thump scaled by health actually lost. */
+  playPlayerHurt(healthLost: number): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -188,6 +197,9 @@ export function createAudioSession(options: {
   let craftVoice: CraftVoice | null = null;
   let craftInput: CraftInput | null = null;
   let craftAccumulator = 0;
+  const playerFeedbackTracker = createPlayerFeedbackTracker();
+  let playerFeedbackCount = 0;
+  let lastHurtAt = -Infinity;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -525,6 +537,25 @@ export function createAudioSession(options: {
         syncCraftVoice();
       }
     },
+    updatePlayerFeedback(input, dt) {
+      if (disposed) return;
+      const events = playerFeedbackTracker.update(input, dt);
+      if (!events.length || !unlocked || muted || paused) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      for (const event of events) {
+        if (playPlayerFeedback(engineContext, engineMaster, event.kind, event.strength,
+          { noise: engineNoise, random: options.random })) playerFeedbackCount += 1;
+      }
+    },
+    playPlayerHurt(healthLost) {
+      if (disposed || !unlocked || muted || paused || !Number.isFinite(healthLost) || healthLost <= 0) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (engineContext.currentTime - lastHurtAt < .35) return;
+      lastHurtAt = engineContext.currentTime;
+      const strength = Math.max(.25, Math.min(1, healthLost / 24));
+      if (playPlayerFeedback(engineContext, engineMaster, 'hurt', strength,
+        { noise: engineNoise, random: options.random })) playerFeedbackCount += 1;
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -569,6 +600,7 @@ export function createAudioSession(options: {
       impacts: impactCount,
       tireSqueal: tireLevels.squeal,
       craft: craftInput?.kind ?? null,
+      playerFeedback: playerFeedbackCount,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -602,6 +634,7 @@ export function createAudioSession(options: {
       craftVoice?.stop();
       craftVoice = null;
       craftInput = null;
+      playerFeedbackTracker.reset();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

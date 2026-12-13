@@ -1611,7 +1611,9 @@ async function start(): Promise<void> {
         if(healthCooldown===0){
           const impact=car ? physics.getDrivingImpact(car.body).speed
             : walkingFrom && player.getSnapshot().locomotion==='walking' ? physics.getWalkerRoadImpact(player.physicsBody()) : 0;
-          if(health.damage(impactHealthCost(impact,Boolean(car)))>0){
+          const healthLost=health.damage(impactHealthCost(impact,Boolean(car)));
+          if(healthLost>0){
+            audio?.playPlayerHurt(healthLost);
             healthCooldown=.65;
             healthView?.update(health.snapshot());
           }
@@ -1772,12 +1774,24 @@ async function start(): Promise<void> {
         const hit=police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
         if(hit){
           audio?.play('gunShot',.44);
-          if(health && health.damage(hit)>0)healthView?.update(health.snapshot());
+          const hitLost=health ? health.damage(hit) : 0;
+          if(hitLost>0){audio?.playPlayerHurt(hitLost);healthView?.update(health!.snapshot());}
         }
       }
       if (audio) {
         if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
         if (!aboard && !flight.active()) audio.updateCraft(null, PHYSICS_STEP_SECONDS);
+        {
+          const pose = getPlayerPose().position;
+          const moved = walkingFrom
+            ? Math.hypot(pose.x - walkingFrom.x, pose.z - walkingFrom.z) > .005
+            : false;
+          audio.updatePlayerFeedback({
+            locomotion: seated() ? 'seated' : player.getSnapshot().locomotion,
+            moving: moved,
+            y: pose.y,
+          }, PHYSICS_STEP_SECONDS);
+        }
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
         audio.updateFootsteps({

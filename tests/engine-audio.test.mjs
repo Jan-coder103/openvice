@@ -4,6 +4,7 @@ import { createAudioSession } from '../src/audio/index.ts';
 import {
   ENGINE_PROFILES, createEngineState, firingFrequencyHz, stepEngine, trafficEngineRpm,
 } from '../src/audio/engine-model.ts';
+import { createEngineVoice } from '../src/audio/engine-voice.ts';
 
 const DT = 1 / 30;
 const noRandom = () => 0;
@@ -135,7 +136,9 @@ class FakeFilter extends FakeNode {
   type = 'lowpass';
   frequency = new FakeParam();
   Q = new FakeParam();
+  gain = new FakeParam();
 }
+class FakeWaveShaper extends FakeNode { curve = null; oversample = 'none'; }
 class FakeBufferSource extends FakeNode {
   buffer = null;
   loop = false;
@@ -151,11 +154,14 @@ class FakeContext {
   oscillators = [];
   gains = [];
   sources = [];
+  filters = [];
+  shapers = [];
   suspended = false;
   closed = false;
   createOscillator() { const node = new FakeOscillator(); this.oscillators.push(node); return node; }
   createGain() { const node = new FakeGain(); this.gains.push(node); return node; }
-  createBiquadFilter() { return new FakeFilter(); }
+  createBiquadFilter() { const node = new FakeFilter(); this.filters?.push(node); return node; }
+  createWaveShaper() { const node = new FakeWaveShaper(); this.shapers?.push(node); return node; }
   createBuffer(channels, length) {
     return { getChannelData: () => new Float32Array(length) };
   }
@@ -230,4 +236,75 @@ test('F076 engine voices respect mute, volume and pause', async () => {
   assert.equal(context.suspended, false);
   assert.equal(master.gain.value, .5);
   session.dispose();
+});
+
+test('F076 engine voice uses noise, formants, drive and jitter instead of a clean harmonic stack', () => {
+  const context = new FakeContext();
+  const voice = createEngineVoice(context, context.destination, ENGINE_PROFILES.pickup);
+  voice.update(900, 0, 1);
+  const idleNoise = context.gains.at(-1).gain.value;
+  const idleFundamental = context.oscillators[0].frequency.value;
+  voice.update(4200, 1, 1);
+  assert.equal(context.shapers.length, 1);
+  assert.ok(context.shapers[0].curve.length > 100);
+  assert.ok(context.filters.some(filter => filter.type === 'peaking'));
+  assert.ok(context.oscillators.length >= 6, 'partials plus pitch/level jitter');
+  assert.ok(context.sources.length >= 1, 'air noise layer is present');
+  assert.ok(context.gains.some(gain => gain.gain.value > .15),
+    'load raises the noise/drive layers, not only oscillator pitch');
+  assert.ok(context.oscillators[0].frequency.value > idleFundamental * 3);
+  assert.ok(idleNoise >= 0);
+  voice.stop();
+});
+
+test('F076 hard braking downshifts earlier with an rpm jump, gentle braking later', () => {
+  const brakingRun = brake => {
+    const state = createEngineState(ENGINE_PROFILES.pickup);
+    // Settle in a high gear at cruise speed first.
+    for (let t = 0; t < 5; t += DT) {
+      stepEngine(state, { speed: 27, throttle: .3, brake: 0 }, DT, noRandom);
+    }
+    const gearAtStart = state.gear;
+    const downshifts = [];
+    for (let t = 0; t < 7; t += DT) {
+      const speed = Math.max(0, 27 - t * 4.5);
+      const rpmBefore = state.rpm;
+      stepEngine(state, { speed, throttle: 0, brake }, DT, noRandom);
+      if (state.shifted === 'down') {
+        // Let the revs flare into the lower gear before measuring the jump.
+        let rpmAfter = state.rpm;
+        for (let i = 0; i < 8; i++) {
+          stepEngine(state, { speed, throttle: 0, brake }, DT, noRandom);
+          rpmAfter = state.rpm;
+        }
+        downshifts.push({ speed, gear: state.gear, jump: rpmAfter - rpmBefore });
+      }
+    }
+    return { state, gearAtStart, downshifts };
+  };
+
+  const hard = brakingRun(1);
+  const gentle = brakingRun(.25);
+  assert.ok(hard.gearAtStart >= 4, `cruise gear ${hard.gearAtStart}`);
+  assert.ok(hard.downshifts.length >= 3,
+    `hard braking should cascade down, saw ${hard.downshifts.length}`);
+  assert.ok(hard.downshifts[0].speed > gentle.downshifts[0].speed + 1,
+    `hard first downshift ${hard.downshifts[0].speed} vs gentle ${gentle.downshifts[0].speed}`);
+  assert.ok(hard.downshifts.some(shift => shift.jump > 250),
+    `expected an audible rpm jump, saw ${hard.downshifts.map(s => Math.round(s.jump)).join(',')}`);
+  assert.equal(hard.state.gear, 1);
+});
+
+test('F076 braking at a held speed settles instead of hunting between gears', () => {
+  const state = createEngineState(ENGINE_PROFILES.pickup);
+  for (let t = 0; t < 5; t += DT) {
+    stepEngine(state, { speed: 27, throttle: .3, brake: 0 }, DT, noRandom);
+  }
+  let lateShifts = 0;
+  for (let t = 0; t < 5; t += DT) {
+    stepEngine(state, { speed: 20, throttle: 0, brake: 1 }, DT, noRandom);
+    if (t > 2 && state.shifted) lateShifts += 1;
+  }
+  assert.equal(lateShifts, 0);
+  assert.ok(state.rpm < ENGINE_PROFILES.pickup.redlineRpm);
 });

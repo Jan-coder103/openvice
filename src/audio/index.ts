@@ -4,9 +4,12 @@ import {
 } from './engine-model.ts';
 import type { EngineInput, EngineState } from './engine-model.ts';
 import { createEngineVoice } from './engine-voice.ts';
+import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
+import type { FootstepInput, FootstepSynth } from './footsteps.ts';
 import type { EngineAudioContext, EngineGain, EngineVoice } from './engine-voice.ts';
 
 export type { EngineInput } from './engine-model.ts';
+export type { FootstepInput, FootstepMotion, FootstepSurface } from './footsteps.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -23,7 +26,6 @@ const TRAFFIC_ENGINE_RANGE = 45;
 
 /** Runtime cues for the owner-reviewed audio catalog. Paths mirror public/audio/manifest.json. */
 export const AUDIO_CLIPS = {
-  footsteps: '/audio/effects/movement/foot_steps_hard_ground_looped.wav',
   gunShot: '/audio/effects/combat/gun_shot.wav',
   bulletImpact: '/audio/effects/impacts/bullet_impact.flac',
   collision: '/audio/effects/impacts/collision.wav',
@@ -58,6 +60,8 @@ export interface AudioSnapshot {
   readonly activeLoops: number;
   /** Live procedural engine voices (player plus simplified traffic). */
   readonly engineVoices: number;
+  /** Procedural footstep contacts triggered since session creation. */
+  readonly footsteps: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -69,6 +73,8 @@ export interface AudioSession {
   play(clip: AudioClip, gain?: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number, playbackRate?: number): void;
+  /** Advance gait-phase footsteps; call from the fixed step while on foot. */
+  updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's procedural engine voice; idles until stopped. */
   startPlayerEngine(vehicleId: string): void;
   /** Advance the player gearbox; synth parameters update at a throttled rate. */
@@ -98,6 +104,8 @@ export function createAudioSession(options: {
   readonly inputTarget?: AudioInputTarget;
   /** Injectable WebAudio factory for tests; defaults to the browser context. */
   readonly createEngineContext?: () => EngineAudioContext | null;
+  /** Injectable variation source for deterministic footstep tests. */
+  readonly random?: () => number;
 } = {}): AudioSession {
   const createVoice = options.createVoice ?? (_url => {
     const voice = new Audio();
@@ -124,6 +132,9 @@ export function createAudioSession(options: {
   let playerSynthAccumulator = 0;
   let trafficSources: readonly TrafficEngineSource[] = [];
   const trafficVoices = new Map<string, EngineVoice>();
+  const footstepTracker = createFootstepPhaseTracker();
+  let footstepSynth: FootstepSynth | null = null;
+  let footstepCount = 0;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -174,6 +185,13 @@ export function createAudioSession(options: {
       playerVoice = createEngineVoice(engineContext, engineMaster, profile, { noise: engineNoise });
       playerVoice.update(profile.idleRpm, 0, 1);
     }
+  }
+
+  function syncFootstepSynth(): FootstepSynth | null {
+    if (!ensureEngineGraph() || !engineContext || !engineMaster) return null;
+    footstepSynth ??= createFootstepSynth(engineContext, engineMaster,
+      { noise: engineNoise, random: options.random });
+    return footstepSynth;
   }
 
   function syncTrafficVoices(): void {
@@ -315,6 +333,16 @@ export function createAudioSession(options: {
       loops.set(key, next);
       ensureLoop(next);
     },
+    updateFootsteps(input) {
+      if (disposed) return;
+      footstepTracker.update(input, event => {
+        if (!unlocked || muted || paused) return;
+        const synth = syncFootstepSynth();
+        if (!synth) return;
+        synth.trigger(event);
+        footstepCount += 1;
+      });
+    },
     startPlayerEngine(vehicleId) {
       if (disposed) return;
       const profile = engineProfileFor(vehicleId);
@@ -382,6 +410,7 @@ export function createAudioSession(options: {
     snapshot: () => ({ activeOneShots: oneShots.size,
       activeLoops: [...loops.values()].filter(loop => loop.voice !== null).length,
       engineVoices: (playerVoice ? 1 : 0) + trafficVoices.size,
+      footsteps: footstepCount,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -400,6 +429,9 @@ export function createAudioSession(options: {
       for (const voice of trafficVoices.values()) voice.stop();
       trafficVoices.clear();
       trafficSources = [];
+      footstepSynth?.stop();
+      footstepSynth = null;
+      footstepTracker.reset();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

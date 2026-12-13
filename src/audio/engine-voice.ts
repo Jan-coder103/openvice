@@ -3,10 +3,10 @@
  *
  * The synthesis borrows one idea from physical engine simulators: exhaust
  * pulses repeat at the four-stroke firing frequency (rpm / 60 * cylinders / 2).
- * A few oscillators at firing-frequency harmonics plus filtered noise give a
- * load-dependent engine tone without samples or a full engine simulation.
- * The player voice uses three oscillators and a noise layer; traffic voices
- * use a single oscillator and one filter to stay cheap.
+ * Owner listening found a clean harmonic stack too keyboard-like, so the
+ * player voice now buries detuned/inharmonic partials under intake/exhaust
+ * noise, formant resonances, mild waveshaping and cycle jitter. Traffic
+ * voices keep one oscillator plus a smaller noise layer to stay cheap.
  */
 import { firingFrequencyHz } from './engine-model.ts';
 import type { EngineProfile } from './engine-model.ts';
@@ -20,7 +20,7 @@ export interface EngineAudioParam {
 }
 
 export interface EngineAudioNode {
-  connect(destination: EngineAudioNode): void;
+  connect(destination: EngineAudioNode | EngineAudioParam): void;
   disconnect(): void;
 }
 
@@ -40,6 +40,12 @@ export interface EngineFilter extends EngineAudioNode {
   type: string;
   frequency: EngineAudioParam;
   Q: EngineAudioParam;
+  gain: EngineAudioParam;
+}
+
+export interface EngineWaveShaper extends EngineAudioNode {
+  curve: Float32Array | null;
+  oversample: string;
 }
 
 export interface EngineBufferSource extends EngineAudioNode {
@@ -57,6 +63,7 @@ export interface EngineAudioContext {
   createOscillator(): EngineOscillator;
   createGain(): EngineGain;
   createBiquadFilter(): EngineFilter;
+  createWaveShaper(): EngineWaveShaper;
   createBuffer(channels: number, length: number, sampleRate: number): unknown;
   createBufferSource(): EngineBufferSource;
   resume?(): Promise<void>;
@@ -64,9 +71,9 @@ export interface EngineAudioContext {
   close?(): Promise<void>;
 }
 
-interface NoiseBufferHolder { buffer: unknown }
+export interface NoiseBufferHolder { buffer: unknown }
 
-function createNoiseBuffer(context: EngineAudioContext): unknown {
+export function createNoiseBuffer(context: EngineAudioContext): unknown {
   const length = Math.max(1, Math.floor(context.sampleRate));
   const buffer = context.createBuffer(1, length, context.sampleRate) as {
     getChannelData(channel: number): Float32Array;
@@ -104,51 +111,134 @@ export function createEngineVoice(
   const now = context.currentTime;
   const voiceGain = context.createGain();
   voiceGain.gain.value = 0;
+  voiceGain.connect(destination);
+
   const filter = context.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.value = profile.filterMinHz;
-  filter.Q.value = .7;
-  filter.connect(voiceGain);
-  voiceGain.connect(destination);
+  filter.Q.value = .55;
 
+  // Exhaust formants keep a body resonance that does not track pitch exactly,
+  // unlike a keyboard oscillator whose whole spectrum moves as one note.
+  const formants: EngineFilter[] = [];
+  if (!simple) {
+    let tail: EngineAudioNode = filter;
+    for (const [frequency, q] of [[430, 1.15], [980, .9]] as const) {
+      const formant = context.createBiquadFilter();
+      formant.type = 'peaking';
+      formant.frequency.value = frequency * (profile.cylinders === 4 ? 1.12 : 1);
+      formant.Q.value = q;
+      formant.gain.value = 3;
+      tail.connect(formant);
+      formants.push(formant);
+      tail = formant;
+    }
+    tail.connect(voiceGain);
+  } else {
+    filter.connect(voiceGain);
+  }
+
+  const driveGain = context.createGain();
+  driveGain.gain.value = .8;
+  let shaper: EngineWaveShaper | null = null;
+  if (!simple) {
+    shaper = context.createWaveShaper();
+    const curve = new Float32Array(257);
+    for (let i = 0; i < curve.length; i++) {
+      const x = i / (curve.length - 1) * 2 - 1;
+      curve[i] = Math.tanh(2.4 * x) / Math.tanh(2.4);
+    }
+    shaper.curve = curve;
+    shaper.oversample = '2x';
+    driveGain.connect(shaper);
+    shaper.connect(filter);
+  } else {
+    driveGain.connect(filter);
+  }
+
+  interface Partial {
+    readonly oscillator: EngineOscillator;
+    readonly gain: EngineGain;
+    readonly ratio: number;
+    readonly idleLevel: number;
+    readonly loadLevel: number;
+    readonly glide: number;
+  }
   const oscillators: EngineOscillator[] = [];
-  const gains: EngineGain[] = [];
-  const addOscillator = (type: string, ratio: number, level: number): EngineOscillator => {
+  const gains: EngineGain[] = [driveGain];
+  const partials: Partial[] = [];
+  const addPartial = (
+    type: string, ratio: number, idleLevel: number, loadLevel: number, glide: number,
+  ): Partial => {
     const oscillator = context.createOscillator();
     oscillator.type = type;
     oscillator.frequency.value = firingFrequencyHz(profile, profile.idleRpm) * ratio;
     const gain = context.createGain();
-    gain.gain.value = level;
+    gain.gain.value = idleLevel;
     oscillator.connect(gain);
-    gain.connect(filter);
+    gain.connect(driveGain);
     oscillator.start(now);
     oscillators.push(oscillator);
     gains.push(gain);
-    return oscillator;
+    const partial = { oscillator, gain, ratio, idleLevel, loadLevel, glide };
+    partials.push(partial);
+    return partial;
   };
 
-  const fundamental = addOscillator('sawtooth', 1, simple ? .8 : .55);
-  const crank = simple ? null : addOscillator('triangle', .5, .5);
-  const harmonic = simple ? null : addOscillator('square', 2, .16);
-
-  let noiseSource: EngineBufferSource | null = null;
-  let noiseGain: EngineGain | null = null;
-  let noiseFilter: EngineFilter | null = null;
+  const fundamental = addPartial('sawtooth', 1, simple ? .48 : .3, simple ? .58 : .42, .09)
+    .oscillator;
   if (!simple) {
-    if (options.noise && !options.noise.buffer) options.noise.buffer = createNoiseBuffer(context);
-    noiseSource = context.createBufferSource();
-    noiseSource.buffer = options.noise?.buffer ?? createNoiseBuffer(context);
-    noiseSource.loop = true;
-    noiseFilter = context.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 700;
-    noiseFilter.Q.value = .8;
-    noiseGain = context.createGain();
-    noiseGain.gain.value = 0;
-    noiseSource.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(filter);
-    noiseSource.start(now);
+    // Crank/sub body, a slightly detuned twin for beating, and an inharmonic
+    // partial: together they smear the exact harmonic ladder of a synth note.
+    addPartial('triangle', .5, .46, .34, .11);
+    addPartial('sawtooth', 1.004, .13, .22, .1);
+    addPartial('square', 2.76, .035, .13, .07);
+  }
+
+  // Intake/exhaust air is now a first-class layer for every voice, not a
+  // garnish. It also feeds the waveshaper so load adds roughness, not just
+  // brightness.
+  if (options.noise && !options.noise.buffer) options.noise.buffer = createNoiseBuffer(context);
+  const noiseSource = context.createBufferSource();
+  noiseSource.buffer = options.noise?.buffer ?? createNoiseBuffer(context);
+  noiseSource.loop = true;
+  const noiseFilter = context.createBiquadFilter();
+  noiseFilter.type = 'bandpass';
+  noiseFilter.frequency.value = 620;
+  noiseFilter.Q.value = .55;
+  const noiseGain = context.createGain();
+  noiseGain.gain.value = 0;
+  noiseSource.connect(noiseFilter);
+  noiseFilter.connect(noiseGain);
+  noiseGain.connect(voiceGain);
+  if (!simple) noiseGain.connect(driveGain);
+  noiseSource.start(now);
+  gains.push(noiseGain);
+
+  // Slow, unrelated cycle jitter in pitch and level. Real firing is never
+  // metronomic; these two LFOs break the steady keyboard-note impression.
+  const jitterOscillators: EngineOscillator[] = [];
+  let pitchJitterDepth: EngineGain | null = null;
+  let levelJitterDepth: EngineGain | null = null;
+  if (!simple) {
+    const pitchJitter = context.createOscillator();
+    pitchJitter.type = 'sine';
+    pitchJitter.frequency.value = 11.3;
+    pitchJitterDepth = context.createGain();
+    pitchJitterDepth.gain.value = 0;
+    pitchJitter.connect(pitchJitterDepth);
+    pitchJitterDepth.connect(fundamental.frequency);
+    pitchJitter.start(now);
+    const levelJitter = context.createOscillator();
+    levelJitter.type = 'triangle';
+    levelJitter.frequency.value = 13.7;
+    levelJitterDepth = context.createGain();
+    levelJitterDepth.gain.value = 0;
+    levelJitter.connect(levelJitterDepth);
+    levelJitterDepth.connect(voiceGain.gain);
+    levelJitter.start(now);
+    jitterOscillators.push(pitchJitter, levelJitter);
+    gains.push(pitchJitterDepth, levelJitterDepth);
   }
 
   let stopped = false;
@@ -198,19 +288,33 @@ export function createEngineVoice(
       const time = context.currentTime;
       const firing = firingFrequencyHz(profile, clamp(rpm, profile.idleRpm * .8, profile.redlineRpm));
       const clampedLoad = clamp(load, 0, 1);
-      fundamental.frequency.setTargetAtTime(firing, time, .045);
-      crank?.frequency.setTargetAtTime(firing * .5, time, .045);
-      harmonic?.frequency.setTargetAtTime(firing * 2, time, .045);
-      const cutoff = profile.filterMinHz
-        + (profile.filterMaxHz - profile.filterMinHz) * (.25 + .75 * clampedLoad);
-      filter.frequency.setTargetAtTime(cutoff, time, .06);
-      if (noiseFilter && noiseGain) {
-        noiseFilter.frequency.setTargetAtTime(clamp(firing * 5, 350, 3800), time, .06);
-        noiseGain.gain.setTargetAtTime(.02 + .1 * clampedLoad, time, .06);
+      for (const partial of partials) {
+        // Longer glides than a note change: revs sweep, they do not step.
+        partial.oscillator.frequency.setTargetAtTime(
+          firing * partial.ratio, time, partial.glide);
+        partial.gain.gain.setTargetAtTime(
+          partial.idleLevel + (partial.loadLevel - partial.idleLevel) * clampedLoad,
+          time, .08);
       }
-      const idleLevel = .38;
-      const target = clamp(level, 0, 1) * profile.gain * (idleLevel + (1 - idleLevel) * clampedLoad);
-      voiceGain.gain.setTargetAtTime(target, time, .07);
+      const cutoff = profile.filterMinHz + (profile.filterMaxHz - profile.filterMinHz)
+        * (.12 + .88 * Math.pow(clampedLoad, 1.3));
+      filter.frequency.setTargetAtTime(cutoff, time, .09);
+      formants.forEach((formant, index) => {
+        const base = index === 0 ? 430 : 980;
+        formant.frequency.setTargetAtTime(
+          base * (profile.cylinders === 4 ? 1.12 : 1) * (1 + clampedLoad * .08), time, .12);
+        formant.gain.setTargetAtTime((index === 0 ? 3 : 2) + clampedLoad * 5, time, .12);
+      });
+      driveGain.gain.setTargetAtTime(.72 + clampedLoad * .65, time, .08);
+      noiseFilter.frequency.setTargetAtTime(clamp(firing * 3.2, 280, 2600), time, .09);
+      noiseGain.gain.setTargetAtTime(
+        simple ? .025 + .075 * clampedLoad : .04 + .17 * clampedLoad, time, .08);
+      pitchJitterDepth?.gain.setTargetAtTime(firing * (.004 + .008 * clampedLoad), time, .1);
+      levelJitterDepth?.gain.setTargetAtTime(.006 + .02 * clampedLoad, time, .1);
+      const idleLevel = .34;
+      const target = clamp(level, 0, 1) * profile.gain
+        * (idleLevel + (1 - idleLevel) * clampedLoad);
+      voiceGain.gain.setTargetAtTime(target, time, .09);
     },
     pop(strength) {
       if (stopped || simple || !profile.pops) return;
@@ -233,9 +337,12 @@ export function createEngineVoice(
         released = true;
         for (const oscillator of oscillators) oscillator.disconnect();
         for (const gain of gains) gain.disconnect();
-        noiseSource?.disconnect();
-        noiseFilter?.disconnect();
-        noiseGain?.disconnect();
+        for (const oscillator of jitterOscillators) oscillator.disconnect();
+        noiseSource.disconnect();
+        noiseFilter.disconnect();
+        noiseGain.disconnect();
+        shaper?.disconnect();
+        for (const formant of formants) formant.disconnect();
         filter.disconnect();
         voiceGain.disconnect();
       };
@@ -245,9 +352,10 @@ export function createEngineVoice(
         if (oscillator !== fundamental) oscillator.onended = () => oscillator.disconnect();
         try { oscillator.stop(end); } catch { release(); }
       }
-      if (noiseSource) {
-        try { noiseSource.stop(end); } catch { /* released with the voice */ }
+      for (const oscillator of jitterOscillators) {
+        try { oscillator.stop(end); } catch { /* released with the voice */ }
       }
+      try { noiseSource.stop(end); } catch { /* released with the voice */ }
     },
   };
 }

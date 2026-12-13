@@ -39,14 +39,14 @@ function audioFixture() {
 
 test('F055 loops are lazy, idempotent and released when stopped', () => {
   const { session, voices } = audioFixture();
-  session.setLoop('feet', 'footsteps', .5);
+  session.setLoop('feet', 'siren', .5);
   assert.equal(voices.length, 0, 'media waits for an input gesture');
   session.unlock();
   assert.equal(voices.length, 1);
   assert.equal(voices[0].loop, true);
-  assert.equal(voices[0].src, AUDIO_CLIPS.footsteps);
+  assert.equal(voices[0].src, AUDIO_CLIPS.siren);
   assert.equal(voices[0].volume, .325);
-  session.setLoop('feet', 'footsteps', .8);
+  session.setLoop('feet', 'siren', .8);
   assert.equal(voices.length, 1, 'same loop updates instead of stacking');
   assert.equal(voices[0].volume, .52);
   session.setLoop('feet', null);
@@ -142,17 +142,17 @@ test('F074 pausing retains one voice per loop and resumes with changed audio set
   session.dispose();
 });
 
-test('footstep playback rate changes in place and retains the current media position', () => {
+test('loop playback rate changes in place and retains the current media position', () => {
   const {session, voices} = audioFixture();
-  session.setLoop('feet', 'footsteps', .52);
+  session.setLoop('feet', 'siren', .52);
   session.unlock();
   const voice = voices[0];
   voice.currentTime = 1.3;
-  session.setLoop('feet', 'footsteps', .68, .87);
+  session.setLoop('feet', 'siren', .68, .87);
   assert.equal(voice.playbackRate, .87);
   assert.equal(voice.currentTime, 1.3);
   assert.equal(voices.length, 1);
-  session.setLoop('feet', 'footsteps', .52);
+  session.setLoop('feet', 'siren', .52);
   assert.equal(voice.playbackRate, 1);
   session.dispose();
 });

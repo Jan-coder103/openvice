@@ -171,14 +171,25 @@ export function stepEngine(
       }
     }
     if (state.shifted === null && state.shiftCooldown <= 0 && state.gear > 1) {
-      const downSpeed = gearBottomSpeed(profile, state.gear) - 1.6;
+      // Braking downshifts happen earlier than coasting downshifts, and
+      // harder braking earlier still: revs jump up into the lower gear and
+      // then fall with road speed, giving audible engine braking. The wide
+      // gap to the upshift speed plus the cooldown prevents hunting.
+      const brakeStrength = speed > 2.5 && throttle < .2
+        ? clamp((brake - .12) / .88, 0, 1) : 0;
+      const coastDownSpeed = gearBottomSpeed(profile, state.gear) - 1.6;
+      const downSpeed = coastDownSpeed + brakeStrength * 4.4;
+      const lowerGearRpm = rpmForSpeed(profile, state.gear - 1, speed);
+      const brakeDownshift = brakeStrength > 0 && speed < downSpeed
+        && lowerGearRpm < profile.redlineRpm * .94
+        && lowerGearRpm > rpmForSpeed(profile, state.gear, speed) + 250;
       const kickdown = throttle > .85
         && speed < profile.gearTopSpeeds[state.gear - 2]! * .94
-        && rpmForSpeed(profile, state.gear - 1, speed) < profile.redlineRpm * .97;
-      if (speed < downSpeed || kickdown) {
+        && lowerGearRpm < profile.redlineRpm * .97;
+      if (speed < coastDownSpeed || brakeDownshift || kickdown) {
         state.gear -= 1;
         state.shifted = 'down';
-        state.shiftCooldown = kickdown ? .6 : .45;
+        state.shiftCooldown = kickdown ? .6 : brakeDownshift ? .32 : .45;
       }
     }
   }
@@ -200,13 +211,15 @@ export function stepEngine(
   }
   targetRpm = clamp(targetRpm, profile.idleRpm * .92, profile.redlineRpm);
   // Revs climb faster than they fall; a shift drop should still be quick.
-  const rate = targetRpm > state.rpm ? 5.5 : 7;
+  const rate = state.shifted === 'down' ? 11
+    : state.shifted === 'up' ? 8
+    : targetRpm > state.rpm ? 5.5 : 7;
   state.rpm += (targetRpm - state.rpm) * blend(rate, step);
   state.rpm = clamp(state.rpm, profile.idleRpm * .9, profile.redlineRpm);
 
   const loadTarget = state.gear === -1
     ? brake * .6
-    : clamp(throttle * (speed > .4 ? 1 : .7) + (brake > 0 && speed > 2 ? .08 : 0), 0, 1);
+    : clamp(throttle * (speed > .4 ? 1 : .7) + (brake > 0 && speed > 2 ? brake * .28 : 0), 0, 1);
   state.load += (loadTarget - state.load) * blend(loadTarget > state.load ? 6 : 3.5, step);
 
   // Pops & bangs: sport profiles only, after real load/revs, rate limited.

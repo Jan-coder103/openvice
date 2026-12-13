@@ -1711,8 +1711,11 @@ async function start(): Promise<void> {
       if (audio) {
         const walking = !seated() && player.getSnapshot().locomotion === 'walking'
           && (playerMotion === 'walk' || playerMotion === 'run');
-        audio.setLoop('footsteps', walking ? 'footsteps' : null, playerMotion === 'run' ? .68 : .52,
-          playerMotion === 'run' ? .87 : 1);
+        audio.updateFootsteps({
+          motion: walking ? playerMotion : 'idle',
+          seconds: animationTime(),
+          surface: surfaceAt(getPlayerPose().position),
+        });
         // F076: simplified traffic engine voices, refreshed at 10 Hz.
         trafficEngineRefresh -= PHYSICS_STEP_SECONDS;
         if (trafficEngineRefresh <= 0) {

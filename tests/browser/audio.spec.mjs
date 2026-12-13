@@ -1,11 +1,19 @@
 import { test, expect } from '@playwright/test';
 
-test('F055 plays continuous footsteps and coastal ambience, then releases all media', async ({ page }) => {
+test('F055 plays procedural footsteps and coastal ambience, then releases all media', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     window.__audioVoices = [];
+    window.__proceduralStarts = 0;
+    const nativeCreateBufferSource = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function (...args) {
+      const source = nativeCreateBufferSource.apply(this, args);
+      const nativeStart = source.start.bind(source);
+      source.start = (...startArgs) => { window.__proceduralStarts++; return nativeStart(...startArgs); };
+      return source;
+    };
     const NativeAudio = window.Audio;
     window.Audio = class extends NativeAudio {
       constructor(...args) { super(...args); window.__audioVoices.push(this); }
@@ -25,18 +33,19 @@ test('F055 plays continuous footsteps and coastal ambience, then releases all me
     && voice.src.endsWith('/waves_background_noise.wav') && voice.currentTime > .05))).toBe(true);
   await expect.poll(async () => page.evaluate(() => window.__audioVoices.some(voice => voice.loop
     && voice.src.endsWith('/seagull_with_background.mp3') && voice.currentTime > .05))).toBe(true);
-  await expect.poll(async () => page.evaluate(() => window.__audioVoices.some(voice => voice.loop
-    && voice.src.endsWith('/foot_steps_hard_ground_looped.wav') && voice.currentTime > .05))).toBe(true);
-  const feet = await page.evaluate(() => window.__audioVoices.findIndex(voice => voice.src.endsWith('/foot_steps_hard_ground_looped.wav')));
-  await expect.poll(async () => page.evaluate(index => window.__audioVoices[index]?.paused, feet)).toBe(false);
-  const rate = () => page.evaluate(index => window.__audioVoices[index]?.playbackRate, feet);
-  await expect.poll(rate).toBe(1);
+  await expect.poll(async () => page.evaluate(() => window.__proceduralStarts)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__audioVoices.some(voice =>
+    voice.src.endsWith('/foot_steps_hard_ground_looped.wav')))).toBe(false);
+  const walkStarts = await page.evaluate(() => window.__proceduralStarts);
   await page.keyboard.down('Shift');
-  await expect.poll(rate).toBe(.87);
+  await expect.poll(async () => page.evaluate(() => window.__proceduralStarts))
+    .toBeGreaterThan(walkStarts);
   await page.keyboard.up('Shift');
-  await expect.poll(rate).toBe(1);
   await page.keyboard.up('w');
-  await expect.poll(async () => page.evaluate(index => window.__audioVoices[index]?.paused, feet)).toBe(true);
+  await page.waitForTimeout(250);
+  const stoppedStarts = await page.evaluate(() => window.__proceduralStarts);
+  await page.waitForTimeout(750);
+  expect(await page.evaluate(() => window.__proceduralStarts)).toBe(stoppedStarts);
 
   await page.keyboard.down('q');
   const wheel = page.locator('.combat-wheel');

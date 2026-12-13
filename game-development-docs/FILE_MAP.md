@@ -109,6 +109,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/footsteps.ts | Synthesizes gait-synced footsteps |
 | src/audio/honk.ts | Times blocked-traffic honks |
 | src/audio/siren.ts | Fades police siren distance |
+| src/audio/impacts.ts | Synthesizes crash prop impacts |
+| tests/impacts.test.mjs | Tests procedural impact sounds |
 | tests/siren.test.mjs | Tests siren distance cutoff |
 | tests/honk.test.mjs | Tests blocked-traffic honking |
 | tests/footsteps.test.mjs | Tests procedural footstep timing |

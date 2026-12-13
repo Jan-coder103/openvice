@@ -39,7 +39,7 @@ import { ISLAND_DELIVERIES } from './world/deliveries.ts';
 import { createWallet } from './gameplay/wallet.ts';
 import { createWalletView } from './ui/wallet.ts';
 import { createPolice, POLICE_FOOTPRINT } from './police/index.ts';
-import { createAudioSession } from './audio/index.ts';
+import { createAudioSession, propImpactMaterial } from './audio/index.ts';
 import type { AudioSession } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
@@ -1439,7 +1439,19 @@ async function start(): Promise<void> {
     let audio: AudioSession | null = null;
     let audioControls: ReturnType<typeof createAudioControls> | null = null;
     let doorCloseAtStep = 0, engineStartAtStep = 0;
-    let collisionSoundCooldown = 0, ambienceRefresh = 0, trafficEngineRefresh = 0;
+    let ambienceRefresh = 0, trafficEngineRefresh = 0;
+    const propWasActive = new Map<string, boolean>();
+    const spatialAudio = (point: { readonly x: number; readonly z: number }) => {
+      const listener = getPlayerPose();
+      const yaw = 2 * Math.atan2(listener.rotation.y, listener.rotation.w);
+      const dx = point.x - listener.position.x;
+      const dz = point.z - listener.position.z;
+      const distance = Math.hypot(dx, dz);
+      const pan = distance > .01
+        ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
+        : 0;
+      return { distance, pan };
+    };
     const engineInput = { speed: 0, throttle: 0, brake: 0 };
     const transferPoint = (pose: PhysicsPose): TransferPoint => {
       const mode = seatMode();
@@ -1579,13 +1591,35 @@ async function start(): Promise<void> {
           }
         }
       }
-      collisionSoundCooldown = Math.max(0, collisionSoundCooldown - PHYSICS_STEP_SECONDS);
-      if (audio && collisionSoundCooldown === 0) {
+      if (audio) {
         const collisionBody = car?.body ?? (aboard ? boat?.body : undefined);
-        const collisionSpeed = collisionBody ? physics.getDrivingImpact(collisionBody).speed : 0;
-        if (collisionSpeed >= 3.2) {
-          audio.play('collision', .62);
-          collisionSoundCooldown = .55;
+        const collision = collisionBody ? physics.getDrivingImpact(collisionBody) : null;
+        let propSounded = false;
+        for (const prop of interactiveProps) {
+          const active = physics.isPropActive(prop.body);
+          if (active && !propWasActive.get(prop.id)) {
+            const ownHit = collision?.bodies.includes(prop.body) ?? false;
+            audio.playImpact({
+              speed: ownHit ? Math.max(3.2, collision!.speed) : 4.5,
+              material: propImpactMaterial(prop.definition.id),
+              ...spatialAudio(physics.getPose(prop.body).position),
+            });
+            propSounded = true;
+          }
+          propWasActive.set(prop.id, active);
+        }
+        if (collision && collision.speed >= 1.4 && !propSounded) {
+          const trafficBodyIds = new Set((traffic?.snapshot().live ?? []).map(actor => actor.bodyId));
+          const vehicleHit = collision.bodies.some(body =>
+            trafficBodyIds.has(body.id)
+            || [...driven.values()].some(actor => actor.body === body)
+            || [...parkedHulls.values()].includes(body));
+          audio.playImpact({
+            speed: collision.speed,
+            material: vehicleHit ? 'vehicle' : 'structure',
+            distance: 0,
+            pan: 0,
+          });
         }
       }
       playerMotion = 'idle';
@@ -1618,6 +1652,11 @@ async function start(): Promise<void> {
         }
       }
       traffic?.afterStep();
+      if (audio && traffic) {
+        for (const event of traffic.takeImpactEvents()) {
+          audio.playImpact({ speed: event.speed, material: 'vehicle', ...spatialAudio(event) });
+        }
+      }
       if (taxiPose()) leaveTaxiWhenStopped();
       if (residents) {
         const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {

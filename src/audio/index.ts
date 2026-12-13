@@ -7,6 +7,8 @@ import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
 import { createSirenVoice, sirenGain } from './siren.ts';
+import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
+import type { ImpactEvent } from './impacts.ts';
 import type { SirenVoice } from './siren.ts';
 import type { HonkCandidate } from './honk.ts';
 import type { FootstepInput, FootstepSynth } from './footsteps.ts';
@@ -16,6 +18,8 @@ export type { EngineInput } from './engine-model.ts';
 export type { FootstepInput, FootstepMotion, FootstepSurface } from './footsteps.ts';
 export type { HonkCandidate } from './honk.ts';
 export { SIREN_RANGE_METRES, sirenGain } from './siren.ts';
+export type { ImpactEvent, ImpactMaterial } from './impacts.ts';
+export { propImpactMaterial } from './impacts.ts';
 
 /** One nearby traffic car that may receive a simplified engine voice. */
 export interface TrafficEngineSource {
@@ -72,6 +76,8 @@ export interface AudioSnapshot {
   readonly horns: number;
   /** Current police-siren gain before master volume; zero beyond 30 m. */
   readonly sirenGain: number;
+  /** Procedural crash/prop impacts played since session creation. */
+  readonly impacts: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -102,6 +108,8 @@ export interface AudioSession {
   updateBlockedHorns(candidates: readonly HonkCandidate[], dt: number): void;
   /** Update the pursuing cruiser siren; null stops it. Cutoff is 30 m. */
   updateSiren(source: { readonly distance: number; readonly pan: number } | null): void;
+  /** Play a strength/material crash or prop-knockdown sound. */
+  playImpact(event: ImpactEvent): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setPaused(paused: boolean): void;
@@ -156,6 +164,8 @@ export function createAudioSession(options: {
   let hornCount = 0;
   let sirenSource: { readonly distance: number; readonly pan: number } | null = null;
   let sirenVoice: SirenVoice | null = null;
+  const impactGate = createImpactGate();
+  let impactCount = 0;
 
   function applyEngineMaster(): void {
     if (!engineContext || !engineMaster) return;
@@ -427,6 +437,13 @@ export function createAudioSession(options: {
         ? source : null;
       syncSirenVoice();
     },
+    playImpact(event) {
+      if (disposed || !unlocked || muted || paused) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (!impactGate.accept(engineContext.currentTime, impactStrength(event.speed))) return;
+      if (playImpact(engineContext, engineMaster, event,
+        { noise: engineNoise, random: options.random })) impactCount += 1;
+    },
     setMuted(next) {
       muted = next;
       updateVoiceVolumes();
@@ -466,6 +483,7 @@ export function createAudioSession(options: {
       footsteps: footstepCount,
       horns: hornCount,
       sirenGain: sirenSource ? sirenGain(sirenSource.distance) : 0,
+      impacts: impactCount,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -491,6 +509,7 @@ export function createAudioSession(options: {
       sirenVoice?.stop();
       sirenVoice = null;
       sirenSource = null;
+      impactGate.reset();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

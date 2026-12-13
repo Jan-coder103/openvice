@@ -2,7 +2,7 @@ import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { createDistrict } from './district.ts';
-import { FINISH, wallFinish } from './surface-finish.ts';
+import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
 
 /** Authored OpenVice geography, not a tracing of the reference map. */
 export type Point = { readonly x: number; readonly z: number };
@@ -701,7 +701,15 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   emitBuilding(kind, width, depth, style, (a, b, c, hex, slot, plaster) => {
     let color = colors.get(hex);
     if (!color) { color = linearColor(hex); colors.set(hex, color); }
-    triangles.push({ verts: [transform(a), transform(b), transform(c)], color, finish: plaster ? wallFinish(a, b, c) : FINISH.plain, ...(slot ? { slot: slot === 'shell' ? building.id : `${building.id}:${slot}` } : {}) });
+    const verts = [transform(a), transform(b), transform(c)] as const;
+    const glass = hex === '#408087' || hex === '#326272';
+    const cx = (verts[0][0] + verts[1][0] + verts[2][0]) / 3;
+    const cy = (verts[0][1] + verts[1][1] + verts[2][1]) / 3;
+    const cz = (verts[0][2] + verts[1][2] + verts[2][2]) / 3;
+    triangles.push({ verts, color,
+      finish: glass ? (windowLitAt(cx, cy, cz) ? FINISH.windowLit : FINISH.windowDark)
+        : plaster ? wallFinish(a, b, c) : FINISH.plain,
+      ...(slot ? { slot: slot === 'shell' ? building.id : `${building.id}:${slot}` } : {}) });
   });
   const solids = buildingSolids(kind, style).map(({ left, right, front, back, height }) => ({
     corners: [[left, front], [right, front], [right, back], [left, back]]

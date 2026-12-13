@@ -285,6 +285,8 @@ export async function createMainScene(
   if (shadows) scene.add(sun.target);
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
+  let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
+  let nightLights: { setNightFactor(value: number): void } | undefined;
   const applyDayNight = (next: DayNightSample): void => {
     if (sample === next) return;
     sample = next;
@@ -296,9 +298,12 @@ export async function createMainScene(
     fill.groundColor.setRGB(...next.ground);
     fill.intensity = next.fillIntensity;
     terrainLight?.update(next);
+    finishes?.setNightFactor(next.nightFactor);
+    nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
-  const finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather);
+  if (sample) finishes?.setNightFactor(sample.nightFactor);
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets

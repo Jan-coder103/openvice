@@ -51,8 +51,11 @@ const palettes: Readonly<Record<LightPhase, LightPalette>> = {
 export interface DayNightSample extends LightPalette {
   readonly phase: LightPhase;
   readonly transition: number;
+  /** F078: 1 only in the night phase; fades with the existing 2 s phase transitions. */
+  readonly nightFactor: number;
 }
-const fixed = LIGHT_PHASES.map((phase): DayNightSample => ({ ...palettes[phase], phase, transition: 0 }));
+const fixed = LIGHT_PHASES.map((phase): DayNightSample => ({ ...palettes[phase], phase, transition: 0,
+  nightFactor: phase === 'night' ? 1 : 0 }));
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const rgb = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
@@ -71,7 +74,7 @@ export function sampleDayNight(seconds: number): DayNightSample {
   const x = mix(a.direction.x, b.direction.x, blend), y = mix(a.direction.y, b.direction.y, blend),
     z = mix(a.direction.z, b.direction.z, blend);
   const length = Math.hypot(x, y, z);
-  return { phase: a.phase, transition: blend, direction: { x: x / length, y: y / length, z: z / length },
+  return { phase: a.phase, transition: blend, nightFactor: mix(a.nightFactor, b.nightFactor, blend), direction: { x: x / length, y: y / length, z: z / length },
     background: rgb(a.background, b.background, blend), beam: rgb(a.beam, b.beam, blend),
     sky: rgb(a.sky, b.sky, blend), ground: rgb(a.ground, b.ground, blend),
     beamIntensity: mix(a.beamIntensity, b.beamIntensity, blend),

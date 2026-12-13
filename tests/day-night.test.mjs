@@ -101,3 +101,21 @@ test('the timed shadow map retains a window while stationary and refreshes on ca
   assert.equal(shadows.snapshot().refreshes, 5);
   shadows.dispose();
 });
+
+test('F078 nightFactor is on only at night and fades with the phase transitions', async () => {
+  assert.equal(sampleDayNight(0).nightFactor, 0);
+  assert.equal(sampleDayNight(120).nightFactor, 0);
+  assert.equal(sampleDayNight(240).nightFactor, 0);
+  assert.equal(sampleDayNight(360).nightFactor, 1);
+  assert.equal(sampleDayNight(359).nightFactor, .5);
+  assert.equal(sampleDayNight(479).nightFactor, .5);
+  assert.ok(sampleDayNight(358.5).nightFactor > 0 && sampleDayNight(358.5).nightFactor < .5);
+  const { windowLitAt } = await import('../src/world/surface-finish.ts');
+  let lit = 0, total = 0;
+  for (let x = -390; x < 390; x += 3) for (let z = -120; z < 120; z += 3) {
+    total++; if (windowLitAt(x + .4, 1.8, z + .4)) lit++;
+  }
+  const share = lit / total;
+  assert.ok(share > .55 && share < .65, `lit window share ${share}`);
+  assert.equal(windowLitAt(10.2, 1.8, -20.7), windowLitAt(10.9, 2.4, -20.1));
+});

@@ -1,6 +1,6 @@
 # Development plan — v0.2
 
-Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered execution queue; this document defines milestone gates. Each phase integrates into the real main world. F001 bootstrap, F002 boundaries, F003 CI/browser smoke, F004 asset registration/enforcement and owner-inserted F065 model organization are verified; Phase 0 queue is complete. F005/F006/F007/F008/F009/F010/F011/F012/F013 advance Phase 1. F013's current owner-approved Firefox baseline is recorded; Chrome is deferred per D-045/P-002 (see PROGRESS.md). Interiors follow missions; the optional story remains late and desktop release readiness is last in the owner-approved pending queue (D-098). Phase numbers group deliverables rather than overriding the current roadmap order. No schedule promised.
+Integrate small, owner-approved changes into the real main world. The [feature roadmap](FEATURE_ROADMAP.md) is the execution queue; phase numbers group acceptance gates, not current priorities or dates. F060 remains optional and F063 covers desktop release readiness. See D-118 for the current performance target.
 
 | Phase | Deliverables | Acceptance gate |
 |---|---|---|
@@ -18,4 +18,5 @@ Incremental, agent-driven monthly development. FEATURE_ROADMAP.md is the ordered
 | 11 — World variety and creator tools | Procedural interiors, local random events and map editor | Validate safe generated routes, bounded events and editable map save/export |
 
 ## Task contract
-Each feature states requirements, owned paths, prerequisites, non-goals, implementation steps, acceptance criteria, tests, rollback/compatibility concerns. Agent requests owner approval before beginning next feature. Parallelize only approved independent tasks; integrate small changes and rerun main-world smoke test. Never claim completion based on code generation alone. Public release readiness can be checked throughout; mobile remains later. The Phase 1 gate is met under the owner-approved Firefox baseline. F014 is verified after the requested visual review and incorporation of the owner’s layout feedback. Subsequent features require their own owner approval.
+
+Follow [AGENTS.md](../AGENTS.md). Name the requirements, affected paths, acceptance tests and rollback before implementation. Keep the main-world test and record actual results in [progress](PROGRESS.md).

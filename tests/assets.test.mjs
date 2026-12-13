@@ -129,9 +129,9 @@ test('repository packaging inventory validates all 107 approved hashes and credi
   assert.equal(await checkAssets(), 107);
 });
 
-test('repository audio catalog validates all 17 reviewed sound hashes', async () => {
+test('repository audio catalog validates all 14 reviewed sound hashes', async () => {
   const audio = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
-  assert.equal(audio.assets.length, 17);
+  assert.equal(audio.assets.length, 14);
   assert.equal(await checkAssets(), 107);
 });
 

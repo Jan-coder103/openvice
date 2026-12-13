@@ -466,7 +466,6 @@ async function start(): Promise<void> {
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
     const flight = createFlightSession(physics, scene, airframes);
-    let marker: ReturnType<typeof physics.createCuboid>;
     let player: ReturnType<typeof createWalkingController>;
     const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
       createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
@@ -478,8 +477,6 @@ async function start(): Promise<void> {
         if (box.solid) physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents });
       }
       for (const limit of WATER_LIMITS) physics.createCuboid({ kind: 'fixed', ...limit });
-      marker = physics.createCuboid({ kind: 'dynamic', position: { x: 0, y: 8, z: -35 },
-        halfExtents: { x: 1.5, y: 1.5, z: 1.5 } });
       player = makePlayer(playerSpawn);
     } catch (error: unknown) { physics.dispose(); world.dispose(); await scene.dispose(); throw error; }
 
@@ -896,8 +893,7 @@ async function start(): Promise<void> {
       const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
       const residentTiles = residents?.protectedPoints().flatMap(point=>tilesIn(around(point,RESIDENT_RADIUS))) ?? [];
       const policeTiles=police?.protectedPoints().flatMap(({point,radius})=>tilesIn(around(point,radius)))??[];
-      return combined(trafficTiles,residentTiles,policeTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins,
-        tilesIn(around(physics.getPose(marker).position, 5)));
+      return combined(trafficTiles,residentTiles,policeTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins);
     };
     const relevance = (viewBounds = scene.getGroundViewBounds()) => {
       const expand = (padding: number): Bounds => ({
@@ -1948,8 +1944,7 @@ async function start(): Promise<void> {
           groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
           renderedPose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
-        groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot(), marker: physics.getSnapshot().disposed ? null : physics.getPose(marker),
-        renderedMarker: physics.getSnapshot().disposed ? null : physics.getPose(marker, timing.alpha) }));
+        groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot() }));
     };
     const renderFrame = (time: number) => {
       const pose = getPlayerPose(timing.alpha);
@@ -2112,7 +2107,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior'));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
-      scene.renderFrame(physics.getPose(marker, timing.alpha), pose, !seated(), {
+      scene.renderFrame(pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),
@@ -2253,7 +2248,7 @@ async function start(): Promise<void> {
           const tiles = streaming.getSnapshot();
           if (chunks?.enabled()) chunks.update(getPlayerPose(timing.alpha).position, scene.getGroundViewBounds(), tiles.tiles);
           return { backend: rendering.backend, triangles: rendering.triangles, drawCalls: rendering.drawCalls,
-            activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters + 1,
+            activeTiles: tiles.active, pendingLoads: tiles.pendingLoads, actors: physics.getSnapshot().characters,
             physicsMs, quality: qualityLabel(rendering.qualityTier) };
         });
         publish();

@@ -489,7 +489,8 @@ test('main-world terrain streams through repeated travel with bounded collision 
   const samples = await page.evaluate(() => {
     const samples = [];
     let step = 0;
-    const sample = () => samples.push(JSON.parse(document.querySelector('#scene-diagnostics').textContent));
+    const snapshot = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
+    const sample = () => samples.push(snapshot());
     window.advanceMainFrame(0); sample();
     // Render once per four fixed steps. Keep the same 2,550 physics steps and
     // four east/west legs across x=0 and x=±20; frame-rate parity has its own test.
@@ -500,8 +501,19 @@ test('main-world terrain streams through repeated travel with bounded collision 
         const batch = Math.min(4, legSteps - elapsed);
         elapsed += batch;
         step += batch;
-        window.advanceMainFrame(step * 1000 / 60);
-        if (elapsed % 32 === 0) sample();
+        const time = step * 1000 / 60;
+        window.advanceMainFrame(time);
+        let state = snapshot();
+        // Drain collision backpressure at the same timestamp and with the same
+        // input before advancing the route or switching directions.
+        for (let retry = 0; state.physics.steps < step && retry < 8; retry++) {
+          if (!state.streaming.waitingForCollision) throw Error('Lost simulation time without a collision wait.');
+          samples.push(state);
+          window.advanceMainFrame(time);
+          state = snapshot();
+        }
+        if (state.physics.steps !== step) throw Error('Collision loads did not clear by step ' + step);
+        if (elapsed % 32 === 0) samples.push(state);
       }
       window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
       sample();
@@ -515,7 +527,6 @@ test('main-world terrain streams through repeated travel with bounded collision 
     expect(state.terrainTiles).toBe(state.streaming.active + state.streaming.inactive);
     expect(state.physics.bodies).toBe(5 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount + state.interactiveProps.length);
     expect(state.physics.colliders).toBe(5 + state.terrainTiles + state.parkedHullCount + state.shorelineBarrierCount + state.interactiveProps.length + state.treeColliderCount);
-    expect(state.streaming.waitingForCollision).toBe(false);
     // Post-frame relevance can protect queued neighbouring cells for future steps.
     // The occupied cell must already be protected and collision-ready.
     expect(state.streaming.tiles.find(tile => tile.id === state.world.playerTile.id))

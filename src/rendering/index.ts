@@ -267,7 +267,7 @@ export async function createMainScene(
   const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets) : undefined;
-  const playerRig = options.player ? residentLayer?.add('player',true) : undefined;
+  const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;

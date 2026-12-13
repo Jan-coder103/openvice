@@ -21,7 +21,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
   type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
-  type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
+  type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
     lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
     unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
   const rotation = new Quaternion();
@@ -225,8 +225,10 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     const motion= reaction ? 'idle' : pose.motion;
     if(actor.motion!==motion){
       const action=mixer.clipAction(art.clips[motion]);
-      action.reset().play();
-      action.time=pose.seconds%art.clips[motion].duration;
+      // Player-only cadence correction; NPCs and the sprint clip keep stock timing.
+      const speed = motion === 'walk' ? actor.walkTimeScale : 1;
+      action.reset().setEffectiveTimeScale(speed).play();
+      action.time=(pose.seconds*speed)%art.clips[motion].duration;
       if(actor.motion)mixer.clipAction(art.clips[actor.motion]).crossFadeTo(action,.18,false);
       actor.motion=motion;
     }
@@ -305,7 +307,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   }
 
   return {
-    add(id:string, externalFallback=false, uniform?:'police' | 'retail'): ResidentVisual & { move(pose: VisualPose): void;
+    add(id:string, externalFallback=false, uniform?:'police' | 'retail', walkTimeScale = 1): ResidentVisual & { move(pose: VisualPose): void;
       setVisible(visible: boolean): void; state(): string; } {
       const root=new Group(), fallback=new Mesh(geometry,material);
       root.userData.traceSubjectId=id;
@@ -315,7 +317,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       fallback.castShadow=fallback.receiveShadow=true;
       fallback.visible=!externalFallback;
       root.add(fallback); parent.add(root);
-      const actor:Instance={root,fallback,externalFallback};
+      const actor:Instance={root,fallback,externalFallback,walkTimeScale};
       residents.set(id,actor);
       if(art)install(actor,art);
       else if(state==='unrequested')void load();

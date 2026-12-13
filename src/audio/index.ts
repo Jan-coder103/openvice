@@ -41,13 +41,14 @@ export const AUDIO_CLIPS = {
 export type AudioClip = keyof typeof AUDIO_CLIPS;
 
 type AudioVoice = Pick<HTMLAudioElement,
-  'volume' | 'loop' | 'currentTime' | 'preload' | 'play' | 'pause' | 'load' | 'removeAttribute'
+  'volume' | 'loop' | 'playbackRate' | 'currentTime' | 'preload' | 'play' | 'pause' | 'load' | 'removeAttribute'
   | 'addEventListener' | 'removeEventListener'> & { src: string };
 type AudioInputTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
 
 interface LoopVoice {
   readonly clip: AudioClip;
   gain: number;
+  playbackRate: number;
   failed: boolean;
   voice: AudioVoice | null;
 }
@@ -67,7 +68,7 @@ export interface AudioSession {
   unlock(): void;
   play(clip: AudioClip, gain?: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
-  setLoop(key: string, clip: AudioClip | null, gain?: number): void;
+  setLoop(key: string, clip: AudioClip | null, gain?: number, playbackRate?: number): void;
   /** Start (or switch) the player's procedural engine voice; idles until stopped. */
   startPlayerEngine(vehicleId: string): void;
   /** Advance the player gearbox; synth parameters update at a throttled rate. */
@@ -222,7 +223,7 @@ export function createAudioSession(options: {
     }
   }
 
-  function start(clip: AudioClip, looped: boolean, gain: number): AudioVoice | null {
+  function start(clip: AudioClip, looped: boolean, gain: number, playbackRate = 1): AudioVoice | null {
     if (disposed || !unlocked || muted || paused || !Number.isFinite(gain)) return null;
     const url = publicAssetUrl(AUDIO_CLIPS[clip]);
     let voice: AudioVoice;
@@ -231,6 +232,7 @@ export function createAudioSession(options: {
     voice.src = url;
     voice.preload = 'none';
     voice.loop = looped;
+    voice.playbackRate = playbackRate;
     voice.volume = clamp(volume * gain);
     const onEnded = () => release(voice);
     const onError = () => release(voice, true);
@@ -252,7 +254,7 @@ export function createAudioSession(options: {
 
   function ensureLoop(loop: LoopVoice): void {
     if (loop.voice || loop.failed || !unlocked || muted || paused || disposed) return;
-    loop.voice = start(loop.clip, true, loop.gain);
+    loop.voice = start(loop.clip, true, loop.gain, loop.playbackRate);
     if (!loop.voice) loop.failed = true;
   }
 
@@ -286,25 +288,30 @@ export function createAudioSession(options: {
       if (oneShots.size >= MAX_ONE_SHOTS) return;
       start(clip, false, gain);
     },
-    setLoop(key, clip, gain = 1) {
+    setLoop(key, clip, gain = 1, playbackRate = 1) {
       const current = loops.get(key);
       if (clip === null) {
         if (current?.voice) release(current.voice);
         loops.delete(key);
         return;
       }
-      if (!Number.isFinite(gain)) return;
+      if (!Number.isFinite(gain) || !Number.isFinite(playbackRate) || playbackRate < .5 || playbackRate > 2) return;
       if (current?.clip === clip) {
         const nextGain = clamp(gain);
         if (current.gain !== nextGain) {
           current.gain = nextGain;
           if (current.voice) current.voice.volume = muted ? 0 : clamp(volume * current.gain);
-        } else if (!current.voice) ensureLoop(current);
+        }
+        if (current.playbackRate !== playbackRate) {
+          current.playbackRate = playbackRate;
+          if (current.voice) current.voice.playbackRate = playbackRate;
+        }
+        if (!current.voice) ensureLoop(current);
         return;
       }
       if (!current && loops.size >= MAX_LOOPS) return;
       if (current?.voice) release(current.voice);
-      const next = { clip, gain: clamp(gain), failed: false, voice: null };
+      const next = { clip, gain: clamp(gain), playbackRate, failed: false, voice: null };
       loops.set(key, next);
       ensureLoop(next);
     },

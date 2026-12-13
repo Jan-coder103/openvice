@@ -38,6 +38,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | Path | Four-word purpose |
 |---|---|
 | src/world/props.ts | Places and streams props |
+| src/world/street-lights.ts | Places knockdown street lights |
+| tests/street-lights.test.mjs | Verifies street light placement |
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |

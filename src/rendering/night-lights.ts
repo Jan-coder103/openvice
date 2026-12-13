@@ -106,7 +106,12 @@ export function createNightLights(parent: Object3D) {
     root.add(point);
     lampPoints.push(point);
   }
-  const lampSites = new Map<string, { x: number; y: number; z: number; on: boolean }>();
+  const lampSites = new Map<string, { x: number; y: number; z: number; on: boolean; group: Group }>();
+  const lampGlowMaterial = new MeshBasicMaterial({
+    map: texture, color: '#ffb45e', transparent: true, opacity: 0,
+    blending: AdditiveBlending, depthWrite: false,
+  });
+  const lampHeadMaterial = new MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0 });
   let night = 0;
   let tier: QualityTier = 'high';
   let disposed = false;
@@ -123,6 +128,9 @@ export function createNightLights(parent: Object3D) {
   const refreshShared = (): void => {
     headMaterial.opacity = night;
     frontGlowMaterial.opacity = night * .42;
+    lampGlowMaterial.opacity = night * .5;
+    lampHeadMaterial.opacity = night;
+    for (const lamp of lampSites.values()) lamp.group.visible = lamp.on && night > .01;
     for (const entry of vehicles.values()) refresh(entry);
   };
 
@@ -208,9 +216,33 @@ export function createNightLights(parent: Object3D) {
     },
     /** Street-light sites feed the pooled lamp point lights (commit: placement). */
     setLampSite(id: string, position: readonly [number, number, number], on = true): void {
-      lampSites.set(id, { x: position[0], y: position[1], z: position[2], on });
+      let lamp = lampSites.get(id);
+      if (!lamp) {
+        const group = new Group();
+        const disc = new Mesh(glowGeometry, lampGlowMaterial);
+        disc.rotation.x = -Math.PI / 2;
+        disc.scale.set(11, 11, 1);
+        disc.position.y = .07;
+        disc.renderOrder = 2;
+        const head = new Mesh(lampGeometry, lampHeadMaterial);
+        head.scale.set(1.6, 1, 2.4);
+        head.position.y = 5.75;
+        group.add(disc, head);
+        group.visible = false;
+        root.add(group);
+        lamp = { x: position[0], y: position[1], z: position[2], on, group };
+        lampSites.set(id, lamp);
+      }
+      lamp.x = position[0]; lamp.y = position[1]; lamp.z = position[2]; lamp.on = on;
+      lamp.group.position.set(position[0], position[1], position[2]);
+      lamp.group.visible = on && night > .01;
     },
-    removeLampSite(id: string): void { lampSites.delete(id); },
+    removeLampSite(id: string): void {
+      const lamp = lampSites.get(id);
+      if (!lamp) return;
+      lampSites.delete(id);
+      lamp.group.removeFromParent();
+    },
     /** Assign the capped real-light pool to the nearest lit vehicles/lamps. */
     update(focus: { readonly x: number; readonly z: number }): void {
       const budget = lightBudget(tier);
@@ -274,6 +306,9 @@ export function createNightLights(parent: Object3D) {
       glowGeometry.dispose();
       headMaterial.dispose();
       frontGlowMaterial.dispose();
+      lampGlowMaterial.dispose();
+      lampHeadMaterial.dispose();
+      for (const id of [...lampSites.keys()]) this.removeLampSite(id);
     },
   };
 }

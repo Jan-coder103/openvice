@@ -201,6 +201,9 @@ export interface MainScene {
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
   /** F078: night lamps for driven vehicles; parked vehicles stay dark. */
   setVehicleNightState(id: string, state: NightVehicleState): void;
+  /** F078: resident street-light glow/pool light; off when knocked over. */
+  updateStreetLight(id: string, position: readonly [number, number, number], on: boolean): void;
+  removeStreetLight(id: string): void;
   hideVehicle(id: string): void;
   paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
@@ -910,6 +913,8 @@ export async function createMainScene(
       },
       hideVehicle(id) { scenery?.hideVehicle(id); nightLights?.setVehicleState(id, { on: false }); shadows?.invalidate(); },
       setVehicleNightState(id, state) { nightLights?.setVehicleState(id, state); },
+      updateStreetLight(id, position, on) { nightLights?.setLampSite(id, position, on); },
+      removeStreetLight(id) { nightLights?.removeLampSite(id); },
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
       setAmbientDetails(placements) {

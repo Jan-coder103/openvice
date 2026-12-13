@@ -1,5 +1,7 @@
 # Open problems
 
+F078 follow-up: night lighting needs owner visual acceptance on the Pixel 10a (lamp density, glow strength, brake-light tint, window share) and a night performance trace; real-light counts are capped per quality tier but unmeasured on device. F078 stays in progress until then.
+
 D-119 regression baseline: three older Chromium delivery routes fail to reach the drop-off on both main at `edf5719` and the playtest branch, before the workshop steps. The new targeted garage test is independent of those routes. The older failure remains open; this PR does not change delivery logic.
 
 F075 v1: one local custom-map slot (retain more via JSON), fixed 192 m workspace, a top-down editor, same-grade roads and a separate free-roam sandbox. No bridge/tunnel editing, original-island editing, swimming/aircraft, imported assets, missions, or published maps. Original driving and mobile modes remain separately tracked. Target-device editor/playtest performance (the D-118 capture covers the original island, not the editor) and advanced custom traffic policies remain open.

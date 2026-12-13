@@ -29,3 +29,17 @@ test('spilled oranges stay on the supermarket approach; helping is optional and 
   assert.equal(skipped.sample().phase, 'finished');
   assert.equal(skipped.sample().fruits.some(f => f.shown), false);
 });
+
+test('the angler lifts a fish out of the bay while the watcher stays on the pier', async () => {
+  const { sampleAngler } = await import('../src/gameplay/angler.ts');
+  const { ANGLER_POINT, ANGLER_WATER, ANGLER_WATCH, ANGLER_WATCH_START } = await import('../src/world/neighborhood-sites.ts');
+  for (const point of [ANGLER_POINT, ANGLER_WATCH, ANGLER_WATCH_START]) assert.equal(surfaceAt(point), 'wood');
+  assert.equal(surfaceAt(ANGLER_WATER), 'water');
+  const before = sampleAngler(0), after = sampleAngler(5), end = sampleAngler(10);
+  assert.equal(before.fish.shown, false);
+  assert.ok(after.fish.shown && after.fish.y > 1);
+  assert.ok(after.fish.z > before.fish.z);
+  assert.equal(after.watcher.motion, 'idle');
+  assert.deepEqual(end.watcher.x, before.watcher.x);
+  assert.equal(end.fish.shown, false);
+});

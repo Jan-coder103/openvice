@@ -1,4 +1,4 @@
-import { createOrangeArt } from './neighborhood-art.ts';
+import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
@@ -184,6 +184,7 @@ export interface MainScene {
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addFixtureBoxes(boxes: readonly RoomBox[]): { dispose(): void };
+  addAnglerArt(): ReturnType<typeof createAnglerArt>;
   addOrangeArt(): ReturnType<typeof createOrangeArt>;
   addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
   residentArt(): ReturnType<ReturnType<typeof createResidentLayer>['snapshot']>;
@@ -764,6 +765,7 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
+      addAnglerArt: () => createAnglerArt(terrainGroup),
       addOrangeArt: () => createOrangeArt(terrainGroup),
       addResident(id, uniform) {
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');

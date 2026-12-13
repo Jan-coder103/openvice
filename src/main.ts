@@ -18,7 +18,9 @@ import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
 import type { RetailSite } from './gameplay/retail.ts';
-import { ORANGE_SITE, ORANGE_INSPECTION_START } from './world/neighborhood-sites.ts';
+import { sampleAngler } from './gameplay/angler.ts';
+import type { AnglerSample } from './gameplay/angler.ts';
+import { ANGLER_SITE, ANGLER_INSPECTION_START, ORANGE_SITE, ORANGE_INSPECTION_START } from './world/neighborhood-sites.ts';
 import { createOrangeSpill, orangeMessage } from './gameplay/oranges.ts';
 import { createOffscreenEvent, createRoadsideBreakdown } from './gameplay/breakdown.ts';
 import { BREAKDOWN_BASE, BREAKDOWN_INSPECTION_SITE, BREAKDOWN_INSPECTION_START,
@@ -114,6 +116,7 @@ async function start(): Promise<void> {
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
+  const anglerInspection = inspectionStart === 'angler';
   const orangeInspection = inspectionStart === 'oranges';
   const breakdownInspection = inspectionStart === 'breakdown';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
@@ -206,6 +209,7 @@ async function start(): Promise<void> {
   if (fixtureInspection) playerSpawn = { x: fixtureInspection.anchor.x, y: ISLAND_SPAWN.y, z: fixtureInspection.anchor.z + 3 };
   if (breakdownInspection) playerSpawn = { ...BREAKDOWN_INSPECTION_START, y: ISLAND_SPAWN.y };
   if (orangeInspection) playerSpawn = { ...ORANGE_INSPECTION_START, y: ISLAND_SPAWN.y };
+  if (anglerInspection) playerSpawn = { ...ANGLER_INSPECTION_START, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -219,7 +223,7 @@ async function start(): Promise<void> {
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || query.get('missions') === '1');
   const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || orangeInspection);
+    (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
   const breakdownEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || breakdownInspection);
   const combatEnabled=!overview && profileMode!=='benchmark';
@@ -769,9 +773,28 @@ async function start(): Promise<void> {
         },
       }, breakdownInspection ? { firstDelay: 1.25 } : {}) : null;
     let orangeSpill: ReturnType<typeof createOrangeSpill> | undefined;
-    const neighborhood = neighborhoodEnabled ? createOffscreenEvent([ORANGE_SITE], {
+    let fishing: AnglerSample | undefined;
+    const stories = orangeInspection ? [ORANGE_SITE] : anglerInspection ? [ANGLER_SITE] : [ORANGE_SITE, ANGLER_SITE];
+    const neighborhood = neighborhoodEnabled ? createOffscreenEvent(stories, {
       ready: site => streaming.isReady([world.getTileAt(site.position)]),
       mount(site) {
+        if (site.id === 'angler') {
+          const angler = scene.addResident(site.id + ':fisher');
+          const watcher = scene.addResident(site.id + ':watcher');
+          const art = scene.addAnglerArt();
+          let firstLook: number | undefined;
+          const draw = (seconds: number) => {
+            fishing = sampleAngler(seconds);
+            angler.move(fishing.angler); watcher.move(fishing.watcher);
+            art.update(fishing);
+          };
+          draw(0);
+          return { animate(age: number) { firstLook ??= age; draw(age - firstLook); },
+            dispose() {
+              fishing = undefined;
+              try { art.dispose(); } finally { try { angler.dispose(); } finally { watcher.dispose(); } }
+            } };
+        }
         const driver = scene.addResident(site.id + ':shopper');
         const art = scene.addOrangeArt();
         const oranges = createOrangeSpill();
@@ -792,7 +815,7 @@ async function start(): Promise<void> {
           try { art.dispose(); } finally { driver.dispose(); }
         } };
       },
-    }, orangeInspection ? { firstDelay: 1.25 } : { firstDelay: 6 + Math.random() * 18 }) : null;
+    }, orangeInspection || anglerInspection ? { firstDelay: 1.25 } : { firstDelay: 6 + Math.random() * 18 }) : null;
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = () => {
@@ -1740,7 +1763,7 @@ async function start(): Promise<void> {
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
         ...(breakdown ? { breakdown: breakdown.snapshot() } : {}),
-        ...(neighborhood ? { neighborhood: { ...neighborhood.snapshot(), oranges: orangeSpill?.sample() } } : {}),
+        ...(neighborhood ? { neighborhood: { ...neighborhood.snapshot(), oranges: orangeSpill?.sample(), fishing } } : {}),
         ...(retailCast ? { retail: { id: activeShops[0]?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),

@@ -170,6 +170,11 @@ test('phone toggles fullscreen, keeps the stick inset and selects or dismisses t
   const stick=await controls.getByRole('img',{name:'Movement stick'}).boundingBox();
   expect(stick.x).toBeGreaterThanOrEqual(18);
   expect(page.viewportSize().height-stick.y-stick.height).toBeGreaterThanOrEqual(18);
+  // Owner Pixel 10a feedback: right-side buttons need a thumb margin from
+  // both the right and the bottom edge, like the inset stick already had.
+  const sprint=await controls.getByRole('button',{name:'Sprint'}).boundingBox();
+  expect(page.viewportSize().width-sprint.x-sprint.width).toBeGreaterThanOrEqual(24);
+  expect(page.viewportSize().height-sprint.y-sprint.height).toBeGreaterThanOrEqual(28);
 
   const enter=page.getByRole('button',{name:'Enter fullscreen'});
   const exit=page.getByRole('button',{name:'Exit fullscreen'});

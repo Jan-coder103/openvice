@@ -136,6 +136,41 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
     }
   }
 
+  // F067 denser infill: the owner judged the first pass too sparse. This
+  // appended pass adds a second front-garden plant per side and a second
+  // yard plant per house, seeded per lot and slot. Running after every
+  // original placement keeps all existing plants exactly where they were;
+  // new candidates only take corners that are still clear.
+  for (const plot of DISTRICT_BUILDINGS) {
+    if (plot.kind !== 'house') continue;
+    const back = plot.center.z + plot.side * plot.depth / 2;
+    const front = plot.center.z - plot.side * plot.depth / 2;
+    const corners = (random: () => number) => [-1, 1].flatMap(side => [
+      { x: plot.center.x + side * (plot.width / 2 - 1.3), z: front - plot.side * (2.1 + random() * .5) },
+      { x: plot.center.x + side * (plot.width / 2 + 2.2), z: front + plot.side * 1.2 },
+      { x: plot.center.x + side * (plot.width / 2 - 1.3), z: back + plot.side * (2.1 + random() * .5) },
+      { x: plot.center.x + side * (plot.width / 4), z: back + plot.side * (3.0 + random() * .5) },
+    ]);
+    const slots: readonly (readonly [string, boolean])[] = [
+      ...[-1, 1].map(side => [`garden:${plot.id}:${side}:2`, false] as const),
+      [`garden:${plot.id}:yard-2`, true] as const,
+    ];
+    for (const [id, yardSlot] of slots) {
+      const random = randomAt(`${seed}/vegetation/${id}`);
+      const palm = yardSlot && random() < .3;
+      const model = palm ? VEGETATION_MODELS[0]! : VEGETATION_MODELS[1 + Math.floor(random() * 2)]!;
+      const scale = palm ? .55 + random() * .25 : 1.15 + random() * .45;
+      const yaw = random() * Math.PI * 2;
+      for (const origin of corners(random)) {
+        const candidate = planting(id, model, origin, scale, yaw);
+        if (!isVegetationFootprintClear(candidate.clearance)
+          || garden.some(other => intersects(other.clearance, candidate.clearance))) continue;
+        garden.push(candidate);
+        break;
+      }
+    }
+  }
+
   return bounds => {
     const plants = garden.filter(plant => owns(bounds, plant.origin));
     for (let z = Math.floor(bounds.min.z / spacing); z < Math.ceil(bounds.max.z / spacing); z++) {
@@ -143,7 +178,10 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
         const id = `grove:${x},${z}`;
         const random = randomAt(`${seed}/vegetation/${id}`);
         const town = (x + .5) * spacing >= TOWN.west && (x + .5) * spacing <= TOWN.east;
-        if (random() > (town ? .88 : .7)) continue;
+        // Denser groves after the owner's "too little infill" review. Raising
+        // the acceptance threshold only adds sites: every previously accepted
+        // cell keeps its random stream, model and position.
+        if (random() > (town ? .96 : .7)) continue;
         const kind = random();
         const model = VEGETATION_MODELS[kind < .63 ? 0 : kind < .82 ? 1 : 2];
         const scale = model === VEGETATION_MODELS[0] ? .76 + .34 * random() : 1.15 + .65 * random();

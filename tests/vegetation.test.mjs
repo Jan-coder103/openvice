@@ -63,13 +63,30 @@ test('registered static plant bounds fit every placement without roads, paths, o
 
 test('F067 yards plant varied greenery in clear corners around houses', () => {
   const plantings = createVegetationPlanner(seed)(ISLAND_BOUNDS);
-  const yards = plantings.filter(plant => plant.id.endsWith(':yard'));
+  const yards = plantings.filter(plant => /:yard(-2)?$/.test(plant.id));
   const houses = DISTRICT_BUILDINGS.filter(plot => plot.kind === 'house');
   assert.ok(yards.length >= houses.length * .85, `${yards.length} yards for ${houses.length} houses`);
-  assert(yards.every(plant => plant.id.startsWith('garden:') && plant.id.endsWith(':yard')));
+  assert(yards.every(plant => plant.id.startsWith('garden:')));
   assert.equal(new Set(yards.map(plant => plant.model)).size, VEGETATION_MODELS.length,
     'yards use every approved model');
   // The per-plant clearance test above re-verifies each yard placement.
+});
+
+test('F067 denser infill adds a second garden pass without moving parking', async () => {
+  const plantings = createVegetationPlanner(seed)(ISLAND_BOUNDS);
+  const houses = DISTRICT_BUILDINGS.filter(plot => plot.kind === 'house');
+  const extra = plantings.filter(plant => plant.id.endsWith(':2') || plant.id.endsWith(':yard-2'));
+  assert.ok(extra.length >= houses.length * .9,
+    `${extra.length} extra garden plants for ${houses.length} houses`);
+  assert.ok(plantings.length >= 530, `${plantings.length} total plants`);
+  // Appended slots must not displace the approved parking bays.
+  const { createParkingPlan } = await import('../src/world/parking.ts');
+  const sites = createParkingPlan(seed).sites;
+  assert.deepEqual(sites.map(site => site.id),
+    ['parked:1', 'parked:2', 'parked:3', 'parked:4', 'parked:6', 'parked:7', 'parked:8', 'parked:9', 'parked:10', 'parked:11']);
+  const bike = sites.find(site => site.id === 'parked:11');
+  assert.ok(Math.abs(bike.pose.position[0] - 316) < .1 && Math.abs(bike.pose.position[2] + 193.3) < .1,
+    'sport bike bay keeps its approved place');
 });
 
 test('trunk profiles cover all catalog vegetation trees and never give bushes or grass collision', () => {

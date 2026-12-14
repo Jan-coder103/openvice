@@ -3,6 +3,7 @@ import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { emitLighthouse, insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
+import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
 
@@ -55,6 +56,7 @@ export interface IslandMesh {
   readonly finish?: Float32Array;
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
   readonly lighthouse?: true;
+  readonly airport?: true;
   readonly fuelCanopy?: { readonly positions: Float32Array; readonly colors: Float32Array };
   readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
   readonly vehicleBarrier?: { readonly vertices: Float32Array; readonly indices: Uint32Array };
@@ -539,6 +541,9 @@ for (const building of DISTRICT_BUILDINGS) {
 
 surfaces.push({ polygon: LIGHTHOUSE.path, shade: 'approach', y: .023 },
   { polygon: LIGHTHOUSE.terrace, shade: 'approach', y: .023 });
+// F086 apron and taxiway connector south of the strip.
+surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
+  { polygon: AIRPORT.taxiway, shade: 'approach', y: .024 });
 
 const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
 function polygonArea(polygon: readonly Point[]): number {
@@ -682,7 +687,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
+  if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
     max: p(plot.bounds.max.x + .45, plot.bounds.max.z + .45),
@@ -714,6 +719,13 @@ for (const [a,b] of dockEdges) {
 }
 const dockBounds: Bounds = { min: p(headWest-.2,charter.tip-.2),
   max: p(charter.east+.2,Math.max(bay(dockWest),bay(dockEast))+.2) };
+const airportDetails: BuildingTriangle[] = [];
+const airportColors = new Map<string, number[]>();
+emitAirport((a,b,c,hex,finish)=>{
+  let color=airportColors.get(hex);
+  if (!color) { color=linearColor(hex); airportColors.set(hex,color); }
+  airportDetails.push({verts:[a,b,c],color,...(finish===undefined?{}:{finish})});
+});
 const lighthouseDetails: BuildingTriangle[] = [];
 const lighthouseColors = new Map<string, number[]>();
 emitLighthouse((a,b,c,hex)=>{
@@ -751,7 +763,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideLighthouseFootprint(point,padding) || buildingMeshes.some(building => {
+  return insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
     if (point.x < min.x - padding || point.x > max.x + padding ||
         point.z < min.z - padding || point.z > max.z + padding) return false;
@@ -874,11 +886,16 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     }
   };
   if (intersects(bounds, dockBounds)) appendDetails(dockDetails);
+  if (intersects(bounds,AIRPORT.bounds)) {
+    appendDetails(airportDetails);
+    if (physics) for (const { corners, height } of AIRPORT.solids) appendSolid(corners,height);
+  }
   if (intersects(bounds,LIGHTHOUSE.towerBounds)) {
     appendDetails(lighthouseDetails);
     if (physics) appendSolid(LIGHTHOUSE.footprint,LIGHTHOUSE.towerHeight);
   }
   const lightCenter=LIGHTHOUSE.center;
+  const ownsAirport = physics && intersects(bounds,AIRPORT.bounds);
   const ownsLighthouse = physics && lightCenter.x >= bounds.min.x && lightCenter.x < bounds.max.x &&
     lightCenter.z >= bounds.min.z && lightCenter.z < bounds.max.z;
   for (const building of buildingMeshes) {
@@ -920,6 +937,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
     ...(ownsLighthouse ? { lighthouse:true as const } : {}),
+    ...(ownsAirport ? { airport:true as const } : {}),
     ...(fuelCanopy.positions.length ? { fuelCanopy: { positions: new Float32Array(fuelCanopy.positions),
       colors: new Float32Array(fuelCanopy.colors) } } : {}),
     ...(parkedColliders.length ? { parkedColliders } : {}),

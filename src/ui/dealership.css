@@ -1,0 +1,29 @@
+.dealer-panel {
+  width: min(29rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(.85rem, 3vw, 1.35rem);
+  background: #10232b;
+  color: #eef6ee;
+  border: 1px solid #6c9895;
+  border-top: 4px solid #e8ba79;
+  border-radius: .75rem;
+}
+.dealer-panel::backdrop { background: #09171b91; }
+.dealer-panel header small { color: #e8ba79; letter-spacing: .12em; font-weight: 700; }
+.dealer-panel h2 { margin: .18rem 0 .4rem; }
+.dealer-panel p { margin: .55rem 0; line-height: 1.4; }
+.dealer-panel ul { list-style: none; padding: 0; margin: .75rem 0; }
+.dealer-panel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .55rem;
+  padding: .5rem 0;
+  border-top: 1px solid #345057;
+}
+.dealer-panel li small { display: block; color: #bed0d1; margin-top: .13rem; }
+.dealer-panel button { min-height: 2.45rem; padding: .35rem .65rem; }
+.dealer-panel button:focus-visible { outline: 2px solid #ffce9d; }
+.dealer-panel .dealer-notice { color: #efcf97; font-weight: 700; }

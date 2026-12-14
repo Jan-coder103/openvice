@@ -3,6 +3,7 @@ import { createWorldDefinition } from './index.ts';
 
 type Point = Pick<PhysicsPose['position'], 'x' | 'z'>;
 export type RoomBox = SceneBox & Readonly<{ color: string; solid?: boolean }>;
+export type FixtureBox = RoomBox & Readonly<{ opacity?: number }>;
 export type InteriorDoor = Readonly<{ id: string; name: string; entrance: Point }>;
 export type Interior = InteriorDoor & Readonly<{
   exit: Point;

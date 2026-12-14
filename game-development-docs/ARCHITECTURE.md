@@ -237,7 +237,7 @@ A tile releases instance attributes and render objects on eviction, without disp
 
 ## F066 fitted static island models
 
-The world owns a fixed set of registry IDs and fit transforms for 29 sites. Scene visuals may substitute the selected ranch/shop shell and the canopy/pump surfaces only once a model loads. Tile meshes keep separable, switchable fallback spans, while unchanged terrain and collider data never depend on the cosmetic state. Existing houselot porch, canopy supports and dock rails remain authored. The renderer uses only the canopy roof and renders the deck geometry at and below the source deck plane, preventing source props or rails from crossing established paths.
+The world owns registry IDs and fit transforms for selected ranch/shop shells, pumps and dock pieces. Tile meshes keep separable, switchable fallback spans, and collider data never depend on the cosmetic state. House porches, the widened fuel canopy and dock rails remain authored. The renderer takes only the deck geometry at and below the source deck plane so GLB rails do not cross established paths.
 
 Keep one instance per placement referenced by all intersecting resident cells. Unload only when the last reference is removed; dispose per-instance GPU attributes independently of scene-owned shared geometry/materials. Stop aborts requests, releases instances and clears the small scene cache. Unsupported, missing or broken art falls back to original surfaces; skip the ramp whose source is unverified. No new package, physics body, traffic or dynamic animation is added. `?inspect=1&scenery=original` provides the old art at the same camera for comparison.
 
@@ -435,6 +435,16 @@ The contract owns one selected site and then the plain ID of the actual accepted
 ## F073 tropical showers (R063,R053)
 
 The playthrough stores elapsed simulated outdoor time. A pure sampler produces separate precipitation and asphalt wetness; both pause while an interior context is active. The renderer reuses one bounded camera-local line buffer and an asphalt finish uniform, with no terrain rebuild, physics material changes or reflection pass. The player road-vehicle solver samples wetness only for its asphalt factors. The existing outdoor audio session admits one rain loop only after input unlock and precipitation, updates its gain, and releases it as rain ends or the scene closes. Profile benchmark remains dry and does not construct the rain layer. Explicit inspection presets produce repeatable reference shots.
+
+## F082 Fuel and station service (R007,R045,R068)
+
+Only player-controlled road chassis consume fuel, using resolved travel distance rather than idle time. Low and empty indicators are independent of damage. Empty fuel limits propulsion without disabling steering, braking or exit. A stopped car can confirm a priced offer from the widened bay at either pump or use emergency recovery when it cannot afford the minimum. The canopy is authored separately from the pumps and columns. Tile-clipped roof pieces share one cutaway state with a small edge hysteresis, switching to a translucent material while the player is underneath and restoring the opaque shadow caster upon exit. Neither setting changes collision.
+
+Fuel is stored as a validated optional normalized fraction on a stored garage record. Older records and new purchases begin full; traffic, unowned cars and other vehicle media do not add persistent fuel state.
+
+## F083 Dealership and durable ownership (R007,R045,R062,R068)
+
+Suncoast Motors is a single shared scenic fixture referenced by every intersecting tile. Its glass showroom and fenced forecourt include ten fixed display vehicles; they are collidable props rather than player-enterable inventory actors. A walk-in entrance and street-facing gate stay open. A confirmed affordable purchase issues one validated dealership source into the existing one-slot garage, never replacing an existing checkout or stored car. Payment and ownership commit once. A purchased title survives reload or normal outdoor eviction; no checked-out actor is loaded alongside the stored record. Existing non-dealer garage behavior is unchanged.
 
 ## F074 checkpoint and pause ownership (R064,R053,R062)
 

@@ -27,7 +27,7 @@ import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
-import type { RoomBox } from '../world/interiors.ts';
+import type { FixtureBox, RoomBox } from '../world/interiors.ts';
 import { isUnderFuelCanopy } from '../world/fuel-station.ts';
 import { WORKSHOP, type WorkshopBox } from '../world/workshop.ts';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
@@ -191,7 +191,7 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
-  addFixtureBoxes(boxes: readonly RoomBox[]): { dispose(): void };
+  addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
   addAnglerArt(): ReturnType<typeof createAnglerArt>;
   addOrangeArt(): ReturnType<typeof createOrangeArt>;
   addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
@@ -792,15 +792,21 @@ export async function createMainScene(
       wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
       addFixtureBoxes(boxes) {
         if (disposed) throw Error('Fixture art unavailable.');
-        const groups = new Map<string, RoomBox[]>();
+        const groups = new Map<string, FixtureBox[]>();
         for (const box of boxes) {
-          const list = groups.get(box.color);
+          const key = box.color + ':' + (box.opacity ?? 1);
+          const list = groups.get(key);
           if (list) list.push(box);
-          else groups.set(box.color, [box]);
+          else groups.set(key, [box]);
         }
         const transform = new Object3D();
-        const meshes = [...groups].map(([color, instances]) => {
-          const mesh = new InstancedMesh(obstacleGeometry, boxMaterial(color), instances.length);
+        const glazing: MeshBasicMaterial[] = [];
+        const meshes = [...groups.values()].map(instances => {
+          const { color, opacity } = instances[0]!;
+          const glass = opacity !== undefined;
+          const material = glass ? new MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }) : boxMaterial(color);
+          if (material instanceof MeshBasicMaterial) glazing.push(material);
+          const mesh = new InstancedMesh(obstacleGeometry, material, instances.length);
           for (const [i, { position, halfExtents }] of instances.entries()) {
             transform.position.copy(position);
             transform.scale.set(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2);
@@ -808,7 +814,7 @@ export async function createMainScene(
             mesh.setMatrixAt(i, transform.matrix);
           }
           mesh.computeBoundingSphere();
-          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.castShadow = mesh.receiveShadow = !glass;
           terrainGroup.add(mesh);
           return mesh;
         });
@@ -818,6 +824,7 @@ export async function createMainScene(
           if (removed) return;
           removed = true;
           for (const mesh of meshes) { mesh.removeFromParent(); mesh.dispose(); }
+          for (const material of glazing) material.dispose();
           vehicleHandles.delete(handle);
           shadows?.invalidate();
         } };

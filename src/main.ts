@@ -2,6 +2,10 @@ import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel }
 import type { FuelQuote } from './gameplay/fuel.ts';
 import { FUEL_BAY, FUEL_BAY_MARKS, isAtFuelBay } from './world/fuel-station.ts';
 import { createFuelView } from './ui/fuel.ts';
+import { DEALER_OFFERS } from './gameplay/dealership.ts';
+import type { DealerModel } from './gameplay/dealership.ts';
+import { DEALERSHIP, DEALER_BOXES, DEALER_DISPLAYS, DEALER_WALKWAY } from './world/dealership.ts';
+import { createDealerView } from './ui/dealership.ts';
 import { parkedRoutineIsHidden, routineFor } from './gameplay/daily-routines.ts';
 import type { LightPhase } from './rendering/day-night.ts';
 import type { Point } from './world/island.ts';
@@ -245,6 +249,12 @@ async function start(): Promise<void> {
     playerSpawn = { x: inspectAmbientSite.anchor.x, y: ISLAND_SPAWN.y, z: inspectAmbientSite.anchor.z + 3.2 };
   }
   if (fuelInspection) playerSpawn = { x: fuelPreviewX + (previewFuelVan ? -2 : 2), y: ISLAND_SPAWN.y, z: fuelPreviewZ };
+  if (inspectionStart === 'dealer') {
+    const start = query.get('dealer-view') === 'gate' ? {x:DEALERSHIP.gate.x,z:DEALERSHIP.gate.z-.8}
+      : query.get('dealer-view') === 'entrance' ? {x:DEALERSHIP.entrance.x,z:DEALERSHIP.entrance.z-.8}
+      : DEALERSHIP.approach;
+    playerSpawn = { ...start, y: ISLAND_SPAWN.y };
+  }
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -256,7 +266,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel);
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -291,10 +301,12 @@ async function start(): Promise<void> {
   const fixedAmbientEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || ambientInspection);
   const workshopEnabled = economyEnabled &&
-    (query.get('inspect') !== '1' || query.get('workshop') === '1');
+    (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
+  const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const landmarks = [
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
+    ...(dealerEnabled ? [{ ...DEALERSHIP.anchor, label: 'D' as const }] : []),
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
     ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: room.id === CAFE_RETAIL.id ? 'C' as const : 'IN' as const })) : []),
@@ -355,12 +367,11 @@ async function start(): Promise<void> {
   let playthrough = createPlaythrough();
   function savePlaythrough(progress = playthrough) {
     if (!localSave || !progress.dirty || !progress.wallet) return;
-    const garage = progress.garage?.snapshot();
     const next: SavedProgress = {
       version: SAVE_VERSION, place: progress.place, balance: progress.wallet.snapshot().balance,
       completedDeliveries: progress.deliveries?.snapshot().completed ?? [],
       vehicleDeliveries: progress.vehicleJobs?.snapshot().completed ?? 0,
-      garage: garage && !garage.checkedOut ? garage.slot : null,
+      garage: progress.garage?.persistentSlot() ?? null,
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -711,6 +722,7 @@ async function start(): Promise<void> {
         const clearance = { min: { x: bounds.min.x - .7, z: bounds.min.z - .7 },
           max: { x: bounds.max.x + .7, z: bounds.max.z + .7 } };
         return !localFixtures.some(f => overlapsRetail(clearance,f.bounds))
+          && (!dealerEnabled || (!overlapsRetail(clearance,DEALERSHIP.bounds) && !overlapsRetail(clearance,DEALER_WALKWAY)))
           && (!fixedAmbientEnabled || !FIXED_AMBIENT_SITES.some(site=>overlapsRetail(clearance,site.bounds)))
           && !propSites.some(p => p.position.x >= clearance.min.x && p.position.x <= clearance.max.x &&
             p.position.z >= clearance.min.z && p.position.z <= clearance.max.z)
@@ -757,6 +769,34 @@ async function start(): Promise<void> {
         if (overnight.size >= limit) break;
       }
     }
+    let dealerLeaseCount = 0;
+    let releaseDealer: (() => void) | undefined;
+    function retainDealer(): () => void {
+      if (!dealerLeaseCount) {
+        const bodies: ReturnType<typeof physics.createCuboid>[] = [];
+        const art: {dispose(): void}[] = [];
+        const release = () => {
+          try { for (const handle of art) handle.dispose(); }
+          finally { for (const body of bodies) physics.removeBody(body); }
+        };
+        try {
+          for (const item of [...DEALER_BOXES.filter(b=>b.solid), ...DEALER_DISPLAYS.map(item=>item.collision)])
+            bodies.push(physics.createCuboid({kind:'fixed',position:item.position,halfExtents:item.halfExtents}));
+          art.push(scene.addFixtureBoxes(DEALER_BOXES));
+          for (const display of DEALER_DISPLAYS) {
+            art.push(scene.addVehicle(display.placement,display.size));
+            scene.paintVehicle(display.placement.id,display.color);
+          }
+          releaseDealer = release;
+        } catch (error) { release(); throw error; }
+      }
+      dealerLeaseCount++;
+      return () => {
+        if (--dealerLeaseCount) return;
+        try { releaseDealer?.(); }
+        finally { releaseDealer = undefined; }
+      };
+    }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
@@ -775,7 +815,9 @@ async function start(): Promise<void> {
           const { min, max } = tile.bounds;
           return f.anchor.x >= min.x && f.anchor.x < max.x && f.anchor.z >= min.z && f.anchor.z < max.z;
         });
-        const retailPlants = localFixtures.length ? plants?.filter(p => !localFixtures.some(f => overlapsRetail(p.clearance, f.bounds))) : plants;
+        const retailPlants = localFixtures.length || dealerEnabled ? plants?.filter(p =>
+          !localFixtures.some(f => overlapsRetail(p.clearance, f.bounds)) &&
+          (!dealerEnabled || (!overlapsRetail(p.clearance,DEALERSHIP.bounds) && !overlapsRetail(p.clearance,DEALER_WALKWAY)))) : plants;
         const trunks = retailPlants?.flatMap(getPlantTrunks) ?? [];
         return {
           activate() {
@@ -791,6 +833,8 @@ async function start(): Promise<void> {
               finally { for (const fixtureBody of retailBodies) physics.removeBody(fixtureBody); }
             };
             try {
+              if (dealerEnabled && overlapsRetail(DEALERSHIP.bounds,tile.bounds))
+                retailArt.push({dispose:retainDealer()});
               for (const fixture of fixtures) {
                 for (const box of [...fixture.boxes, ...(fixture.collision ? [fixture.collision] : [])])
                   if (box.solid) retailBodies.push(physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents }));
@@ -1076,13 +1120,14 @@ async function start(): Promise<void> {
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
     let workshopView: ReturnType<typeof createWorkshopView> | null = null;
     let fuelView: ReturnType<typeof createFuelView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!fuelView?.isOpen() ||
+    let dealerView: ReturnType<typeof createDealerView> | null = null;
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen());
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -1100,7 +1145,7 @@ async function start(): Promise<void> {
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot),touchLayout ? () => combatInput?.closeWheel() : undefined) : null;
-    const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs);
@@ -1132,12 +1177,15 @@ async function start(): Promise<void> {
     function releaseAdopted(id: string): void {
       const owned=adopted.get(id), car=driven.get(id);
       if (!owned || !car) return;
+      if (id === GARAGE_VEHICLE_ID) {
+        syncPurchasedCar();
+        garage?.releaseCheckout();
+      }
       adopted.delete(id);
       driven.delete(id);
       residentParking.delete(id);
       parked.get(id)?.dispose();
       parked.delete(id);
-      if (id === GARAGE_VEHICLE_ID) garage?.releaseCheckout();
       paints.delete(id);
       try { physics.removeBody(car.body); } finally { owned.art.dispose(); }
     }
@@ -1423,6 +1471,36 @@ async function start(): Promise<void> {
     let workshopAction: WorkshopAction | null = null;
     let workshopNoticeUntil = 0;
     workshopView = garage ? createWorkshopView(host, action => { workshopAction = action; }, input.reset) : null;
+    let dealerAction: DealerModel | null = null;
+    dealerView = garage && dealerEnabled ? createDealerView(host, model => { dealerAction = model; }, resetInputs) : null;
+    const dealerNearby = (p: Point) => dealerLeaseCount > 0 && canBoardOnFoot() && !transfer.active(animationTime()) &&
+      p.x < DEALERSHIP.desk.x && p.z > DEALERSHIP.showroom.min.z && Math.hypot(p.x - DEALERSHIP.desk.x, p.z - DEALERSHIP.desk.z) < DEALERSHIP.radius;
+    function openDealer() {
+      if (!dealerView || !garage) return;
+      dealerView.update(wallet?.snapshot().balance ?? 0, Boolean(garage.snapshot().slot));
+      dealerView.open();
+    }
+    function syncPurchasedCar() {
+      const owner = parked.get(GARAGE_VEHICLE_ID);
+      const car = driven.get(GARAGE_VEHICLE_ID);
+      if (owner && garage?.updateDealerCheckout({ integrity: owner.getDamage().integrity,
+        paint: paints.get(GARAGE_VEHICLE_ID) ?? null,
+        ...(car && fuelEnabled ? { fuel: Math.round(car.fuel * 10_000) / 10_000 } : {}) })) progress.markSave();
+    }
+    function purchaseAtDealer(model: DealerModel) {
+      if (!dealerView?.isOpen() || !garage || !wallet || !dealerNearby(player.getPose().position)) return;
+      const offer = DEALER_OFFERS.find(option=>option.id===model);
+      if (!offer) return;
+      if (garage.purchase(model)) {
+        progress.markSave();
+        capturePlace();
+        savePlaythrough(progress);
+        dealerView.notice(offer.name + ' purchased. Pick it up at Beachside Workshop.');
+      } else {
+        dealerView.notice(garage.snapshot().slot ? 'Your garage slot is occupied.' : 'Insufficient cash.');
+      }
+      dealerView.update(wallet.snapshot().balance, Boolean(garage.snapshot().slot));
+    }
     const atWorkshop = (p: { x:number; z:number }, radius: number) => Math.hypot(p.x - WORKSHOP.x, p.z - WORKSHOP.z) <= radius;
     const workshopCar = () => {
       const current = mounted && driven.get(mounted.site.id);
@@ -1543,7 +1621,10 @@ async function start(): Promise<void> {
       if (!fuelView?.isOpen() || !wallet || !car) return;
       const before = wallet.snapshot().balance;
       const filled = confirmFuel(car.fuel,before,quote,wallet.spend);
-      if (filled !== null) car.fuel = filled;
+      if (filled !== null) {
+        car.fuel = filled;
+        if (car.site.id === GARAGE_VEHICLE_ID) syncPurchasedCar();
+      }
       const cash = wallet.snapshot().balance;
       fuelView.offer(car.fuel,cash,quoteFuel(car.fuel,cash),
         filled === null ? 'Quote changed. Review the current offer.'
@@ -1573,6 +1654,7 @@ async function start(): Promise<void> {
     }
     let playerTile = world.getTileAt(getPlayerPose().position);
     function capturePlace() {
+      if (saveEnabled) syncPurchasedCar();
       if (!saveEnabled || !canBoardOnFoot() || (police?.snapshot().stars ?? 0) > 0) return;
       const p = getPlayerPose().position;
       const place = { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, worldRevision:worldDefinition.revision };
@@ -1906,6 +1988,11 @@ async function start(): Promise<void> {
       if (fuelView?.isOpen() && !fuelCar()) { fuelView.close(); pendingFuel = null; }
       if (pendingFuel) { const offer = pendingFuel; pendingFuel = null; purchaseFuel(offer); }
       if (workshopNoticeUntil && stepped >= workshopNoticeUntil) { workshopView?.notice(''); workshopNoticeUntil = 0; }
+      if (dealerAction) {
+        const model = dealerAction;
+        dealerAction = null;
+        purchaseAtDealer(model);
+      }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
       const tap = touch?.takeCommand();
@@ -1916,6 +2003,7 @@ async function start(): Promise<void> {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
         if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
+        else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
           const room = nearbyInterior(point);
@@ -2117,6 +2205,7 @@ async function start(): Promise<void> {
           return { fuel: current ? { fraction:current.fuel,status:fuelStatus(current.fuel),atStation:!!fuelCar() } : null };
         })() : {}),
         garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
+        ...(dealerEnabled ? { dealer: { present: dealerLeaseCount > 0, display: dealerLeaseCount ? DEALER_DISPLAYS.map(d=>d.placement.id) : [] } } : {}),
         deliveries: deliveries?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
@@ -2152,6 +2241,7 @@ async function start(): Promise<void> {
       const room = nearbyInterior(pose.position);
       fuelView?.update(activeCar?.fuel);
       const fuelReady = !!fuelCar();
+      const atDealer = dealerView && dealerNearby(pose.position);
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
         (workshopCar() || workshopOnFoot());
       const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
@@ -2159,6 +2249,7 @@ async function start(): Promise<void> {
       const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
       const message = orangeAction ? 'E · ' + orangeMessage[orangeAction] : orangeThanks ? orangeMessage.thanks
         : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
+        : atDealer ? 'E · Browse cars'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
         : fuelReady ? 'E · Refuel · Shift+E · Exit car'
@@ -2190,6 +2281,7 @@ async function start(): Promise<void> {
         let label = 'Interact';
         if (orangeAction) label = orangeMessage[orangeAction];
         else if (readyHandover) label = 'Deliver vehicle';
+        else if (atDealer) label = 'Browse cars';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
         else if (fuelReady) label = 'Refuel';
@@ -2456,7 +2548,7 @@ async function start(): Promise<void> {
       onError: failScene,
     });
     const controls: Runtime = {
-      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audioControls?.sync(); },
@@ -2481,6 +2573,7 @@ async function start(): Promise<void> {
         walletView?.dispose();
         workshopView?.dispose();
         fuelView?.dispose();
+        dealerView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();

@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test';
 
-test('F057/F058 carry the parcel across the real island, hand it over once and reset with the scene',async({page})=>{
+test('F087 carry a supermarket delivery across the real island, get paid once and see the next job',async({page})=>{
   await page.emulateMedia({ reducedMotion: 'reduce' });
   test.setTimeout(150000);
   await page.setViewportSize({width:840,height:600});
@@ -34,7 +34,7 @@ test('F057/F058 carry the parcel across the real island, hand it over once and r
   const cash=page.locator('#wallet-balance'), hud=page.locator('.game-delivery');
   await expect(cash).toHaveText('$0');
   await expect(hud).toHaveAttribute('data-stage','pickup');
-  await expect(page.locator('#vehicle-hint')).toContainText('Pick up parcel');
+  await expect(page.locator('#vehicle-hint')).toContainText('Pick up delivery');
   await page.keyboard.press('m');
   await expect(page.getByRole('dialog')).toContainText('Purple diamond: Supermarket');
   await advance(1,['KeyE']);
@@ -76,13 +76,17 @@ test('F057/F058 carry the parcel across the real island, hand it over once and r
   await walkTo(197,-111.5);
   for(const [x,z] of [[209,-117],[212,-120],[284,-192],[307,-206],[314,-205.56]]) await walkTo(x,z);
   expect((await read()).world.playerTile.id).not.toBe(start);
-  await expect(page.locator('#vehicle-hint')).toContainText('Hand over parcel');
+  await expect(page.locator('#vehicle-hint')).toContainText('Hand over delivery');
   await advance(1,['KeyE']);
-  await expect(cash).toHaveText('$150');
-  await expect(page.locator('.game-reward')).toContainText('+$150 · Delivery complete');
-  await expect(hud).toBeHidden();
+  // Base $95, plus the $50 speed bonus when the walk beats the 47 s par time.
+  await expect(cash).toHaveText(/^\$(95|145)$/);
+  const paid=await cash.textContent();
+  await expect(page.locator('.game-reward')).toContainText('Delivery complete');
+  // The next supermarket job is already on offer at the pickup.
+  await expect(hud).toHaveAttribute('data-stage','pickup');
+  await expect(hud).toContainText('Palm Cup Café');
   await advance(2,['KeyE']);
-  await expect(cash).toHaveText('$150');
+  await expect(cash).toHaveText(paid);
   expect((await read()).deliveries.completed).toEqual(['harbor-parcel']);
   await advance(34);
   await expect(page.locator('.game-reward')).toBeHidden();
@@ -92,12 +96,12 @@ test('F057/F058 carry the parcel across the real island, hand it over once and r
   await advance(1,['KeyE']);
   await expect(page.locator('.interior-location')).toHaveText('Marina office');
   await expect(status).toHaveAttribute('data-state','running');
-  await expect(cash).toHaveText('$150');
+  await expect(cash).toHaveText(paid);
   await advance(2,['KeyE']);
   await expect(page.locator('.interior-location')).toHaveCount(0);
   await expect(status).toHaveAttribute('data-state','running');
   await advance(5);
-  await expect(cash).toHaveText('$150');
+  await expect(cash).toHaveText(paid);
   expect((await read()).deliveries.completed).toEqual(['harbor-parcel']);
 
 

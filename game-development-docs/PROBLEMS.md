@@ -26,6 +26,8 @@ F083 follow-up: The dealer uses one garage slot and no resale, trade-in, financi
 
 F084 follow-up: One charter and one boat model, no cash refund or rental timer. Save restores access at the home berth, not the hull pose on open water. Physical-phone steering and touch ergonomics remain for owner validation.
 
+F086 follow-up: Palm Field buildings are exterior landmarks; the tower, hangar and terminal are not enterable, and the parked plane is display-only. Taxiing between apron and strip is not supported; the flyable plane still starts on the runway. Owner visual acceptance and device performance remain unmeasured.
+
 F085 follow-up: The lighthouse is an exterior landmark; the tower is not climbable or enterable. Its beacon is a visual effect, not a local light casting a new shadow map. Owner-device performance remains unmeasured.
 
 F074 follow-up: saves are origin- and browser-profile-local, with no cross-device or cross-tab synchronization. Firefox/native WebGPU were not tested for this change. Future unlock systems will need explicit schema support; existing completion IDs and the garage record are already durable.

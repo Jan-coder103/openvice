@@ -148,6 +148,7 @@ export interface MainSceneSnapshot {
   readonly rainStreaks: number;
   readonly workshopRoofVisible?: boolean;
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
+  readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
@@ -165,6 +166,7 @@ interface SurfaceVisual {
 
 interface IslandSurface extends SurfaceVisual {
   readonly lighthouse?: true;
+  readonly airport?: true;
   readonly fuelCanopy?: SurfaceVisual;
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
@@ -987,6 +989,7 @@ export async function createMainScene(
         }
         const staticTile = scenery?.addTile(placements, pieces);
         if (data.lighthouse) nightLights?.setLighthouseResident(true);
+        if (data.airport) nightLights?.setAirportResident(true);
         if (collisionLayer && collider) {
           const line = meshOutline(collider, collisionLayer.material);
           collisionLayer.tiles.set(mesh, line);
@@ -1007,6 +1010,7 @@ export async function createMainScene(
           plants?.dispose();
           staticTile?.dispose();
           if (data.lighthouse) nightLights?.setLighthouseResident(false);
+          if (data.airport) nightLights?.setAirportResident(false);
           if (canopy && fuelCanopyMeshes.delete(canopy)) {
             canopy.removeFromParent();
             canopy.geometry.dispose();
@@ -1056,6 +1060,7 @@ export async function createMainScene(
           : { ...lighting, direction: { ...lighting.direction } },
         ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
         ...(nightLights?.lighthouseSnapshot() ? { lighthouseBeam:nightLights.lighthouseSnapshot() } : {}),
+        ...(nightLights?.airportSnapshot() ? { airportLights:nightLights.airportSnapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),

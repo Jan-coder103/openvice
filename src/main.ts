@@ -827,6 +827,33 @@ async function start(): Promise<void> {
         finally { releaseDealer = undefined; }
       };
     }
+    // F086: one non-enterable parked plane on the apron, leased with the
+    // airport tiles like the dealership display cars.
+    let airportLeaseCount = 0;
+    let releaseAirport: (() => void) | undefined;
+    function retainAirport(): () => void {
+      if (!airportLeaseCount) {
+        const size = PLANE.size.map(n => n * PLANE_SCALE) as [number, number, number];
+        const { x, z, yaw } = AIRPORT.parkedPlane;
+        const body = physics.createCuboid({ kind: 'fixed',
+          position: { x, y: AIRCRAFT_GROUND + size[1] / 2, z }, yaw,
+          halfExtents: { x: size[0] / 2, y: size[1] / 2, z: size[2] / 2 } });
+        try {
+          const visual = scene.addVehicle({ id: 'airport:parked-plane', model: PLANE.model,
+            position: [x, AIRCRAFT_GROUND, z], yaw,
+            scale: [PLANE_SCALE, PLANE_SCALE, PLANE_SCALE],
+            bounds: { min: { x: x - size[2] / 2, z: z - size[2] / 2 },
+              max: { x: x + size[2] / 2, z: z + size[2] / 2 } } }, size);
+          releaseAirport = () => { try { visual.dispose(); } finally { physics.removeBody(body); } };
+        } catch (error) { physics.removeBody(body); throw error; }
+      }
+      airportLeaseCount++;
+      return () => {
+        if (--airportLeaseCount) return;
+        try { releaseAirport?.(); }
+        finally { releaseAirport = undefined; }
+      };
+    }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
@@ -866,6 +893,8 @@ async function start(): Promise<void> {
             try {
               if (dealerEnabled && overlapsRetail(DEALERSHIP.bounds,tile.bounds))
                 retailArt.push({dispose:retainDealer()});
+              if (flightEnabled && overlapsRetail(AIRPORT.bounds,tile.bounds))
+                retailArt.push({dispose:retainAirport()});
               if (marinaTile?.id === tile.id) {
                 for (const item of CHARTER_BOXES)
                   if (item.solid) retailBodies.push(physics.createCuboid({kind:'fixed',position:item.position,halfExtents:item.halfExtents}));
@@ -2284,6 +2313,7 @@ async function start(): Promise<void> {
         })() : {}),
         garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
         ...(dealerEnabled ? { dealer: { present: dealerLeaseCount > 0, display: dealerLeaseCount ? DEALER_DISPLAYS.map(d=>d.placement.id) : [] } } : {}),
+        ...(flightEnabled ? { airport: { present: airportLeaseCount > 0, parkedPlane: airportLeaseCount ? 'airport:parked-plane' : null } } : {}),
         deliveries: deliveries?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,

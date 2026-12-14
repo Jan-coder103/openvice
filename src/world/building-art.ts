@@ -27,13 +27,18 @@ function solid(left: number, right: number, front: number, back: number, height:
 }
 const houseWall = (style: number) => solid(-.43,.43,-.30,.43,style % 3 === 0 ? 3.08 : 3.53);
 const shopWall = solid(-.46,.46,-.32,.46,3.8);
-const fuelWall = solid(-.39,.38,.09,.43,3.29);
+const fuelWall = solid(-.39,.38,.16,.43,3.55);
+export const FUEL_CANOPY = { halfWidth: .46, front: -.467, back: .161, underside: 4.25 } as const;
+export const FUEL_PUMP_OFFSET = { x: .28, z: -.22 } as const;
 const supermarketWall = solid(-.48,.48,-.32,.48,4.57);
 const marinaWall = solid(-.42,.42,-.26,.43,3.14);
 const housePosts = [-.176,.176].map(x => solid(x-.012,x+.012,-.438,-.416,2.63));
 const marinaPosts = [-.39,.39].map(x => solid(x-.018,x+.018,-.43,-.395,2.68));
-const fuelPosts = [-.31,.31].map(x => solid(x-.026,x+.026,-.283,-.178,3.55));
-const fuelPumps = [-.31,.31].map(x => solid(x-.066,x+.067,-.355,-.292,1.58));
+const fuelPosts = [-.28,.28].map(x => solid(x-.017,x+.017,-.163,-.112,FUEL_CANOPY.underside));
+const fuelPumps = [-1,1].map(side => {
+  const { x, z } = FUEL_PUMP_OFFSET;
+  return solid(side * x - .047, side * x + .047, z - .026, z + .026, 1.58);
+});
 
 /** At-grade exterior blocks only; open porch and canopy paths stay walkable. */
 export function buildingSolids(kind: BuildingKind, style: number): readonly BuildingSolid[] {
@@ -145,21 +150,26 @@ export function emitBuilding(kind: BuildingKind, width: number, depth: number, s
   if (kind === 'fuel-station') {
     box(-.47,.47,-.47,.46,0,.08,'#a8aca4','#7d8988','#b9bcb0');
     solidBox(fuelWall,.08,'#f9dfb6','#dec4a2','#fae5c9');
-    glazed(-.32,-.07,.71,2.45,.087);
-    glazed(.04,.31,.71,2.45,.087);
+    glazed(-.32,-.07,.71,2.45,.157);
+    glazed(.08,.31,.71,2.45,.157);
+    front(-.059,.063,.08,2.52,.157,cream);
+    front(-.045,.049,.10,2.46,.154,'#326272');
+    box(-.41,.4,.147,.45,3.47,3.71,'#d7c8ab','#c7b596','#f5e1b8');
     slot = 'roof';
-    box(-.47,.47,-.46,.03,3.55,3.89,'#faf1d8','#e7dac0','#fff3d4',true);
-    box(-.475,.475,-.466,.035,3.73,3.90,'#e66b45','#b64d3e','#f59b5f');
+    const { halfWidth: w, front: f, back: k, underside: y } = FUEL_CANOPY;
+    box(-w,w,f+.004,k-.004,y,y+.12,'#faf1d8','#e7dac0','#fff3d4',true);
+    box(-w,w,f,k,y+.12,y+.43,'#e66b45','#b64d3e','#f7e1b9');
+    box(-w,w,f+.003,k-.003,y+.43,y+.50,'#f8bc6d','#db9d63','#fff3d4');
     slot = undefined;
     for (const post of fuelPosts) solidBox(post,.08,'#466e71','#365e63');
     for (const [i, pump] of fuelPumps.entries()) {
-      const x = pump.left + .066;
+      const x = (pump.left + pump.right) / 2;
       slot = undefined;
-      box(x-.088,x+.087,-.365,-.095,.08,.23,'#d7c8ab');
+      box(x-.065,x+.065,-.266,-.084,.08,.23,'#d7c8ab');
       slot = `pump-${i}`;
       solidBox(pump,.23,'#329a9b','#2d757d','#85c4bc');
-      front(x-.047,x+.047,.91,1.38,-.357,cream);
-      front(x-.034,x+.034,1.05,1.30,-.359,'#264e58');
+      front(x-.036,x+.036,.91,1.38,-.248,cream);
+      front(x-.026,x+.026,1.05,1.30,-.250,'#264e58');
     }
     return;
   }

@@ -1,3 +1,4 @@
+import { isFuelFraction } from './fuel.ts';
 import type { VehicleDamage } from '../vehicles/index.ts';
 
 export const GARAGE_VEHICLE_ID = 'garage:personal';
@@ -14,6 +15,7 @@ export type GarageCar = Readonly<{
   definition: typeof garageModels[number];
   scale: number;
   integrity: number;
+  fuel?: number;
   paint: Paint | null;
 }>;
 export const isPaint = (value: string): value is Paint => PAINTS.some(p => p.id === value);
@@ -42,6 +44,7 @@ export function createGarage(spend: (amount: number) => boolean) {
         !garageModels.includes(car.definition) ||
         !Number.isFinite(car.scale) || car.scale <= 0 ||
         !Number.isFinite(car.integrity) || car.integrity < 0 || car.integrity > 1 ||
+        (car.fuel !== undefined && !isFuelFraction(car.fuel)) ||
         (car.paint !== null && !isPaint(car.paint))) return false;
       slot = Object.freeze({ ...car, source: slot?.source ?? car.source });
       checkedOut = false;

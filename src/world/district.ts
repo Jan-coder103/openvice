@@ -40,7 +40,7 @@ export function createDistrict(frontage: Frontage, clear: Clear): readonly Build
     const back = front + side * depth;
     const bounds = { min: { x: minX, z: Math.min(front, back) }, max: { x: maxX, z: Math.max(front, back) } };
     if (!clear(bounds) || plots.some(other => overlaps(other.bounds, bounds))) return;
-    const path = kind === 'house' ? 0.75 : 1.65;
+    const path = kind === 'fuel-station' ? 5.2 : kind === 'house' ? 0.75 : 1.65;
     const left = x - path, right = x + path;
     plots.push({ id, kind, center: { x, z: (front + back) / 2 }, width, depth, side, style, bounds,
       approach: [{ x: left, z: frontage(street, left, side) - side * .65 },
@@ -49,7 +49,7 @@ export function createDistrict(frontage: Frontage, clear: Clear): readonly Build
   }
 
   // Authored destinations first, so generated lots can never occupy their space.
-  place('fuel-station', 'fuel-station', 'north', -299, 1, 16, 11, 1.9, 0);
+  place('fuel-station', 'fuel-station', 'north', -299, 1, 20, 11.4, 1.2, 0);
   place('supermarket', 'supermarket', 'boulevard', 197, -1, 22, 14, 3.2, 0);
   place('marina', 'marina', 'harbor', 314, 1, 12, 8, 0.9, 0);
 

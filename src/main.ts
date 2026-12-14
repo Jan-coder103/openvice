@@ -1,3 +1,7 @@
+import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
+import type { FuelQuote } from './gameplay/fuel.ts';
+import { FUEL_BAY, FUEL_BAY_MARKS, isAtFuelBay } from './world/fuel-station.ts';
+import { createFuelView } from './ui/fuel.ts';
 import { parkedRoutineIsHidden, routineFor } from './gameplay/daily-routines.ts';
 import type { LightPhase } from './rendering/day-night.ts';
 import type { Point } from './world/island.ts';
@@ -129,6 +133,12 @@ async function start(): Promise<void> {
   const anglerInspection = inspectionStart === 'angler';
   const orangeInspection = inspectionStart === 'oranges';
   const breakdownInspection = inspectionStart === 'breakdown';
+  const inspectFuel = query.get('inspect') === '1' && query.get('fuel') === '1';
+  const fuelInspection = inspectionStart === 'fuel' && inspectFuel;
+  const previewFuelApproach = fuelInspection && query.get('fuel-approach') === '1';
+  const previewFuelVan = fuelInspection && query.get('fuel-vehicle') === 'delivery-van';
+  const fuelPreviewX = FUEL_BAY.x + (previewFuelVan ? 3.2 : 0);
+  const fuelPreviewZ = FUEL_BAY.z - (previewFuelApproach ? 4.8 : 0);
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const includeScenery = query.get('overview') !== '1'
@@ -234,6 +244,7 @@ async function start(): Promise<void> {
   if (inspectAmbientSite) {
     playerSpawn = { x: inspectAmbientSite.anchor.x, y: ISLAND_SPAWN.y, z: inspectAmbientSite.anchor.z + 3.2 };
   }
+  if (fuelInspection) playerSpawn = { x: fuelPreviewX + (previewFuelVan ? -2 : 2), y: ISLAND_SPAWN.y, z: fuelPreviewZ };
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -245,7 +256,8 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel);
+  const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
   const breakdownEnabled = includeScenery && profileMode !== 'benchmark' &&
@@ -281,6 +293,7 @@ async function start(): Promise<void> {
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1');
   const landmarks = [
+    ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...PLANE_RUNWAY.center, label: 'RWY' as const }] : []),
@@ -458,7 +471,7 @@ async function start(): Promise<void> {
       onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
-      ...(garage ? { landmarkBoxes: WORKSHOP_BOXES } : {}),
+      ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
     if (!overview && profileMode !== 'benchmark') {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable);
@@ -476,7 +489,7 @@ async function start(): Promise<void> {
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
     type Driven = { site: DriveSite; body: ReturnType<typeof physics.createDrivingBody>;
-      motor: DrivingState; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'] };
+      motor: DrivingState; fuel: number; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'] };
     const driven = new Map<string, Driven>();
     const adopted = new Map<string, { readonly art: { dispose(): void }; readonly unlockStep: number }>();
     type Boat = { body: ReturnType<typeof physics.createDrivingBody>; vehicle: ReturnType<typeof createVehicleInstance>;
@@ -658,7 +671,7 @@ async function start(): Promise<void> {
       try {
         const body = physics.createDrivingBody({ position: { x, y: y + halfHeight, z }, yaw: site.pose.yaw,
           halfExtents, mass });
-        const car = { site, body, halfHeight, halfExtents, tuning, motor: initialDrivingState(site.pose.yaw) };
+        const car = { site, body, halfHeight, halfExtents, tuning, fuel: FULL_TANK, motor: initialDrivingState(site.pose.yaw) };
         driven.set(site.id, car);
         return car;
       } catch (error) {
@@ -1062,13 +1075,14 @@ async function start(): Promise<void> {
     }
     let combatInput: ReturnType<typeof createCombatInput>|null=null;
     let workshopView: ReturnType<typeof createWorkshopView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() ||
+    let fuelView: ReturnType<typeof createFuelView> | null = null;
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen());
+      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -1261,7 +1275,7 @@ async function start(): Promise<void> {
         if(!transferred){driver.dispose();carOwner.dispose();continue;}
         const motor=initialDrivingState(yaw);
         const car:Driven={site,body:transferred.body,tuning:{massKg:vehicleMass(site),wheelbase:site.definition.size[2]*site.scale*.58},
-          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor};
+          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor,fuel:FULL_TANK};
         driven.set(site.id,car);
         residentParking.set(site.id,site);
         parked.set(site.id,carOwner);
@@ -1437,6 +1451,7 @@ async function start(): Promise<void> {
         try {
           const owner = createVehicleInstance(id, definition, pose, record.integrity);
           const car = startDriving(site);
+          car.fuel = record.fuel ?? FULL_TANK;
           physics.setDrivingActive(car.body, false);
           parked.set(id,owner);
           residentParking.set(id,site);
@@ -1472,7 +1487,8 @@ async function start(): Promise<void> {
         observeSeatChange(() => interactWithVehicle());
         if (mounted) return 'No safe room to get out. Reposition the car first.';
         if (!garage.store(id, { source:id, definition:definition.id, scale,
-          integrity:owner.getDamage().integrity, paint:paints.get(id) ?? null })) return 'Could not store this car.';
+          integrity:owner.getDamage().integrity, paint:paints.get(id) ?? null,
+          ...(car.fuel !== FULL_TANK ? { fuel:car.fuel } : {}) })) return 'Could not store this car.';
         if (adopted.has(id)) releaseAdopted(id);
         else {
           scene.hideVehicle(id);
@@ -1508,6 +1524,52 @@ async function start(): Promise<void> {
       } else {
         workshopView.update({ retrieve: !!workshopOnFoot() }, 'Garage · ' + (garage.snapshot().slot?.definition ?? 'Empty'));
       }
+    }
+    let pendingFuel: FuelQuote | null = null;
+    fuelView = fuelEnabled && wallet ? createFuelView(host, offer => { pendingFuel = offer; }, resetInputs) : null;
+    function fuelCar(): Driven | null {
+      const current = mounted && driven.get(mounted.site.id);
+      if (!current || !fuelView || (police?.snapshot().stars ?? 0) > 0) return null;
+      const position = drivenPose(current).position;
+      return isAtFuelBay(position,physics.getDrivingVelocity(current.body)) ? current : null;
+    }
+    function openFuel(car: Driven) {
+      if (!wallet || !fuelView) return;
+      const cash = wallet.snapshot().balance;
+      fuelView.open(car.fuel,cash,quoteFuel(car.fuel,cash));
+    }
+    function purchaseFuel(quote: FuelQuote) {
+      const car = fuelCar();
+      if (!fuelView?.isOpen() || !wallet || !car) return;
+      const before = wallet.snapshot().balance;
+      const filled = confirmFuel(car.fuel,before,quote,wallet.spend);
+      if (filled !== null) car.fuel = filled;
+      const cash = wallet.snapshot().balance;
+      fuelView.offer(car.fuel,cash,quoteFuel(car.fuel,cash),
+        filled === null ? 'Quote changed. Review the current offer.'
+          : quote.kind === 'emergency' ? 'Emergency fuel added.' : 'Fuel added · $' + quote.price);
+    }
+    if (fuelInspection) {
+      // Save-off by default: a real supported car at the original pump for visual checks.
+      const definition = previewFuelVan ? LAND_CARS[2]! : LAND_CARS[0]!;
+      const scale = previewFuelVan ? 1 : .84;
+      const position = [fuelPreviewX,.027,fuelPreviewZ] as const;
+      const id = 'fuel:preview';
+      const pose = { position, yaw: previewFuelApproach ? 0 : Math.PI };
+      const site = { id, definition, pose, scale };
+      const size = definition.size.map(d=>d*scale) as [number,number,number];
+      const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
+        scale:[scale,scale,scale],bounds:around({x:fuelPreviewX,z:fuelPreviewZ},4)},size);
+      try {
+        const owner = createVehicleInstance(id,definition,pose);
+        const car = startDriving(site);
+        const preview = query.get('fuel-start');
+        car.fuel = preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
+        physics.setDrivingActive(car.body,false);
+        parked.set(id,owner);
+        residentParking.set(id,site);
+        adopted.set(id,{art,unlockStep:0});
+      } catch (error) { art.dispose(); throw error; }
     }
     let playerTile = world.getTileAt(getPlayerPose().position);
     function capturePlace() {
@@ -1608,6 +1670,7 @@ async function start(): Promise<void> {
       // A +yaw rotates local +Z toward the driver's left.
       const steer = -axes.horizontal;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
+      let fuelOrigin: PhysicsPose['position'] | undefined;
       const walkingFrom = !seated() ? player.getPose().position : null;
       if (flight.active()) {
         const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
@@ -1623,16 +1686,17 @@ async function start(): Promise<void> {
         }, PHYSICS_STEP_SECONDS);
       } else if (car) {
         const pose = drivenPose(car);
+        if (fuelEnabled && car.fuel > 0) fuelOrigin = pose.position;
         const actual = physics.getDrivingVelocity(car.body);
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
-        const throttle = locked ? 0 : Number(actions.moveUp);
-        const brake = locked ? 1 : Number(actions.moveDown);
+        const throttle = locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
+        const brake = locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
         const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
           throttle, brake,
           steer: locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position), weather.asphaltWetness), car.tuning,
-        mounted!.vehicle.getDamage().accelerationScale);
+        mounted!.vehicle.getDamage().accelerationScale * (fuelEnabled ? fuelPower(car.fuel,Math.hypot(actual.vx,actual.vz)) : 1));
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
         if (audio) {
@@ -1674,6 +1738,10 @@ async function start(): Promise<void> {
       physics.step();
       if (physicsStart !== undefined) performanceTrace?.cpu('physics', physicsStart);
       const stepped = physics.getStepCount();
+      if (car && fuelOrigin && car.fuel > 0) {
+        const end = drivenPose(car).position;
+        car.fuel = consumeFuel(car.fuel, Math.hypot(end.x - fuelOrigin.x, end.z - fuelOrigin.z));
+      }
       if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
         audio.play('carDoorClosing', .4);
         doorCloseAtStep = 0;
@@ -1835,6 +1903,8 @@ async function start(): Promise<void> {
           if (workshopView.isOpen()) showWorkshop();
         }
       }
+      if (fuelView?.isOpen() && !fuelCar()) { fuelView.close(); pendingFuel = null; }
+      if (pendingFuel) { const offer = pendingFuel; pendingFuel = null; purchaseFuel(offer); }
       if (workshopNoticeUntil && stepped >= workshopNoticeUntil) { workshopView?.notice(''); workshopNoticeUntil = 0; }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
@@ -1849,7 +1919,10 @@ async function start(): Promise<void> {
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
           const room = nearbyInterior(point);
-          if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && (workshopCar() || workshopOnFoot()) &&
+          const pumpCar = fuelCar();
+          if (pumpCar && (!keyInteract || !('sprint' in actions && actions.sprint))) {
+            openFuel(pumpCar);
+          } else if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && (workshopCar() || workshopOnFoot()) &&
             !garageBlocked() && (police?.snapshot().stars ?? 0) === 0) {
             showWorkshop();
             resetInputs();
@@ -2039,6 +2112,10 @@ async function start(): Promise<void> {
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
         weather: { ...weather, outdoorSeconds: progress.outdoorSeconds },
+        ...(fuelView ? (() => {
+          const current = mounted && driven.get(mounted.site.id);
+          return { fuel: current ? { fraction:current.fuel,status:fuelStatus(current.fuel),atStation:!!fuelCar() } : null };
+        })() : {}),
         garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
         deliveries: deliveries?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
@@ -2073,6 +2150,8 @@ async function start(): Promise<void> {
       const offer = nearbyVehicleOffer(pose.position);
       const readyHandover=readyVehicleHandover();
       const room = nearbyInterior(pose.position);
+      fuelView?.update(activeCar?.fuel);
+      const fuelReady = !!fuelCar();
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
         (workshopCar() || workshopOnFoot());
       const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
@@ -2082,6 +2161,7 @@ async function start(): Promise<void> {
         : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+        : fuelReady ? 'E · Refuel · Shift+E · Exit car'
         : workshopReady ?
           mounted ? 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
         : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
@@ -2112,6 +2192,7 @@ async function start(): Promise<void> {
         else if (readyHandover) label = 'Deliver vehicle';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
+        else if (fuelReady) label = 'Refuel';
         else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;
         else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
@@ -2120,7 +2201,7 @@ async function start(): Promise<void> {
         else if (mounted || advanced) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
-        touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, !!workshopReady && !!mounted);
+        touch.update(advanced ? 'other' : mounted ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
         touch.showLoadout(!!combatInput && canUseCombat());
         if (orangeThanks) hint = orangeMessage.thanks;
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
@@ -2375,7 +2456,7 @@ async function start(): Promise<void> {
       onError: failScene,
     });
     const controls: Runtime = {
-      blocked: () => !!workshopView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audioControls?.sync(); },
@@ -2399,6 +2480,7 @@ async function start(): Promise<void> {
         healthView?.dispose();
         walletView?.dispose();
         workshopView?.dispose();
+        fuelView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();

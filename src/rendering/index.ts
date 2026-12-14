@@ -28,6 +28,7 @@ import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import type { RoomBox } from '../world/interiors.ts';
+import { isUnderFuelCanopy } from '../world/fuel-station.ts';
 import { WORKSHOP, type WorkshopBox } from '../world/workshop.ts';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
@@ -146,6 +147,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly rainStreaks: number;
   readonly workshopRoofVisible?: boolean;
+  readonly fuelCanopyTranslucent?: boolean;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -161,6 +163,7 @@ interface SurfaceVisual {
 }
 
 interface IslandSurface extends SurfaceVisual {
+  readonly fuelCanopy?: SurfaceVisual;
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
   readonly vehicleBarrier?: StaticTriangleMesh;
@@ -324,6 +327,13 @@ export async function createMainScene(
   const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
+  const fuelCanopyMeshes = new Map<Mesh, Mesh['material']>();
+  const translucentCanopy = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .20, depthWrite: false });
+  let fuelCanopyTranslucent = false;
+  const updateFuelCanopy = (mesh: Mesh, opaque: Mesh['material']) => {
+    mesh.material = fuelCanopyTranslucent ? translucentCanopy : opaque;
+    mesh.castShadow = !fuelCanopyTranslucent;
+  };
   // The cycle supplies active terrain light; the reference removes only its baked direct sun.
   // The shadow pass borrows a caster's colorNode alpha, so the grade lives in the output hook.
   const grade = terrainLight?.grade() ?? shadows?.grade();
@@ -591,6 +601,9 @@ export async function createMainScene(
     ambient?.dispose();
     for (const mesh of fallbackMeshes) mesh.geometry.dispose();
     fallbackMeshes.clear();
+    for (const mesh of fuelCanopyMeshes.keys()) mesh.geometry.dispose();
+    fuelCanopyMeshes.clear();
+    translucentCanopy.dispose();
     rain?.dispose();
     nightLights?.dispose();
     scene.clear();
@@ -660,6 +673,14 @@ export async function createMainScene(
         const avatarSwimming = !handoff && playerSwimming;
         const riding = !handoff ? gait.riding : undefined;
         const { position } = playerPose;
+        if (fuelCanopyMeshes.size) {
+          const translucent = isUnderFuelCanopy(position, fuelCanopyTranslucent);
+          if (translucent !== fuelCanopyTranslucent) {
+            fuelCanopyTranslucent = translucent;
+            for (const [mesh, opaque] of fuelCanopyMeshes) updateFuelCanopy(mesh, opaque);
+            shadows?.invalidate();
+          }
+        }
         if (workshopRoof) {
           const close = Math.hypot(position.x - WORKSHOP.x, position.z - WORKSHOP.z) <
             (workshopRoof.visible ? 5.7 : 6.3);
@@ -948,6 +969,13 @@ export async function createMainScene(
           terrainGroup.add(part);
           fallbackMeshes.add(part);
         }
+        const canopy = data.fuelCanopy ? createSurface(data.fuelCanopy) : undefined;
+        if (canopy) {
+          canopy.userData.traceSubjectId = 'fuel-station:roof';
+          fuelCanopyMeshes.set(canopy, canopy.material);
+          updateFuelCanopy(canopy, canopy.material);
+          terrainGroup.add(canopy);
+        }
         const staticTile = scenery?.addTile(placements, pieces);
         if (collisionLayer && collider) {
           const line = meshOutline(collider, collisionLayer.material);
@@ -968,6 +996,11 @@ export async function createMainScene(
           shadows?.invalidate();
           plants?.dispose();
           staticTile?.dispose();
+          if (canopy && fuelCanopyMeshes.delete(canopy)) {
+            canopy.removeFromParent();
+            canopy.geometry.dispose();
+            if (!fuelCanopyMeshes.size) fuelCanopyTranslucent = false;
+          }
           for (const part of pieces.values()) {
             part.removeFromParent();
             part.geometry.dispose();
@@ -1011,6 +1044,7 @@ export async function createMainScene(
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
         ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
+        ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };

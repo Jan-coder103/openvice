@@ -16,8 +16,7 @@ function release(parts: readonly Part[]): void {
   new Set(parts.map(part => part.geometry)).forEach(g => g.dispose());
 }
 
-// Drop model-specific detail that does not agree with the existing collision:
-// the canopy's native posts/islands and the GLB deck's native rails.
+// The authored dock already has collision-aligned rails. Keep only the GLB deck.
 function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): void {
   if (!trim) return;
   const positions = geometry.getAttribute('position');
@@ -25,7 +24,7 @@ function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): vo
   const keep: number[] = [];
   for (let i = 0; i + 2 < (indices?.count ?? positions.count); i += 3) {
     const tri = [i, i + 1, i + 2].map(n => indices ? indices.getX(n) : n);
-    if (tri.every(n => trim === 'deck' ? positions.getY(n) <= 1.201 : positions.getY(n) >= 4.355)) keep.push(...tri);
+    if (tri.every(n => positions.getY(n) <= 1.201)) keep.push(...tri);
   }
   geometry.setIndex(keep);
 }

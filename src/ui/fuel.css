@@ -1,0 +1,30 @@
+.game-fuel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) 4ch;
+  gap: .35rem;
+  align-items: center;
+  height: 1.4rem;
+  padding: .18rem .4rem;
+  border-top: 1px solid #6c98954d;
+  background: #10232b;
+  color: #ffe4a8;
+  font: 600 .68rem/1 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.game-fuel[hidden] { display: none; }
+.game-fuel__track { height: .33rem; border-radius: .2rem; background: #4a4650; overflow: hidden; }
+.game-fuel__track i {
+  display: block; width: 100%; height: 100%;
+  transform: scaleX(var(--fuel-ratio,0)); transform-origin: left center;
+  background: #ffd17d;
+}
+.game-fuel[data-status="low"] { color: #ffc093; }
+.game-fuel[data-status="low"] i { background: #ff9a6f; }
+.game-fuel[data-status="reserve"] { color: #ff9c8b; }
+.game-fuel span:last-child { text-align: right; }
+.fuel-panel h2 { color: #ffda92; }
+/* The mobile wanted banner lives below the minimap rather than in its flow. */
+#world-view.touch-game:has(.game-fuel:not([hidden])) .game-wanted {
+  inset-block-start: calc(var(--touch-top) + var(--touch-map) * .61 + 3.85rem);
+}

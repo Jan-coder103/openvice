@@ -1,3 +1,4 @@
+import { isFuelFraction } from './fuel.ts';
 import { isPaint } from './workshop.ts';
 import type { GarageCar } from './workshop.ts';
 
@@ -42,8 +43,10 @@ export function decodeProgress(raw: string): SavedProgress {
       (record.definition !== 'minivan' && record.definition !== 'pickup' && record.definition !== 'delivery-van') ||
       !finite(record.scale) || record.scale <= 0 || record.scale > 2 ||
       !finite(record.integrity) || record.integrity < 0 || record.integrity > 1 ||
+      (record.fuel !== undefined && !isFuelFraction(record.fuel)) ||
       !(record.paint === null || typeof record.paint === 'string' && isPaint(record.paint))) throw Error('Invalid stored car.');
-    garage = {source:record.source, definition:record.definition, scale:record.scale, integrity:record.integrity, paint:record.paint};
+    garage = {source:record.source, definition:record.definition, scale:record.scale, integrity:record.integrity, paint:record.paint,
+      ...(isFuelFraction(record.fuel) ? {fuel:record.fuel} : {})};
   }
   return {version:SAVE_VERSION, place, balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
     vehicleDeliveries:value.vehicleDeliveries, garage};

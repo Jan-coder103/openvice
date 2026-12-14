@@ -955,7 +955,7 @@ test('F066 installed island models keep the original door and dock collision; fa
   await requireMainScene(page, testInfo);
   await expect.poll(async () => (await read()).scenery.placed).toEqual(dock.scenery.placed);
   expect((await read()).scenery.models).toEqual(dock.scenery.models);
-  await visit('fuel-station', ['fuel-station:roof', 'fuel-station:pump-0', 'fuel-station:pump-1']);
+  await visit('fuel-station', ['fuel-station:pump-0', 'fuel-station:pump-1']);
   await visit('beach', ['beach:chair-0', 'beach:chair-1', 'beach:chair-2']);
 
   await page.route('**/single-storey-ranch-house-3880ea.glb', route => route.fulfill({ status: 404 }));

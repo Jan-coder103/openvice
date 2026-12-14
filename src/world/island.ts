@@ -52,6 +52,7 @@ export interface IslandMesh {
   readonly colors: Float32Array;
   readonly finish?: Float32Array;
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
+  readonly fuelCanopy?: { readonly positions: Float32Array; readonly colors: Float32Array };
   readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
   readonly vehicleBarrier?: { readonly vertices: Float32Array; readonly indices: Uint32Array };
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array } | null;
@@ -776,6 +777,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     vehicleVertices.push(u.x,-.35,u.z,v.x,-.35,v.z,u.x,1.25,u.z,v.x,1.25,v.z);
     vehicleIndices.push(start,start+1,start+2,start+1,start+3,start+2);
   }
+  const fuelCanopy = { positions: [] as number[], colors: [] as number[] };
   const fallbacks = new Map<string, { positions: number[]; colors: number[]; finish?: number[] }>();
   const vertexIds=new Map<string,number>();
   const vertex=(v: Point,y: number) => {
@@ -815,7 +817,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics ? clipTriangle(verts, bounds) : verts;
       let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
-      if (poly.length >= 3 && slot && replace?.has(slot)) {
+      if (physics && slot === 'fuel-station:roof') target = fuelCanopy;
+      else if (poly.length >= 3 && slot && replace?.has(slot)) {
         const existing = fallbacks.get(slot);
         if (existing) target = existing;
         else { target = { positions: [], colors: [], finish: [] }; fallbacks.set(slot, target); }
@@ -880,6 +883,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     ...(physics ? { finish: new Float32Array(finish) } : {}),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
+    ...(fuelCanopy.positions.length ? { fuelCanopy: { positions: new Float32Array(fuelCanopy.positions),
+      colors: new Float32Array(fuelCanopy.colors) } } : {}),
     ...(parkedColliders.length ? { parkedColliders } : {}),
     ...(vehicleIndices.length ? {vehicleBarrier:{vertices:new Float32Array(vehicleVertices),indices:new Uint32Array(vehicleIndices)}} : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };

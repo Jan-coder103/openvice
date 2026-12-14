@@ -1,3 +1,5 @@
+import { residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
+import type { LightPhase } from '../rendering/day-night.ts';
 import { samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
@@ -5,7 +7,8 @@ export const RESIDENT_CAP = 6;
 export type ResidentMotion = 'idle' | 'walk' | 'run';
 export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
 export const DRIVER_PULL_SECONDS = .26;
-export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose };
+export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose } & { ambientScale?: number; ambientPose?: 'keys' | 'picnic' | 'hop' };
+export type ResidentStreetPose = { scold?: boolean; phoneRaise?: number };
 export const RESIDENT_RADIUS = .29;
 export const RESIDENT_HALF_HEIGHT = .78;
 export const RESIDENT_FALL_SECONDS = .42;
@@ -21,7 +24,7 @@ export interface ResidentBody {
   dispose(): void;
 }
 export interface ResidentVehicleHazard extends Point {
-  readonly vx: number; readonly vz: number; readonly halfWidth: number; readonly halfLength: number;
+  readonly player?: boolean; readonly vx: number; readonly vz: number; readonly halfWidth: number; readonly halfLength: number;
 }
 export interface ResidentThreats {
   readonly walker?: Point & { readonly dx: number; readonly dz: number; readonly sprint: boolean };
@@ -43,7 +46,7 @@ export function approachingVehicle(point: Point, car: ResidentVehicleHazard): bo
     surfaceAt({ x: car.x + dx * length + dz * side, z: car.z + dz * length - dx * side }) === 'concrete'));
 }
 export interface ResidentVisual {
-  move(pose: ResidentPose): void;
+  move(pose: ResidentPose & ResidentStreetPose): void;
   dispose(): void;
 }
 export interface ResidentPath {
@@ -101,6 +104,7 @@ type Actor = { id: string; path: ResidentPath | null; position: ResidentPose; pr
   progress: number; direction: number; pauseUntil: number; phase: number; canJog: boolean; visual: ResidentVisual;
   body?: ResidentBody; recovering?: { since: number; away: Point }; fleeing?: { until: number; away: Point; run: boolean };
   cooldown?: number; fixture?: boolean; returning?: boolean;
+  scoldSince?: number; phoneSince?: number; hopSince?: number;
   pull?: { from: Point & { footY: number }; since: number } };
 type Site = {path: ResidentPath; progress:number; p:Point};
 let index: ReadonlyMap<string,readonly Site[]> | undefined;
@@ -136,7 +140,7 @@ type ResidentOptions = {
 export function createResidents(attach: (id:string)=>ResidentVisual, options: ResidentOptions = {}) {
   index ??= makeIndex();
   const sites=index, actors=new Map<string,Actor>();
-  let serial=0, removed=0, seconds=0, nextSpawn=0, inspectionSpawned=false;
+  let serial=0, removed=0, seconds=0, nextSpawn=0, inspectionSpawned=false, nextScold=0, nextCrashWitness=0;
   function release(actor:Actor){
     actors.delete(actor.id);
     try { actor.body?.dispose(); } finally { actor.visual.dispose(); }
@@ -165,6 +169,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
     return n > .001 ? { x:dx/n,z:dz/n } : { x:0,z:1 };
   };
   function reaction(a: Actor, away: Point) {
+    delete a.phoneSince; delete a.scoldSince; delete a.hopSince;
     a.recovering = { since: seconds, away };
     delete a.fleeing;
     a.position = { ...a.position, yaw: Math.atan2(-away.x,-away.z), motion:'idle',
@@ -174,6 +179,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
     a.position = { ...a.position, motion:'idle', seconds:seconds+a.phase, reaction:{stage,progress} };
   }
   function flee(a: Actor, away: Point, run: boolean) {
+    delete a.phoneSince;
     a.fleeing = { away, run, until: seconds + (run ? 2.6 : 1.4) };
     a.returning = true;
     a.cooldown = seconds + (run ? 3 : 1.8);
@@ -226,8 +232,16 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
           const cross=(a.position.x-car.x)*car.vz-(a.position.z-car.z)*car.vx;
           const sign=cross>=0?1:-1;
           flee(a,normalized(sign*car.vz,-sign*car.vx),true);
+          if(car.player) {
+            a.hopSince=seconds;
+            if(seconds>=nextScold){nextScold=seconds+3; a.scoldSince=seconds;}
+          }
         }
       }
+    }
+    if (a.phoneSince !== undefined) {
+      if(seconds-a.phoneSince<3.6 && !a.fleeing){idle();return;}
+      delete a.phoneSince;
     }
     if (a.fleeing && seconds < a.fleeing.until) {
       const {away,run}=a.fleeing;
@@ -260,7 +274,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
   }
 
   return {
-    update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean){
+    update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean, phase?: LightPhase){
       for(const actor of actors.values()) if([actor.position,actor.previous].every(p=>
         distance(player,p)>87 && !inside(p,view,10))) release(actor);
       if (options.fixture) {
@@ -270,7 +284,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         }
         return;
       }
-      if([...actors.values()].filter(a=>a.path).length>=RESIDENT_CAP || seconds<nextSpawn) return;
+      if([...actors.values()].filter(a=>a.path).length>=(phase ? Math.min(RESIDENT_CAP,routineFor(phase).residents) : RESIDENT_CAP) || seconds<nextSpawn) return;
       nextSpawn=seconds+.32;
       const eligible:Site[]=[];
       for(let x=cell(player.x-65);x<=cell(player.x+65);x++) for(let z=cell(player.z-65);z<=cell(player.z+65);z++){
@@ -282,13 +296,14 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
           eligible.push(site);
         }
       }
-      eligible.sort((a,b)=>distance(a.p,player)-distance(b.p,player));
+      const rank = (site: Site) => distance(site.p,player) + (phase ? residentRoutineOffset(phase,site.p) : 0);
+      eligible.sort((a,b)=>rank(a)-rank(b));
       for(const {path,progress} of eligible){
         const forward=sampleResident(path,Math.min(path.length,progress+5),1);
         const back=sampleResident(path,Math.max(0,progress-5),-1);
-        const direction=distance(forward,player)<distance(back,player)?1:-1;
-        const phase=((serial+1)*3.71)%19;
-        if(spawn({...sampleResident(path,progress,direction),motion:'idle',seconds:phase},path,progress,direction)) break;
+        const direction=(phase && routineDirection(phase,forward,back)) ?? (distance(forward,player)<distance(back,player)?1:-1);
+        const gaitOffset=((serial+1)*3.71)%19;
+        if(spawn({...sampleResident(path,progress,direction),motion:'idle',seconds:gaitOffset},path,progress,direction)) break;
       }
     },
     step(dt:number,hazards:readonly (Point & {radius:number})[],ready:(point:Point)=>boolean, threats: ResidentThreats = {}){
@@ -308,6 +323,22 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         struck=true;
       }
       return struck;
+    },
+    reportCrash(source: Point, struck: readonly Readonly<{id:number}>[] = []) {
+      if(seconds<nextCrashWitness) return false;
+      let nearest: Actor | undefined, nearestDistance=12;
+      for(const actor of actors.values()){
+        if(!actor.path || actor.recovering || actor.fleeing || actor.phoneSince !== undefined ||
+          (actor.body?.token && struck.includes(actor.body.token))) continue;
+        const d=distance(actor.position,source);
+        if(d>nearestDistance) continue;
+        nearestDistance=d; nearest=actor;
+      }
+      if(!nearest) return false;
+      nextCrashWitness=seconds+9;
+      nearest.phoneSince=seconds;
+      nearest.position={...nearest.position,yaw:Math.atan2(source.x-nearest.position.x,source.z-nearest.position.z),motion:'idle'};
+      return true;
     },
     witnesses() {
       return [...actors.values()].flatMap(a=>a.path && !a.recovering && a.body?.token ?
@@ -347,13 +378,18 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
             footY=.026+a.pull.from.footY*(1-eased);
           }
         }
-        a.visual.move({...q,x,z,seconds:p.seconds+(q.seconds-p.seconds)*alpha,
+        const scold=a.scoldSince!==undefined && seconds-a.scoldSince<1.7;
+        const phoneElapsed=a.phoneSince===undefined ? 0 : seconds-a.phoneSince;
+        const phoneRaise=a.phoneSince===undefined ? undefined : Math.max(0,Math.min(1,phoneElapsed/.42,(3.6-phoneElapsed)/.48));
+        const hop=(seconds-(a.hopSince??-1))/.4;
+        if(hop>=0 && hop<1 && distance(p,q)>.001 && footY===undefined) footY=.026+Math.sin(Math.PI*hop)*.31;
+        a.visual.move({...q,x,z,scold,...(phoneRaise===undefined?{}:{phoneRaise}),seconds:p.seconds+(q.seconds-p.seconds)*alpha,
           ...(footY===undefined?{}:{footY}),...(reaction ? { reaction } : {})});
       }
     },
     protectedPoints: () => [...actors.values()].map(a=>a.position),
-    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body,pull})=>({
-      id,path:path?.id??null,solid:body!==undefined,...(!path?{driver:true,pulling:pull!==undefined}:{}),...position}))};},
+    snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body,pull,scoldSince,phoneSince})=>({
+      id,scolding:scoldSince!==undefined && seconds-scoldSince<1.7,phone:phoneSince!==undefined,path:path?.id??null,solid:body!==undefined,...(!path?{driver:true,pulling:pull!==undefined}:{}),...position}))};},
     dispose(){for(const actor of actors.values()) release(actor);},
   };
 }

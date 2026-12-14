@@ -21,6 +21,7 @@ export interface CuboidBodyOptions {
   readonly position: PhysicsPose['position'];
   readonly halfExtents: PhysicsPose['position'];
   readonly velocity?: PhysicsPose['position'];
+  readonly yaw?: number;
 }
 
 export interface PhysicsSimulation {
@@ -155,6 +156,10 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const { x, y, z } = options.position;
       const descriptor = options.kind === 'fixed' ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic();
       descriptor.setTranslation(x, y, z);
+      if (options.yaw !== undefined) {
+        if (!Number.isFinite(options.yaw)) throw new Error('Invalid body yaw.');
+        descriptor.setRotation({ x: 0, y: Math.sin(options.yaw / 2), z: 0, w: Math.cos(options.yaw / 2) });
+      }
       if (options.velocity) descriptor.setLinvel(options.velocity.x, options.velocity.y, options.velocity.z);
       const body = world.createRigidBody(descriptor);
       try {

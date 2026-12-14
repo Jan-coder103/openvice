@@ -1,3 +1,6 @@
+import { parkedRoutineIsHidden, routineFor } from './gameplay/daily-routines.ts';
+import type { LightPhase } from './rendering/day-night.ts';
+import type { Point } from './world/island.ts';
 import { createMapModes } from './editor/modes.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
@@ -15,6 +18,8 @@ import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
 import type { WorkshopAction } from './ui/workshop.ts';
 import type { Paint } from './gameplay/workshop.ts';
+import { createFixedAmbientScenes } from './gameplay/ambient-scenes.ts';
+import { FIXED_AMBIENT_SITES } from './world/ambient-scenes.ts';
 import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { CAFE_PATIO, overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
@@ -60,7 +65,7 @@ import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
-import type { ResidentMotion } from './pedestrians/index';
+import type { ResidentMotion, ResidentVehicleHazard } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
@@ -128,7 +133,10 @@ async function start(): Promise<void> {
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
+  const routinesEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
+    (query.get('inspect') !== '1' || query.get('routines') === '1');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
+  let plannedNightParking: ReturnType<typeof createParkingPlan>['overnight'] | undefined;
   const jobRoutes = parking ? islandVehicleJobs(parking.sites) : [];
   const previewCar = query.get('inspect') === '1' ? query.get('car') ?? (inspectionStart === 'motorcycle' ? 'parked:11' : 'parked:6') : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
@@ -161,6 +169,8 @@ async function start(): Promise<void> {
   const witnessPath=inspectionStart==='police-witness' ? getResidentPaths().find(path=>String(path.id)==='40') : undefined;
   const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection()
     : witnessPath && parkingPreview ? {path:witnessPath,progress:46,player:parkingPreview.approach} : undefined;
+  const streetReactionPreview = query.get('inspect') === '1' && inspectionStart === 'pedestrian-reactions'
+    ? query.get('street-reaction') : null;
   if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
   } else if (takeoverPreview) {
@@ -208,6 +218,9 @@ async function start(): Promise<void> {
     const [left, right] = inspectionBuilding.approach;
     if (left && right) playerSpawn = { x: (left.x + right.x) / 2, y: ISLAND_SPAWN.y, z: (left.z + right.z) / 2 };
   }
+  if (routinesEnabled && inspectionStart === 'routine-parking') {
+    playerSpawn = { x: 254, z: -64, y: ISLAND_SPAWN.y };
+  }
   const doorInspection = ISLAND_INTERIOR_DOORS.find(room => inspectionStart === 'door-' + room.id);
   if (doorInspection) playerSpawn = { ...doorInspection.entrance, y: ISLAND_SPAWN.y };
   const fixtureInspection = query.get('retail') === '1' ? ROADSIDE_FIXTURES.find(f => f.id === inspectionStart) : undefined;
@@ -216,6 +229,11 @@ async function start(): Promise<void> {
   if (orangeInspection) playerSpawn = { ...ORANGE_INSPECTION_START, y: ISLAND_SPAWN.y };
   if (anglerInspection) playerSpawn = { ...ANGLER_INSPECTION_START, y: ISLAND_SPAWN.y };
   if (cafeShelterInspection) playerSpawn = { ...CAFE_SHELTER_INSPECTION_START, y: ISLAND_SPAWN.y };
+  const ambientInspection = query.get('inspect') === '1' && query.get('street-life') === '1';
+  const inspectAmbientSite = ambientInspection ? FIXED_AMBIENT_SITES.find(site => site.id === inspectionStart) : undefined;
+  if (inspectAmbientSite) {
+    playerSpawn = { x: inspectAmbientSite.anchor.x, y: ISLAND_SPAWN.y, z: inspectAmbientSite.anchor.z + 3.2 };
+  }
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -237,10 +255,10 @@ async function start(): Promise<void> {
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
   const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));
@@ -258,6 +276,8 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
   const retailEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
+  const fixedAmbientEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || ambientInspection);
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1');
   const landmarks = [
@@ -406,11 +426,14 @@ async function start(): Promise<void> {
   const lifecycle = createSessionLifecycle(async () => {
     const progress = playthrough, returnPoint = arrival;
     const { garage, paints } = progress;
+    const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
+    let routinePhase: LightPhase | undefined = routinesEnabled && dayNight ? sampleDayNight(dayNight.offset).phase : undefined;
+    const retailGap = () => routinePhase ? routineFor(routinePhase).retailGap : 0;
     if (currentRoom) {
       const shop = retailEnabled ? ISLAND_RETAIL.find(shop => shop.id === currentRoom?.room.id) : undefined;
       const interior = await createInteriorSession({
       host, room: currentRoom.room, assets,
-      ...(shop ? { retail: { site: shop, clock: progress.retail } } : {}), health: progress.health, wallet: progress.wallet,
+      ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap() } } : {}), health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
@@ -419,12 +442,11 @@ async function start(): Promise<void> {
     }
     const resumePlace = !returnPoint ? progress.place : null;
     const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
-    const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
     let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
-      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
@@ -483,6 +505,9 @@ async function start(): Promise<void> {
     const residentHalf = { x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS };
     const retailCast = retailEnabled ? createRetailCast(scene) : null;
     let activeShops: readonly RetailSite[] = [];
+    const fixedAmbient = fixedAmbientEnabled ? createFixedAmbientScenes(scene,
+      site => streaming.isReady(ambientSceneTiles.get(site.id) ?? [])) : null;
+    let streetPreviewPlayed = false;
     const residents = residentsEnabled ? createResidents(scene.addResident,{
       ...(reactionInspection ? { fixture: reactionInspection } : {}),
       body(point) {
@@ -665,7 +690,60 @@ async function start(): Promise<void> {
       for (const set of sets) for (const tile of set) tiles.set(tile.id, tile);
       return [...tiles.values()];
     };
+    const ambientSceneTiles = new Map(fixedAmbientEnabled ? FIXED_AMBIENT_SITES.map(
+      site => [site.id, tilesIn(site.bounds)] as const) : []);
     const localFixtures = [...(retailEnabled ? ROADSIDE_FIXTURES : []), ...(cafeShelterEnabled ? [CAFE_PATIO] : [])];
+    const overnightSites = routinesEnabled ? plannedNightParking ??= createParkingPlan(worldDefinition.seed, true,
+      (bounds, {x,z}) => {
+        const clearance = { min: { x: bounds.min.x - .7, z: bounds.min.z - .7 },
+          max: { x: bounds.max.x + .7, z: bounds.max.z + .7 } };
+        return !localFixtures.some(f => overlapsRetail(clearance,f.bounds))
+          && (!fixedAmbientEnabled || !FIXED_AMBIENT_SITES.some(site=>overlapsRetail(clearance,site.bounds)))
+          && !propSites.some(p => p.position.x >= clearance.min.x && p.position.x <= clearance.max.x &&
+            p.position.z >= clearance.min.z && p.position.z <= clearance.max.z)
+          && !BREAKDOWN_SITES.some(p => Math.hypot(p.position.x-x,p.position.z-z) < 9)
+          && Math.hypot(WORKSHOP.x-x,WORKSHOP.z-z) > WORKSHOP.radius + 5;
+      }).overnight : [];
+    const overnight = new Map<string, { site: typeof overnightSites[number]; release(): void }>();
+    let nextOvernightUpdate = 0;
+    let warmingOvernight: typeof overnightSites[number] | undefined;
+    function updateOvernight(target: Point, bounds: Bounds, time: number) {
+      if (!overnightSites.length || time < nextOvernightUpdate) return;
+      nextOvernightUpdate = time + .25;
+      warmingOvernight = undefined;
+      const limit = routinePhase ? routineFor(routinePhase).parked : 0;
+      for (const [id, parkedCar] of overnight) {
+        const { site } = parkedCar;
+        const [x,,z] = site.pose.position;
+        // Dawn stops admissions, not cars still visible or beside the player.
+        if (parkedRoutineIsHidden(site.bounds,bounds) && Math.hypot(target.x-x,target.z-z) > (limit ? 57 : 10)) {
+          parkedCar.release();
+          overnight.delete(id);
+        }
+      }
+      if (overnight.size >= limit) return;
+      const blockers = trafficBlockers(false);
+      for (const site of overnightSites) {
+        const [x,y,z] = site.pose.position;
+        const distance = Math.hypot(target.x-x,target.z-z);
+        if (overnight.has(site.id) || distance < 10 || distance > 47 || !parkedRoutineIsHidden(site.bounds,bounds)
+          || blockers.some(p=>Math.hypot(p.x-x,p.z-z)<4+Math.hypot(p.halfWidth,p.halfLength))
+          || traffic?.protectedPoints().some(p=>Math.hypot(p.x-x,p.z-z)<6)) continue;
+        if (!streaming.isReady([world.getTileAt({x,z})])) {
+          warmingOvernight ??= site;
+          continue;
+        }
+        const size = site.definition.size.map(n=>n*site.scale) as [number,number,number];
+        const body = physics.createCuboid({kind:'fixed',position:{x,y:y+size[1]/2,z},
+          yaw:site.pose.yaw,halfExtents:{x:size[0]/2,y:size[1]/2,z:size[2]/2}});
+        try {
+          const visual = scene.addVehicle({id:site.id, model:site.definition.model, position:site.pose.position,
+            yaw:site.pose.yaw, scale:[site.scale,site.scale,site.scale], bounds:site.bounds},size);
+          overnight.set(site.id, {site,release() { try { visual.dispose(); } finally { physics.removeBody(body); } } });
+        } catch (error) { physics.removeBody(body); throw error; }
+        if (overnight.size >= limit) break;
+      }
+    }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     const tileBudget = 64;
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
@@ -673,7 +751,8 @@ async function start(): Promise<void> {
       load: tile => {
         const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
-        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true);
+        const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
+        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true, nightPads);
         if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled
@@ -743,6 +822,10 @@ async function start(): Promise<void> {
               if (removed) return;
               const unloadSpan = performanceTrace?.span();
               removed = true;
+              for (const { id } of nightPads) {
+                overnight.get(id)?.release();
+                overnight.delete(id);
+              }
               for (const { id } of carSites) {
                 if (parked.get(id)?.tryRelease() === false) throw new Error('An occupied car cannot unload.');
                 parked.delete(id);
@@ -859,10 +942,14 @@ async function start(): Promise<void> {
     }, orangeInspection || anglerInspection ? { firstDelay: 1.25 } : { firstDelay: 6 + Math.random() * 18 }) : null;
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
-    const trafficBlockers = () => {
+    const trafficBlockers = (includeOvernight = true) => {
       const player = getPlayerPose().position;
       return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5, honk: true }]),
         ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6, honk: true })),
+        ...(includeOvernight ? [...overnight.values()].map(({site}) => ({
+          x: site.pose.position[0], z: site.pose.position[2],
+          halfWidth: (site.bounds.max.x-site.bounds.min.x)/2, halfLength: (site.bounds.max.z-site.bounds.min.z)/2,
+        })) : []),
         ...interactiveProps.map(prop => {
           const [x,y,z] = prop.definition.collider.halfExtents;
           const radius = physics.isPropActive(prop.body) ? Math.min(3,2*Math.hypot(x,y,z)) : Math.hypot(x,z);
@@ -934,6 +1021,12 @@ async function start(): Promise<void> {
         const tile = world.getTileAt(roadside.position);
         if (!retained.some(t => t.id === tile.id) && retained.length < tileBudget) retained.push(tile);
         if (retained.some(t => t.id === tile.id) && wanted.length < tileBudget && !wanted.some(t => t.id === tile.id)) wanted.push(tile);
+      }
+      for (const site of [...(warmingOvernight ? [warmingOvernight] : []), ...[...overnight.values()].map(car=>car.site)]) {
+        const [x,,z] = site.pose.position;
+        const tile = world.getTileAt({x,z});
+        if (!retained.some(t=>t.id===tile.id) && retained.length < tileBudget) retained.push(tile);
+        if (retained.some(t=>t.id===tile.id) && wanted.length < tileBudget && !wanted.some(t=>t.id===tile.id)) wanted.push(tile);
       }
       return { protected: protectedTiles, wanted, retained };
     };
@@ -1498,7 +1591,7 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
-      for (const shop of activeShops) progress.retail.advance(shop.id, PHYSICS_STEP_SECONDS);
+      for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap());
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();
@@ -1593,10 +1686,11 @@ async function start(): Promise<void> {
         }
         engineStartAtStep = 0;
       }
-      if(police&&car){
+      if(car && (police || residents)){
         const impact=physics.getDrivingImpact(car.body);
-        if(impact.speed>1.15){
-          const position=drivenPose(car).position;
+        const position=drivenPose(car).position;
+        if(impact.speed>=4) residents?.reportCrash(position, impact.bodies);
+        if(police && impact.speed>1.15){
           const residentDown=residents?.roadKnockdown(impact.bodies,position);
           const officerDown=police.roadKnockdown(impact.bodies,position);
           if(residentDown || officerDown)police.wanted.report('run-over',position);
@@ -1689,10 +1783,24 @@ async function start(): Promise<void> {
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
             sprint: !aiming && 'sprint' in actions && actions.sprint === true };
         })() : undefined;
-        const vehicles = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
+        const vehicles: ResidentVehicleHazard[] = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
           ...drivenPose(car).position, ...physics.getDrivingVelocity(car.body),
-          halfWidth:car.halfExtents.x,halfLength:car.halfExtents.z,
+          halfWidth:car.halfExtents.x,halfLength:car.halfExtents.z, player:car.site.id===mounted?.site.id,
         }))];
+        // Save-off visual fixture uses the real resident simulation and art.
+        if(!streetPreviewPlayed && streetReactionPreview && reactionInspection && stepped>=90){
+          const actor=residents.snapshot().live[0];
+          if(actor){
+            if(streetReactionPreview==='phone') residents.reportCrash(reactionInspection.player);
+            if(streetReactionPreview==='dodge'){
+              const dx=actor.x-reactionInspection.player.x,dz=actor.z-reactionInspection.player.z;
+              const n=Math.hypot(dx,dz);
+              if(n>.01)vehicles.push({x:actor.x-4*dx/n,z:actor.z-4*dz/n,vx:4*dx/n,vz:4*dz/n,
+                halfWidth:.85,halfLength:2,player:true});
+            }
+            streetPreviewPlayed=true;
+          }
+        }
         residents.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady,{...(walker?{walker}:{}),vehicles});
       }
       wildlife?.step(PHYSICS_STEP_SECONDS,wildlifeReady);
@@ -1751,7 +1859,7 @@ async function start(): Promise<void> {
             const interior = returnTo && getIslandInterior(room.id);
             if (returnTo && interior) {
               resetInputs();
-              if (dayNight?.running) progress.daylight += stepped * PHYSICS_STEP_SECONDS;
+              if (dayNight?.running) progress.daylight += lightTime / 1000;
               capturePlace();
               savePlaythrough(progress);
               void changeWorld({ room: interior, returnTo });
@@ -1921,6 +2029,11 @@ async function start(): Promise<void> {
         ...(cafeShelterEnabled ? { cafeShelter: cafeState ?? null } : {}),
         ...(neighborhood ? { neighborhood: { ...neighborhood.snapshot(), oranges: orangeSpill?.sample(), fishing } } : {}),
         ...(retailCast ? { retail: { id: activeShops[0]?.id, actors: retailCast.snapshot(), rigs: scene.residentArt().rigs } } : {}),
+        ...(routinePhase ? { routines: { phase: routinePhase, schedule: routineFor(routinePhase),
+          parkingSites: overnightSites.map(site=>site.id),
+          overnight: [...overnight.values()].map(({site})=>({id:site.id,position:site.pose.position})),
+          retailBreaks: activeShops.filter(shop=>progress.retail.onBreak(shop.id)).map(shop=>shop.id) } } : {}),
+        ...(fixedAmbient ? { fixedAmbient: { ...fixedAmbient.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
@@ -2104,9 +2217,10 @@ async function start(): Promise<void> {
         activeShops = ISLAND_RETAIL.map(shop => ({ shop, metres: distance(shop), retained: activeShops.includes(shop) }))
           .filter(({ metres, retained }) => metres <= (retained ? 31 : 26))
           .sort((a, b) => a.metres - b.metres).slice(0, 2).map(({ shop }) => shop);
-        const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior'));
+        const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
+      if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds);
       scene.renderFrame(pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
@@ -2168,10 +2282,11 @@ async function start(): Promise<void> {
         const live=drivenPose(car).position, rendered=drivenPose(car,timing.alpha).position;
         if([live,rendered].every(p=>Math.hypot(p.x-target.x,p.z-target.z)>75 && !isPropInView(p,bounds))) releaseAdopted(id);
       }
-      residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady);
+      residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
       wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
-        trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))));
+        trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase);
+      updateOvernight(target,bounds,physics.getStepCount()*PHYSICS_STEP_SECONDS);
       police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
       const eventSeconds = physics.getStepCount() * PHYSICS_STEP_SECONDS;
       const canStageEvent = !flight.active() && !aboard;
@@ -2210,6 +2325,10 @@ async function start(): Promise<void> {
         previousFrame = time;
         const lightStart = visibleTrace ? performance.now() : undefined;
         const lightPhase = scene.updateDayNight(lightTime);
+        if (routinesEnabled && lightPhase !== routinePhase) {
+          routinePhase = lightPhase;
+          nextOvernightUpdate = 0;
+        }
         if (lightStart !== undefined) visibleTrace?.cpu('light-update', lightStart);
         minimap?.setPhase(lightPhase);
         const debugActive = debug.active();
@@ -2297,7 +2416,7 @@ async function start(): Promise<void> {
             try { try { try { try { leaveCafePatio(); } finally { neighborhood?.dispose(); } } finally { breakdown?.dispose(); } } finally { police?.dispose(); } }
             finally {
               try { wildlife?.dispose(); } finally {
-                try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }
+                try { try { try { try { fixedAmbient?.dispose(); } finally { retailCast?.dispose(); } } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }
                 finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
               }
             }

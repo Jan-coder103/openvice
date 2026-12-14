@@ -26,13 +26,14 @@ export const hold = (zone: RetailZone, activity: RetailActivity, point: Point, s
   ({ zone, from: point, to: point, activity, seconds, yaw });
 
 /** Same shopper ID on either side of the door. The two worlds never share scene handles. */
-export function sampleRetail(site: RetailSite, seconds: number, zone: RetailZone): RetailActor[] {
+export function sampleRetail(site: RetailSite, seconds: number, zone: RetailZone, onBreak = false): RetailActor[] {
   const result: RetailActor[] = [];
   if (site.staff.zone === zone) result.push({ id: site.id + ':staff', activity: 'staff',
     pose: { ...site.staff.point, yaw: site.staff.yaw, seconds, motion: 'idle', shopPose: 'serve' } });
+  if (onBreak) return result;
   // Each plan returns to its starting point. Alternating plans make one café visit
   // a table visit and the next a takeaway, without adding another simultaneous rig.
-  const durations = site.routes.map(route => route.reduce((sum, leg) => sum + leg.seconds, 0));
+  const durations = routeDurations(site);
   const period = durations.reduce((sum, seconds) => sum + seconds, 0);
   let local = (seconds % period + period) % period;
   let plan = 0;
@@ -53,12 +54,51 @@ export function sampleRetail(site: RetailSite, seconds: number, zone: RetailZone
   return result;
 }
 
+const cachedDurations = new WeakMap<RetailSite, readonly number[]>();
+function routeDurations(site: RetailSite): readonly number[] {
+  let durations = cachedDurations.get(site);
+  if (!durations) {
+    durations = site.routes.map(route => route.reduce((sum, leg) => sum + leg.seconds, 0));
+    cachedDurations.set(site, durations);
+  }
+  return durations;
+}
+
 export function createRetailClock() {
-  const times = new Map<string, number>();
+  const times = new Map<string, { seconds: number; remaining: number; waited: number; resting: boolean; route: number }>();
   return {
-    seconds: (id: string) => times.get(id) ?? 0,
-    advance(id: string | undefined, seconds: number) {
-      if (id) times.set(id, (times.get(id) ?? 0) + seconds);
+    seconds: (id: string) => times.get(id)?.seconds ?? 0,
+    onBreak: (id: string) => times.get(id)?.resting ?? false,
+    // Apply phase-dependent admission only at a completed visit. A phase
+    // change never cuts short a customer already inside or on the way.
+    advanceVisit(site: RetailSite, dt: number, gap: number) {
+      const durations = routeDurations(site);
+      let visit = times.get(site.id);
+      if (!visit) {
+        visit = { seconds: 0, remaining: durations[0]!, waited: 0, resting: gap > 0, route: 0 };
+        times.set(site.id, visit);
+      }
+      if (visit.resting) {
+        const wait = Math.min(dt, Math.max(0, gap - visit.waited));
+        visit.waited += wait;
+        dt -= wait;
+        if (visit.waited < gap) return;
+        visit.resting = false;
+      }
+      if (dt + 1e-8 < visit.remaining) {
+        visit.seconds += dt;
+        visit.remaining -= dt;
+      } else {
+        visit.route = (visit.route + 1) % durations.length;
+        // Rebase at the exact boundary so sampling never shows the old
+        // route's last walking pose on the first frame of the next visit.
+        const start = durations.slice(0, visit.route).reduce((a,b) => a+b, 0);
+        const overflow = Math.max(0, dt - visit.remaining);
+        visit.seconds = start + (gap > 0 ? 0 : overflow);
+        visit.remaining = durations[visit.route]! - (gap > 0 ? 0 : overflow);
+        visit.waited = gap > 0 ? overflow : 0;
+        visit.resting = gap > 0;
+      }
     },
   };
 }

@@ -29,7 +29,7 @@ export function createTrafficCandidates(lanes: readonly TrafficLane[]) {
       bins.set(key,items);
     }
   }
-  return (player: Point, view: Bounds, limit: number, clear: (point: TrafficCandidate) => boolean) => {
+  return (player: Point, view: Bounds, limit: number, clear: (point: TrafficCandidate) => boolean, offset?: (point: TrafficCandidate) => number) => {
     const eligible: { point: TrafficCandidate; d: number }[] = [];
     for (let z = band(player.z-AREA_SIZE); z <= band(player.z+AREA_SIZE); z++) {
       for (let x = band(player.x-AREA_SIZE); x <= band(player.x+AREA_SIZE); x++) {
@@ -37,7 +37,7 @@ export function createTrafficCandidates(lanes: readonly TrafficLane[]) {
           const d = distance(point,player);
           if (d < 34 || d > AREA_SIZE || inView(point,view,10) ||
             (player.x-point.x)*point.dx + (player.z-point.z)*point.dz < 8) continue;
-          eligible.push({point,d});
+          eligible.push({point,d:d+(offset?.(point) ?? 0)});
         }
       }
     }

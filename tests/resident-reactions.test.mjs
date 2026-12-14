@@ -78,3 +78,39 @@ test('F050 sidewalk car reaction requires an approaching path and runs without c
   assert.equal(read().reaction,undefined);
   r.dispose();
 });
+
+test('F081 player vehicle triggers a brief hop and scold without changing solid body height',()=>{
+  let pose;
+  const r=createResidents(()=>({move(p){pose=p;},dispose(){}}),{fixture});
+  r.update(fixture.player,view,[],()=>true);
+  const p=r.snapshot().live[0];
+  const dx=p.x-fixture.player.x,dz=p.z-fixture.player.z,n=Math.hypot(dx,dz);
+  const hazard={x:p.x-4*dx/n,z:p.z-4*dz/n,vx:4*dx/n,vz:4*dz/n,halfWidth:.85,halfLength:2,player:true};
+  r.step(dt,[],()=>true,{vehicles:[hazard]});
+  for(let i=0;i<8;i++)r.step(dt,[],()=>true);
+  r.render(1);
+  assert.equal(pose.scold,true);
+  assert.ok(pose.footY>.15);
+  for(let i=0;i<110;i++)r.step(dt,[],()=>true);
+  r.render(1);
+  assert.equal(pose.scold,false);
+  assert.equal(pose.footY,undefined);
+  r.dispose();
+});
+
+test('F081 nearby crash witness raises and lowers a phone without repeated reaction during cooldown',()=>{
+  let pose;
+  const r=createResidents(()=>({move(p){pose=p;},dispose(){}}),{fixture});
+  r.update(fixture.player,view,[],()=>true);
+  assert.equal(r.reportCrash({x:200,z:200}),false);
+  assert.equal(r.reportCrash(fixture.player),true);
+  assert.equal(r.reportCrash(fixture.player),false);
+  for(let i=0;i<30;i++)r.step(dt,[],()=>true);
+  r.render(1);
+  assert.equal(pose.phoneRaise,1);
+  for(let i=0;i<200;i++)r.step(dt,[],()=>true);
+  r.render(1);
+  assert.equal(pose.phoneRaise,undefined);
+  assert.equal(r.reportCrash(fixture.player),false);
+  r.dispose();
+});

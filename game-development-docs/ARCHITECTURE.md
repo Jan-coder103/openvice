@@ -456,6 +456,10 @@ A confirmed $350 purchase or $60 rental changes one validated optional V1 save f
 
 The island authors a dedicated terrace, diagonal sidewalk connection, clipped tower art and a solid base. The beam belongs to the terrain tile containing the lantern and releases with its final handle. It follows the F078 night factor and graphics tier, using one rotating, shadowless additive mesh with a procedural falloff rather than a second lighting or shadow pass.
 
+## F086 Small airport (R008,R011,R069)
+
+Palm Field is authored in runway-local coordinates south of the F045 strip and tile-clipped with the island geometry, so tower, hangar, terminal, fence and windsock stream and collide like the lighthouse. Apron and taxiway are authored concrete surfaces; markings (numbers 11/29, touchdown bars, taxiway centerline, parking boxes) join the batched airfield layer. The parked plane is a non-enterable display lease with a fixed hull, like the dealership cars; the flyable aircraft, their spawns and the plane ground-roll rules are unchanged. Night edge/threshold lights, floodlight glow and the tower beacon are emissive/additive art inside the F078 budget, resident while any airport tile is, with no extra real lights or shadow pass.
+
 ## F074 checkpoint and pause ownership (R064,R053,R062)
 
 The composition root owns the save adapter, playthrough snapshot and versioned plain data. Wallet debits/credits and garage state changes mark a checkpoint dirty; commit after the fixed-step action finishes so reward amounts and completion flags reach browser storage together. Capture eligible exterior positions at a five-second cadence and at lifecycle boundaries. Startup filters world revision, bounds, water and solid building footprints, then checks the streamed arrival with Rapier. A rejected place falls back to the normal player spawn without discarding cash, completion state or the stored car. Position restore never deserializes a collider, mission attempt or live vehicle. The progress key and audio-preferences key are independent.

@@ -157,6 +157,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/charter-pier.ts | Places charter pier fixtures |
 | src/world/lighthouse.ts | Authors coastal lighthouse landmark |
 | src/rendering/lighthouse-beam.ts | Draws rotating night beacon |
+| src/world/airport.ts | Authors Palm Field airport |
+| src/rendering/airport-lights.ts | Draws night airfield lighting |
 | src/gameplay/marina-charter.ts | Owns private charter transactions |
 | src/ui/marina-charter.ts | Presents marina checkout choices |
 | src/ui/marina-charter.css | Styles marina charter controls |
@@ -290,6 +292,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |
+| tests/airport.test.mjs | Checks airport geometry streaming |
+| tests/browser/airport.spec.mjs | Exercises airport day night |
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/motorcycle.test.mjs | Verifies motorcycle handling ownership |

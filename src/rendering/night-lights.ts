@@ -4,6 +4,7 @@ import {
 } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import { createLighthouseBeam } from './lighthouse-beam.ts';
+import { createAirportLights } from './airport-lights.ts';
 import type { QualityTier } from '../quality/index.ts';
 
 /** F078: night vehicle/street lighting. Terrain and buildings use unlit
@@ -114,6 +115,8 @@ export function createNightLights(parent: Object3D) {
   });
   const lampHeadMaterial = new MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0 });
   let lighthouse: ReturnType<typeof createLighthouseBeam> | undefined;
+  let airport: ReturnType<typeof createAirportLights> | undefined;
+  let airportResidents = 0;
   let night = 0;
   let tier: QualityTier = 'high';
   let disposed = false;
@@ -142,6 +145,12 @@ export function createNightLights(parent: Object3D) {
       else { lighthouse?.dispose(); lighthouse=undefined; }
     },
     lighthouseSnapshot:()=>lighthouse?.snapshot(),
+    setAirportResident(resident: boolean): void {
+      airportResidents = Math.max(0, airportResidents + (resident ? 1 : -1));
+      if (airportResidents && !disposed) airport ??= createAirportLights(root);
+      else { airport?.dispose(); airport=undefined; }
+    },
+    airportSnapshot:()=>airport?.snapshot(),
     setNightFactor(value: number): void {
       night = Math.max(0, Math.min(1, value));
       refreshShared();
@@ -253,6 +262,7 @@ export function createNightLights(parent: Object3D) {
     /** Assign the capped real-light pool to the nearest lit vehicles/lamps. */
     update(focus: { readonly x: number; readonly z: number },seconds=0): void {
       lighthouse?.update(seconds,night,tier,focus);
+      airport?.update(seconds,night,tier,focus);
       const budget = lightBudget(tier);
       const active = night > .01 && !disposed;
       const lit = active ? [...vehicles.values()].filter(entry => entry.on)
@@ -308,6 +318,7 @@ export function createNightLights(parent: Object3D) {
     dispose(): void {
       disposed = true;
       this.setLighthouseResident(false);
+      airportResidents = 0; this.setAirportResident(false);
       for (const id of [...vehicles.keys()]) this.unregisterVehicle(id);
       root.removeFromParent();
       texture.dispose();

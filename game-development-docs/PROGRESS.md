@@ -1,5 +1,7 @@
 # Current progress
 
+- F086 (R008,R011,R069; in progress): Palm Field turns the F045 strip into a small airport — control tower with lit cab and pulsing beacon, hangar, terminal, fenced concrete apron with taxiway connector, pedestrian gate, windsock, runway numbers 11/29, touchdown bars, parking boxes and a helicopter pad marking. One non-enterable parked plane is leased with the airport tiles; the flyable plane and helicopter keep their spawns, takeoff and landing. Night edge/threshold lights and apron floodlight glow reuse the F078 budget with no extra real lights. The map marks the tower A. Owner visual acceptance on the Pixel 10a (day and night, takeoff/landing) remains open, so F086 stays in progress. F087 is next only after owner approval.
+
 - F085 (R004,R011,R069): The northeast shore has a 16.4 m red-and-ivory lighthouse with a copper-green lantern, paved plaza and a dry sidewalk connection. Its rotating night beam follows the F078 night factor without another light or shadow pass. The base collision streams with the terrain, and L marks the location on the map. F086 is next only after owner approval.
 
 - F084 (R004,R041,R068): Harbor Charters extends the public pier with a connected, railed landing and a second berth. Rent for $60 until returned or buy for $350, using the existing cash wallet. The unowned public boat stays free. The private boat is independent of the garage; a local save restores the active charter at its home berth. A rental can only be returned from the counter after docking and disembarking. The marina has an M map marker.

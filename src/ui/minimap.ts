@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -135,6 +135,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const caption = document.createElement('p');
   caption.textContent = '▲ N · Yellow dot: you' + (landmarks.some(p => p.label === 'H') ? ' · H: helipad' : '')
     + (landmarks.some(p => p.label === 'RWY') ? ' · RWY: runway' : '')
+    + (landmarks.some(p => p.label === 'A') ? ' · A: airport' : '')
     + (landmarks.some(p => p.label === 'IN') ? ' · IN: landmark interior' : '')
     + (landmarks.some(p => p.label === 'W') ? ' · W: workshop and garage' : '')
     + (landmarks.some(p => p.label === 'D') ? ' · D: car dealership' : '')

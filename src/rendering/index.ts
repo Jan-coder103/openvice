@@ -1,3 +1,5 @@
+import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
+import type { BeachUmbrella } from '../world/beach-life.ts';
 import { createLineFishing } from './line-fishing.ts';
 import { CLOSE_CAMERA_ZOOM } from './camera.ts';
 import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
@@ -200,6 +202,7 @@ export interface MainScene {
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
+  addBeachFixtures(boxes: readonly RoomBox[], umbrellas: readonly BeachUmbrella[]): { dispose(): void };
   addLineFishing(): ReturnType<typeof createLineFishing>;
   addAnglerArt(): ReturnType<typeof createAnglerArt>;
   addOrangeArt(): ReturnType<typeof createOrangeArt>;
@@ -842,6 +845,21 @@ export async function createMainScene(
           for (const material of glazing) material.dispose();
           vehicleHandles.delete(handle);
           shadows?.invalidate();
+        } };
+        vehicleHandles.add(handle);
+        return handle;
+      },
+      addBeachFixtures(boxes,umbrellas) {
+        if (disposed) throw Error('Beach fixtures unavailable.');
+        const art=mountBeachFixtures(terrainGroup,boxes,umbrellas);
+        shadows?.invalidate();
+        let removed=false;
+        const handle={ dispose() {
+          if (removed) return;
+          removed=true;
+          art.dispose();
+          shadows?.invalidate();
+          vehicleHandles.delete(handle);
         } };
         vehicleHandles.add(handle);
         return handle;

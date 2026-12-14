@@ -1,5 +1,7 @@
 # Open problems
 
+F090 follow-up: beach activity is scenic; furnishings and visitors are non-blocking, with no separate swimming or beach sports simulation. Actual Pixel frame times and appearance remain for playtest.
+
 F089 follow-up: visual intensity, thunder mix and fog performance on the physical Pixel remain for owner validation. Software rendering confirms behavior, not hardware frame times.
 
 F088 follow-up: two authored fishing spots, one catch count and no sellable inventory. Bite timing and touch feel remain for owner playtest.

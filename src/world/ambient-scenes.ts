@@ -1,3 +1,5 @@
+import { BEACH_LIFE_SITES, type BeachUmbrella } from './beach-life.ts';
+import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
 import type { Bounds, Point } from './island.ts';
@@ -8,12 +10,14 @@ export type FixedAmbientActor = Readonly<{
   role: 'musician' | 'listener' | 'vendor' | 'shopper' | 'beachgoer' | 'jogger' | 'child';
   pose: ResidentPose;
 }>;
+export type AmbientConditions = Readonly<{ phase?: LightPhase; raining?: boolean }>;
 export type FixedAmbientSite = Readonly<{
   id: string;
   anchor: Point;
   bounds: Bounds;
   boxes: readonly RoomBox[];
-  sample(seconds: number): readonly FixedAmbientActor[];
+  umbrellas?: readonly BeachUmbrella[];
+  sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[];
 }>;
 
 const TAU = 2 * Math.PI;
@@ -84,20 +88,7 @@ export const FIXED_AMBIENT_SITES = [
       ];
     };
   }),
-  authored('south-beachgoers', 276, 30, 9, 5, (prop, actor) => {
-    for (const [x, z, hue] of [[-1.6, -.30, '#448d90'], [1.32, .15, '#cf7059']] as const) {
-      for (let i = 0; i < 6; i++) prop(i % 2 ? '#f4e3bf' : hue, x, z + (i - 2.5) * .29, .89, .29, .014);
-    }
-    // Small square striped sunshade, set back from the waterline.
-    prop('#795443', .06, -.86, .075, .075, 1.63);
-    for (let i = 0; i < 5; i++) prop(i % 2 ? '#f4e3bf' : '#cf7059', .06 + (i - 2) * .38, -.86, .38, 1.65, .08, 1.64);
-    prop('#448d90', 2.07, .16, .43, .37, .34);
-    prop('#f4e3bf', 2.07, .16, .46, .40, .07, .366);
-    return seconds => [
-      actor('on-towel', 'beachgoer', { ...idle(-1.62, -.26, .32, seconds), ambientPose: 'picnic' }),
-      actor('at-shore', 'beachgoer', orbit(.88, 1.35, 1.14, .59, seconds * .59, seconds, 'walk')),
-    ];
-  }),
+  ...BEACH_LIFE_SITES,
   authored('coast-joggers', 220, 15, 20, 8, (_prop, actor) => seconds =>
     [0, 1, 2].map((i) => actor(String(i), 'jogger',
       orbit(0, 0, 8.5, 2.55, seconds * .43 - i * .29, seconds + i * .41, 'run')))),

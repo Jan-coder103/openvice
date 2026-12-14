@@ -474,7 +474,8 @@ async function start(): Promise<void> {
     const progress = playthrough, returnPoint = arrival;
     const { garage, paints } = progress;
     const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
-    let routinePhase: LightPhase | undefined = routinesEnabled && dayNight ? sampleDayNight(dayNight.offset).phase : undefined;
+    let ambientPhase = dayNight ? sampleDayNight(dayNight.offset).phase : undefined;
+    let routinePhase: LightPhase | undefined = routinesEnabled ? ambientPhase : undefined;
     const retailGap = () => routinePhase ? routineFor(routinePhase).retailGap : 0;
     if (currentRoom) {
       const shop = retailEnabled ? ISLAND_RETAIL.find(shop => shop.id === currentRoom?.room.id) : undefined;
@@ -2542,7 +2543,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
-      if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds);
+      if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds, ambientPhase, weather.precipitation);
       const lineFishing=playerFishing?.state();
       if(lineFishing) {
         playerFishingArt??=scene.addLineFishing();
@@ -2654,6 +2655,7 @@ async function start(): Promise<void> {
         previousFrame = time;
         const lightStart = visibleTrace ? performance.now() : undefined;
         const lightPhase = scene.updateDayNight(lightTime);
+        ambientPhase = lightPhase;
         if (routinesEnabled && lightPhase !== routinePhase) {
           routinePhase = lightPhase;
           nextOvernightUpdate = 0;

@@ -174,6 +174,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/ambient-scenes.ts | Authors fixed island scenes |
+| src/world/beach-life.ts | Authors beach visitor pockets |
+| src/rendering/beach-fixtures.ts | Batches original beach fixtures |
 | src/gameplay/ambient-scenes.ts | Streams bounded ambient scenes |
 | tests/fixed-ambient-scenes.test.mjs | Verifies ambient scene residency |
 | tests/browser/fixed-ambient-scenes.spec.mjs | Exercises fixed island scenes |

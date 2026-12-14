@@ -1,5 +1,7 @@
 # Current progress
 
+- F081 (R018,R051,R067): residents briefly hop while using existing avoidance, then a close player-car encounter may show a throttled speech bubble. The nearest eligible witness within 12 m of a player-car crash can raise a phone. The existing collision and recovery states retain priority. Node checks cover throttling and priority; Chromium WebGL 2 checks exercise both reactions on an authored sidewalk with deterministic incident triggers. No voice, calls or services are part of this pass. F082 fuel/refuelling is next after owner approval.
+
 - F080 (R018,R045,R067): keyboard player and listener at the harbor, produce stall on the boulevard, beach towels and visitors, a coastal jogging group and a neighborhood playground are fixed scenes on the original island. Only one ready nearby scene with up to three non-solid actors runs at a time; scenery and characters are released together. Typecheck, build, Node checks and all five original-island Chromium WebGL 2 scene checks passed. This is a visual pass with no live music or services.
 
 - F079 (R014,R045,R051,R067): light phases bias admissions for sidewalk residents, boulevard traffic and retail visits without interrupting existing actors. Up to three non-enterable night cars use validated local pull-offs and stream without visible admission. Strict typecheck, build, focused Node and original-world Chromium WebGL 2 tests cover phase changes, daytime shopping and night parking. Native phone performance remains unmeasured on this build.

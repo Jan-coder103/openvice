@@ -1,7 +1,7 @@
-import { AnimationMixer, Box3, BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { AnimationMixer, CanvasTexture, Sprite, SpriteMaterial, Box3, BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import type { AnimationClip, Bone, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
-import type { ResidentMotion, ResidentPose, ResidentVisual } from '../pedestrians/index';
+import type { ResidentMotion, ResidentPose, ResidentStreetPose, ResidentVisual } from '../pedestrians/index';
 
 import { reactionCapsuleLift, sampleResidentReaction } from './resident-reaction.ts';
 import type { ReactionArtPose, ResidentReaction } from './resident-reaction.ts';
@@ -20,15 +20,58 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
-  type VisualPose = ResidentPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
+  type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
-    lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
+    phone?: Mesh; bubble?: Sprite; lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
     unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
   const rotation = new Quaternion();
   const residents = new Map<string,Instance>();
   const abort = new AbortController();
   const geometry = new CapsuleGeometry(.22,1.08,4,8);
   const material = new MeshStandardMaterial({color:'#82756e',roughness:.9});
+  let phoneArt: {geometry: BoxGeometry; material: MeshStandardMaterial} | undefined;
+  let speechArt: {texture: CanvasTexture; material: SpriteMaterial} | undefined;
+  const handPoint = new Vector3();
+  function streetArt(actor: Instance, pose: VisualPose) {
+    if(pose.scold && !actor.bubble){
+      if(!speechArt){
+        const canvas=document.createElement('canvas');
+        canvas.width=384;canvas.height=112;
+        const ctx=canvas.getContext('2d');
+        if(ctx){
+          ctx.fillStyle='#19252a';ctx.beginPath();ctx.roundRect(2,2,380,86,22);ctx.fill();
+          ctx.beginPath();ctx.moveTo(170,82);ctx.lineTo(198,107);ctx.lineTo(222,82);ctx.fill();
+          ctx.fillStyle='#fff5db';ctx.font='bold 39px sans-serif';ctx.textAlign='center';
+          ctx.textBaseline='middle';ctx.fillText('Watch it!',192,46);
+          const texture=new CanvasTexture(canvas);
+          speechArt={texture,material:new SpriteMaterial({map:texture,depthWrite:false,toneMapped:false})};
+        }
+      }
+      if(speechArt){
+        actor.bubble=new Sprite(speechArt.material);
+        actor.bubble.scale.set(2.85,.83,1);
+        actor.bubble.position.y=2.22;
+        actor.root.add(actor.bubble);
+      }
+    }
+    if(actor.bubble)actor.bubble.visible=Boolean(pose.scold);
+    if(pose.phoneRaise!==undefined && !actor.phone){
+      phoneArt??={geometry:new BoxGeometry(.085,.15,.025),material:new MeshStandardMaterial({color:'#3c879f',roughness:.65})};
+      actor.phone=new Mesh(phoneArt.geometry,phoneArt.material);
+      actor.root.add(actor.phone);
+    }
+    if(actor.phone){
+      const raise=pose.phoneRaise??0;
+      actor.phone.visible=pose.phoneRaise!==undefined;
+      const hand=actor.rig?.getObjectByName('RightHand');
+      if(hand && actor.phone.visible){
+        hand.getWorldPosition(handPoint);
+        actor.phone.position.copy(actor.root.worldToLocal(handPoint));
+        actor.phone.position.y+=.05;
+      }else actor.phone.position.set(-.23, .95+.62*raise, .17);
+      actor.phone.rotation.x=-.3*(1-raise);
+    }
+  }
   let cupArt: { geometry: CylinderGeometry; material: MeshStandardMaterial } | undefined;
   let apron: { geometry: BoxGeometry; material: MeshStandardMaterial } | undefined;
   let uniformArt: {cap:CylinderGeometry; brim:BoxGeometry; badge:BoxGeometry; navy:MeshStandardMaterial; silver:MeshStandardMaterial}|undefined;
@@ -218,7 +261,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       pose.z - Math.cos(pose.yaw) * offset);
     if (pose.ambientScale !== undefined) actor.root.scale.setScalar(pose.ambientScale);
     actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');
-    if(!actor.mixer||!art)return;
+    if(!actor.mixer||!art){streetArt(actor,pose);return;}
     // Restore the clip pose before each sample, including interrupted overlays.
     // Repeated renders at the same timestamp therefore cannot accumulate bone rotations.
     restoreOverlay(actor);
@@ -238,6 +281,14 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     if(reaction)applyReaction(actor,reaction);
     else if(pose.transfer)applyTransfer(actor,pose.transfer);
     else if(pose.swimming)applySwim(actor,pose.seconds);
+    else if(pose.phoneRaise!==undefined){
+      const amount=pose.phoneRaise;
+      const turn=overlay(actor);
+      turn('Spine',X,.06*amount);
+      turn('Neck',X,-.12*amount);
+      turn('RightArm',X,-1.05*amount);
+      turn('RightForeArm',Y,-1.12*amount);
+    }
     else if (pose.fishingLift !== undefined) {
       const turn = overlay(actor);
       turn('Spine', X, -.15 * pose.fishingLift);
@@ -295,6 +346,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       turn('LeftArm',X,-.85); turn('RightArm',X,-.85);
       turn('LeftForeArm',Y,-.4); turn('RightForeArm',Y,.4);
     }
+    if(pose.scold || pose.phoneRaise!==undefined || actor.bubble || actor.phone)streetArt(actor,pose);
   }
 
   async function load(){
@@ -356,6 +408,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     snapshot:()=>({state,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
       fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
     dispose(){
+      phoneArt?.geometry.dispose(); phoneArt?.material.dispose();
+      speechArt?.texture.dispose(); speechArt?.material.dispose();
       apron?.geometry.dispose(); apron?.material.dispose();
       cupArt?.geometry.dispose(); cupArt?.material.dispose();
       abort.abort();

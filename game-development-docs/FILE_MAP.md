@@ -156,6 +156,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/resident-reaction.ts | Samples shared fall poses |
 | src/rendering/residents.ts | Owns independent animated rigs |
 | tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
+| tests/browser/street-reactions.spec.mjs | Exercises sidewalk street reactions |
 | tests/resident-reactions.test.mjs | Verifies solid pedestrian reactions |
 | tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |
 | tests/player-health.test.mjs | Verifies player impact health |

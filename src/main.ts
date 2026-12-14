@@ -65,7 +65,7 @@ import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
-import type { ResidentMotion } from './pedestrians/index';
+import type { ResidentMotion, ResidentVehicleHazard } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
@@ -169,6 +169,8 @@ async function start(): Promise<void> {
   const witnessPath=inspectionStart==='police-witness' ? getResidentPaths().find(path=>String(path.id)==='40') : undefined;
   const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection()
     : witnessPath && parkingPreview ? {path:witnessPath,progress:46,player:parkingPreview.approach} : undefined;
+  const streetReactionPreview = query.get('inspect') === '1' && inspectionStart === 'pedestrian-reactions'
+    ? query.get('street-reaction') : null;
   if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
   } else if (takeoverPreview) {
@@ -505,6 +507,7 @@ async function start(): Promise<void> {
     let activeShops: readonly RetailSite[] = [];
     const fixedAmbient = fixedAmbientEnabled ? createFixedAmbientScenes(scene,
       site => streaming.isReady(ambientSceneTiles.get(site.id) ?? [])) : null;
+    let streetPreviewPlayed = false;
     const residents = residentsEnabled ? createResidents(scene.addResident,{
       ...(reactionInspection ? { fixture: reactionInspection } : {}),
       body(point) {
@@ -1683,10 +1686,11 @@ async function start(): Promise<void> {
         }
         engineStartAtStep = 0;
       }
-      if(police&&car){
+      if(car && (police || residents)){
         const impact=physics.getDrivingImpact(car.body);
-        if(impact.speed>1.15){
-          const position=drivenPose(car).position;
+        const position=drivenPose(car).position;
+        if(impact.speed>=4) residents?.reportCrash(position, impact.bodies);
+        if(police && impact.speed>1.15){
           const residentDown=residents?.roadKnockdown(impact.bodies,position);
           const officerDown=police.roadKnockdown(impact.bodies,position);
           if(residentDown || officerDown)police.wanted.report('run-over',position);
@@ -1779,10 +1783,24 @@ async function start(): Promise<void> {
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
             sprint: !aiming && 'sprint' in actions && actions.sprint === true };
         })() : undefined;
-        const vehicles = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
+        const vehicles: ResidentVehicleHazard[] = [...(traffic?.pedestrianVehicles() ?? []), ...[...driven.values()].map(car => ({
           ...drivenPose(car).position, ...physics.getDrivingVelocity(car.body),
-          halfWidth:car.halfExtents.x,halfLength:car.halfExtents.z,
+          halfWidth:car.halfExtents.x,halfLength:car.halfExtents.z, player:car.site.id===mounted?.site.id,
         }))];
+        // Save-off visual fixture uses the real resident simulation and art.
+        if(!streetPreviewPlayed && streetReactionPreview && reactionInspection && stepped>=90){
+          const actor=residents.snapshot().live[0];
+          if(actor){
+            if(streetReactionPreview==='phone') residents.reportCrash(reactionInspection.player);
+            if(streetReactionPreview==='dodge'){
+              const dx=actor.x-reactionInspection.player.x,dz=actor.z-reactionInspection.player.z;
+              const n=Math.hypot(dx,dz);
+              if(n>.01)vehicles.push({x:actor.x-4*dx/n,z:actor.z-4*dz/n,vx:4*dx/n,vz:4*dz/n,
+                halfWidth:.85,halfLength:2,player:true});
+            }
+            streetPreviewPlayed=true;
+          }
+        }
         residents.step(PHYSICS_STEP_SECONDS,residentHazards(),residentGroundReady,{...(walker?{walker}:{}),vehicles});
       }
       wildlife?.step(PHYSICS_STEP_SECONDS,wildlifeReady);

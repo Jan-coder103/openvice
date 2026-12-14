@@ -2076,6 +2076,7 @@ async function start(): Promise<void> {
           vehicleJobs?.fail('Vehicle disabled. Pick another job.');
       }
       vehicleJobs?.step(PHYSICS_STEP_SECONDS);
+      deliveries?.step(PHYSICS_STEP_SECONDS);
       // A cancellation and a queued E in the same step must not re-open the job.
       if (workshopAction) {
         const action = workshopAction;
@@ -2361,7 +2362,7 @@ async function start(): Promise<void> {
         : marinaReady ? 'E · Harbor Charters'
         : atDealer ? 'E · Browse cars'
         : offer ? 'E · Accept vehicle job'
-        : delivery ? delivery.kind === 'pickup' ? 'E · Pick up parcel' : 'E · Hand over parcel'
+        : delivery ? delivery.kind === 'pickup' ? 'E · Pick up delivery' : 'E · Hand over delivery'
         : fuelReady ? 'E · Refuel · Shift+E · Exit car'
         : workshopReady ?
           mounted ? 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
@@ -2394,7 +2395,7 @@ async function start(): Promise<void> {
         else if (marinaReady) label = 'Harbor Charters';
         else if (atDealer) label = 'Browse cars';
         else if (offer) label = 'Accept job';
-        else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up parcel' : 'Hand over parcel';
+        else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up delivery' : 'Hand over delivery';
         else if (fuelReady) label = 'Refuel';
         else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;

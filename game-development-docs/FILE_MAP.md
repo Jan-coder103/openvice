@@ -102,7 +102,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/island-interiors.ts | Indexes island interior doors |
 | src/world/procedural-interiors.ts | Generates deterministic indoor layouts |
 | src/world/room-boxes.ts | Builds shared interior geometry |
-| src/world/deliveries.ts | Authors island delivery stops |
+| src/world/deliveries.ts | Authors supermarket delivery routes |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
 | src/ui/delivery.ts | Presents optional delivery objectives |
 | src/ui/delivery.css | Styles mission and waypoints |
@@ -115,7 +115,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/retail.spec.mjs | Exercises live shop routines |
 | tests/browser/breakdown.spec.mjs | Exercises roadside event lifecycle |
 | tests/browser/neighborhood.spec.mjs | Exercises live neighborhood events |
-| tests/browser/delivery.spec.mjs | Plays through harbor delivery |
+| tests/browser/delivery.spec.mjs | Plays through supermarket delivery |
 | src/audio/index.ts | Owns streamed game audio |
 | src/audio/engine-model.ts | Models virtual gearbox rpm |
 | src/audio/engine-voice.ts | Synthesizes procedural engine voices |

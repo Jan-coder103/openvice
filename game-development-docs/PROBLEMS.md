@@ -1,5 +1,7 @@
 # Open problems
 
+F087 follow-up: delivery pay, par times and the six destinations are provisional tuning; owner acceptance on the Pixel 10a (HUD readability, bonus fairness by car and on foot, touch cancel) remains open. The active job intentionally does not survive a reload.
+
 F078 follow-up: night lighting needs owner visual acceptance on the Pixel 10a (lamp density, glow strength, brake-light tint, window share) and a night performance trace; real-light counts are capped per quality tier but unmeasured on device. F078 stays in progress until then.
 
 D-119 regression baseline: three older Chromium delivery routes fail to reach the drop-off on both main at `edf5719` and the playtest branch, before the workshop steps. The new targeted garage test is independent of those routes. The older failure remains open; this PR does not change delivery logic.

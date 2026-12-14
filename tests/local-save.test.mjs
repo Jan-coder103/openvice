@@ -51,13 +51,18 @@ test('F074 malformed or future saves are never overwritten without reset', () =>
   assert.equal(store.status(),'unavailable');
 });
 
-test('F074 hydrated balance keeps once-only parcel completion and accepts the next repeatable payout once', () => {
+test('F074/F087 hydrated balance keeps completed routes and repeatable payouts credit once each', () => {
   const wallet = createWallet(sample.balance);
   const a={name:'Market',x:0,z:0}, b={name:'Marina',x:10,z:0};
   const parcel = createDeliveries([{id:'harbor-parcel',title:'Parcel',reward:150,pickup:a,dropoff:b}],
     wallet.credit,sample.completedDeliveries);
-  assert.equal(parcel.interact(a),false);
+  // F087 jobs repeat after a reload; the restored completion only resumes
+  // the rotation, and each handover credits exactly once.
+  assert.equal(parcel.interact(a),true);
+  assert.equal(parcel.interact(b),true);
+  assert.equal(parcel.interact(b),false);
   assert.deepEqual(parcel.snapshot().completed,['harbor-parcel']);
+  assert.equal(wallet.snapshot().balance,150+150+75);
   const def={id:'van',title:'Van',siteId:'parked:6',offer:a,dropoff:b,reward:200};
   const jobs=createVehicleJobs([def],wallet.credit,sample.vehicleDeliveries);
   assert.equal(jobs.active(),null);
@@ -65,7 +70,7 @@ test('F074 hydrated balance keeps once-only parcel completion and accepts the ne
   jobs.boarded('parked:6',1);
   assert.equal(jobs.handover(1,b),true);
   assert.equal(jobs.handover(1,b),false);
-  assert.equal(wallet.snapshot().balance,350);
+  assert.equal(wallet.snapshot().balance,150+225+200);
   assert.equal(jobs.snapshot().completed,2);
 });
 

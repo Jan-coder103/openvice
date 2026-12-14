@@ -40,8 +40,7 @@ test('supermarket shopper crosses the portal both ways with one stable identity 
   assert.equal(shopper(first + .01, 'exterior'), undefined);
   assert.equal(shopper(last - .01, 'interior').id, shopper(last + .01, 'exterior').id);
   const clock = createRetailClock();
-  clock.advance(site.id, first + .1);
-  clock.advance(undefined, 20);
+  clock.advanceVisit(site, first + .1, 0);
   assert.equal(clock.seconds(site.id), first + .1);
 });
 

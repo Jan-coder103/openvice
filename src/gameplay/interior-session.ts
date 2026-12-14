@@ -20,7 +20,7 @@ import type { QualityMode } from '../quality/index.ts';
 export async function createInteriorSession(options: {
   host: HTMLElement;
   room: Interior;
-  retail?: { site: RetailSite; clock: ReturnType<typeof createRetailClock> };
+  retail?: { site: RetailSite; clock: ReturnType<typeof createRetailClock>; gap: number };
   assets: AssetRegistry;
   health: ReturnType<typeof createPlayerHealth> | null;
   wallet: ReturnType<typeof createWallet> | null;
@@ -103,7 +103,7 @@ export async function createInteriorSession(options: {
       const actions = touch?.movement(base) ?? base;
       player.step(actions);
       physics.step();
-      options.retail?.clock.advance(room.id, PHYSICS_STEP_SECONDS);
+      if (options.retail) options.retail.clock.advanceVisit(options.retail.site, PHYSICS_STEP_SECONDS, options.retail.gap);
       wallet?.step(PHYSICS_STEP_SECONDS);
       const after = player.getPose().position;
       const dx = after.x - before.x, dz = after.z - before.z;
@@ -125,7 +125,7 @@ export async function createInteriorSession(options: {
       }
       hasRendered = true;
       const retail = options.retail;
-      if (cast && retail) cast.update(sampleRetail(retail.site, retail.clock.seconds(room.id), 'interior'));
+      if (cast && retail) cast.update(sampleRetail(retail.site, retail.clock.seconds(room.id), 'interior', retail.clock.onBreak(room.id)));
       scene.renderFrame(pose, true, { motion, yaw, seconds: physics.getStepCount() * PHYSICS_STEP_SECONDS });
       if (debug.active()) debug.update(time, () => {
         const { backend, triangles, drawCalls } = scene.getSnapshot();

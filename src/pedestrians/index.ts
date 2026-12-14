@@ -1,3 +1,5 @@
+import { residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
+import type { LightPhase } from '../rendering/day-night.ts';
 import { samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
@@ -260,7 +262,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
   }
 
   return {
-    update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean){
+    update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean, phase?: LightPhase){
       for(const actor of actors.values()) if([actor.position,actor.previous].every(p=>
         distance(player,p)>87 && !inside(p,view,10))) release(actor);
       if (options.fixture) {
@@ -270,7 +272,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         }
         return;
       }
-      if([...actors.values()].filter(a=>a.path).length>=RESIDENT_CAP || seconds<nextSpawn) return;
+      if([...actors.values()].filter(a=>a.path).length>=(phase ? Math.min(RESIDENT_CAP,routineFor(phase).residents) : RESIDENT_CAP) || seconds<nextSpawn) return;
       nextSpawn=seconds+.32;
       const eligible:Site[]=[];
       for(let x=cell(player.x-65);x<=cell(player.x+65);x++) for(let z=cell(player.z-65);z<=cell(player.z+65);z++){
@@ -282,13 +284,14 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
           eligible.push(site);
         }
       }
-      eligible.sort((a,b)=>distance(a.p,player)-distance(b.p,player));
+      const rank = (site: Site) => distance(site.p,player) + (phase ? residentRoutineOffset(phase,site.p) : 0);
+      eligible.sort((a,b)=>rank(a)-rank(b));
       for(const {path,progress} of eligible){
         const forward=sampleResident(path,Math.min(path.length,progress+5),1);
         const back=sampleResident(path,Math.max(0,progress-5),-1);
-        const direction=distance(forward,player)<distance(back,player)?1:-1;
-        const phase=((serial+1)*3.71)%19;
-        if(spawn({...sampleResident(path,progress,direction),motion:'idle',seconds:phase},path,progress,direction)) break;
+        const direction=(phase && routineDirection(phase,forward,back)) ?? (distance(forward,player)<distance(back,player)?1:-1);
+        const gaitOffset=((serial+1)*3.71)%19;
+        if(spawn({...sampleResident(path,progress,direction),motion:'idle',seconds:gaitOffset},path,progress,direction)) break;
       }
     },
     step(dt:number,hazards:readonly (Point & {radius:number})[],ready:(point:Point)=>boolean, threats: ResidentThreats = {}){

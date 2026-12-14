@@ -764,7 +764,7 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile',
-  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false): IslandMesh {
+  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = []): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const finish: number[] = [];
@@ -850,12 +850,13 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   const parkedColliders: NonNullable<IslandMesh['parkedColliders']>[number][] = [];
   // Render the same fallback with optional independently owned physics.
   // Vehicle art is asynchronous, so reserve a visible shell until the GLB arrives.
-  if (physics) for (const site of parking) {
+  if (physics) for (const site of [...parking, ...parkingPads]) {
     const [a,b,c,d] = site.pad as readonly [Point,Point,Point,Point];
     for (const q of [a,c,b,a,d,c]) {
       positions.push(q.x,.025,q.z);
       rgb.push(...colors.road); finish.push(FINISH.asphalt);
     }
+    if (parkingPads.includes(site)) continue;
     const fallbackPositions: number[] = [], fallbackColors: number[] = [];
     const lower = site.pose.position[1], upper = lower + site.scale * site.definition.size[1];
     const triangle = (a: Point, ay: number, b: Point, by: number, c: Point, cy: number) => {

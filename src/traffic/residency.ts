@@ -1,3 +1,5 @@
+import { routineFor, trafficRoutineOffset } from '../gameplay/daily-routines.ts';
+import type { LightPhase } from '../rendering/day-night.ts';
 import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
 import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
@@ -92,7 +94,7 @@ export function createLocalTraffic(
   };
   const actors = new Map<string, Actor>();
   let warming: readonly TrafficCandidate[] = [], nextPlan = 0, nextSpawn = 0, serial = 0, removed = 0;
-  let previousCenter: Point | undefined;
+  let previousCenter: Point | undefined, previousPhase: LightPhase | undefined;
   let transferred = 0;
 
   let taxiActor: Actor | null = null;
@@ -204,7 +206,7 @@ export function createLocalTraffic(
       return {...candidate,visual:actor.visual};
     },
     update(player: Point, view: Bounds, alpha: number, time: number,
-      blockers: readonly Obstacle[], ready: (point: Point) => boolean) {
+      blockers: readonly Obstacle[], ready: (point: Point) => boolean, phase?: LightPhase) {
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
         if (!actor.taxi?.hasPassenger() && isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
@@ -215,13 +217,18 @@ export function createLocalTraffic(
         warming=initial;
         return;
       }
-      if (actors.size >= TRAFFIC_CAP) { warming = []; return; }
+      const preferred = phase ? Math.min(TRAFFIC_CAP,routineFor(phase).traffic) : TRAFFIC_CAP;
+      // Preserve a separate opportunity to admit a taxi without exceeding the hard cap.
+      const limit = taxiMode === 'normal' && !taxiActor ? Math.min(TRAFFIC_CAP, preferred + 1) : preferred;
+      if (actors.size >= limit) { warming = []; return; }
       // Never use a stale warm request after the view turns or the player moves.
       // Keep at most two neighborhoods warm; the collision budget stays bounded.
-      if (time >= nextPlan || !previousCenter || Math.hypot(previousCenter.x-player.x,previousCenter.z-player.z)>4) {
+      if (phase !== previousPhase || time >= nextPlan || !previousCenter || Math.hypot(previousCenter.x-player.x,previousCenter.z-player.z)>4) {
         nextPlan = time+.16;
+        previousPhase = phase;
         previousCenter = {...player};
-        warming = select(player,view,Math.min(2,TRAFFIC_CAP-actors.size),site=>clear(site,blockers));
+        warming = select(player,view,Math.min(2,limit-actors.size),site=>clear(site,blockers),
+          phase ? site=>trafficRoutineOffset(phase,site) : undefined);
       }
       if (time < nextSpawn) return;
       const site = warming.find(p=>ready(p) && clear(p,blockers) && Math.hypot(p.x-player.x,p.z-player.z)>=34 &&
@@ -230,6 +237,7 @@ export function createLocalTraffic(
       // A taxi takes an existing slot, rather than relying on the random mix
       // to happen to produce a minivan nearby or increasing the cap.
       const offeredTaxi = taxiMode === 'normal' && !taxiActor ? { ...site, variant: 0 } : null;
+      if (actors.size >= preferred && (!offeredTaxi || !clear(offeredTaxi,blockers))) return;
       const planned = offeredTaxi && clear(offeredTaxi,blockers) ? offeredTaxi : withTurn(site);
       spawn(clear(planned,blockers)?planned:site);
       warming = warming.filter(p=>p!==site);

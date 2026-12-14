@@ -155,6 +155,12 @@ The exterior session owns the roadside scheduler, which handles a single pending
 
 D-116 reuses the same offscreen scheduler for the supermarket orange spill and pier catch, starts their visible timelines on first approach, and contributes at most one existing tile hint. Orange help uses the normal on-foot context action and has no economy or storage side effects. The café patio is streamed by its owning tile; only nearby guests hold renderer handles. Active precipitation drives their shelter/return paths. A running neighborhood encounter, roadside breakdown or shelter response excludes the others until the current slot releases.
 
+## F079 population routines (R014,R045,R051,R067)
+
+The effective exterior lighting phase selects pedestrian and traffic admission targets and distance preferences, not eviction rules. Hard caps remain six for each system, the driver reserve is unchanged, and an occupied taxi keeps its original protection. Dawn and dusk prefer homeside paths and bias direction when a path connects toward the boulevard. Each active retail visit finishes on its existing route before a phase-sensitive gap; staff stay put and the room inherits the paused exterior phase.
+
+Night adds up to three ambient parked vehicles in validated secondary-road bays. Only hidden, unoccupied sites on ready tiles admit a car, with one low-priority warming hint; visible cars do not disappear at dawn. The original parking, garage and save IDs are unchanged. Overnight cars are solid scenery, not owned or enterable vehicles.
+
 ## F077 local retail routines (R045,R048,R066)
 
 Retail routes consist of authored walk segments and short service, browsing or seating holds. The active playthrough keeps only elapsed seconds per destination, not engine pointers. While outside, up to two nearest retail frontages are selected with a distance buffer and existing tile readiness; inside, only the entered room advances. The same shopper identity crosses at the paired exterior/interior thresholds. Inactive locations freeze until revisited. Each active location has a maximum of a clerk/vendor and one customer. These presentation-only figures do not block entrances; regular residents and their physics are unchanged.

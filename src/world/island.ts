@@ -1,3 +1,4 @@
+import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
@@ -167,6 +168,13 @@ for (const [x, z, length] of [[298,-244,4.2],[299,-228,3.8],[307,-246,5.3],
   [319,-242,4.2],[322,-232,4.2],[297,-236,3.3],[320,-225,3.1]] as const) {
   rect(x, x + length, z, z + .16, 'harborRipple', -.078);
 }
+const charter = CHARTER_PIER;
+rect(charter.west, charter.east, charter.north, charter.south, 'timber', .058, true);
+rect(charter.fingerWest, charter.east, charter.tip, charter.north, 'timber', .058, true);
+for (let z = charter.tip + .36; z < charter.north - .02; z += .44)
+  rect(charter.fingerWest, charter.east, z, z + .025, 'timberSeam', .064);
+for (let z = charter.north + .36; z < charter.south - .02; z += .44)
+  rect(charter.west, charter.east, z, z + .025, 'timberSeam', .064);
 const dockEdges: readonly Barrier[] = [
   [p(dockWest,bay(dockWest)),p(dockWest,shoulder)],
   [p(dockWest,shoulder),p(headWest,shoulder)],
@@ -174,7 +182,13 @@ const dockEdges: readonly Barrier[] = [
   [p(headWest,tip),p(headEast,tip)],
   [p(headEast,tip),p(headEast,shoulder)],
   [p(headEast,shoulder),p(dockEast,shoulder)],
-  [p(dockEast,shoulder),p(dockEast,bay(dockEast))],
+  [p(dockEast,shoulder),p(dockEast,charter.north)],
+  [p(dockEast,charter.south),p(dockEast,bay(dockEast))],
+  [p(charter.west,charter.south),p(charter.east,charter.south)],
+  [p(charter.east,charter.south),p(charter.east,charter.tip)],
+  [p(charter.east,charter.tip),p(charter.fingerWest,charter.tip)],
+  [p(charter.fingerWest,charter.tip),p(charter.fingerWest,charter.north)],
+  [p(charter.fingerWest,charter.north),p(charter.west,charter.north)],
 ];
 barriers.push(...dockEdges);
 export const DOCK_SPAWN = { x: DOCK.center, y: ISLAND_SPAWN.y, z: bay(DOCK.center) + 1.6 };
@@ -692,7 +706,8 @@ for (const [a,b] of dockEdges) {
     dockBox(px-.13,px+.13,pz-.13,pz+.13,-.24,.91);
   }
 }
-const dockBounds: Bounds = { min: p(headWest-.2,tip-.2), max: p(headEast+.2,Math.max(bay(dockWest),bay(dockEast))+.2) };
+const dockBounds: Bounds = { min: p(headWest-.2,charter.tip-.2),
+  max: p(charter.east+.2,Math.max(bay(dockWest),bay(dockEast))+.2) };
 
 const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   const { center, side, kind, style, width, depth } = building;

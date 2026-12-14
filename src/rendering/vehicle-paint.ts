@@ -5,10 +5,11 @@ const bodyColors: Readonly<Record<string, readonly [number, number, number]>> = 
   'family-minivan-924de0': [.5711, .3916, .2016],
   'suburban-pickup-truck-d15ea2': [.0467, .147, .2874],
   'boxy-delivery-van-a3ceae': [1, 1, 1],
+  'small-fishing-boat-4ac0e3': [.38133, .47353, .67244],
 };
 
 /** Source GLBs assign a distinct vertex color to painted body panels. Copy
- * only the repainted car's geometry so glass, tyres and other cars stay intact. */
+ * only the repainted vehicle's geometry so glass, tyres and other cars stay intact. */
 export function paintVehicleGeometry(source: BufferGeometry, model: string, value: string): BufferGeometry | undefined {
   const match = bodyColors[model];
   if (!match || !source.getAttribute('color')) return;

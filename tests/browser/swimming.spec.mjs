@@ -65,6 +65,12 @@ for(const missingArt of [false,true])test(`F042 real beach swimming and safe sho
 test('F042 moving boat refusal, slow open-water exit, swimming and reboarding preserve the same boat',async({page})=>{
   test.setTimeout(120_000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const {read,advance,status}=await setup(page,'boat');
+  // Scene startup can precede the collision-ready fixed step by several frames.
+  await expect.poll(async()=>{
+    await advance(1);
+    const state=await read();
+    return !state.streaming.waitingForCollision && state.boating?.dockable === true;
+  }).toBe(true);
   await advance(1,'KeyE');expect((await read()).interaction.mounted).toBe('boat:marina');
   await advance(20,'KeyW');await advance(1,'KeyE');
   let state=await read();expect(state.interaction.mounted).toBe('boat:marina');expect(state.interaction.noSafeExit).toBe(true);

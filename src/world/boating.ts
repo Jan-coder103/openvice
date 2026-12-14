@@ -1,3 +1,4 @@
+import { CHARTER_PIER } from './charter-pier.ts';
 import { DOCK, ISLAND_BOUNDS } from './island.ts';
 import type { VehicleDefinition } from '../vehicles/index.ts';
 import type { SceneryPlacement } from './scenery.ts';
@@ -18,11 +19,26 @@ export const BOAT_PLACEMENT: SceneryPlacement = {
   },
 };
 
+export const CHARTER_BOAT_ID = 'boat:charter';
+const { berth, boarding } = CHARTER_PIER;
+const charterPlacement: SceneryPlacement = {
+  ...BOAT_PLACEMENT, id: CHARTER_BOAT_ID, position: [berth.x, berth.y, berth.z],
+  bounds: { min: { x: berth.x - BOAT_HALF.x, z: berth.z - BOAT_HALF.z },
+    max: { x: berth.x + BOAT_HALF.x, z: berth.z + BOAT_HALF.z } },
+};
+export type BoatSite = Readonly<{
+  id: string; berth: { readonly x: number; readonly y: number; readonly z: number };
+  boarding: { readonly x: number; readonly z: number }; placement: SceneryPlacement; color?: string;
+}>;
+export const PUBLIC_BOAT: BoatSite = { id: BOAT_ID, berth: BOAT_BERTH, boarding: BOAT_BOARDING, placement: BOAT_PLACEMENT };
+export const CHARTER_BOAT: BoatSite = { id: CHARTER_BOAT_ID, berth, boarding, placement: charterPlacement, color: '#298a89' };
+
 /** Transfer over the retained safety rail only at this supported boarding spot.
  * Require the boat alongside, parallel and almost stopped for a supported dock exit. */
 export function canDockBoat(pose: { readonly x: number; readonly z: number }, yaw: number,
-  velocity: { readonly vx: number; readonly vz: number; readonly yawRate: number }): boolean {
-  return Math.hypot(pose.x - BOAT_BERTH.x, pose.z - BOAT_BERTH.z) <= 1.1
+  velocity: { readonly vx: number; readonly vz: number; readonly yawRate: number },
+  berth: BoatSite['berth'] = BOAT_BERTH): boolean {
+  return Math.hypot(pose.x - berth.x, pose.z - berth.z) <= 1.1
     && Math.abs(Math.sin(yaw)) < .18 && Math.hypot(velocity.vx, velocity.vz) <= .45
     && Math.abs(velocity.yawRate) <= .15;
 }

@@ -155,6 +155,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/ambient.ts | Selects nearby ambient detail |
 | src/world/boating.ts | Defines boat berth boundaries |
 | src/world/charter-pier.ts | Places charter pier fixtures |
+| src/world/lighthouse.ts | Authors coastal lighthouse landmark |
+| src/rendering/lighthouse-beam.ts | Draws rotating night beacon |
 | src/gameplay/marina-charter.ts | Owns private charter transactions |
 | src/ui/marina-charter.ts | Presents marina checkout choices |
 | src/ui/marina-charter.css | Styles marina charter controls |
@@ -286,6 +288,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/marina-charter.test.mjs | Verifies charter transaction invariants |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
+| tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
+| tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/motorcycle.test.mjs | Verifies motorcycle handling ownership |

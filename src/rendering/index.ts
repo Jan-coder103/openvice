@@ -147,6 +147,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly rainStreaks: number;
   readonly workshopRoofVisible?: boolean;
+  readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
@@ -163,6 +164,7 @@ interface SurfaceVisual {
 }
 
 interface IslandSurface extends SurfaceVisual {
+  readonly lighthouse?: true;
   readonly fuelCanopy?: SurfaceVisual;
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
@@ -723,7 +725,7 @@ export async function createMainScene(
         sun.position.set(sample.direction.x, sample.direction.y, sample.direction.z).multiplyScalar(35);
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
-      nightLights?.update(cameraPlacement.target);
+      nightLights?.update(cameraPlacement.target,gait.seconds);
       const view = overviewMesh ? overviewCamera : camera;
       if (trace) {
         const submissionStart = performance.now();
@@ -984,6 +986,7 @@ export async function createMainScene(
           terrainGroup.add(canopy);
         }
         const staticTile = scenery?.addTile(placements, pieces);
+        if (data.lighthouse) nightLights?.setLighthouseResident(true);
         if (collisionLayer && collider) {
           const line = meshOutline(collider, collisionLayer.material);
           collisionLayer.tiles.set(mesh, line);
@@ -1003,6 +1006,7 @@ export async function createMainScene(
           shadows?.invalidate();
           plants?.dispose();
           staticTile?.dispose();
+          if (data.lighthouse) nightLights?.setLighthouseResident(false);
           if (canopy && fuelCanopyMeshes.delete(canopy)) {
             canopy.removeFromParent();
             canopy.geometry.dispose();
@@ -1051,6 +1055,7 @@ export async function createMainScene(
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
         ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
+        ...(nightLights?.lighthouseSnapshot() ? { lighthouseBeam:nightLights.lighthouseSnapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),

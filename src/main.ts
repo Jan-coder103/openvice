@@ -1,3 +1,4 @@
+import { LIGHTHOUSE } from './world/lighthouse.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
 import { FUEL_BAY, FUEL_BAY_MARKS, isAtFuelBay } from './world/fuel-station.ts';
@@ -209,6 +210,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...BOAT_BOARDING, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'dock') {
     playerSpawn = DOCK_SPAWN;
+  } else if (inspectionStart === 'lighthouse') {
+    playerSpawn = { ...LIGHTHOUSE.entry, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'quay') {
     const x = HARBOR.innerEast;
     playerSpawn = { x, y: ISLAND_SPAWN.y, z: sampleIsland(x).bay + 2.4 };
@@ -311,6 +314,7 @@ async function start(): Promise<void> {
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
   const landmarks = [
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
+    { ...LIGHTHOUSE.center, label: 'L' as const },
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(dealerEnabled ? [{ ...DEALERSHIP.anchor, label: 'D' as const }] : []),

@@ -3,6 +3,7 @@ import {
   PlaneGeometry, PointLight, RGBAFormat, SpotLight,
 } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
+import { createLighthouseBeam } from './lighthouse-beam.ts';
 import type { QualityTier } from '../quality/index.ts';
 
 /** F078: night vehicle/street lighting. Terrain and buildings use unlit
@@ -112,6 +113,7 @@ export function createNightLights(parent: Object3D) {
     blending: AdditiveBlending, depthWrite: false,
   });
   const lampHeadMaterial = new MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0 });
+  let lighthouse: ReturnType<typeof createLighthouseBeam> | undefined;
   let night = 0;
   let tier: QualityTier = 'high';
   let disposed = false;
@@ -135,6 +137,11 @@ export function createNightLights(parent: Object3D) {
   };
 
   return {
+    setLighthouseResident(resident: boolean): void {
+      if (resident && !disposed) lighthouse ??= createLighthouseBeam(root);
+      else { lighthouse?.dispose(); lighthouse=undefined; }
+    },
+    lighthouseSnapshot:()=>lighthouse?.snapshot(),
     setNightFactor(value: number): void {
       night = Math.max(0, Math.min(1, value));
       refreshShared();
@@ -244,7 +251,8 @@ export function createNightLights(parent: Object3D) {
       lamp.group.removeFromParent();
     },
     /** Assign the capped real-light pool to the nearest lit vehicles/lamps. */
-    update(focus: { readonly x: number; readonly z: number }): void {
+    update(focus: { readonly x: number; readonly z: number },seconds=0): void {
+      lighthouse?.update(seconds,night,tier,focus);
       const budget = lightBudget(tier);
       const active = night > .01 && !disposed;
       const lit = active ? [...vehicles.values()].filter(entry => entry.on)
@@ -299,6 +307,7 @@ export function createNightLights(parent: Object3D) {
     }),
     dispose(): void {
       disposed = true;
+      this.setLighthouseResident(false);
       for (const id of [...vehicles.keys()]) this.unregisterVehicle(id);
       root.removeFromParent();
       texture.dispose();

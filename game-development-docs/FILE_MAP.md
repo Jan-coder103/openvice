@@ -96,6 +96,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/retail-fixtures.ts | Defines roadside service fixtures |
 | src/world/breakdown-sites.ts | Authors clear roadside sites |
 | src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
+| src/world/fishing-spots.ts | Authors shoreline fishing spots |
+| src/gameplay/fishing.ts | Runs timed fishing attempts |
+| src/rendering/line-fishing.ts | Draws active fishing gear |
+| tests/fishing.test.mjs | Checks fishing and saves |
+| tests/browser/fishing.spec.mjs | Exercises original island fishing |
 | src/rendering/neighborhood-art.ts | Renders oranges and catches |
 | src/gameplay/deliveries.ts | Advances optional delivery objectives |
 | src/world/interiors.ts | Defines namespaced room portals |

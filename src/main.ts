@@ -1,3 +1,5 @@
+import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
+import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -267,6 +269,8 @@ async function start(): Promise<void> {
   }
   const marinaInspection = inspectionStart === 'marina-charter';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
+  const fishingInspection = inspectionStart === 'fishing';
+  if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -278,7 +282,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || marinaInspection || inspectionStart === 'dealer');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -316,7 +320,9 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
+  const fishingEnabled = includeScenery && profileMode !== 'benchmark' && (query.get('inspect') !== '1' || fishingInspection);
   const landmarks = [
+    ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
     { ...LIGHTHOUSE.center, label: 'L' as const },
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
@@ -366,7 +372,7 @@ async function start(): Promise<void> {
     const garage = wallet && workshopEnabled ? createGarage(wallet.spend) : null;
     if (saved?.garage) garage?.store(saved.garage.source, saved.garage);
     return {
-      wallet, garage, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
+      wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
       place: validPlace(saved?.place) ? saved!.place : null as SavedPlace | null,
       paints: new Map<string, Paint>(),
       health: !overview && profileMode !== 'benchmark' ? createPlayerHealth() : null,
@@ -387,6 +393,7 @@ async function start(): Promise<void> {
       completedDeliveries: progress.deliveries?.snapshot().completed ?? [],
       vehicleDeliveries: progress.vehicleJobs?.snapshot().completed ?? 0,
       garage: progress.garage?.persistentSlot() ?? null,
+      ...(progress.fishCaught ? {fishCaught:progress.fishCaught} : {}),
       ...(progress.marinaCharter ? { marinaCharter:progress.marinaCharter } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
@@ -1213,7 +1220,14 @@ async function start(): Promise<void> {
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot),touchLayout ? () => combatInput?.closeWheel() : undefined) : null;
-    const canUseCombat = () => !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const playerFishing = fishingEnabled ? createFishing(()=>{
+      progress.fishCaught=Math.min(MAX_CATCHES,progress.fishCaught+1);
+      progress.markSave();
+      capturePlace();
+      savePlaythrough(progress);
+    }) : null;
+    let playerFishingArt:ReturnType<typeof scene.addLineFishing> | undefined;
+    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs);
@@ -1849,6 +1863,9 @@ async function start(): Promise<void> {
         horizontal: axes.horizontal * Math.cos(walkingHeading) - axes.forward * Math.sin(walkingHeading),
         forward: axes.horizontal * Math.sin(walkingHeading) + axes.forward * Math.cos(walkingHeading),
       } : axes;
+      if (playerFishing?.state())
+        playerFishing.step(PHYSICS_STEP_SECONDS,getPlayerPose().position,
+          canBoardOnFoot() && !minimap?.isOpen() && !combatInput?.wheelOpen() && Math.hypot(axes.horizontal,axes.forward)<.15);
       const aiming = combatInput?.aim() ?? false;
       // A +yaw rotates local +Z toward the driver's left.
       const steer = -axes.horizontal;
@@ -2106,6 +2123,8 @@ async function start(): Promise<void> {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
         if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
+        else if (playerFishing && canBoardOnFoot() && !transfer.active(animationTime()) &&
+          playerFishing.interact(fishingSpotAt(point),point,point.y)) { combatInput?.clear(); }
         else if (marinaView && atMarina(point)) { refreshMarina(); marinaView.open(); }
         else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
@@ -2322,6 +2341,7 @@ async function start(): Promise<void> {
         interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
+        ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)) } } : {}),
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
@@ -2357,7 +2377,11 @@ async function start(): Promise<void> {
       const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
       const orangeAction = canBoardOnFoot() ? orangeSpill?.action(pose.position) : undefined;
       const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
-      const message = orangeAction ? 'E · ' + orangeMessage[orangeAction] : orangeThanks ? orangeMessage.thanks
+      const cast = playerFishing?.state();
+      const canCast = playerFishing && canBoardOnFoot() && fishingSpotAt(pose.position);
+      const fishingHint = cast ? (cast.stage==='bite' ? 'E · Reel in!' : cast.stage==='caught'
+        ? `Fish caught! · Total: ${progress.fishCaught}` : fishingPrompts[cast.stage]) : canCast ? 'E · Cast line' : '';
+      const message = fishingHint || (orangeAction ? 'E · ' + orangeMessage[orangeAction] : orangeThanks ? orangeMessage.thanks
         : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : marinaReady ? 'E · Harbor Charters'
         : atDealer ? 'E · Browse cars'
@@ -2385,12 +2409,15 @@ async function start(): Promise<void> {
         : takeover ? takeoverDenied ? 'No safe room for driver exit' : 'E · Take over vehicle'
         : taxiAction === 'waiting' ? 'Taxi is stopping · Approach to board'
         : taxiAction === 'hail' ? 'E · Hail taxi' + (takeoverTaxi ? ' · Shift+E · Take over' : '')
-        : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : '');
+        : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : ''));
       let hint = message;
       if (touch) {
         const advanced = seated() && !mounted && !aboard;
         let label = 'Interact';
-        if (orangeAction) label = orangeMessage[orangeAction];
+        if (cast?.stage==='bite') label='Reel in';
+        else if (cast?.stage==='waiting' || cast?.stage==='cast') label='Reel early';
+        else if (canCast && !cast) label='Cast line';
+        else if (orangeAction) label = orangeMessage[orangeAction];
         else if (readyHandover) label = 'Deliver vehicle';
         else if (marinaReady) label = 'Harbor Charters';
         else if (atDealer) label = 'Browse cars';
@@ -2409,7 +2436,8 @@ async function start(): Promise<void> {
         else if (takeover) label = 'Take over vehicle';
         touch.update(advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
         touch.showLoadout(!!combatInput && canUseCombat());
-        if (orangeThanks) hint = orangeMessage.thanks;
+        if (cast) hint=cast.stage==='bite' ? 'Bite! Tap Reel in' : fishingHint;
+        else if (orangeThanks) hint = orangeMessage.thanks;
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
           : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
         else if (advanced) hint = 'This mode needs a keyboard for now';
@@ -2509,8 +2537,15 @@ async function start(): Promise<void> {
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
       if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds);
+      const lineFishing=playerFishing?.state();
+      if(lineFishing) {
+        playerFishingArt??=scene.addLineFishing();
+        playerFishingArt.update(lineFishing);
+      } else if(playerFishingArt) { playerFishingArt.dispose();playerFishingArt=undefined; }
       scene.renderFrame(pose, !seated(), {
-        motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
+        ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
+        motion: playerMotion, yaw: lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
+          lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
@@ -2689,6 +2724,7 @@ async function start(): Promise<void> {
         workshopView?.dispose();
         fuelView?.dispose();
         dealerView?.dispose();
+        playerFishingArt?.dispose();
         marinaView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();

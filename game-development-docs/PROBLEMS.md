@@ -1,5 +1,7 @@
 # Open problems
 
+F088 follow-up: two authored fishing spots, one catch count and no sellable inventory. Bite timing and touch feel remain for owner playtest.
+
 F087 follow-up: delivery pay, par times and the six destinations are provisional tuning; owner acceptance on the Pixel 10a (HUD readability, bonus fairness by car and on foot, touch cancel) remains open. The active job intentionally does not survive a reload.
 
 F078 follow-up: night lighting needs owner visual acceptance on the Pixel 10a (lamp density, glow strength, brake-light tint, window share) and a night performance trace; real-light counts are capped per quality tier but unmeasured on device. F078 stays in progress until then.

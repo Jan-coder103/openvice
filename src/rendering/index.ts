@@ -1,3 +1,4 @@
+import { createLineFishing } from './line-fishing.ts';
 import { CLOSE_CAMERA_ZOOM } from './camera.ts';
 import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
@@ -118,6 +119,7 @@ const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, 
   texelWidth: 0, texelHeight: 0, window: null });
 
 interface PlayerGait {
+  fishingLift?:number;
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
   readonly riding?: { readonly lean: number };
@@ -196,6 +198,7 @@ export interface MainScene {
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
+  addLineFishing(): ReturnType<typeof createLineFishing>;
   addAnglerArt(): ReturnType<typeof createAnglerArt>;
   addOrangeArt(): ReturnType<typeof createOrangeArt>;
   addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
@@ -835,6 +838,7 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
+      addLineFishing: () => createLineFishing(terrainGroup),
       addAnglerArt: () => createAnglerArt(terrainGroup),
       addOrangeArt: () => createOrangeArt(terrainGroup),
       addResident(id, uniform) {

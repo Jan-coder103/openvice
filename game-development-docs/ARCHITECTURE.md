@@ -436,9 +436,17 @@ The contract owns one selected site and then the plain ID of the actual accepted
 
 The F058 delivery state machine now rotates six authored supermarket routes instead of ending after one parcel. Plain gameplay state owns the offer index, elapsed job time on the fixed clock, a per-completion serial for unique wallet credits, and the set of routes completed at least once; par time and speed bonus are pure functions of the route. The HUD projects destination, base pay, bonus and countdown from the same objective that drives the world marker and both maps, so no new render or physics object exists. The composition root still gates pickup/handover to on-foot interaction and steps the timer; vehicle jobs and the active delivery stay mutually exclusive as before. Save compatibility is unchanged: balance and completed-route IDs persist, the active job does not.
 
+## F088 Player fishing (R004,R018,R069)
+
+The original island has two dry walking spots with validated positions in adjacent water. Cast, waiting, bite, caught and missed states advance on outdoor fixed steps. Input at a bite records one catch in the optional V1 save field; walking away or leaving the on-foot context cancels the action. The renderer owns one temporary rod, bobber, line and fish visual tied to the active player cast. Touch reuses the context button. F070 keeps its own NPC art and simulation.
+
 ## F073 tropical showers (R063,R053)
 
 The playthrough stores elapsed simulated outdoor time. A pure sampler produces separate precipitation and asphalt wetness; both pause while an interior context is active. The renderer reuses one bounded camera-local line buffer and an asphalt finish uniform, with no terrain rebuild, physics material changes or reflection pass. The player road-vehicle solver samples wetness only for its asphalt factors. The existing outdoor audio session admits one rain loop only after input unlock and precipitation, updates its gain, and releases it as rain ends or the scene closes. Profile benchmark remains dry and does not construct the rain layer. Explicit inspection presets produce repeatable reference shots.
+
+## F089 Fog and thunder (R043,R063,R070)
+
+The F073 outdoor clock schedules eased fog episodes and a single lightning pulse in a subset of showers. A delayed rising edge starts a capped procedural thunder voice on the existing mixer. Paused and indoor play do not advance the schedule. The fog and flash share stable shader uniforms on the outdoor scene, including the custom terrain output, without a new render pass. The fog leaves 12 m around the player clear and respects graphics tier; reduced motion suppresses the flash without changing rain, fog or audio timing.
 
 ## F082 Fuel and station service (R007,R045,R068)
 

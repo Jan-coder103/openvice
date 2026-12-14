@@ -1,3 +1,4 @@
+import type { Node } from 'three/webgpu';
 import {
   BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial,
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
@@ -82,7 +83,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -123,7 +124,9 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const graded = grade ? color.mul(grade) : color;
   const glow = vec3(1.15, .74, .36);
-  terrainMaterial.outputNode = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
+  const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
+  if (shadeOutput) terrainMaterial.fog = false;
+  terrainMaterial.outputNode = shadeOutput ? shadeOutput(surfaceOutput) : surfaceOutput;
 
   return {
     terrainMaterial,

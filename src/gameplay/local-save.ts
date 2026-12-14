@@ -1,3 +1,4 @@
+import { isCatchCount } from './fishing.ts';
 import { isMarinaCharter, type MarinaCharter } from './marina-charter.ts';
 import { isFuelFraction } from './fuel.ts';
 import { isDealerSource } from './dealership.ts';
@@ -15,6 +16,7 @@ export type SavedProgress = Readonly<{
   completedDeliveries: readonly string[];
   vehicleDeliveries: number;
   garage: GarageCar | null;
+  fishCaught?:number;
   marinaCharter?: MarinaCharter;
 }>;
 export type SavedAudio = Readonly<{ volume: number; muted: boolean }>;
@@ -54,7 +56,9 @@ export function decodeProgress(raw: string): SavedProgress {
   }
   const charter = value.marinaCharter;
   if (charter !== undefined && !isMarinaCharter(charter)) throw Error('Invalid marina charter.');
-  return {version:SAVE_VERSION, place, balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
+  const fishCaught=value.fishCaught;
+  if(fishCaught!==undefined && !isCatchCount(fishCaught)) throw Error('Invalid catch count.');
+  return {version:SAVE_VERSION, place, ...(fishCaught===undefined?{}:{fishCaught}), balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
     vehicleDeliveries:value.vehicleDeliveries, garage, ...(charter === undefined ? {} : { marinaCharter:charter })};
 }
 

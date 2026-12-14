@@ -3,6 +3,7 @@ import {
   createEngineState, engineProfileFor, resetEngineState, stepEngine, trafficEngineRpm,
 } from './engine-model.ts';
 import type { EngineInput, EngineState } from './engine-model.ts';
+import { createThunderVoice } from './thunder.ts';
 import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
@@ -90,6 +91,7 @@ export interface AudioSnapshot {
   readonly craft: CraftKind | null;
   /** Splash/swim/land/hurt feedback sounds played since session creation. */
   readonly playerFeedback: number;
+  readonly thunder: number;
   readonly unlocked: boolean;
   readonly muted: boolean;
   readonly volume: number;
@@ -99,6 +101,7 @@ export interface AudioSession {
   /** Begin playback after a trusted keyboard or pointer gesture. */
   unlock(): void;
   play(clip: AudioClip, gain?: number): void;
+  playThunder(strength: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
@@ -196,6 +199,8 @@ export function createAudioSession(options: {
   let craftAccumulator = 0;
   const playerFeedbackTracker = createPlayerFeedbackTracker();
   let playerFeedbackCount = 0;
+  let thunderCount = 0;
+  let thunderVoice: ReturnType<typeof createThunderVoice> = null;
   let lastHurtAt = -Infinity;
 
   function applyEngineMaster(): void {
@@ -408,6 +413,13 @@ export function createAudioSession(options: {
       if (oneShots.size >= MAX_ONE_SHOTS) return;
       start(clip, false, gain);
     },
+    playThunder(strength) {
+      if (!Number.isFinite(strength) || strength <= 0 || !unlocked || muted || paused || thunderVoice) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      void engineContext.resume?.().catch(() => undefined);
+      thunderVoice = createThunderVoice(engineContext, engineMaster, strength, engineNoise, () => { thunderVoice = null; });
+      if (thunderVoice) thunderCount++;
+    },
     setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
@@ -593,6 +605,7 @@ export function createAudioSession(options: {
       tireSqueal: tireLevels.squeal,
       craft: craftInput?.kind ?? null,
       playerFeedback: playerFeedbackCount,
+      thunder: thunderCount,
       unlocked, muted, volume }),
     dispose() {
       if (disposed) return;
@@ -627,6 +640,7 @@ export function createAudioSession(options: {
       craftVoice = null;
       craftInput = null;
       playerFeedbackTracker.reset();
+      thunderVoice?.stop();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

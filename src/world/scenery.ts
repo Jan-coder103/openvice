@@ -1,3 +1,4 @@
+import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
@@ -6,13 +7,13 @@ import type { BuildingPlot } from './district.ts';
 
 const models = {
   ranch: 'single-storey-ranch-house-3880ea', shop: 'one-storey-shop-row-83c958',
-  canopy: 'pump-island-canopy-c3aa62', pump: 'globe-gas-pump-b8e80d',
+  pump: 'globe-gas-pump-b8e80d',
   boardwalk: 'boardwalk-deck-run-c1f678', pier: 'pier-head-platform-63662b',
   chair: 'striped-deck-chair-70b506', tide: 'tide-post-11a866',
   crate: 'fish-crate-3c3f7b', bench: 'wooden-bench-661da4', sign: 'street-sign-post-c621b4',
 } as const;
 export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e';
-type Trim = 'roof' | 'deck';
+type Trim = 'deck';
 export interface SceneryPlacement {
   readonly id: string;
   readonly model: SceneryModel;
@@ -45,17 +46,12 @@ function building(plot: BuildingPlot): SceneryPlacement[] {
   if (kind === 'shop') return [{ id, model: models.shop, yaw,
     position: [x, 0, z + side * depth * .07], scale: [.92 * width / 12, .88, .78 * depth / 8],
     bounds: plot.bounds, replaces: true }];
-  if (kind === 'fuel-station') return [
-    { id: 'fuel-station:roof', model: models.canopy, yaw, trim: 'roof',
-      position: [x, 3.55 - 4.36 * .53, z - side * depth * .213],
-      scale: [.95 * width / 12, .53, .49 * depth / 8], bounds: plot.bounds, replaces: true },
-    ...[-1, 1].map((s, i): SceneryPlacement => {
-      const px = x + s * width * .31, pz = z - side * depth * .3235;
-      return { id: `fuel-station:pump-${i}`, model: models.pump, yaw,
-        position: [px + side * .06, .23, pz], scale: [1.73, .67, 1.22],
-        bounds: around(px, pz, 1.15), replaces: true };
-    }),
-  ];
+  if (kind === 'fuel-station') return [-1, 1].map((s, i) => {
+    const px = x + side * s * width * FUEL_PUMP_OFFSET.x, pz = z + side * depth * FUEL_PUMP_OFFSET.z;
+    return { id: `fuel-station:pump-${i}`, model: models.pump, yaw,
+      position: [px, .23, pz], scale: [1.46, .67, 1.22],
+      bounds: around(px, pz, 1.15), replaces: true };
+  });
   return [];
 }
 

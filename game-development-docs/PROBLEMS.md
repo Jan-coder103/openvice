@@ -20,6 +20,10 @@ F064 follow-up: the phone layout, touch delivery and pause were checked in Chrom
 
 Playtest follow-up: taxi destinations currently use the reachable paved lanes and fitted cross-street turns of the local traffic graph. Arbitrary multi-junction taxi navigation is not implemented. Route, landing and drivability acceptance on the owner’s hardware still require a playtest.
 
+F082 follow-up: Fuel consumption, reserve speed and prices are provisional free-roam tuning. Native GPU and owner hardware play feel have not been measured.
+
+F083 follow-up: The dealer uses one garage slot and no resale, trade-in, financing or second vehicle slot. Owner-device validation remains separate from the Chromium checks.
+
 F074 follow-up: saves are origin- and browser-profile-local, with no cross-device or cross-tab synchronization. Firefox/native WebGPU were not tested for this change. Future unlock systems will need explicit schema support; existing completion IDs and the garage record are already durable.
 
 F073 follow-up: rain audio playback and dry/wet comparisons are verified on Chromium with software WebGL 2. Relative mix level and active-rain frame times on owner hardware remain unmeasured; P-013 still tracks the listening review.

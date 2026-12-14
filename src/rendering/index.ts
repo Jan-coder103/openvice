@@ -27,7 +27,8 @@ import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual } from './props.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
-import type { RoomBox } from '../world/interiors.ts';
+import type { FixtureBox, RoomBox } from '../world/interiors.ts';
+import { isUnderFuelCanopy } from '../world/fuel-station.ts';
 import { WORKSHOP, type WorkshopBox } from '../world/workshop.ts';
 import { createVehicleDamageLayer } from './vehicle-damage.ts';
 import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damage';
@@ -146,6 +147,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly rainStreaks: number;
   readonly workshopRoofVisible?: boolean;
+  readonly fuelCanopyTranslucent?: boolean;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -161,6 +163,7 @@ interface SurfaceVisual {
 }
 
 interface IslandSurface extends SurfaceVisual {
+  readonly fuelCanopy?: SurfaceVisual;
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
   readonly vehicleBarrier?: StaticTriangleMesh;
@@ -188,7 +191,7 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
-  addFixtureBoxes(boxes: readonly RoomBox[]): { dispose(): void };
+  addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
   addAnglerArt(): ReturnType<typeof createAnglerArt>;
   addOrangeArt(): ReturnType<typeof createOrangeArt>;
   addResident(id: string, uniform?: 'police' | 'retail'): ResidentVisual;
@@ -324,6 +327,13 @@ export async function createMainScene(
   const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
+  const fuelCanopyMeshes = new Map<Mesh, Mesh['material']>();
+  const translucentCanopy = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .20, depthWrite: false });
+  let fuelCanopyTranslucent = false;
+  const updateFuelCanopy = (mesh: Mesh, opaque: Mesh['material']) => {
+    mesh.material = fuelCanopyTranslucent ? translucentCanopy : opaque;
+    mesh.castShadow = !fuelCanopyTranslucent;
+  };
   // The cycle supplies active terrain light; the reference removes only its baked direct sun.
   // The shadow pass borrows a caster's colorNode alpha, so the grade lives in the output hook.
   const grade = terrainLight?.grade() ?? shadows?.grade();
@@ -591,6 +601,9 @@ export async function createMainScene(
     ambient?.dispose();
     for (const mesh of fallbackMeshes) mesh.geometry.dispose();
     fallbackMeshes.clear();
+    for (const mesh of fuelCanopyMeshes.keys()) mesh.geometry.dispose();
+    fuelCanopyMeshes.clear();
+    translucentCanopy.dispose();
     rain?.dispose();
     nightLights?.dispose();
     scene.clear();
@@ -660,6 +673,14 @@ export async function createMainScene(
         const avatarSwimming = !handoff && playerSwimming;
         const riding = !handoff ? gait.riding : undefined;
         const { position } = playerPose;
+        if (fuelCanopyMeshes.size) {
+          const translucent = isUnderFuelCanopy(position, fuelCanopyTranslucent);
+          if (translucent !== fuelCanopyTranslucent) {
+            fuelCanopyTranslucent = translucent;
+            for (const [mesh, opaque] of fuelCanopyMeshes) updateFuelCanopy(mesh, opaque);
+            shadows?.invalidate();
+          }
+        }
         if (workshopRoof) {
           const close = Math.hypot(position.x - WORKSHOP.x, position.z - WORKSHOP.z) <
             (workshopRoof.visible ? 5.7 : 6.3);
@@ -771,15 +792,21 @@ export async function createMainScene(
       wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
       addFixtureBoxes(boxes) {
         if (disposed) throw Error('Fixture art unavailable.');
-        const groups = new Map<string, RoomBox[]>();
+        const groups = new Map<string, FixtureBox[]>();
         for (const box of boxes) {
-          const list = groups.get(box.color);
+          const key = box.color + ':' + (box.opacity ?? 1);
+          const list = groups.get(key);
           if (list) list.push(box);
-          else groups.set(box.color, [box]);
+          else groups.set(key, [box]);
         }
         const transform = new Object3D();
-        const meshes = [...groups].map(([color, instances]) => {
-          const mesh = new InstancedMesh(obstacleGeometry, boxMaterial(color), instances.length);
+        const glazing: MeshBasicMaterial[] = [];
+        const meshes = [...groups.values()].map(instances => {
+          const { color, opacity } = instances[0]!;
+          const glass = opacity !== undefined;
+          const material = glass ? new MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }) : boxMaterial(color);
+          if (material instanceof MeshBasicMaterial) glazing.push(material);
+          const mesh = new InstancedMesh(obstacleGeometry, material, instances.length);
           for (const [i, { position, halfExtents }] of instances.entries()) {
             transform.position.copy(position);
             transform.scale.set(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2);
@@ -787,7 +814,7 @@ export async function createMainScene(
             mesh.setMatrixAt(i, transform.matrix);
           }
           mesh.computeBoundingSphere();
-          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.castShadow = mesh.receiveShadow = !glass;
           terrainGroup.add(mesh);
           return mesh;
         });
@@ -797,6 +824,7 @@ export async function createMainScene(
           if (removed) return;
           removed = true;
           for (const mesh of meshes) { mesh.removeFromParent(); mesh.dispose(); }
+          for (const material of glazing) material.dispose();
           vehicleHandles.delete(handle);
           shadows?.invalidate();
         } };
@@ -948,6 +976,13 @@ export async function createMainScene(
           terrainGroup.add(part);
           fallbackMeshes.add(part);
         }
+        const canopy = data.fuelCanopy ? createSurface(data.fuelCanopy) : undefined;
+        if (canopy) {
+          canopy.userData.traceSubjectId = 'fuel-station:roof';
+          fuelCanopyMeshes.set(canopy, canopy.material);
+          updateFuelCanopy(canopy, canopy.material);
+          terrainGroup.add(canopy);
+        }
         const staticTile = scenery?.addTile(placements, pieces);
         if (collisionLayer && collider) {
           const line = meshOutline(collider, collisionLayer.material);
@@ -968,6 +1003,11 @@ export async function createMainScene(
           shadows?.invalidate();
           plants?.dispose();
           staticTile?.dispose();
+          if (canopy && fuelCanopyMeshes.delete(canopy)) {
+            canopy.removeFromParent();
+            canopy.geometry.dispose();
+            if (!fuelCanopyMeshes.size) fuelCanopyTranslucent = false;
+          }
           for (const part of pieces.values()) {
             part.removeFromParent();
             part.geometry.dispose();
@@ -1011,6 +1051,7 @@ export async function createMainScene(
           direction: { ...sample.direction }, shadowStrength: sample.shadowStrength }
           : { ...lighting, direction: { ...lighting.direction } },
         ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
+        ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };

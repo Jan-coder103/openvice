@@ -1,3 +1,6 @@
+import { isFuelFraction } from './fuel.ts';
+import { DEALER_OFFERS, isDealerSource } from './dealership.ts';
+import type { DealerModel } from './dealership.ts';
 import type { VehicleDamage } from '../vehicles/index.ts';
 
 export const GARAGE_VEHICLE_ID = 'garage:personal';
@@ -14,6 +17,7 @@ export type GarageCar = Readonly<{
   definition: typeof garageModels[number];
   scale: number;
   integrity: number;
+  fuel?: number;
   paint: Paint | null;
 }>;
 export const isPaint = (value: string): value is Paint => PAINTS.some(p => p.id === value);
@@ -23,6 +27,21 @@ export function createGarage(spend: (amount: number) => boolean) {
   let checkedOut = false;
   return {
     snapshot: () => ({ slot, checkedOut }),
+    persistentSlot: () => slot && (!checkedOut || isDealerSource(slot.source,slot.definition)) ? slot : null,
+    purchase(model: DealerModel) {
+      const offer = DEALER_OFFERS.find(option => option.id === model);
+      if (slot || !offer || !spend(offer.price)) return false;
+      slot = Object.freeze({ source: 'dealer:' + offer.id, definition: offer.id, scale: .84, integrity: 1, paint: offer.paint });
+      return true;
+    },
+    updateDealerCheckout(condition: Pick<GarageCar,'integrity' | 'paint' | 'fuel'>) {
+      if (!slot || !checkedOut || !isDealerSource(slot.source,slot.definition) ||
+        (condition.fuel !== undefined && !isFuelFraction(condition.fuel)) ||
+        (slot.integrity === condition.integrity && slot.paint === condition.paint &&
+          (condition.fuel === undefined || slot.fuel === condition.fuel))) return false;
+      slot = Object.freeze({ ...slot, ...condition });
+      return true;
+    },
     suppresses: (id: string) => slot?.source === id,
     repair(damage: VehicleDamage, apply: () => void) {
       if (damage.integrity >= 1 || !spend(SERVICE_PRICES.repair)) return false;
@@ -42,6 +61,7 @@ export function createGarage(spend: (amount: number) => boolean) {
         !garageModels.includes(car.definition) ||
         !Number.isFinite(car.scale) || car.scale <= 0 ||
         !Number.isFinite(car.integrity) || car.integrity < 0 || car.integrity > 1 ||
+        (car.fuel !== undefined && !isFuelFraction(car.fuel)) ||
         (car.paint !== null && !isPaint(car.paint))) return false;
       slot = Object.freeze({ ...car, source: slot?.source ?? car.source });
       checkedOut = false;
@@ -52,10 +72,10 @@ export function createGarage(spend: (amount: number) => boolean) {
       checkedOut = true;
       return true;
     },
-    // The slot represents a stored car, not a way to respawn a car abandoned outside.
+    // Purchased ownership survives offscreen cleanup; ordinary session cars still expire.
     releaseCheckout() {
       if (!checkedOut) return;
-      slot = null;
+      if (slot && !isDealerSource(slot.source,slot.definition)) slot = null;
       checkedOut = false;
     },
   };

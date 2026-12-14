@@ -1,0 +1,29 @@
+.marina-charter {
+  width: min(29rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(.85rem, 3vw, 1.35rem);
+  background: #10232b;
+  color: #eef6ee;
+  border: 1px solid #6c9895;
+  border-top: 4px solid #8bd1c4;
+  border-radius: .75rem;
+}
+.marina-charter::backdrop { background: #09171b91; }
+.marina-charter header small { color: #8bd1c4; letter-spacing: .12em; font-weight: 700; }
+.marina-charter h2 { margin: .18rem 0 .4rem; }
+.marina-charter p { margin: .55rem 0; line-height: 1.4; }
+.marina-charter ul { list-style: none; padding: 0; margin: .75rem 0; }
+.marina-charter li:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .55rem;
+  padding: .5rem 0;
+  border-top: 1px solid #345057;
+}
+.marina-charter li small { display: block; color: #bed0d1; margin-top: .13rem; }
+.marina-charter button { min-height: 2.45rem; padding: .35rem .65rem; }
+.marina-charter button:focus-visible { outline: 2px solid #ffce9d; }
+.marina-charter__notice { color: #efcf97; font-weight: 700; }

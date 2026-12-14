@@ -257,7 +257,7 @@ test('F017 classifies the beach, dock and tidal water independently of tile seam
     assert.equal(surfaceAt({ x: DOCK.center, z }), 'wood');
   }
   assert.equal(surfaceAt({ x: DOCK.center, z: DOCK.tip - .2 }), 'water');
-  assert.equal(surfaceAt({ x: DOCK.east + .2, z: -225 }), 'water');
+  assert.equal(surfaceAt({ x: DOCK.east + .2, z: -222 }), 'water');
   assert.equal(buildIslandMesh(cell(300, -260)).collider, null);
 });
 

@@ -1,6 +1,10 @@
 # Current progress
 
-- F083 (R007,R045,R062,R068): Suncoast Motors is a walk-in glass showroom with three catalog cars and seven display cars in its fenced outdoor lot. The sidewalk, gate and front doors connect to the sales counter. The player buys with earned cash and retrieves a single owned car from the existing garage. Purchases survive reload without spawning a duplicate. The mini-map marks Suncoast Motors D. The initial catalog charges $150, $200 and $350 for the minivan, pickup and delivery van. F084 is next only after owner approval.
+- F085 (R004,R011,R069): The northeast shore has a 16.4 m red-and-ivory lighthouse with a copper-green lantern, paved plaza and a dry sidewalk connection. Its rotating night beam follows the F078 night factor without another light or shadow pass. The base collision streams with the terrain, and L marks the location on the map. F086 is next only after owner approval.
+
+- F084 (R004,R041,R068): Harbor Charters extends the public pier with a connected, railed landing and a second berth. Rent for $60 until returned or buy for $350, using the existing cash wallet. The unowned public boat stays free. The private boat is independent of the garage; a local save restores the active charter at its home berth. A rental can only be returned from the counter after docking and disembarking. The marina has an M map marker.
+
+- F083 (R007,R045,R062,R068): Suncoast Motors is a walk-in glass showroom with three catalog cars and seven display cars in its fenced outdoor lot. The sidewalk, gate and front doors connect to the sales counter. The player buys with earned cash and retrieves a single owned car from the existing garage. Purchases survive reload without spawning a duplicate. The mini-map marks Suncoast Motors D. The initial catalog charges $150, $200 and $350 for the minivan, pickup and delivery van.
 
 - F082 (R007,R045,R068): Distance-based consumption, single confirmed debits, empty-tank recovery and the garage save path are covered. The widened fuel station has a marked service bay for full-size vans, a driving fuel gauge and an authored canopy that becomes translucent above the player. The provisional price is $3 per 5% of tank capacity; an unaffordable minimum enables a free fill to 8%. The mini-map now marks the station G.
 

@@ -1,3 +1,4 @@
+import { isMarinaCharter, type MarinaCharter } from './marina-charter.ts';
 import { isFuelFraction } from './fuel.ts';
 import { isDealerSource } from './dealership.ts';
 import { isPaint } from './workshop.ts';
@@ -14,6 +15,7 @@ export type SavedProgress = Readonly<{
   completedDeliveries: readonly string[];
   vehicleDeliveries: number;
   garage: GarageCar | null;
+  marinaCharter?: MarinaCharter;
 }>;
 export type SavedAudio = Readonly<{ volume: number; muted: boolean }>;
 export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false });
@@ -50,8 +52,10 @@ export function decodeProgress(raw: string): SavedProgress {
     garage = {source:record.source, definition:record.definition, scale:record.scale, integrity:record.integrity, paint:record.paint,
       ...(isFuelFraction(record.fuel) ? {fuel:record.fuel} : {})};
   }
+  const charter = value.marinaCharter;
+  if (charter !== undefined && !isMarinaCharter(charter)) throw Error('Invalid marina charter.');
   return {version:SAVE_VERSION, place, balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
-    vehicleDeliveries:value.vehicleDeliveries, garage};
+    vehicleDeliveries:value.vehicleDeliveries, garage, ...(charter === undefined ? {} : { marinaCharter:charter })};
 }
 
 /** Unknown/corrupt formats are never replaced until the user explicitly resets. */

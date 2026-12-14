@@ -298,7 +298,7 @@ Rendering owns a separate bounded damage layer: below 98% integrity, three origi
 
 `world/boating` authors the registered fishing boat, its measured model dimensions, submerged keel datum, berth, supported dock boarding point and finite water limits. `vehicles/boating` is a pure fixed-step water strategy consuming the existing plain motion/input data; it applies thrust and reverse thrust with speed-dependent propeller power, drag and rudder response. Lateral momentum decays gradually instead of following the hull instantly. The existing Rapier adapter retains position/contact/CCD/yaw ownership; locked height and roll/pitch provide stable floating without a wave or buoyancy solver. Shore/deck collision stays authoritative.
 
-Main owns one nearby boat, its shared seat/lifecycle state, planar hull, visual handle and four authored water-boundary bodies. The unoccupied boat is moored and fixed. Admission/retention distances are 60/80 m from the berth; occupied ownership survives distance and offscreen changes. Before stepping, the same essential streaming gate protects a 5.2 m neighborhood around the occupied boat, including its rotated hull and next-step motion. Unlike car art, boat art has a standalone removable handle and does not pin an origin terrain tile. Ordinary eviction releases every boat instance/body; the small decoded scenery cache remains scene-owned. Session shutdown releases the actor before physics and graphics.
+Main owns nearby boat actors, their shared seat/lifecycle state, planar hulls, visual handles and four authored water-boundary bodies. The unoccupied boat is moored and fixed. Admission/retention distances are 60/80 m from the berth; occupied ownership survives distance and offscreen changes. Before stepping, the same essential streaming gate protects a 5.2 m neighborhood around the occupied boat, including its rotated hull and next-step motion. Unlike car art, boat art has a standalone removable handle and does not pin an origin terrain tile. Ordinary eviction releases every boat instance/body; the small decoded scenery cache remains scene-owned. Session shutdown releases the actor before physics and graphics.
 
 The render adapter adds `addVehicle(SceneryPlacement, size)`, returns only an idempotent disposable handle, and uses the existing registry-backed scenery layer for water vehicles. An original visible shell remains until model success and follows the same interpolated transform on failure. Actor instance resources release independently of cached model geometry/materials; scene disposal also releases any remaining actor handles. There is no physics-to-rendering dependency or new engine import outside its existing adapter.
 
@@ -445,6 +445,16 @@ Fuel is stored as a validated optional normalized fraction on a stored garage re
 ## F083 Dealership and durable ownership (R007,R045,R062,R068)
 
 Suncoast Motors is a single shared scenic fixture referenced by every intersecting tile. Its glass showroom and fenced forecourt include ten fixed display vehicles; they are collidable props rather than player-enterable inventory actors. A walk-in entrance and street-facing gate stay open. A confirmed affordable purchase issues one validated dealership source into the existing one-slot garage, never replacing an existing checkout or stored car. Payment and ownership commit once. A purchased title survives reload or normal outdoor eviction; no checked-out actor is loaded alongside the stored record. Existing non-dealer garage behavior is unchanged.
+
+## F084 Charter pier and private boat access (R004,R041,R068)
+
+The charter landing and finger pier extend the old public dock. Tile-clipped decks and rail colliders share the island geometry. The catalog counter is a nearby streamed fixed fixture. The second, distinct-colored boat uses the established stationary/occupied planar hull, one driver, supported deck stand and open-water transfer rules. Both boats have a separate berth and admit/evict independently; only the private boat checks the charter ledger. The public boat remains free. Touch reuses the gas/reverse buttons, steering stick and context exit rather than introducing a separate movement policy.
+
+A confirmed $350 purchase or $60 rental changes one validated optional V1 save field together with the wallet debit. Rented access remains until the boat is stopped and aligned next to the correct boarding area and the player returns the rental at the counter. No refund, timer or second purchase while the berth is allocated. Saved ownership or rental restores access at the private berth, not live physics pose. Neither mode uses the garage slot.
+
+## F085 Coastal lighthouse (R004,R011,R069)
+
+The island authors a dedicated terrace, diagonal sidewalk connection, clipped tower art and a solid base. The beam belongs to the terrain tile containing the lantern and releases with its final handle. It follows the F078 night factor and graphics tier, using one rotating, shadowless additive mesh with a procedural falloff rather than a second lighting or shadow pass.
 
 ## F074 checkpoint and pause ownership (R064,R053,R062)
 

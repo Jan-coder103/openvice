@@ -213,9 +213,10 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
     const reaction = !actor.externalFallback && pose.reaction ? sampleResidentReaction(pose.reaction) : undefined;
     const lift = reaction ? (actor.rig ? reaction.lift : reactionCapsuleLift(reaction.pitch)) : 0;
     const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
-    const seat = pose.shopPose === 'sit' && actor.rig ? -.37 : 0;
+    const seat = !actor.rig ? 0 : pose.ambientPose === 'picnic' ? -.69 : pose.shopPose === 'sit' ? -.37 : 0;
     actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift + seat,
       pose.z - Math.cos(pose.yaw) * offset);
+    if (pose.ambientScale !== undefined) actor.root.scale.setScalar(pose.ambientScale);
     actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');
     if(!actor.mixer||!art)return;
     // Restore the clip pose before each sample, including interrupted overlays.
@@ -252,6 +253,24 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
       turn('Spine1', X, bend * .27);
       turn('RightArm', X, -bend * .45);
       turn('RightForeArm', Y, -bend * .4);
+    }
+    else if (pose.ambientPose) {
+      const turn = overlay(actor);
+      if (pose.ambientPose === 'keys') {
+        const tap = Math.sin(pose.seconds * 13);
+        turn('Spine', X, .16);
+        turn('LeftArm', X, -.63 + .12 * tap); turn('RightArm', X, -.63 - .12 * tap);
+        turn('LeftForeArm', Y, .58); turn('RightForeArm', Y, -.58);
+      } else if (pose.ambientPose === 'picnic') {
+        turn('LeftUpLeg', X, -1.36); turn('RightUpLeg', X, -1.36);
+        turn('LeftUpLeg', Z, -.50); turn('RightUpLeg', Z, .50);
+        turn('LeftLeg', X, 1.6); turn('RightLeg', X, 1.6);
+      } else {
+        const bend = .27 + Math.sin(pose.seconds * Math.PI * 2.5) * .20;
+        turn('LeftUpLeg', X, -bend); turn('RightUpLeg', X, -bend);
+        turn('LeftLeg', X, bend * 1.6); turn('RightLeg', X, bend * 1.6);
+        turn('LeftArm', X, -bend); turn('RightArm', X, -bend);
+      }
     }
     else if (pose.shopPose || pose.retailDrink) {
       const turn = overlay(actor);

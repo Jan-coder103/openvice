@@ -155,6 +155,10 @@ The exterior session owns the roadside scheduler, which handles a single pending
 
 D-116 reuses the same offscreen scheduler for the supermarket orange spill and pier catch, starts their visible timelines on first approach, and contributes at most one existing tile hint. Orange help uses the normal on-foot context action and has no economy or storage side effects. The café patio is streamed by its owning tile; only nearby guests hold renderer handles. Active precipitation drives their shelter/return paths. A running neighborhood encounter, roadside breakdown or shelter response excludes the others until the current slot releases.
 
+## F080 fixed ambient sites (R018,R045,R067)
+
+Authored site coordinates, fixture boxes and deterministic actor poses belong to the exterior. One ready scene owns at most three shared resident rigs. A separate enter/retain distance keeps nearby art stable, without extra tile requests, blocking physics, save state or random-event slots.
+
 ## F079 population routines (R014,R045,R051,R067)
 
 The effective exterior lighting phase selects pedestrian and traffic admission targets and distance preferences, not eviction rules. Hard caps remain six for each system, the driver reserve is unchanged, and an occupied taxi keeps its original protection. Dawn and dusk prefer homeside paths and bias direction when a path connects toward the boulevard. Each active retail visit finishes on its existing route before a phase-sensitive gap; staff stay put and the room inherits the paused exterior phase.

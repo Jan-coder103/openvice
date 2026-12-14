@@ -143,6 +143,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/boating.ts | Defines boat berth boundaries |
 | src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
+| src/world/ambient-scenes.ts | Authors fixed island scenes |
+| src/gameplay/ambient-scenes.ts | Streams bounded ambient scenes |
+| tests/fixed-ambient-scenes.test.mjs | Verifies ambient scene residency |
+| tests/browser/fixed-ambient-scenes.spec.mjs | Exercises fixed island scenes |
 | src/gameplay/daily-routines.ts | Selects phased population policies |
 | tests/daily-routines.test.mjs | Verifies daily admission rules |
 | tests/browser/daily-routines.spec.mjs | Plays original island routines |

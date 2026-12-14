@@ -18,6 +18,8 @@ import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
 import type { WorkshopAction } from './ui/workshop.ts';
 import type { Paint } from './gameplay/workshop.ts';
+import { createFixedAmbientScenes } from './gameplay/ambient-scenes.ts';
+import { FIXED_AMBIENT_SITES } from './world/ambient-scenes.ts';
 import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { CAFE_PATIO, overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
@@ -225,6 +227,11 @@ async function start(): Promise<void> {
   if (orangeInspection) playerSpawn = { ...ORANGE_INSPECTION_START, y: ISLAND_SPAWN.y };
   if (anglerInspection) playerSpawn = { ...ANGLER_INSPECTION_START, y: ISLAND_SPAWN.y };
   if (cafeShelterInspection) playerSpawn = { ...CAFE_SHELTER_INSPECTION_START, y: ISLAND_SPAWN.y };
+  const ambientInspection = query.get('inspect') === '1' && query.get('street-life') === '1';
+  const inspectAmbientSite = ambientInspection ? FIXED_AMBIENT_SITES.find(site => site.id === inspectionStart) : undefined;
+  if (inspectAmbientSite) {
+    playerSpawn = { x: inspectAmbientSite.anchor.x, y: ISLAND_SPAWN.y, z: inspectAmbientSite.anchor.z + 3.2 };
+  }
   const initialSpawn = playerSpawn;
   const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
   let minimapImage: string | undefined;
@@ -267,6 +274,8 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
   const retailEnabled = includeScenery && profileMode !== 'benchmark' &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
+  const fixedAmbientEnabled = includeScenery && profileMode !== 'benchmark' &&
+    (query.get('inspect') !== '1' || ambientInspection);
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1');
   const landmarks = [
@@ -435,7 +444,7 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
-      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
@@ -494,6 +503,8 @@ async function start(): Promise<void> {
     const residentHalf = { x:RESIDENT_RADIUS,y:RESIDENT_HALF_HEIGHT,z:RESIDENT_RADIUS };
     const retailCast = retailEnabled ? createRetailCast(scene) : null;
     let activeShops: readonly RetailSite[] = [];
+    const fixedAmbient = fixedAmbientEnabled ? createFixedAmbientScenes(scene,
+      site => streaming.isReady(ambientSceneTiles.get(site.id) ?? [])) : null;
     const residents = residentsEnabled ? createResidents(scene.addResident,{
       ...(reactionInspection ? { fixture: reactionInspection } : {}),
       body(point) {
@@ -676,12 +687,15 @@ async function start(): Promise<void> {
       for (const set of sets) for (const tile of set) tiles.set(tile.id, tile);
       return [...tiles.values()];
     };
+    const ambientSceneTiles = new Map(fixedAmbientEnabled ? FIXED_AMBIENT_SITES.map(
+      site => [site.id, tilesIn(site.bounds)] as const) : []);
     const localFixtures = [...(retailEnabled ? ROADSIDE_FIXTURES : []), ...(cafeShelterEnabled ? [CAFE_PATIO] : [])];
     const overnightSites = routinesEnabled ? plannedNightParking ??= createParkingPlan(worldDefinition.seed, true,
       (bounds, {x,z}) => {
         const clearance = { min: { x: bounds.min.x - .7, z: bounds.min.z - .7 },
           max: { x: bounds.max.x + .7, z: bounds.max.z + .7 } };
         return !localFixtures.some(f => overlapsRetail(clearance,f.bounds))
+          && (!fixedAmbientEnabled || !FIXED_AMBIENT_SITES.some(site=>overlapsRetail(clearance,site.bounds)))
           && !propSites.some(p => p.position.x >= clearance.min.x && p.position.x <= clearance.max.x &&
             p.position.z >= clearance.min.z && p.position.z <= clearance.max.z)
           && !BREAKDOWN_SITES.some(p => Math.hypot(p.position.x-x,p.position.z-z) < 9)
@@ -2001,6 +2015,7 @@ async function start(): Promise<void> {
           parkingSites: overnightSites.map(site=>site.id),
           overnight: [...overnight.values()].map(({site})=>({id:site.id,position:site.pose.position})),
           retailBreaks: activeShops.filter(shop=>progress.retail.onBreak(shop.id)).map(shop=>shop.id) } } : {}),
+        ...(fixedAmbient ? { fixedAmbient: { ...fixedAmbient.snapshot(), rigs: scene.residentArt().rigs } } : {}),
         parkedHullCount: parkedHulls.size, shorelineBarrierCount, treeColliderCount,
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
@@ -2187,6 +2202,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
+      if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds);
       scene.renderFrame(pose, !seated(), {
         motion: playerMotion, yaw: direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
@@ -2382,7 +2398,7 @@ async function start(): Promise<void> {
             try { try { try { try { leaveCafePatio(); } finally { neighborhood?.dispose(); } } finally { breakdown?.dispose(); } } finally { police?.dispose(); } }
             finally {
               try { wildlife?.dispose(); } finally {
-                try { try { try { retailCast?.dispose(); } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }
+                try { try { try { try { fixedAmbient?.dispose(); } finally { retailCast?.dispose(); } } finally { residents?.dispose(); } } finally { traffic?.dispose(); } }
                 finally { for (const prop of interactiveProps.splice(0)) releaseProp(prop); }
               }
             }

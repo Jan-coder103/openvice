@@ -24,7 +24,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalS
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
 import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
 import { createPauseMenu } from './ui/pause-menu.ts';
-import { DRY_WEATHER, outdoorWeather } from './gameplay/weather.ts';
+import { CLEAR_ATMOSPHERE, DRY_WEATHER, outdoorAtmosphere, outdoorWeather } from './gameplay/weather.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -307,7 +307,7 @@ async function start(): Promise<void> {
   if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
   const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
   const weatherEnabled = !overview && profileMode !== 'benchmark' &&
-    (!weatherInspection || ['rain', 'ending', 'cycle', 'drying'].includes(weatherPreset ?? ''));
+    (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
   const cafeShelterEnabled = includeScenery && weatherEnabled && (!weatherInspection || cafeShelterInspection);
   const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
   const allowInteriors = !overview && profileMode !== 'benchmark' &&
@@ -1845,6 +1845,8 @@ async function start(): Promise<void> {
     }
     const sampleOutdoorWeather = () => outdoorWeather(weatherInspection, weatherPreset, progress.outdoorSeconds);
     let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
+    const sampleAtmosphere = () => outdoorAtmosphere(weatherInspection, weatherPreset, progress.outdoorSeconds);
+    let atmosphere = weatherEnabled ? sampleAtmosphere() : CLEAR_ATMOSPHERE;
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
@@ -1854,6 +1856,9 @@ async function start(): Promise<void> {
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();
+        const next = sampleAtmosphere();
+        if (next.thunder && !atmosphere.thunder) audio?.playThunder(next.thunder);
+        atmosphere = next;
       }
       const base = profiler?.getMovement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
@@ -2326,7 +2331,8 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
-        weather: { ...weather, outdoorSeconds: progress.outdoorSeconds },
+        weather: { ...weather, ...atmosphere, outdoorSeconds: progress.outdoorSeconds,
+          thunderPlayed: audio?.snapshot().thunder ?? 0 },
         ...(fuelView ? (() => {
           const current = mounted && driven.get(mounted.site.id);
           return { fuel: current ? { fraction:current.fuel,status:fuelStatus(current.fuel),atStation:!!fuelCar() } : null };
@@ -2525,7 +2531,7 @@ async function start(): Promise<void> {
       combatInput?.sync();
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
-      if (weatherEnabled) scene.updateWeather(weather, pose.position, progress.outdoorSeconds);
+      if (weatherEnabled) scene.updateWeather(weather, atmosphere, pose.position, progress.outdoorSeconds);
       if (retailCast) {
         const distance = (shop: RetailSite) => Math.hypot(shop.anchor.x - pose.position.x, shop.anchor.z - pose.position.z);
         // A pair of adjacent vendors should both look open. Keep the budget

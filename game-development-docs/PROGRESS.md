@@ -1,5 +1,7 @@
 # Current progress
 
+- F089 (R043,R063,R070): Some showers get one gentle lightning flash and delayed procedural thunder. Fog eases in and out on the outdoor clock, with a clear 12 m area around the player and a weaker effect on Low. Reduced-motion mode skips the flash. The existing rain, wet-road and drying behavior is unchanged. F090 is next only after owner approval.
+
 - F088 (R004,R018,R069): The public harbor pier and the south beach have marked fishing spots. Cast on foot, watch the bobber and reel during the bite window with E or the touch action. Walking away cancels the cast. The optional local-save catch count persists; there is no cash reward or fish inventory. The F070 NPC angler remains separate.
 
 - F087 (R009,R045,R068; in progress): supermarket delivery jobs are repeatable. Six authored routes rotate from the supermarket frontage to the marina office, Palm Cup Café, a harbor shop and three houses; base pay is distance-based ($65–$95) and beating the readable par timer (36–47 s, shown in the HUD with destination and pay) adds a $35–$50 speed bonus, while a slow handover still pays the base, so there is no failure state. Pickup and handover stay on foot with any transport in between; cancelling re-offers the same job unpaid. The active job is session-only (a reload discards it); balance and completed-route IDs persist in the existing save fields and resume the rotation. Owner acceptance on the Pixel 10a (HUD readability, timer feel, touch cancel) remains open, so F087 stays in progress.

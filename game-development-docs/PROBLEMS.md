@@ -1,5 +1,7 @@
 # Open problems
 
+F089 follow-up: visual intensity, thunder mix and fog performance on the physical Pixel remain for owner validation. Software rendering confirms behavior, not hardware frame times.
+
 F088 follow-up: two authored fishing spots, one catch count and no sellable inventory. Bite timing and touch feel remain for owner playtest.
 
 F087 follow-up: delivery pay, par times and the six destinations are provisional tuning; owner acceptance on the Pixel 10a (HUD readability, bonus fairness by car and on foot, touch cancel) remains open. The active job intentionally does not survive a reload.

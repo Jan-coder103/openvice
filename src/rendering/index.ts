@@ -5,10 +5,11 @@ import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
 import type { PerformanceTrace, RenderCounters } from '../profiling/trace.ts';
+import { createAtmosphereLayer } from './atmosphere.ts';
 import { createRainLayer } from './rain.ts';
 import { createNightLights } from './night-lights.ts';
 import type { NightLights, NightVehicleState } from './night-lights.ts';
-import type { WeatherSample } from '../gameplay/weather.ts';
+import type { AtmosphereSample, WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
 import { createSignalArt } from './signals.ts';
 import type { SignalVisual } from '../traffic/signals';
@@ -148,6 +149,7 @@ export interface MainSceneSnapshot {
   readonly triangles: number;
   readonly drawCalls: number;
   readonly rainStreaks: number;
+  readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly workshopRoofVisible?: boolean;
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
@@ -186,7 +188,7 @@ export interface MainScene {
   readonly gpuTimingAvailable: boolean;
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
-  updateWeather(sample: WeatherSample, focus: PhysicsPose['position'], seconds: number): void;
+  updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   setCameraZoom(percent: number): void;
   getGroundDirections(): GroundDirections;
@@ -264,6 +266,8 @@ export async function createMainScene(
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const rain = options.outdoorWeather ? createRainLayer(scene) : undefined;
+  const atmosphere = options.outdoorWeather ? createAtmosphereLayer(scene) : undefined;
+  const reducedMotion = options.outdoorWeather ? host.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   const vehicleDamage = createVehicleDamageLayer(scene);
   const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
@@ -319,7 +323,7 @@ export async function createMainScene(
     nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -346,7 +350,9 @@ export async function createMainScene(
   const grade = terrainLight?.grade() ?? shadows?.grade();
   const gradedTerrain = grade ? new MeshBasicNodeMaterial({ vertexColors: true }) : undefined;
   if (gradedTerrain && grade) {
-    gradedTerrain.outputNode = vec4(diffuseColor.rgb.mul(grade), diffuseColor.a);
+    const graded = vec4(diffuseColor.rgb.mul(grade), diffuseColor.a);
+    if (atmosphere) gradedTerrain.fog = false;
+    gradedTerrain.outputNode = atmosphere ? atmosphere.shade(graded) : graded;
     shadows?.receive(gradedTerrain);
   }
   const surfaceMaterial = gradedTerrain ?? new MeshBasicMaterial({ vertexColors: true });
@@ -612,6 +618,7 @@ export async function createMainScene(
     fuelCanopyMeshes.clear();
     translucentCanopy.dispose();
     rain?.dispose();
+    atmosphere?.dispose();
     nightLights?.dispose();
     scene.clear();
     for (const mesh of terrain.keys()) mesh.geometry.dispose();
@@ -759,10 +766,11 @@ export async function createMainScene(
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures, attributes: renderer.info.memory.attributes,
           uniformBuffers: renderer.info.memory.uniformBuffers, gpuBytes: renderer.info.memory.total } }),
-      updateWeather(sample, focus, seconds) {
+      updateWeather(weather, conditions, focus, seconds) {
         if (disposed) return;
-        finishes?.setWetness(sample.asphaltWetness);
-        rain?.update(focus, seconds, sample.precipitation, qualityTier);
+        finishes?.setWetness(weather.asphaltWetness);
+        rain?.update(focus, seconds, weather.precipitation, qualityTier);
+        atmosphere?.update(conditions, focus, qualityTier, sample?.nightFactor ?? 0, reducedMotion?.matches ?? false);
       },
       updateDayNight(milliseconds) {
         if (!cycle || disposed) return;
@@ -1054,6 +1062,7 @@ export async function createMainScene(
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
+        ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
         vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>

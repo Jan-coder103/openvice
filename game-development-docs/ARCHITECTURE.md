@@ -444,6 +444,10 @@ The original island has two dry walking spots with validated positions in adjace
 
 The playthrough stores elapsed simulated outdoor time. A pure sampler produces separate precipitation and asphalt wetness; both pause while an interior context is active. The renderer reuses one bounded camera-local line buffer and an asphalt finish uniform, with no terrain rebuild, physics material changes or reflection pass. The player road-vehicle solver samples wetness only for its asphalt factors. The existing outdoor audio session admits one rain loop only after input unlock and precipitation, updates its gain, and releases it as rain ends or the scene closes. Profile benchmark remains dry and does not construct the rain layer. Explicit inspection presets produce repeatable reference shots.
 
+## F089 Fog and thunder (R043,R063,R070)
+
+The F073 outdoor clock schedules eased fog episodes and a single lightning pulse in a subset of showers. A delayed rising edge starts a capped procedural thunder voice on the existing mixer. Paused and indoor play do not advance the schedule. The fog and flash share stable shader uniforms on the outdoor scene, including the custom terrain output, without a new render pass. The fog leaves 12 m around the player clear and respects graphics tier; reduced motion suppresses the flash without changing rain, fog or audio timing.
+
 ## F082 Fuel and station service (R007,R045,R068)
 
 Only player-controlled road chassis consume fuel, using resolved travel distance rather than idle time. Low and empty indicators are independent of damage. Empty fuel limits propulsion without disabling steering, braking or exit. A stopped car can confirm a priced offer from the widened bay at either pump or use emergency recovery when it cannot afford the minimum. The canopy is authored separately from the pumps and columns. Tile-clipped roof pieces share one cutaway state with a small edge hysteresis, switching to a translucent material while the player is underneath and restoring the opaque shadow caster upon exit. Neither setting changes collision.

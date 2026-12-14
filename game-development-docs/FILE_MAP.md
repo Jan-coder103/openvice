@@ -44,6 +44,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
+| src/rendering/atmosphere.ts | Shades fog and flashes |
+| src/audio/thunder.ts | Synthesizes outdoor thunder rumble |
+| tests/atmosphere.test.mjs | Checks deterministic atmosphere cues |
+| tests/browser/atmosphere.spec.mjs | Exercises real island atmosphere |
 | src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/fuel.ts | Owns fuel transaction rules |

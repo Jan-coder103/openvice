@@ -5,6 +5,7 @@ import type { Vertex } from './building-art.ts';
 import { emitLighthouse, insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
+import { createPromenade } from './promenade.ts';
 import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
 
 /** Authored OpenVice geography, not a tracing of the reference map. */
@@ -45,7 +46,7 @@ const palette = {
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
   approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
   drainFrame: '#636b6a', drainSlot: '#484f4f',
-  bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
+  bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', promenade: '#e0aa7e', promenadeEdge: '#2e7f86', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
 type Shade = keyof typeof palette;
 type Surface = { polygon: readonly Point[]; shade: Shade; y: number | ((point: Point) => number); ground?: true };
@@ -545,6 +546,25 @@ surfaces.push({ polygon: LIGHTHOUSE.path, shade: 'approach', y: .023 },
 surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
   { polygon: AIRPORT.taxiway, shade: 'approach', y: .024 });
 
+// F092 promenade: oceanfront band along the beach edge plus a widened
+// harbor quay walk, joined by the existing town sidewalks. The bands join
+// the pedestrian-walk list so residents stroll them; spurs link the
+// oceanfront band to the outer-south road.
+export const PROMENADE = createPromenade({ sampleIsland, sampleLocalRoads });
+for (const band of PROMENADE.bands) {
+  const edge = (d: number) => (x: number) => band.center(x) + d;
+  strip(band.lo, band.hi, edge(-band.halfWidth), edge(band.halfWidth), 'promenade', .0235, undefined, true);
+  // Teal water-side edge stripe and cream center dashes.
+  const stripeY = band.id === 'harbor' ? .036 : .0242;
+  const stripeAt = band.waterSide * (band.halfWidth - .22);
+  strip(band.lo, band.hi, edge(stripeAt - .14), edge(stripeAt + .14), 'promenadeEdge', stripeY, undefined, true);
+  for (let x = band.lo + 2; x + 2.5 < band.hi; x += 6) {
+    strip(x, x + 2.5, edge(-.09), edge(.09), 'line', stripeY, undefined, true);
+  }
+  pedestrianWalks.push({ lo: band.lo + 2, hi: band.hi - 2, a: edge(-1), b: edge(1) });
+}
+for (const spur of PROMENADE.spurs) localRibbon(spur, 1.5, .0235, 'promenade');
+
 const area = (a: Point,b: Point,c: Point) => (b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z);
 function polygonArea(polygon: readonly Point[]): number {
   let total = 0;
@@ -591,7 +611,7 @@ function cutPavement(subject: readonly Point[], mask: readonly Point[]): readonl
 }
 
 const pavementShades = new Set<Shade>(['road', 'shoulder', 'local', 'dirt', 'sidewalk',
-  'quay', 'approach', 'drainFrame', 'drainSlot']);
+  'quay', 'approach', 'drainFrame', 'drainSlot', 'promenade', 'promenadeEdge']);
 const drainPriority = (shade: Shade) => shade === 'drainSlot' ? 2 : shade === 'drainFrame' ? 1 : 0;
 const media = surfaces.map((s, order) => ({
   ...s, order, range: rangeOf(s.polygon), visible: [s.polygon] as readonly (readonly Point[])[],
@@ -639,7 +659,8 @@ function surfaceKind(shade: Shade): IslandSurface | undefined {
   switch (shade) {
     case 'road': case 'local': case 'shoulder': return 'asphalt';
     case 'dirt': return 'dirt';
-    case 'bridge': case 'approach': case 'sidewalk': case 'quay': return 'concrete';
+    case 'bridge': case 'approach': case 'sidewalk': case 'quay':
+    case 'promenade': case 'promenadeEdge': return 'concrete';
     case 'land': case 'bay': case 'median': return 'grass';
     case 'beach': case 'wetSand': return 'sand';
     case 'timber': case 'timberSeam': return 'wood';
@@ -726,6 +747,13 @@ emitAirport((a,b,c,hex,finish)=>{
   if (!color) { color=linearColor(hex); airportColors.set(hex,color); }
   airportDetails.push({verts:[a,b,c],color,...(finish===undefined?{}:{finish})});
 });
+const promenadeDetails: BuildingTriangle[] = [];
+const promenadeColors = new Map<string, number[]>();
+PROMENADE.emitDetails((a,b,c,hex)=>{
+  let color=promenadeColors.get(hex);
+  if (!color) { color=linearColor(hex); promenadeColors.set(hex,color); }
+  promenadeDetails.push({verts:[a,b,c],color});
+});
 const lighthouseDetails: BuildingTriangle[] = [];
 const lighthouseColors = new Map<string, number[]>();
 emitLighthouse((a,b,c,hex)=>{
@@ -763,7 +791,9 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || buildingMeshes.some(building => {
+  return insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+    || PROMENADE.solids.some(({ corners }) => contains(corners, point))
+    || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
     if (point.x < min.x - padding || point.x > max.x + padding ||
         point.z < min.z - padding || point.z > max.z + padding) return false;
@@ -831,7 +861,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
-        : feature.shade === 'sidewalk' || feature.shade === 'approach' ? FINISH.concrete : FINISH.plain;
+        : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade' ? FINISH.concrete : FINISH.plain;
     // Keep the winning pieces flush (and leave the raised quay as-is).
     // Y used for authoring priority is not a curb or a physics step.
     const visualY = pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
@@ -886,6 +916,10 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     }
   };
   if (intersects(bounds, dockBounds)) appendDetails(dockDetails);
+  if (PROMENADE.bounds.some(bound => intersects(bounds, bound))) {
+    appendDetails(promenadeDetails);
+    if (physics) for (const { corners, height } of PROMENADE.solids) appendSolid(corners,height);
+  }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);
     if (physics) for (const { corners, height } of AIRPORT.solids) appendSolid(corners,height);

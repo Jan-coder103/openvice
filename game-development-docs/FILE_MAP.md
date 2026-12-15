@@ -39,6 +39,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 |---|---|
 | src/world/props.ts | Places and streams props |
 | src/world/street-lights.ts | Places knockdown street lights |
+| src/world/promenade.ts | Authors seafront promenade bands |
+| tests/promenade.test.mjs | Checks promenade bands furniture |
+| tests/browser/promenade.spec.mjs | Exercises harbor promenade visit |
 | tests/street-lights.test.mjs | Verifies street light placement |
 | src/rendering/props.ts | Renders rigid prop poses |
 | src/props/index.ts | Registers interactive prop definitions |

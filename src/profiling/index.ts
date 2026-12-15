@@ -1,7 +1,7 @@
 import type { QualityTier } from '../quality/index';
 import {
   TILE_BENCH_ROUTE_STEPS, TILE_BENCH_RUNS, TILE_BENCH_WARMUP_MS,
-  tileBenchMovement, tileBenchSize, tileBenchSummaryLine,
+  tileBenchIsControl, tileBenchLabel, tileBenchMovement, tileBenchSize, tileBenchSummaryLine,
 } from './tilebench.ts';
 /** F013: opt-in real-time profiling of the existing main-world render loop. */
 export type ProfileMode = '1' | 'benchmark' | 'tilebench';
@@ -205,7 +205,7 @@ export function createProfilingView(options: {
   readonly mode: ProfileMode;
   readonly requestedBackend: RequestedBackend;
   readonly getMeasurements: () => ProfileMeasurements;
-  /** F097: which tile-size run this page load is (0, 1 or 2). */
+  /** F097: which tile-size run this page load is (0 to 5). */
   readonly tileBenchRun?: number;
 }) {
   const { host, mode, requestedBackend, getMeasurements } = options;
@@ -219,14 +219,16 @@ export function createProfilingView(options: {
   panel.id = 'scene-profiling';
   const heading = page.createElement('h2');
   heading.textContent = mode === 'benchmark' ? 'Main-world benchmark'
-    : mode === 'tilebench' ? `Tile-size benchmark, run ${tileBenchRun + 1} of ${TILE_BENCH_RUNS} (${tileSize} m tiles)`
+    : mode === 'tilebench' ? `Tile-size benchmark, ${tileBenchLabel(tileBenchRun)} of ${TILE_BENCH_RUNS}`
     : 'Scene profiler';
   panel.setAttribute('aria-label', heading.textContent);
   const instructions = page.createElement('p');
   instructions.textContent = mode === 'benchmark'
     ? 'One warm-up and a four-leg walking route. Keep this tab focused and its size fixed.'
     : mode === 'tilebench'
-      ? 'Three automatic 10-second sprint runs with 20 m, 40 m and 60 m tiles. '
+      ? 'Six automatic 10-second sprint runs: 20 m, 40 m, 60 m, 20 m again '
+        + 'as a warm-cache control, then the 10 m and 80 m extremes. Houses, '
+        + 'traffic and residents are active; weather and time of day are fixed. '
         + 'Keep this tab focused and its size fixed; the page reloads between runs.'
       : 'Record this scene for up to 30 seconds. Render values measure CPU submission, not GPU execution.';
   const hardwareLabel = page.createElement('label');
@@ -295,8 +297,10 @@ export function createProfilingView(options: {
       ? 'software-reported' : 'driver-reported';
 
   // F097: finished runs survive the reload between tile sizes in
-  // sessionStorage; the last run shows and downloads all three together.
-  const tileBenchKey = 'openvice-tilebench-v1';
+  // sessionStorage; the last run shows and downloads all six together. The
+  // key is versioned so stored runs from the earlier three-run sequence
+  // cannot mix into a six-run report in the same tab.
+  const tileBenchKey = 'openvice-tilebench-v2';
   type SerializedReport = ReturnType<typeof serializeRun>;
   const serializeRun = () => {
     const report = profiler.report();
@@ -304,7 +308,8 @@ export function createProfilingView(options: {
     return {
       format: 'openvice-scene-profile-v1',
       ...report,
-      ...(mode === 'tilebench' ? { tileSize, tileBenchRun } : {}),
+      ...(mode === 'tilebench' ? { tileSize, tileBenchRun,
+        tileBenchLabel: tileBenchLabel(tileBenchRun), tileBenchControl: tileBenchIsControl(tileBenchRun) } : {}),
       requestedBackend,
       nativeWebGPU: report.backend === 'webgpu' ? 'rendered' : webgpu,
       webGPUAdapter: adapterInfo,
@@ -333,7 +338,7 @@ export function createProfilingView(options: {
       const url = new URL(win.location.href);
       url.searchParams.set('profile', 'tilebench');
       url.searchParams.set('tileRun', String(tileBenchRun + 1));
-      status.textContent = `Run ${tileBenchRun + 1} complete. Loading ${tileBenchSize(tileBenchRun + 1)} m tiles…`;
+      status.textContent = `${tileBenchLabel(tileBenchRun)} complete. Loading ${tileBenchLabel(tileBenchRun + 1)}…`;
       win.setTimeout(() => { if (!disposed) win.location.assign(url.href); }, 1200);
     }
     return runs;
@@ -358,7 +363,7 @@ export function createProfilingView(options: {
     if (mode === 'tilebench') {
       const runs = finishTileBenchRun();
       result.textContent = runs.filter(Boolean).map(run => tileBenchSummaryLine({
-        tileSize: run!.tileSize ?? tileSize, observedFps: run!.observedFps,
+        tileBenchRun: run!.tileBenchRun ?? tileBenchRun, tileSize: run!.tileSize ?? tileSize, observedFps: run!.observedFps,
         intervalsMs: run!.intervalsMs, streamingMeanMs: run!.cpuSystemsMs.streaming?.mean ?? null,
         tileLoads: run!.tileLoads, residentTilesMax: run!.residentTilesMax,
       })).join(' | ');

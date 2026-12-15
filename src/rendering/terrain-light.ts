@@ -16,10 +16,11 @@ export function terrainFacing(positions: Float32Array) {
       bz = positions[i + 8]! - positions[i + 2]!;
     const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
     const length = Math.hypot(x, y, z) || 1;
-    const submerged = Number(positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0);
+    const submerged = positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0;
     for (let j = i; j < i + 9; j += 3) {
       facing[j] = x / length; facing[j + 1] = y / length; facing[j + 2] = z / length;
-      water[j / 3] = submerged;
+      // F091: encode normalized depth (0 dry, ~0.6 harbor, ~0.87 shallows, 1 shelf).
+      water[j / 3] = submerged ? Math.min(1, Math.max(.2, -positions[j + 1]! / .15)) : 0;
     }
   }
   return { facing, water };
@@ -30,7 +31,7 @@ export function createTerrainLight(shadows?: SunShadow) {
   const waterBlend = uniform(1);
   // Dot product stays in the vertex stage. Only shadow visibility needs per-pixel lookup.
   const exposure = varying(attribute(FACE_ATTRIBUTE, 'vec3').dot(direction).clamp(0, 1));
-  const strength = attribute(WATER_ATTRIBUTE, 'float').greaterThan(.5).select(waterBlend, 1);
+  const strength = attribute(WATER_ATTRIBUTE, 'float').greaterThan(.01).select(waterBlend, 1);
   const visibility = shadows?.visibility ?? float(1);
   return {
     grade: () => fill.add(beam.mul(exposure).mul(visibility)).mul(strength).add(strength.oneMinus()),

@@ -39,6 +39,7 @@ import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damag
 import { sampleDayNight } from './day-night.ts';
 import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
+import { createWaterLayer } from './water.ts';
 import { createSunShadow } from './shadows.ts';
 import type { ShadowSnapshot } from './shadows.ts';
 import { bakeSun, shadowCasterBounds, SUN_ATTRIBUTE } from './shadow-plan.ts';
@@ -152,6 +153,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly rainStreaks: number;
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
+  readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
   readonly workshopRoofVisible?: boolean;
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
@@ -309,6 +311,8 @@ export async function createMainScene(
   if (shadows) scene.add(sun.target);
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
+  const water = cycle ? createWaterLayer() : undefined;
+  let precipitation = 0;
   let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
   let nightLights: NightLights | undefined;
   const applyDayNight = (next: DayNightSample): void => {
@@ -326,7 +330,7 @@ export async function createMainScene(
     nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -353,7 +357,8 @@ export async function createMainScene(
   const grade = terrainLight?.grade() ?? shadows?.grade();
   const gradedTerrain = grade ? new MeshBasicNodeMaterial({ vertexColors: true }) : undefined;
   if (gradedTerrain && grade) {
-    const graded = vec4(diffuseColor.rgb.mul(grade), diffuseColor.a);
+    const gradedRgb = diffuseColor.rgb.mul(grade);
+    const graded = vec4(water ? water.shade(gradedRgb) : gradedRgb, diffuseColor.a);
     if (atmosphere) gradedTerrain.fog = false;
     gradedTerrain.outputNode = atmosphere ? atmosphere.shade(graded) : graded;
     shadows?.receive(gradedTerrain);
@@ -741,6 +746,8 @@ export async function createMainScene(
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
       nightLights?.update(cameraPlacement.target,gait.seconds);
+      if (water && sample) water.update(sample, gait.seconds, qualityTier, precipitation,
+        reducedMotion?.matches ?? false);
       const view = overviewMesh ? overviewCamera : camera;
       if (trace) {
         const submissionStart = performance.now();
@@ -771,6 +778,7 @@ export async function createMainScene(
           uniformBuffers: renderer.info.memory.uniformBuffers, gpuBytes: renderer.info.memory.total } }),
       updateWeather(weather, conditions, focus, seconds) {
         if (disposed) return;
+        precipitation = weather.precipitation;
         finishes?.setWetness(weather.asphaltWetness);
         rain?.update(focus, seconds, weather.precipitation, qualityTier);
         atmosphere?.update(conditions, focus, qualityTier, sample?.nightFactor ?? 0, reducedMotion?.matches ?? false);
@@ -1081,6 +1089,7 @@ export async function createMainScene(
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
+        ...(water ? { water: water.snapshot() } : {}),
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
         vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>

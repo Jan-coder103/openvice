@@ -249,6 +249,7 @@ export async function createMainScene(
     readonly roomBoxes?: readonly RoomBox[];
     readonly outdoorWeather?: boolean;
     readonly overviewBounds?: Bounds;
+    readonly obliqueOverview?: boolean;
     readonly landmarkBoxes?: readonly WorkshopBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
@@ -395,7 +396,14 @@ export async function createMainScene(
     const x = b ? (b.min.x + b.max.x) / 2 : 0, z = b ? (b.min.z + b.max.z) / 2 : -15;
     overviewCamera.position.set(x, 900, z);
     overviewCamera.up.set(0, 0, -1);
+    if (options.obliqueOverview) {
+      overviewCamera.position.set(x+180,740,z+480);
+      overviewCamera.up.set(0,1,0);
+      overviewCamera.near=740;
+      overviewCamera.far=1050;
+    }
     overviewCamera.lookAt(x, 0, z);
+    overviewCamera.updateProjectionMatrix();
   }
   scene.add(sun, fill);
   const obstacleGeometry = new BoxGeometry(1, 1, 1);

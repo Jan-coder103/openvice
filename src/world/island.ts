@@ -4,6 +4,7 @@ import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { emitLighthouse, insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
+import { emitPrison, insidePrisonSolid, PRISON } from './prison.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -647,6 +648,12 @@ surfaces.push({ polygon: LIGHTHOUSE.path, shade: 'approach', y: .023 },
 surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
   { polygon: AIRPORT.taxiway, shade: 'approach', y: .024 });
 
+// The prison drive ends on the rural carriageway. Flush authored surfaces
+// reuse pavement overlap masks, traction, minimap layers and plant clearance.
+surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
+  ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
+  ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
+
 // F092 promenade: oceanfront band along the beach edge plus a widened
 // harbor quay walk, joined by the existing town sidewalks. The bands join
 // the pedestrian-walk list so residents stroll them; spurs link the
@@ -888,6 +895,18 @@ emitAirport((a,b,c,hex,finish)=>{
   if (!color) { color=linearColor(hex); airportColors.set(hex,color); }
   airportDetails.push({verts:[a,b,c],color,...(finish===undefined?{}:{finish})});
 });
+const prisonDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const prisonColors = new Map<string, number[]>();
+emitPrison((a,b,c,hex,finish)=>{
+  let color=prisonColors.get(hex);
+  if (!color) { color=linearColor(hex); prisonColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=prisonDetails.get(band);
+    if(list) list.push(face); else prisonDetails.set(band,[face]);
+  }
+});
 const promenadeDetails: BuildingTriangle[] = [];
 const promenadeColors = new Map<string, number[]>();
 PROMENADE.emitDetails((a,b,c,hex)=>{
@@ -932,7 +951,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1048,9 +1067,9 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     const [u,v]=segment, a0=vertex(u,-0.35), b0=vertex(v,-0.35), a1=vertex(u,1.25), b1=vertex(v,1.25);
     indices.push(a0,b0,a1,b0,b1,a1);
   }
-  const appendDetails = (triangles: readonly BuildingTriangle[]): void => {
+  const appendDetails = (triangles: readonly BuildingTriangle[], clipOverview = false): void => {
     for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
-      const poly = physics ? clipTriangle(verts, bounds) : verts;
+      const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
       let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
       if (physics && slot === 'fuel-station:roof') target = fuelCanopy;
       else if (poly.length >= 3 && slot && replace?.has(slot)) {
@@ -1086,6 +1105,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
   if (PROMENADE.bounds.some(bound => intersects(bounds, bound))) {
     appendDetails(promenadeDetails);
     if (physics) for (const { corners, height } of PROMENADE.solids) appendSolid(corners,height);
+  }
+  if (intersects(bounds,PRISON.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of prisonDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height} of PRISON.solids) appendSolid(corners,height);
   }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);

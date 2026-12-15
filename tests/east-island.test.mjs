@@ -51,7 +51,7 @@ test('F099 rural streets meet the spine and carry valid local routes',()=>{
   }
 });
 
-test('F099 eight rural houses have supported paths while the prison and downtown remain free of infill',()=>{
+test('F099 eight rural houses have supported paths without using reserved landmark sites',()=>{
   const houses=DISTRICT_BUILDINGS.filter(p=>p.id.startsWith('east-rural-house-'));
   assert.equal(houses.length,8);
   assert.ok(houses.every(plot=>plot.bounds.max.x<EAST_ISLAND.ruralEnd&&!intersects(plot.bounds,EAST_ISLAND.prisonReserve)));

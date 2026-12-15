@@ -177,6 +177,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
 | src/world/east-island.ts | Authors second island layout |
+| src/world/prison.ts | Authors detailed prison compound |
+| tests/prison.test.mjs | Checks gates and geometry |
+| tests/browser/prison.spec.mjs | Traverses streamed prison yard |
 | tests/east-island.test.mjs | Checks island expansion geometry |
 | tests/browser/east-island.spec.mjs | Exercises east island traversal |
 | src/world/vegetation.ts | Plans deterministic plant placement |

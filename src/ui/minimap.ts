@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -142,7 +142,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     + (landmarks.some(p => p.label === 'FSH') ? ' · FSH: fishing spot' : '')
     + (landmarks.some(p => p.label === 'M') ? ' · M: harbor charters' : '')
     + (landmarks.some(p => p.label === 'C') ? ' · C: café' : '')
-    + (landmarks.some(p => p.label === 'F') ? ' · F: roadside food' : '');
+    + (landmarks.some(p => p.label === 'F') ? ' · F: roadside food' : '')
+    + (landmarks.some(p => p.label === 'P') ? ' · P: Heron Key Correctional Center' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

@@ -1,10 +1,11 @@
 import { sampleIsland } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
+// F092: the crocodile patrols inland of the oceanfront promenade band.
 export const WILDLIFE = [
   { id: 'shore-crab', model: 'shore-crab-6889f5', a: 283.5, b: 291, setback: 5.2, scale: 3.2,
     clip: 'Walk Sideways', speed: .85, pause: 1.65, radius: .55 },
-  { id: 'crocodile', model: 'crocodile-base', a: 286, b: 293, setback: 13.2, scale: 1.08,
+  { id: 'crocodile', model: 'crocodile-base', a: 262, b: 269, setback: 20, scale: 1.08,
     clip: 'Walk', speed: .62, pause: 2.4, radius: 2.1 },
 ] as const;
 export type WildlifeSite = typeof WILDLIFE[number];

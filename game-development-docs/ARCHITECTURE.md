@@ -360,7 +360,7 @@ Boat interaction prefers the prior supported dock exit. Otherwise the existing p
 
 ## F047 local shoreline wildlife (R002,R004, D-077)
 
-Two owned patrols follow authored dry ground above the outer beach waterline. The plain-data wildlife controller limits residence to one crab and one crocodile, gates positions on resident tiles and evicts distant off-screen actors. It creates no colliders and does not request tiles. The rendering adapter lazily caches one approved GLB per species with the exact `Idle`, `Walk Sideways` or `Walk` clips; independent cloned rigs and mixers release when evicted. Failed art omits only that decorative model. The session frees cached geometry, materials and skeletons. The benchmark and existing inspection modes stay unchanged; `?inspect=1&start=wildlife` opens beside both patrols in the main island.
+Two owned patrols follow authored dry ground above the outer beach waterline. The plain-data wildlife controller limits residence to one crab and one crocodile, gates positions on resident tiles and evicts distant off-screen actors. It creates no colliders and does not request tiles. The rendering adapter lazily caches one approved GLB per species and requires its configured `Walk Sideways` or `Walk` clip. It crossfades to `Idle` when present; the trimmed crab holds and resumes its walk pose through patrol pauses (D-126). Independent cloned rigs and mixers release when evicted. Failed art omits only that decorative model. The session frees cached geometry, materials and skeletons. The benchmark and existing inspection modes stay unchanged; `?inspect=1&start=wildlife` opens beside both patrols in the main island.
 
 ## F049 stepped day and night (R043, D-079)
 

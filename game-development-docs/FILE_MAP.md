@@ -373,6 +373,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/traffic-takeover.spec.mjs | Verifies playable vehicle takeover |
 | tests/wildlife.test.mjs | Checks dry wildlife patrols |
 | tests/browser/wildlife.spec.mjs | Verifies animated shoreline wildlife |
+| tests/wildlife-glb.test.mjs | Checks trimmed wildlife clips |
+| asset-licenses/2026-12-15-wildlife-animation-trim.md | Records modified wildlife approvals |
 | tests/browser/taxi.spec.mjs | Verifies mapped taxi rides |
 | tests/plane.test.mjs | Verifies arcade plane motion |
 | tests/helicopter.test.mjs | Verifies arcade helicopter motion |

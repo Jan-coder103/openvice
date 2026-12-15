@@ -22,6 +22,8 @@ The model registry accepts CC BY 4.0 GLBs and the recorded model evidence bases.
 
 The build checks every file in `public/`: approved models and audio, their manifests, model shipping attribution and empty `.gitkeep` placeholders are allowed. Other files (including textures outside reviewed model folders), changed bytes, missing assets or evidence and symlinks are rejected. This protects the managed public-asset pipeline; code dependencies and assets embedded through source code still require normal contribution/license review. The checker does not contact license servers, decide copyright questions or prove source-page availability.
 
+The [D-126 animation trim](2026-12-15-wildlife-animation-trim.md) records the later owner-supplied Crow and Shore Crab replacements.
+
 ## Original Codex models (2026-12-10)
 
 The catalog also includes eleven original models created by Codex with Three.js, bringing the total to 107. The owner selected CC BY 4.0 for these model files, superseding the initial MIT request. They use distinct original-author evidence rather than Polyfork provenance. See [model details and reproduction](2026-12-10-codex-models.md), D-085, the manifest and shipping credits. Generator code remains MIT.

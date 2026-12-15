@@ -150,7 +150,7 @@ Crocodile by Polyfork (https://polyfork.dev/asset/crocodile-base), CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
 
 models/wildlife/crow-base.glb
-Crow by Polyfork (https://polyfork.dev/asset/crow-base), CC BY 4.0
+Crow by Polyfork (https://polyfork.dev/asset/crow-base), CC BY 4.0; animation clips trimmed and resampled by the project owner
 https://creativecommons.org/licenses/by/4.0/
 
 models/vehicles/land/family-minivan-924de0.glb
@@ -314,7 +314,7 @@ Shopfront House by Polyfork (https://polyfork.dev/asset/shopfront-house-43d94d),
 https://creativecommons.org/licenses/by/4.0/
 
 models/wildlife/shore-crab-6889f5.glb
-Shore Crab by Polyfork (https://polyfork.dev/asset/shore-crab-6889f5), CC BY 4.0
+Shore Crab by Polyfork (https://polyfork.dev/asset/shore-crab-6889f5), CC BY 4.0; animation clips trimmed and resampled by the project owner
 https://creativecommons.org/licenses/by/4.0/
 
 models/props/garden/shovel-997c4d.glb

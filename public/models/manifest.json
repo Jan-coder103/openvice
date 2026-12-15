@@ -778,21 +778,21 @@
       "path": "models/wildlife/crow-base.glb",
       "category": "wildlife",
       "originalPath": "new 3d models/crow-base.glb",
-      "bytes": 2938764,
-      "sha256": "6542490302a66da8798c3b2a7031db95d15981c51bcfc6676ec3dd4d419527cb",
+      "bytes": 1025504,
+      "sha256": "806da865f82ba5a4c73ea8ebcd9f6354fb6e6eac1ba2ca572a2ce78386fa782f",
       "creator": "Polyfork",
       "source": "https://polyfork.dev/asset/crow-base",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "attribution": "Crow by Polyfork (https://polyfork.dev/asset/crow-base), CC BY 4.0",
+      "attribution": "Crow by Polyfork (https://polyfork.dev/asset/crow-base), CC BY 4.0; animation clips trimmed and resampled by the project owner",
       "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
-      "modified": false,
+      "modified": true,
       "redistribution": {
         "status": "approved",
-        "reviewedOn": "2026-12-09",
-        "decision": "D-072",
-        "evidencePath": "asset-licenses/2026-12-09-model-intake.md",
-        "sha256": "6542490302a66da8798c3b2a7031db95d15981c51bcfc6676ec3dd4d419527cb"
+        "reviewedOn": "2026-12-15",
+        "decision": "D-126",
+        "evidencePath": "asset-licenses/2026-12-15-wildlife-animation-trim.md",
+        "sha256": "806da865f82ba5a4c73ea8ebcd9f6354fb6e6eac1ba2ca572a2ce78386fa782f"
       }
     },
     {
@@ -1680,21 +1680,21 @@
       "path": "models/wildlife/shore-crab-6889f5.glb",
       "category": "wildlife",
       "originalPath": "new models/shore-crab-6889f5.glb",
-      "bytes": 2190704,
-      "sha256": "9bdb2acacff95c6f1ba06c6c3c6fbfff44b4f4a721d7c20b4b543a583c91ece0",
+      "bytes": 608396,
+      "sha256": "10541315343d63f377891daaf9e2ed74d161aefa6cc84388b4d54f6ecbf98bf6",
       "creator": "Polyfork",
       "source": "https://polyfork.dev/asset/shore-crab-6889f5",
       "license": "CC-BY-4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "attribution": "Shore Crab by Polyfork (https://polyfork.dev/asset/shore-crab-6889f5), CC BY 4.0",
+      "attribution": "Shore Crab by Polyfork (https://polyfork.dev/asset/shore-crab-6889f5), CC BY 4.0; animation clips trimmed and resampled by the project owner",
       "licenseEvidence": "owner-provided-polyfork-origin-and-provider-policy",
-      "modified": false,
+      "modified": true,
       "redistribution": {
         "status": "approved",
-        "reviewedOn": "2026-12-06",
-        "decision": "D-033",
-        "evidencePath": "asset-licenses/README.md",
-        "sha256": "9bdb2acacff95c6f1ba06c6c3c6fbfff44b4f4a721d7c20b4b543a583c91ece0"
+        "reviewedOn": "2026-12-15",
+        "decision": "D-126",
+        "evidencePath": "asset-licenses/2026-12-15-wildlife-animation-trim.md",
+        "sha256": "10541315343d63f377891daaf9e2ed74d161aefa6cc84388b4d54f6ecbf98bf6"
       }
     },
     {

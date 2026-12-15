@@ -1,5 +1,13 @@
 # Open problems
 
+F089 fog regression (R043,R063,R070, 2026-12-15): near-object whitening was traced to stale object-group atmosphere uniforms on unchanged meshes. The fix passed typecheck, all Node tests, the asset-gated build, the Chrome pixel regression and the complete production main-island fog cycle. The test-only software-renderer readiness/overall timeouts and viewport were adjusted; gameplay settings and assertions are unchanged. No unresolved correctness failure remains. Firefox, native WebGPU and the owner's exact device/view have not been rechecked.
+
+
+F096 listening follow-up (R053,R064; D-129): category defaults preserve the existing mix. Typecheck, Node tests, asset-gated build and the Chrome main-world Escape/settings/reload/active-engine check passed. No unresolved F096 correctness failure remains. Physical-device mix listening remains part of P-013/F095, and the new sliders do not approve legacy removal; Firefox and the full browser suite were not run.
+
+
+F095 follow-up (R020,R053; D-128, 2026-12-15): the earlier license blocker is resolved on the owner's later account of Astra-generated provenance and the supplying friend's unrestricted verbal permission, recorded in asset-licenses/2026-12-15-engine-permission.md. This is owner-confirmed permission, not independently verified provenance or CC0. New player sample playback and retained disabled legacy route await owner listening across road vehicles, boat, plane and helicopter; one supplied recording set is shared across these types, mapped to each existing input feed. Typecheck, Node tests, asset gate, build and five Chrome main-world checks passed. Firefox and target-device mix/performance remain unmeasured. Keep legacy code until explicit owner approval to remove it.
+
 F094 follow-up: ground patch/dry-spot strength, fine-grain shimmer while driving and frame cost on the physical Pixel 10a remain for owner validation; cost is estimated well under half a millisecond with no profiler entry or device measurement yet. F094 stays in progress until then.
 
 F092 follow-up: promenade bench/lamp density, spur placement and night glow strength remain for owner playtest on the Pixel 10a; the two bands join through existing town sidewalks rather than one continuous coastal path. F092 stays in progress until then.

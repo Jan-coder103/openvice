@@ -176,6 +176,7 @@ function engineFixture() {
   const session = createAudioSession({
     createVoice: () => { throw new Error('clip voices unused in this fixture'); },
     createEngineContext: () => context,
+    playerEngineMode: 'legacy',
   });
   return { session, context };
 }

@@ -140,3 +140,26 @@ test('F074 pausing retains one voice per loop and resumes with changed audio set
   assert.equal(voices.length,2);
   session.dispose();
 });
+
+test('F096 media categories multiply master and update active shots without changing other effects', () => {
+  const { session, voices } = audioFixture();
+  session.setVolume(.5);
+  session.setChannelVolumes({ footsteps: .2, engines: .3, siren: .4, shots: .6 });
+  session.unlock();
+  session.play('gunShot', .8);
+  session.play('engineStartup', .8);
+  session.play('bulletImpact', .8);
+  assert.deepEqual(voices.map(v => v.volume), [.24, .12, .4]);
+  session.setChannelVolumes({ footsteps: 0, engines: 0, siren: 0, shots: 0 });
+  assert.deepEqual(voices.map(v => v.volume), [0, 0, .4]);
+  session.setMuted(true);
+  session.setChannelVolumes({ footsteps: 1, engines: 1, siren: 1, shots: 1 });
+  assert.deepEqual(voices.map(v => v.volume), [0, 0, 0]);
+  session.setMuted(false);
+  assert.deepEqual(voices.map(v => v.volume), [.4, .4, .4]);
+  session.play('gunShot', .5);
+  assert.equal(voices.at(-1).volume, .25, 'future shots use the current setting');
+  const levels = session.getChannelVolumes(); levels.shots = 0;
+  assert.equal(session.getChannelVolumes().shots, 1, 'caller cannot mutate session settings');
+  session.dispose();
+});

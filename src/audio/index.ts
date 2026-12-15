@@ -1,3 +1,7 @@
+import { AUDIO_CHANNELS, DEFAULT_CHANNEL_VOLUMES } from './settings.ts';
+import type { AudioChannel, AudioChannelVolumes } from './settings.ts';
+import { EngineSampleBank, SampleEngineVoice } from './sample-engine.ts';
+import type { CarState } from './sample-engine.ts';
 import { publicAssetUrl } from '../assets/public-url.ts';
 import {
   createEngineState, engineProfileFor, resetEngineState, stepEngine, trafficEngineRpm,
@@ -12,7 +16,7 @@ import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
 import type { ImpactEvent } from './impacts.ts';
 import { createTireLevelTracker, createTireVoice } from './tires.ts';
 import type { TireInput, TireLevels, TireVoice } from './tires.ts';
-import { craftLevels, createCraftVoice } from './craft.ts';
+import { craftEngineLoad, craftLevels, createCraftVoice } from './craft.ts';
 import type { CraftInput, CraftKind, CraftVoice } from './craft.ts';
 import { createPlayerFeedbackTracker, playPlayerFeedback } from './player-feedback.ts';
 import type { PlayerFeedbackInput } from './player-feedback.ts';
@@ -73,9 +77,14 @@ interface LoopVoice {
 }
 
 export interface AudioSnapshot {
+  readonly channels: AudioChannelVolumes;
   readonly activeOneShots: number;
   readonly activeLoops: number;
-  /** Live procedural engine voices (player plus simplified traffic). */
+  /** Active player playback route; legacy is opt-in until owner acceptance. */
+  readonly playerEngine: 'samples' | 'legacy' | null;
+  /** Sample loading/decoding failure, never silently replaced by legacy audio. */
+  readonly engineError: string | null;
+  /** Live engine voices (player plus simplified traffic). */
   readonly engineVoices: number;
   /** Procedural footstep contacts triggered since session creation. */
   readonly footsteps: number;
@@ -106,7 +115,7 @@ export interface AudioSession {
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
-  /** Start (or switch) the player's procedural engine voice; idles until stopped. */
+  /** Start (or switch) the player's engine voice; idles until stopped. */
   startPlayerEngine(vehicleId: string): void;
   /** Advance the player gearbox; synth parameters update at a throttled rate. */
   updatePlayerEngine(input: EngineInput, dt: number): void;
@@ -138,6 +147,8 @@ export interface AudioSession {
   setPaused(paused: boolean): void;
   setVolume(volume: number): void;
   getVolume(): number;
+  setChannelVolumes(levels: AudioChannelVolumes): void;
+  getChannelVolumes(): AudioChannelVolumes;
   snapshot(): AudioSnapshot;
   dispose(): void;
 }
@@ -152,6 +163,8 @@ export function createAudioSession(options: {
   readonly inputTarget?: AudioInputTarget;
   /** Injectable WebAudio factory for tests; defaults to the browser context. */
   readonly createEngineContext?: () => EngineAudioContext | null;
+  /** Retained comparison route; the game defaults to supplied samples (D-128). */
+  readonly playerEngineMode?: 'samples' | 'legacy';
   /** Injectable variation source for deterministic footstep tests. */
   readonly random?: () => number;
 } = {}): AudioSession {
@@ -161,9 +174,28 @@ export function createAudioSession(options: {
     return voice;
   });
   const inputTarget = options.inputTarget ?? (typeof window === 'undefined' ? undefined : window);
-  const oneShots = new Map<AudioVoice, number>();
+  const oneShots = new Map<AudioVoice, { gain: number; clip: AudioClip }>();
   const loops = new Map<string, LoopVoice>();
   let volume = 0.65;
+  const channelVolumes = { ...DEFAULT_CHANNEL_VOLUMES };
+  const channelBuses = new Map<AudioChannel, EngineGain>();
+
+  function channelBus(channel: AudioChannel): EngineGain {
+    let bus = channelBuses.get(channel);
+    if (!bus) {
+      bus = engineContext!.createGain();
+      bus.gain.value = channelVolumes[channel];
+      bus.connect(engineMaster!);
+      channelBuses.set(channel, bus);
+    }
+    return bus;
+  }
+
+  function mediaVolume(clip: AudioClip, gain: number): number {
+    const category = clip === 'gunShot' ? channelVolumes.shots
+      : clip === 'engineStartup' ? channelVolumes.engines : 1;
+    return muted ? 0 : clamp(volume * gain * category);
+  }
   let muted = false;
   let unlocked = false;
   let paused = false;
@@ -178,6 +210,42 @@ export function createAudioSession(options: {
   let playerVoice: EngineVoice | null = null;
   let playerEngine: EngineState | null = null;
   let playerSynthAccumulator = 0;
+  const sampleMode = options.playerEngineMode !== 'legacy';
+  const sampleBank = new EngineSampleBank();
+  let sampleVoice: SampleEngineVoice | null = null;
+  let sampleKey: string | null = null;
+  let sampleError: string | null = null;
+  let sampleShiftTime = 0;
+  const sampleCar: CarState = { throttle: 0, brake: 0, speedKmh: 0, rpm: 1500, gear: 1, shifting: 0, limiter: false };
+
+  function syncSampleVoice(): void {
+    const key = playerVehicleId ?? craftInput?.kind ?? null;
+    if (sampleKey !== key) {
+      sampleVoice?.dispose(); sampleVoice = null; sampleKey = key;
+      sampleShiftTime = 0;
+    }
+    if (!key || sampleVoice || sampleError || !ensureEngineGraph() || !engineContext || !engineMaster) return;
+    // The session's structural context is also injectable for procedural tests.
+    // Native sample decoding is required only by the player sample route.
+    const context = engineContext as unknown as AudioContext;
+    if (typeof context.decodeAudioData !== 'function') {
+      sampleError = 'Web Audio sample decoding is unavailable.';
+      return;
+    }
+    const voice = new SampleEngineVoice(context, channelBus('engines') as unknown as AudioNode, sampleBank);
+    sampleVoice = voice;
+    sampleCar.throttle = 0; sampleCar.brake = 0; sampleCar.speedKmh = 0;
+    sampleCar.rpm = 1500; sampleCar.gear = 1; sampleCar.shifting = 0; sampleCar.limiter = false;
+    voice.update(0, sampleCar);
+    void voice.start().catch(error => {
+      voice.dispose();
+      if (sampleVoice === voice && !disposed) {
+        sampleVoice = null;
+        sampleError = error instanceof Error ? error.message : 'Engine sample loading failed.';
+        console.warn('Player engine audio:', sampleError);
+      }
+    });
+  }
   let trafficSources: readonly TrafficEngineSource[] = [];
   const trafficVoices = new Map<string, EngineVoice>();
   const footstepTracker = createFootstepPhaseTracker();
@@ -237,6 +305,7 @@ export function createAudioSession(options: {
   }
 
   function syncPlayerVoice(): void {
+    if (sampleMode) { syncSampleVoice(); return; }
     if (!playerVehicleId) {
       playerVoice?.stop();
       playerVoice = null;
@@ -249,14 +318,14 @@ export function createAudioSession(options: {
       playerVoice = null;
     }
     if (!playerVoice) {
-      playerVoice = createEngineVoice(engineContext, engineMaster, profile, { noise: engineNoise });
+      playerVoice = createEngineVoice(engineContext, channelBus('engines'), profile, { noise: engineNoise });
       playerVoice.update(profile.idleRpm, 0, 1);
     }
   }
 
   function syncFootstepSynth(): FootstepSynth | null {
     if (!ensureEngineGraph() || !engineContext || !engineMaster) return null;
-    footstepSynth ??= createFootstepSynth(engineContext, engineMaster,
+    footstepSynth ??= createFootstepSynth(engineContext, channelBus('footsteps'),
       { noise: engineNoise, random: options.random });
     return footstepSynth;
   }
@@ -268,7 +337,7 @@ export function createAudioSession(options: {
       return;
     }
     if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
-    sirenVoice ??= createSirenVoice(engineContext, engineMaster);
+    sirenVoice ??= createSirenVoice(engineContext, channelBus('siren'));
     sirenVoice.update(sirenSource.distance, sirenSource.pan);
   }
 
@@ -284,6 +353,7 @@ export function createAudioSession(options: {
   }
 
   function syncCraftVoice(): void {
+    if (sampleMode) syncSampleVoice();
     if (!craftInput) {
       craftVoice?.stop();
       craftVoice = null;
@@ -294,8 +364,8 @@ export function createAudioSession(options: {
       craftVoice = null;
     }
     if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
-    craftVoice ??= createCraftVoice(engineContext, engineMaster, craftInput.kind,
-      { noise: engineNoise });
+    craftVoice ??= createCraftVoice(engineContext, channelBus('engines'), craftInput.kind,
+      { noise: engineNoise, environmentOnly: sampleMode });
     craftVoice.update(craftInput, craftLevels(craftInput));
   }
 
@@ -321,7 +391,7 @@ export function createAudioSession(options: {
       const profile = engineProfileFor(source.vehicleId);
       let voice = trafficVoices.get(source.id);
       if (!voice) {
-        voice = createEngineVoice(engineContext, engineMaster, profile,
+        voice = createEngineVoice(engineContext, channelBus('engines'), profile,
           { simple: true, noise: engineNoise });
         trafficVoices.set(source.id, voice);
       }
@@ -355,7 +425,7 @@ export function createAudioSession(options: {
     voice.src = url;
     voice.preload = 'none';
     voice.loop = looped;
-    voice.volume = clamp(volume * gain);
+    voice.volume = mediaVolume(clip, gain);
     const onEnded = () => release(voice);
     const onError = () => release(voice, true);
     voice.addEventListener('ended', onEnded);
@@ -367,7 +437,7 @@ export function createAudioSession(options: {
       voice.removeAttribute('src');
       voice.load();
     });
-    if (!looped) oneShots.set(voice, clamp(gain));
+    if (!looped) oneShots.set(voice, { gain: clamp(gain), clip });
     try {
       void voice.play().catch(() => release(voice, true));
     } catch { release(voice, true); }
@@ -381,8 +451,8 @@ export function createAudioSession(options: {
   }
 
   function updateVoiceVolumes(): void {
-    for (const [voice, gain] of oneShots) voice.volume = muted ? 0 : clamp(volume * gain);
-    for (const loop of loops.values()) if (loop.voice) loop.voice.volume = muted ? 0 : clamp(volume * loop.gain);
+    for (const [voice, shot] of oneShots) voice.volume = mediaVolume(shot.clip, shot.gain);
+    for (const loop of loops.values()) if (loop.voice) loop.voice.volume = mediaVolume(loop.clip, loop.gain);
     if (!muted) for (const loop of loops.values()) ensureLoop(loop);
   }
 
@@ -432,7 +502,7 @@ export function createAudioSession(options: {
         const nextGain = clamp(gain);
         if (current.gain !== nextGain) {
           current.gain = nextGain;
-          if (current.voice) current.voice.volume = muted ? 0 : clamp(volume * current.gain);
+          if (current.voice) current.voice.volume = mediaVolume(current.clip, current.gain);
         }
         if (!current.voice) ensureLoop(current);
         return;
@@ -467,6 +537,20 @@ export function createAudioSession(options: {
     updatePlayerEngine(input, dt) {
       if (disposed || !playerVehicleId || !playerEngine) return;
       stepEngine(playerEngine, input, dt);
+      if (sampleMode) {
+        syncSampleVoice();
+        sampleShiftTime = playerEngine.shifted ? .16 : Math.max(0, sampleShiftTime - dt);
+        const profile = playerEngine.profile;
+        const fraction = Math.max(0, Math.min(1, (playerEngine.rpm - profile.idleRpm) / (profile.redlineRpm - profile.idleRpm)));
+        sampleCar.throttle = clamp(input.throttle); sampleCar.brake = clamp(input.brake);
+        sampleCar.speedKmh = Math.abs(input.speed) * 3.6;
+        sampleCar.rpm = 1500 + fraction * 5700;
+        sampleCar.gear = playerEngine.gear; sampleCar.shifting = sampleShiftTime;
+        sampleCar.limiter = playerEngine.rpm >= profile.redlineRpm * .98;
+        sampleVoice?.update(dt, sampleCar);
+        if (playerEngine.shifted) sampleVoice?.gearShift();
+        return;
+      }
       if (playerEngine.pop) playerVoice?.pop(.45 + .55 * playerEngine.load);
       playerSynthAccumulator += Math.max(0, Math.min(dt, .1));
       if (playerSynthAccumulator >= 1 / 30) {
@@ -530,6 +614,17 @@ export function createAudioSession(options: {
       if (disposed) return;
       const kindChanged = input?.kind !== craftInput?.kind;
       craftInput = input;
+      if (sampleMode) {
+        syncSampleVoice();
+        if (input) {
+          const load = craftEngineLoad(input);
+          sampleCar.throttle = clamp(Math.abs(input.throttle));
+          sampleCar.brake = 0; sampleCar.speedKmh = Math.abs(input.speed) * 3.6;
+          sampleCar.rpm = 1500 + load * 5700; sampleCar.gear = 1;
+          sampleCar.shifting = 0; sampleCar.limiter = false;
+          sampleVoice?.update(dt, sampleCar);
+        }
+      }
       if (!input || kindChanged) {
         craftAccumulator = 0;
         syncCraftVoice();
@@ -595,9 +690,22 @@ export function createAudioSession(options: {
       applyEngineMaster();
     },
     getVolume: () => volume,
-    snapshot: () => ({ activeOneShots: oneShots.size,
+    setChannelVolumes(levels) {
+      if (disposed) return;
+      for (const channel of AUDIO_CHANNELS) {
+        const level = levels[channel];
+        if (!Number.isFinite(level)) continue;
+        channelVolumes[channel] = clamp(level);
+        channelBuses.get(channel)?.gain.setTargetAtTime(channelVolumes[channel], engineContext!.currentTime, .03);
+      }
+      updateVoiceVolumes();
+    },
+    getChannelVolumes: () => ({ ...channelVolumes }),
+    snapshot: () => ({ channels: { ...channelVolumes }, activeOneShots: oneShots.size,
       activeLoops: [...loops.values()].filter(loop => loop.voice !== null).length,
-      engineVoices: (playerVoice ? 1 : 0) + trafficVoices.size,
+      engineVoices: (playerVoice ? 1 : 0) + (sampleVoice?.isReady ? 1 : 0) + trafficVoices.size,
+      playerEngine: playerVehicleId || craftInput ? (sampleMode ? 'samples' : 'legacy') : null,
+      engineError: sampleError,
       footsteps: footstepCount,
       horns: hornCount,
       sirenGain: sirenSource ? sirenGain(sirenSource.distance) : 0,
@@ -619,6 +727,8 @@ export function createAudioSession(options: {
       oneShots.clear();
       playerVoice?.stop();
       playerVoice = null;
+      sampleVoice?.dispose(); sampleVoice = null; sampleKey = null;
+      sampleBank.dispose();
       playerVehicleId = null;
       playerEngine = null;
       for (const voice of trafficVoices.values()) voice.stop();
@@ -641,6 +751,8 @@ export function createAudioSession(options: {
       craftInput = null;
       playerFeedbackTracker.reset();
       thunderVoice?.stop();
+      for (const bus of channelBuses.values()) bus.disconnect();
+      channelBuses.clear();
       engineMaster?.disconnect();
       engineMaster = null;
       void engineContext?.close?.().catch(() => undefined);

@@ -69,6 +69,7 @@ test('craft voice waits for unlock, switches kind and stops on exit', () => {
   const session = createAudioSession({
     createVoice: () => { throw new Error('clip voices unused in this fixture'); },
     createEngineContext: () => context,
+    playerEngineMode: 'legacy',
   });
   session.updateCraft({ kind: 'boat', speed: 0, throttle: 0 }, 1 / 60);
   assert.equal(context.oscillators.length, 0, 'no nodes before a gesture');

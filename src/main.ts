@@ -2311,8 +2311,9 @@ async function start(): Promise<void> {
       audio = createAudioSession();
       audio.setMuted(audioSettings.muted);
       audio.setVolume(audioSettings.volume);
+      audio.setChannelVolumes(audioSettings.channels);
       if (inspection) audioControls = createAudioControls(host, audio, () => {
-        if (audio) setAudioSettings({ muted: audio.isMuted(), volume: audio.getVolume() });
+        if (audio) setAudioSettings({ muted: audio.isMuted(), volume: audio.getVolume(), channels: audio.getChannelVolumes() });
       });
     }
     let nextAmbientUpdate = -Infinity;
@@ -2346,6 +2347,7 @@ async function start(): Promise<void> {
         streaming: { ...streaming.getSnapshot(), waitingForCollision },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
+        audio: audio?.snapshot() ?? null,
         traffic: traffic?.snapshot() ?? null,
         wildlife: wildlife ? {...wildlife.snapshot(),art:scene.wildlifeArt()} : null,
         residents: residents ? {...residents.snapshot(),art:scene.residentArt()} : null,
@@ -2746,7 +2748,7 @@ async function start(): Promise<void> {
       blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
       setPaused(next) { audio?.setPaused(next); },
-      setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audioControls?.sync(); },
+      setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
       capturePlace,
     };
     return {

@@ -40,12 +40,18 @@ const PROFILES = {
   helicopter: { idleHz: 28, maxHz: 64, engine: .46, water: 0, wind: .07, speedScale: 16 },
 } as const;
 
-export function craftLevels(input: CraftInput): CraftLevels {
+/** Existing load signal shared by legacy synthesis and supplied sample playback. */
+export function craftEngineLoad(input: CraftInput): number {
   const profile = PROFILES[input.kind];
   const throttle = clamp(input.throttle, -1, 1);
-  const load = clamp(.22 + Math.abs(throttle) * .78
+  return clamp(.22 + Math.abs(throttle) * .78
     + Math.abs(input.speed) / profile.speedScale * .28
     + Math.abs(input.verticalSpeed ?? 0) / 18, 0, 1);
+}
+
+export function craftLevels(input: CraftInput): CraftLevels {
+  const profile = PROFILES[input.kind];
+  const load = craftEngineLoad(input);
   const pulseHz = profile.idleHz + (profile.maxHz - profile.idleHz) * load;
   const speedRatio = clamp(Math.abs(input.speed) / profile.speedScale, 0, 1);
   return {
@@ -66,7 +72,7 @@ export function createCraftVoice(
   context: EngineAudioContext,
   destination: EngineAudioNode,
   kind: CraftKind,
-  options: { readonly noise?: NoiseBufferHolder } = {},
+  options: { readonly noise?: NoiseBufferHolder; readonly environmentOnly?: boolean } = {},
 ): CraftVoice {
   const now = context.currentTime;
   const profile = PROFILES[kind];
@@ -98,13 +104,17 @@ export function createCraftVoice(
     gains.push(gain);
     return { oscillator, gain, ratio };
   };
-  const fundamental = addOscillator(kind === 'boat' ? 'triangle' : 'sawtooth', 1, .62);
-  const sub = addOscillator('sine', .5, .5);
-  const partial = addOscillator('square', kind === 'helicopter' ? 3.02 : 2.03, .07);
+  // F095 retains the legacy engine behind an explicit route, with only
+  // hull/wind layers active alongside the supplied player sample engine.
+  const parts = options.environmentOnly ? [] : [
+    addOscillator(kind === 'boat' ? 'triangle' : 'sawtooth', 1, .62),
+    addOscillator('sine', .5, .5),
+    addOscillator('square', kind === 'helicopter' ? 3.02 : 2.03, .07),
+  ];
 
   // Rotor/propeller chop: an amplitude LFO on the engine bus.
   let chopDepth: EngineGain | null = null;
-  if (kind !== 'boat') {
+  if (!options.environmentOnly && kind !== 'boat') {
     const chop = context.createOscillator();
     chop.type = 'sine';
     chop.frequency.value = kind === 'helicopter' ? 11 : 23;
@@ -137,20 +147,22 @@ export function createCraftVoice(
   const wind = makeNoise('lowpass', 640, .4);
 
   // Short starter crank/sputter when the voice is created on boarding.
-  const starter = context.createOscillator();
-  starter.type = 'sawtooth';
-  starter.frequency.setValueAtTime(profile.idleHz * .45, now);
-  starter.frequency.linearRampToValueAtTime(profile.idleHz * 1.15, now + .42);
-  starter.frequency.linearRampToValueAtTime(profile.idleHz, now + .58);
-  const starterGain = context.createGain();
-  starterGain.gain.setValueAtTime(0, now);
-  starterGain.gain.linearRampToValueAtTime(.16, now + .06);
-  starterGain.gain.linearRampToValueAtTime(0, now + .62);
-  starter.connect(starterGain);
-  starterGain.connect(dull);
-  starter.onended = () => { starter.disconnect(); starterGain.disconnect(); };
-  starter.start(now);
-  starter.stop(now + .66);
+  if (!options.environmentOnly) {
+    const starter = context.createOscillator();
+    starter.type = 'sawtooth';
+    starter.frequency.setValueAtTime(profile.idleHz * .45, now);
+    starter.frequency.linearRampToValueAtTime(profile.idleHz * 1.15, now + .42);
+    starter.frequency.linearRampToValueAtTime(profile.idleHz, now + .58);
+    const starterGain = context.createGain();
+    starterGain.gain.setValueAtTime(0, now);
+    starterGain.gain.linearRampToValueAtTime(.16, now + .06);
+    starterGain.gain.linearRampToValueAtTime(0, now + .62);
+    starter.connect(starterGain);
+    starterGain.connect(dull);
+    starter.onended = () => { starter.disconnect(); starterGain.disconnect(); };
+    starter.start(now);
+    starter.stop(now + .66);
+  }
 
   let stopped = false;
   return {
@@ -158,12 +170,12 @@ export function createCraftVoice(
     update(input, levels) {
       if (stopped) return;
       const time = context.currentTime;
-      for (const part of [fundamental, sub, partial]) {
+      for (const part of parts) {
         part.oscillator.frequency.setTargetAtTime(levels.pulseHz * part.ratio, time, .09);
       }
       dull.frequency.setTargetAtTime(
         (kind === 'boat' ? 460 : 680) + levels.pulseHz * 3.2, time, .12);
-      voiceGain.gain.setTargetAtTime(levels.engine * .34, time, .1);
+      voiceGain.gain.setTargetAtTime(options.environmentOnly ? 0 : levels.engine * .34, time, .1);
       chopDepth?.gain.setTargetAtTime(levels.engine * .035, time, .12);
       water.filter.frequency.setTargetAtTime(300 + Math.abs(input.speed) * 36, time, .14);
       water.gain.gain.setTargetAtTime(levels.water * .5, time, .14);
@@ -192,15 +204,13 @@ export function createCraftVoice(
         }
         dull.disconnect();
       };
-      fundamental.oscillator.onended = release;
+      water.source.onended = release;
       for (const oscillator of oscillators) {
-        if (oscillator !== fundamental.oscillator) {
-          oscillator.onended = () => oscillator.disconnect();
-        }
+        oscillator.onended = () => oscillator.disconnect();
         try { oscillator.stop(end); } catch { release(); }
       }
       for (const layer of [water, wind]) {
-        layer.source.onended = () => layer.source.disconnect();
+        if (layer !== water) layer.source.onended = () => layer.source.disconnect();
         try { layer.source.stop(end); } catch { release(); }
       }
     },

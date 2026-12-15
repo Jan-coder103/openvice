@@ -1,3 +1,5 @@
+import { DEFAULT_CHANNEL_VOLUMES, readChannelVolumes } from '../audio/settings.ts';
+import type { AudioSettings } from '../audio/settings.ts';
 import { isCatchCount } from './fishing.ts';
 import { isMarinaCharter, type MarinaCharter } from './marina-charter.ts';
 import { isFuelFraction } from './fuel.ts';
@@ -19,8 +21,8 @@ export type SavedProgress = Readonly<{
   fishCaught?:number;
   marinaCharter?: MarinaCharter;
 }>;
-export type SavedAudio = Readonly<{ volume: number; muted: boolean }>;
-export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false });
+export type SavedAudio = AudioSettings;
+export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false, channels: DEFAULT_CHANNEL_VOLUMES });
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type Availability = 'ready' | 'unavailable' | 'unreadable';
 type RecordValue = Record<string, unknown>;
@@ -103,7 +105,7 @@ export function readAudioSettings(storage: () => StoragePort, key = AUDIO_SETTIN
     const raw = storage().getItem(key);
     const value: unknown = raw !== null && raw.length < 512 ? JSON.parse(raw) : null;
     if (isRecord(value) && finite(value.volume) && value.volume >= 0 && value.volume <= 1 && typeof value.muted === 'boolean')
-      return {volume:value.volume, muted:value.muted};
+      return {volume:value.volume, muted:value.muted, channels:readChannelVolumes(value.channels)};
   } catch { /* Settings never prevent starting the game. */ }
   return DEFAULT_AUDIO;
 }

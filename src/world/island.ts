@@ -1,5 +1,6 @@
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
+import { emitSkyline, insideSkylineSolid, SKYLINE } from './skyline.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
@@ -61,6 +62,7 @@ export interface IslandMesh {
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
   readonly lighthouse?: true;
   readonly airport?: true;
+  readonly skylineUpper?: readonly { readonly id:string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish: Float32Array }[];
   readonly fuelCanopy?: { readonly positions: Float32Array; readonly colors: Float32Array };
   readonly parkedColliders?: readonly { readonly id: string; readonly shape: NonNullable<IslandMesh['collider']> }[];
   readonly vehicleBarrier?: { readonly vertices: Float32Array; readonly indices: Uint32Array };
@@ -713,6 +715,10 @@ surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
   ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
 
+// Join the original arcade forecourts to the already raised F102 sidewalks.
+for(const {lo,hi,start} of SKYLINE.walks)
+  strip(lo,hi,()=>start,x=>eastRoadCenter(x)-13.13,'approach',.020,undefined,true);
+
 // F092 promenade: oceanfront band along the beach edge plus a widened
 // harbor quay walk, joined by the existing town sidewalks. The bands join
 // the pedestrian-walk list so residents stroll them; spurs link the
@@ -966,6 +972,19 @@ emitPrison((a,b,c,hex,finish)=>{
     if(list) list.push(face); else prisonDetails.set(band,[face]);
   }
 });
+const skylineDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const skylineColors = new Map<string, number[]>();
+emitSkyline((a,b,c,hex,finish,upperId)=>{
+  let color=skylineColors.get(hex);
+  if(!color){ color=linearColor(hex); skylineColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish}),
+    ...(upperId?{slot:`skyline-upper:${upperId}`}:{})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=skylineDetails.get(band);
+    if(list) list.push(face); else skylineDetails.set(band,[face]);
+  }
+});
 const promenadeDetails: BuildingTriangle[] = [];
 const promenadeColors = new Map<string, number[]>();
 PROMENADE.emitDetails((a,b,c,hex)=>{
@@ -1010,7 +1029,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideSkylineSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1066,6 +1085,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     vehicleVertices.push(u.x,-.35,u.z,v.x,-.35,v.z,u.x,1.25,u.z,v.x,1.25,v.z);
     vehicleIndices.push(start,start+1,start+2,start+1,start+3,start+2);
   }
+  const skylineUpper = new Map<string,{positions:number[];colors:number[];finish:number[]}>();
   const fuelCanopy = { positions: [] as number[], colors: [] as number[] };
   const fallbacks = new Map<string, { positions: number[]; colors: number[]; finish?: number[] }>();
   const vertexIds=new Map<string,number>();
@@ -1130,7 +1150,13 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
       let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
-      if (physics && slot === 'fuel-station:roof') target = fuelCanopy;
+      if (physics && slot?.startsWith('skyline-upper:') && poly.length>=3) {
+        const id=slot.slice('skyline-upper:'.length);
+        const part=skylineUpper.get(id)??{positions:[],colors:[],finish:[]};
+        skylineUpper.set(id,part);
+        target=part;
+      }
+      else if (physics && slot === 'fuel-station:roof') target = fuelCanopy;
       else if (poly.length >= 3 && slot && replace?.has(slot)) {
         const existing = fallbacks.get(slot);
         if (existing) target = existing;
@@ -1145,17 +1171,20 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
       }
     }
   };
-  const appendSolid = (corners: readonly Point[],height: number) => {
+  const appendSolid = (corners: readonly Point[],height: number,base = 0) => {
     for (let i = 0; i < corners.length; i++) {
       const segment = clipSegment(corners[i]!, corners[(i + 1) % corners.length]!, bounds);
       if (!segment) continue;
-      const [u,v] = segment, a0 = vertex(u,0), b0 = vertex(v,0), a1 = vertex(u,height), b1 = vertex(v,height);
+      const [u,v] = segment, a0 = vertex(u,base), b0 = vertex(v,base), a1 = vertex(u,height), b1 = vertex(v,height);
       indices.push(a0,b0,a1,b0,b1,a1);
     }
     const top=clip(corners,bounds);
     for(let i=2;i<top.length;i++){
       const a=top[0]!, b=top[i-1]!,c=top[i]!;
-      if(area(a,b,c)>1e-7)indices.push(vertex(a,height),vertex(c,height),vertex(b,height));
+      if(area(a,b,c)>1e-7) {
+        indices.push(vertex(a,height),vertex(c,height),vertex(b,height));
+        if(base>0) indices.push(vertex(a,base),vertex(b,base),vertex(c,base));
+      }
     }
   };
   if (intersects(bounds, dockBounds)) appendDetails(dockDetails);
@@ -1172,6 +1201,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height} of PRISON.solids) appendSolid(corners,height);
+  }
+  if (SKYLINE.parcels.some(p=>intersects(bounds,p))) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of skylineDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height,base} of SKYLINE.solids) appendSolid(corners,height,base);
   }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);
@@ -1225,6 +1262,9 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
     ...(ownsLighthouse ? { lighthouse:true as const } : {}),
     ...(ownsAirport ? { airport:true as const } : {}),
+    ...(skylineUpper.size ? { skylineUpper: [...skylineUpper].filter(([,v])=>v.positions.length).map(([id,v])=>({
+      id,positions:new Float32Array(v.positions),colors:new Float32Array(v.colors),finish:new Float32Array(v.finish),
+    })) } : {}),
     ...(fuelCanopy.positions.length ? { fuelCanopy: { positions: new Float32Array(fuelCanopy.positions),
       colors: new Float32Array(fuelCanopy.colors) } } : {}),
     ...(parkedColliders.length ? { parkedColliders } : {}),

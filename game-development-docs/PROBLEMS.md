@@ -1,5 +1,7 @@
 # Open problems
 
+F103 follow-up (R019,R036,R075): owner review and target-device frame pacing remain open. The skyline is exterior only; no interior entry, rooftop access system or later parcels are shipped. No Firefox or native WebGPU verification is claimed.
+
 F102 follow-up (R011,R036,R074,R075): owner visual and physical-device performance review remains open. Side-street tips and the eventual waterfront corridor are intentionally left for future parcels and paths. No Firefox or native WebGPU verification is claimed for this change.
 
 F100 follow-up (R011,R074): owner visual and physical-device performance review remains open. The compound is static exterior scenery; the gates admit ordinary free roam, while buildings remain closed and sports equipment is scenic. Native WebGPU and Firefox are not verified.

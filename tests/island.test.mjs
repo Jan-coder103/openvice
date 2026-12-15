@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 
@@ -134,7 +134,7 @@ test('the harbor-side sidewalk joins the quay without an offshore strip or a gra
   let walks = 0;
   for (let i = 0; i < mesh.positions.length; i += 3) {
     const [x, y, z] = mesh.positions.subarray(i, i + 3);
-    if (Math.abs(y - .032) > 1e-5 || mesh.colors[i] !== linearRed('c4')) continue;
+    if (Math.abs(y - (.032 + CURB_HEIGHT)) > 1e-5 || mesh.colors[i] !== linearRed('cb')) continue;
     const { bay, ocean } = sampleIsland(x);
     assert.ok(z >= bay - 0.02 && z <= ocean + 0.02, `sidewalk at ${x},${z} needs land`);
     walks++;
@@ -360,4 +360,34 @@ test('small slotted drains are flush and sparse on both boulevard shoulders', ()
       assert.equal(surfaceAt(point), 'asphalt', 'decorations do not change handling');
     }
   }
+});
+
+test('F093 sidewalks rise one low curb above the carriageway and drop at crossings', () => {
+  assert.ok(CURB_HEIGHT >= .05 && CURB_HEIGHT <= .09, 'arcade-low curb');
+  for (const x of [-200, 0, 200]) {
+    const { spine } = sampleIsland(x);
+    assert.equal(curbHeightAt({ x, z: spine + 5 }), 0, 'carriageway at grade');
+    assert.equal(curbHeightAt({ x, z: spine + 11.8 }), CURB_HEIGHT, 'boulevard sidewalk raised');
+    assert.equal(curbHeightAt({ x, z: spine - 11.8 }), CURB_HEIGHT, 'far sidewalk raised');
+    assert.equal(curbHeightAt({ x, z: spine + 14 }), 0, 'verge at grade');
+    const [north] = sampleLocalRoads(x);
+    assert.equal(curbHeightAt({ x, z: north + 4 }), CURB_HEIGHT, 'local sidewalk raised');
+    assert.equal(curbHeightAt({ x, z: north }), 0, 'local carriageway at grade');
+  }
+  // Where a connector carriageway crosses the boulevard walk, the curb drops.
+  const junction = JUNCTIONS[4];
+  const { spine } = sampleIsland(junction);
+  let dropped = false;
+  for (let dx = -8; dx <= 8 && !dropped; dx += .25) {
+    const point = { x: junction + dx, z: spine + 11.8 };
+    if (surfaceAt(point) === 'asphalt' && curbHeightAt(point) === 0) dropped = true;
+  }
+  assert.ok(dropped, 'crossing carriageway drops the curb');
+  // The raised top and its face are in the tile mesh, above pavement grade.
+  const mesh = buildIslandMesh(cell(-20, -20));
+  let raised = 0;
+  for (let i = 1; i < mesh.positions.length; i += 3) {
+    if (Math.abs(mesh.positions[i] - (.032 + CURB_HEIGHT)) < 1e-6) raised++;
+  }
+  assert.ok(raised > 0, 'sidewalk top renders at curb height');
 });

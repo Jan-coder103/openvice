@@ -92,7 +92,12 @@ export interface WheelState {
   targetHeight: number;
 }
 
-export interface WheelVehicleState extends DrivingState {
+export interface WheelVehicleState extends Omit<DrivingState, 'vx' | 'vz' | 'yaw' | 'yawRate' | 'steer'> {
+  vx: number;
+  vz: number;
+  yaw: number;
+  yawRate: number;
+  steer: number;
   readonly profile: WheelProfile;
   readonly massKg: number;
   readonly wheelbase: number;

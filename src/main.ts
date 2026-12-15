@@ -100,15 +100,17 @@ import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, TOWN } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
 import { createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
-import { initialDrivingState, stepDriving } from './vehicles/driving';
-import { stepMotorcycle, motorcycleLean } from './vehicles/motorcycle';
+import { initialDrivingState } from './vehicles/driving';
+import { createWheelVehicle, resetWheelVehicle, stepWheelVehicle } from './vehicles/wheel-physics';
+import type { WheelVehicleState } from './vehicles/wheel-physics';
+import { motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { stepBoating } from './vehicles/boating';
@@ -524,7 +526,9 @@ async function start(): Promise<void> {
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
     type Driven = { site: DriveSite; body: ReturnType<typeof physics.createDrivingBody>;
-      motor: DrivingState; fuel: number; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'] };
+      motor: DrivingState; fuel: number; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'];
+      // F093: per-wheel model, live only while the player drives this car.
+      wheels: WheelVehicleState | null; wheelsActive: boolean };
     const driven = new Map<string, Driven>();
     const adopted = new Map<string, { readonly art: { dispose(): void }; readonly unlockStep: number }>();
     type Boat = { site: BoatSite; body: ReturnType<typeof physics.createDrivingBody>; vehicle: ReturnType<typeof createVehicleInstance>;
@@ -718,7 +722,8 @@ async function start(): Promise<void> {
       try {
         const body = physics.createDrivingBody({ position: { x, y: y + halfHeight, z }, yaw: site.pose.yaw,
           halfExtents, mass });
-        const car = { site, body, halfHeight, halfExtents, tuning, fuel: FULL_TANK, motor: initialDrivingState(site.pose.yaw) };
+        const car: Driven = { site, body, halfHeight, halfExtents, tuning, fuel: FULL_TANK,
+          motor: initialDrivingState(site.pose.yaw), wheels: null, wheelsActive: false };
         driven.set(site.id, car);
         return car;
       } catch (error) {
@@ -1409,7 +1414,7 @@ async function start(): Promise<void> {
         if(!transferred){driver.dispose();carOwner.dispose();continue;}
         const motor=initialDrivingState(yaw);
         const car:Driven={site,body:transferred.body,tuning:{massKg:vehicleMass(site),wheelbase:site.definition.size[2]*site.scale*.58},
-          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor,fuel:FULL_TANK};
+          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor,fuel:FULL_TANK,wheels:null,wheelsActive:false};
         driven.set(site.id,car);
         residentParking.set(site.id,site);
         parked.set(site.id,carOwner);
@@ -1895,14 +1900,36 @@ async function start(): Promise<void> {
         if (fuelEnabled && car.fuel > 0) fuelOrigin = pose.position;
         const actual = physics.getDrivingVelocity(car.body);
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
-        const policy = car.site.definition.id === 'sport-bike' ? stepMotorcycle : stepDriving;
         const throttle = locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
         const brake = locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
-        const motion = policy({ ...car.motor, ...actual, yaw: yawOf(pose) }, {
+        // F093: entering switches this car to the per-wheel model, seeded
+        // from the body's actual motion so nothing jumps. NPC traffic,
+        // police and parked cars never enter this branch.
+        if (!car.wheels) {
+          car.wheels = createWheelVehicle(car.site.definition.id, car.tuning,
+            car.halfExtents.x * 2 * .82);
+        }
+        if (!car.wheelsActive) {
+          resetWheelVehicle(car.wheels, actual, yawOf(pose));
+          car.wheelsActive = true;
+        }
+        // Collision-resolved velocity and heading stay authoritative.
+        car.wheels.vx = actual.vx;
+        car.wheels.vz = actual.vz;
+        car.wheels.yawRate = actual.yawRate;
+        car.wheels.yaw = yawOf(pose);
+        const motion = stepWheelVehicle(car.wheels, {
           throttle, brake,
           steer: locked ? 0 : steer,
-        }, PHYSICS_STEP_SECONDS, tractionForSurface(drivingSurface(pose.position), weather.asphaltWetness), car.tuning,
-        mounted!.vehicle.getDamage().accelerationScale * (fuelEnabled ? fuelPower(car.fuel,Math.hypot(actual.vx,actual.vz)) : 1));
+        }, PHYSICS_STEP_SECONDS, pose.position, (x, z) => {
+          const point = { x, y: 0, z };
+          const surface = drivingSurface(point);
+          return { traction: tractionForSurface(surface, weather.asphaltWetness),
+            // Painted parking pads drop the curb like driveways do.
+            height: surface === 'asphalt' && surfaceAt(point) === 'concrete'
+              ? 0 : curbHeightAt(point) };
+        }, mounted!.vehicle.getDamage().accelerationScale
+          * (fuelEnabled ? fuelPower(car.fuel, Math.hypot(actual.vx, actual.vz)) : 1));
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;
         if (audio) {
@@ -1937,7 +1964,10 @@ async function start(): Promise<void> {
             throttle: Number(actions.moveUp) - Number(actions.moveDown),
           }, PHYSICS_STEP_SECONDS);
         }
-      } else if (!mounted && !taxiPose()) player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
+      } else if (!mounted && !taxiPose()) {
+        for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
+        player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
+      }
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       const physicsStart = performanceTrace?.active() ? performance.now() : undefined;
@@ -2473,8 +2503,15 @@ async function start(): Promise<void> {
       for (const car of driven.values()) {
         const carPose = drivenPose(car, timing.alpha);
         const { x,y,z } = carPose.position;
-        scene.moveVehicle(car.site.id, [x,y,z], yawOf(carPose), undefined,
-          car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0);
+        // F093: the driven car's body heaves, pitches and rolls with its
+        // wheels (curb mounting, braking dive, cornering lean); parked
+        // cars stay flat. The bike keeps its cosmetic banking on top.
+        const wheels = mounted?.site.id === car.site.id ? car.wheels : null;
+        const lean = (car.site.definition.id === 'sport-bike'
+          ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0)
+          + (wheels?.roll ?? 0);
+        scene.moveVehicle(car.site.id, [x, y + (wheels?.heave ?? 0), z], yawOf(carPose),
+          undefined, lean, wheels?.pitch ?? 0);
         const isMounted = mounted?.site.id === car.site.id;
         scene.setVehicleNightState(car.site.id, {
           on: isMounted, player: isMounted, braking: isMounted && engineInput.brake > 0,

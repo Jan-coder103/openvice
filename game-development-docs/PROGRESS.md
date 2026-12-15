@@ -1,5 +1,7 @@
 # Current progress
 
+- F091 (R003,R004,R019,R070; in progress): Water shading is reworked inside the existing terrain output hook — depth-tinted shallows-to-shelf gradient, two animated wave trains, shallow foam crests, sun/moon glitter that peaks at dawn/dusk, and rain stipple that damps the glitter. The `terrainWater` attribute now encodes normalized depth. No new mesh, texture, render pass, light or shadow; detail scales by quality tier (High full, Balanced reduced, Low depth ramp only) and reduced motion freezes the waves. Water height, collision, boating, swimming and fishing are unchanged. Owner visual acceptance and a Pixel 10a performance trace remain open, so F091 stays in progress. F092 is next only after owner approval.
+
 - F090 (R004,R045,R067): Two beach pockets dress the south shore and east cove with striped umbrellas, towels, bags and a cooler. In dry daylight each active pocket has one seated visitor and two shoreline walkers; at night only the shore walker stays, and rain leaves at most the guest under the shade. Only one fixed ambient scene and three of its visitors are resident at a time. F091 is next only after owner approval.
 
 - F089 (R043,R063,R070): Some showers get one gentle lightning flash and delayed procedural thunder. Fog eases in and out on the outdoor clock, with a clear 12 m area around the player and a weaker effect on Low. Reduced-motion mode skips the flash. The existing rain, wet-road and drying behavior is unchanged.

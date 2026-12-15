@@ -1,5 +1,7 @@
 # Open problems
 
+F091 follow-up: water glitter/foam strength and frame cost on the physical Pixel 10a remain for owner validation; the effect is a bounded fragment node with no extra pass, but no device measurement exists yet. F091 stays in progress until then.
+
 F090 follow-up: beach activity is scenic; furnishings and visitors are non-blocking, with no separate swimming or beach sports simulation. Actual Pixel frame times and appearance remain for playtest.
 
 F089 follow-up: visual intensity, thunder mix and fog performance on the physical Pixel remain for owner validation. Software rendering confirms behavior, not hardware frame times.

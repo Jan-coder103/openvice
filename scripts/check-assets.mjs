@@ -10,6 +10,7 @@ const audioLicenseUrl = 'https://creativecommons.org/publicdomain/zero/1.0/';
 const audioReviewBases = {
   'D-088': 'owner-confirmed-manual-review',
   'D-089': 'owner-authorized-lossless-trim',
+  'D-125': 'owner-supplied-mp3-encoding',
 };
 
 async function filesIn(root, prefix = '') {
@@ -136,6 +137,19 @@ async function checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed })
         || modification?.sourceSha256 !== audio.sourceSha256
         || modification?.sha256 !== audio.sha256) {
         throw new Error(`Invalid owner-authorized audio edit: ${audio.id}.`);
+      }
+    }
+
+    if (audio.reviewDecision === 'D-125') {
+      const modification = Array.isArray(review.modifications)
+        ? review.modifications.find(change => change.decision === 'D-125' && change.assetId === audio.id)
+        : undefined;
+      if (extension !== 'mp3' || !audio.category.startsWith('ambience/')
+        || modification?.transformation !== 'owner-supplied-mp3-encoding'
+        || modification?.sha256 !== audio.sha256
+        || !/^[0-9a-f]{64}$/.test(modification?.sourceSha256 ?? '')
+        || modification.sourceSha256 === audio.sha256 || !evidence.includes(modification.sourceSha256)) {
+        throw new Error(`Invalid owner-supplied ambience encoding: ${audio.id}.`);
       }
     }
 

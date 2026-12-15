@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const rainPath = '/raining_background.wav';
+const rainPath = '/raining_background.mp3';
 
 async function setup(page) {
   const errors = [], rainRequests = [];
@@ -40,7 +40,7 @@ async function setup(page) {
   return {read,advance,status,open,errors,rainRequests};
 }
 
-test('F073 a real shower starts from dry without loading the WAV early', async ({page}) => {
+test('F073 a real shower starts from dry without loading the rain audio early', async ({page}) => {
   test.setTimeout(80000);
   const {read,advance,status,open,errors,rainRequests} = await setup(page);
   await open('cycle');

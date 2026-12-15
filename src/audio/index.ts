@@ -51,11 +51,11 @@ export const AUDIO_CLIPS = {
   carDoorOpening: '/audio/effects/vehicles/car_door_opening.wav',
   carDoorClosing: '/audio/effects/vehicles/car_door_closing.wav',
   engineStartup: '/audio/effects/vehicles/engine_startup.wav',
-  traffic: '/audio/ambience/urban/traffic_background_noise.wav',
-  waves: '/audio/ambience/coast/waves_background_noise.wav',
+  traffic: '/audio/ambience/urban/traffic_background_noise.mp3',
+  waves: '/audio/ambience/coast/waves_background_noise.mp3',
   seagulls: '/audio/ambience/coast/seagull_with_background.mp3',
-  night: '/audio/ambience/night/night_background_noise.wav',
-  rain: '/audio/ambience/weather/raining_background.wav',
+  night: '/audio/ambience/night/night_background_noise.mp3',
+  rain: '/audio/ambience/weather/raining_background.mp3',
 } as const;
 
 export type AudioClip = keyof typeof AUDIO_CLIPS;

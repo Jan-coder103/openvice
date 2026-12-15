@@ -30,7 +30,7 @@ test('F055 plays procedural footsteps and coastal ambience, then releases all me
   await expect(page.getByRole('group', { name: 'Audio controls' })).toBeVisible();
   await page.keyboard.down('w');
   await expect.poll(async () => page.evaluate(() => window.__audioVoices.some(voice => voice.loop
-    && voice.src.endsWith('/waves_background_noise.wav') && voice.currentTime > .05))).toBe(true);
+    && voice.src.endsWith('/waves_background_noise.mp3') && voice.currentTime > .05))).toBe(true);
   await expect.poll(async () => page.evaluate(() => window.__audioVoices.some(voice => voice.loop
     && voice.src.endsWith('/seagull_with_background.mp3') && voice.currentTime > .05))).toBe(true);
   await expect.poll(async () => page.evaluate(() => window.__proceduralStarts)).toBeGreaterThan(0);

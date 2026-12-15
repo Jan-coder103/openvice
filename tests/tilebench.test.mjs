@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TILE_BENCH_ROUTE_STEPS, TILE_BENCH_SIZES, parseTileBenchRun, tileBenchMovement,
+  TILE_BENCH_CONTROL_RUN, TILE_BENCH_ROUTE_STEPS, TILE_BENCH_RUNS, TILE_BENCH_SIZES,
+  parseTileBenchRun, tileBenchIsControl, tileBenchLabel, tileBenchMovement,
   tileBenchSize, tileBenchSummaryLine, tileBudgetForSize, tileWorkForSize,
 } from '../src/profiling/tilebench.ts';
 import { createFrameProfiler } from '../src/profiling/index.ts';
@@ -9,20 +10,31 @@ import { createPropSites, wantsProp } from '../src/world/props.ts';
 import { createStreetLightSites } from '../src/world/street-lights.ts';
 import { ISLAND_SPAWN } from '../src/world/island.ts';
 
-test('tilebench runs 20 m, 40 m and 60 m tiles in order', () => {
-  assert.deepEqual([...TILE_BENCH_SIZES], [20, 40, 60]);
-  assert.deepEqual([0, 1, 2].map(tileBenchSize), [20, 40, 60]);
-  assert.equal(parseTileBenchRun('2'), 2);
+test('tilebench runs 20/40/60 m, a 20 m control, then 10 m and 80 m extremes', () => {
+  assert.deepEqual([...TILE_BENCH_SIZES], [20, 40, 60, 20, 10, 80]);
+  assert.equal(TILE_BENCH_RUNS, 6);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(tileBenchSize), [20, 40, 60, 20, 10, 80]);
+  assert.equal(parseTileBenchRun('5'), 5);
   assert.equal(parseTileBenchRun(null), 0);
-  assert.equal(parseTileBenchRun('9'), 0);
+  assert.equal(parseTileBenchRun('6'), 0);
   assert.equal(parseTileBenchRun('x'), 0);
+  // The two 20 m runs must stay distinguishable in JSON and summary.
+  assert.equal(TILE_BENCH_CONTROL_RUN, 3);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(tileBenchIsControl),
+    [false, false, false, true, false, false]);
+  assert.equal(tileBenchLabel(0), 'run 1 (20 m)');
+  assert.equal(tileBenchLabel(3), 'run 4 (20 m, control)');
+  assert.equal(tileBenchLabel(5), 'run 6 (80 m)');
 });
 
 test('resident budget and load batching scale with tile area', () => {
-  // Same resident world area in every run: 64x20 m and 16x40 m tiles; the
-  // 60 m budget keeps a floor above the area-scaled 8 (see below).
-  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileBudgetForSize(size)), [64, 16, 12]);
-  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileWorkForSize(size)), [4, 1, 1]);
+  // Same resident world area in every run: 64x20 m, 16x40 m and 256x10 m
+  // tiles; the 60 m and 80 m budgets keep a floor above the area-scaled
+  // 8 and 4 (see below).
+  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileBudgetForSize(size)),
+    [64, 16, 12, 64, 256, 12]);
+  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileWorkForSize(size)),
+    [4, 1, 1, 4, 16, 1]);
   assert.equal(tileBudgetForSize(20), 64);
   assert.throws(() => tileBudgetForSize(0));
 });
@@ -35,7 +47,7 @@ test('every run budget covers the protected relevance footprint on the route', (
   // rejects relevance above its budget.
   const dummy = id => ({ id, collider: { halfExtents: [0.3, 2, 0.3] } });
   const sites = [...createPropSites('island-v1', dummy), ...createStreetLightSites(dummy)];
-  for (const size of TILE_BENCH_SIZES) {
+  for (const size of new Set(TILE_BENCH_SIZES)) {
     const tilesIn = bounds => {
       const tiles = new Set();
       for (let x = Math.floor(bounds.min.x / size); x * size < bounds.max.x; x++)
@@ -115,10 +127,19 @@ test('tilebench profiler warms up, measures the route and reports tile counters'
 
 test('summary line is readable without the JSON download', () => {
   const line = tileBenchSummaryLine({
-    tileSize: 40, observedFps: 59.9,
+    tileBenchRun: 1, tileSize: 40, observedFps: 59.9,
     intervalsMs: { p95: 16.8, p99: 17.1, max: 25.5 },
     streamingMeanMs: 0.412, tileLoads: 23, residentTilesMax: 16,
   });
-  assert.match(line, /40 m tiles: 59\.9 FPS, p95 16\.80 ms, p99 17\.10 ms, max 25\.50 ms/);
+  assert.match(line, /run 2 \(40 m\): 59\.9 FPS, p95 16\.80 ms, p99 17\.10 ms, max 25\.50 ms/);
   assert.match(line, /23 tile loads, up to 16 resident/);
+});
+
+test('control summary line is labelled as the control run', () => {
+  const line = tileBenchSummaryLine({
+    tileBenchRun: 3, tileSize: 20, observedFps: 60,
+    intervalsMs: { p95: 17.1, p99: 17.5, max: 17.9 },
+    streamingMeanMs: 0.436, tileLoads: 15, residentTilesMax: 35,
+  });
+  assert.match(line, /^run 4 \(20 m, control\): 60\.0 FPS/);
 });

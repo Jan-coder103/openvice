@@ -87,11 +87,62 @@ const surfaces: CivicSurface[] = [
   { polygon: rect(plaza.r, 1199.6, fountain.z - 3.5, fountain.z + 3.5), shade: 'approach', y: .043 },
 ];
 
+// --- Pocket park ground ---------------------------------------------------
+// A gently curving north-south shortcut links the downtown-south avenue
+// to the south-outer avenue through the park parcel, and an east-west
+// spur links the two cross-street sidewalks: the block can be crossed on
+// foot both ways instead of walking around it. A zebra crossing over the
+// avenue, aligned with both entrances, joins the park to the square.
+const parkPathCenter = (z: number) =>
+  cx + 2 * Math.sin((z + 111.85) / 48.7 * 2 * Math.PI);
+const parkPath: Point[] = Array.from({ length: 23 }, (_, i) => {
+  const z = -111.85 + i * 48.7 / 22;
+  return p(parkPathCenter(z), z);
+});
+const spurZ = -87.5;
+function ribbon(points: readonly Point[], halfWidth: number): CivicSurface[] {
+  const corners = points.map((center, i) => {
+    const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
+    const length = Math.hypot(front.x - back.x, front.z - back.z) || 1;
+    const dx = (front.z - back.z) * halfWidth / length, dz = (back.x - front.x) * halfWidth / length;
+    return [p(center.x + dx, center.z + dz), p(center.x - dx, center.z - dz)] as const;
+  });
+  const result: CivicSurface[] = [];
+  for (let i = 1; i < corners.length; i++) {
+    const a = corners[i - 1]!, b = corners[i]!;
+    result.push({ polygon: [a[0], b[0], b[1], a[1]], shade: 'approach', y: .021 });
+  }
+  return result;
+}
+const beds = [
+  { l: 1172, r: 1180.6, n: -108, s: -91.5 }, { l: 1187.4, r: 1196, n: -108, s: -91.5 },
+  { l: 1172, r: 1180.6, n: -83.5, s: -67 }, { l: 1187.4, r: 1196, n: -83.5, s: -67 },
+] as const;
+surfaces.push(
+  ...ribbon(parkPath, 1.4),
+  ...ribbon([p(1168.65, spurZ), p(1199.35, spurZ)], 1.2),
+  // Curb cuts where the paths meet the F102 sidewalks.
+  { polygon: rect(cx - 1.8, cx + 1.8, -114.3, parkParcel.min.z), shade: 'approach', y: .043 },
+  { polygon: rect(cx - 1.8, cx + 1.8, parkParcel.max.z, -60.7), shade: 'approach', y: .043 },
+  { polygon: rect(1166.2, parkParcel.min.x, spurZ - 1.8, spurZ + 1.8), shade: 'approach', y: .043 },
+  { polygon: rect(parkParcel.max.x, 1201.8, spurZ - 1.8, spurZ + 1.8), shade: 'approach', y: .043 },
+  // Planted beds read as darker meadow inside their hedges.
+  ...beds.map(bed => ({ polygon: rect(bed.l, bed.r, bed.n, bed.s),
+    shade: 'meadow' as const, y: .012 })),
+);
+// Zebra crossing over the downtown-south avenue between square and park.
+for (let z = -121.3; z + .42 <= -114.7; z += .84)
+  surfaces.push({ polygon: rect(cx - 1.6, cx + 1.6, z, z + .42), shade: 'line', y: .057 });
+
 const entrances: CivicEntrance[] = [
   { id: 'square-north', outside: p(cx, -168.2), inside: p(cx, plaza.n + 2) },
   { id: 'square-south', outside: p(cx, -123), inside: p(cx, plaza.s - 2) },
   { id: 'square-west', outside: p(1167.4, fountain.z), inside: p(plaza.l + 2, fountain.z) },
   { id: 'square-east', outside: p(1200.6, fountain.z), inside: p(plaza.r - 2, fountain.z) },
+  { id: 'park-north', outside: p(cx, -113), inside: p(parkPathCenter(-107), -107) },
+  { id: 'park-south', outside: p(cx, -62), inside: p(parkPathCenter(-68), -68) },
+  { id: 'park-west', outside: p(1167.4, spurZ), inside: p(1173, spurZ) },
+  { id: 'park-east', outside: p(1200.6, spurZ), inside: p(1195, spurZ) },
 ];
 
 // --- Furniture, planting and solids ---------------------------------------
@@ -136,7 +187,7 @@ for (const [i, g] of pergolas.entries()) {
 
 // Corner planters carry the square's shade trees; two more flank the
 // north entrance. Tree trunks are the only planting solids.
-interface Tree { readonly at: Point; readonly scale: number; readonly tone: number }
+interface Tree { readonly at: Point; readonly scale: number; readonly tone: number; readonly base?: number }
 const trees: Tree[] = [];
 interface Planter { readonly corners: Point[]; readonly soil: Point[] }
 const planters: Planter[] = [];
@@ -171,9 +222,85 @@ for (const [x, z, dx, dz] of [
 for (const at of bollards)
   solids.push({ corners: rect(at.x - .13, at.x + .13, at.z - .13, at.z + .13), height: .78 });
 
+// Park benches sit on small concrete pads facing the beds; two lamps and
+// entrance signs join the same furniture lists as the square.
+const pads: CivicSurface[] = [];
+function pad(at: Point, length = 2.6, width = 1.8): void {
+  pads.push({ polygon: rect(at.x - length / 2, at.x + length / 2,
+    at.z - width / 2, at.z + width / 2), shade: 'approach', y: .0205 });
+}
+for (const [i, x] of [1176, 1192].entries()) {
+  bench(`civic:park-bench-${i * 2}`, p(x, -90.2), p(x, -100));
+  bench(`civic:park-bench-${i * 2 + 1}`, p(x, -84.8), p(x, -75));
+  pad(p(x, -90.2)); pad(p(x, -84.8));
+}
+bench('civic:park-bench-4', p(1182.9, -101.5), p(1176, -101.5));
+bench('civic:park-bench-5', p(1185.1, -73.5), p(1192, -73.5));
+pad(p(1182.9, -101.5), 1.8, 2.6); pad(p(1185.1, -73.5), 1.8, 2.6);
+for (const [i, at] of [p(1178, -99), p(1190, -76)].entries()) {
+  lamp(`civic:park-lamp-${i}`, at);
+  pad(at, 1.4, 1.4);
+}
+furniture.push(
+  { id: 'civic:park-sign-north', kind: 'sign', position: p(cx + 2.7, -109.2), yaw: Math.PI },
+  { id: 'civic:park-sign-south', kind: 'sign', position: p(cx - 2.7, -65.8), yaw: 0 },
+);
+pad(p(cx + 2.7, -109.2), 1.2, 1.2); pad(p(cx - 2.7, -65.8), 1.2, 1.2);
+surfaces.push(...pads);
+
+// Two shade trees per bed, shrubs and flower dots inside the hedges.
+interface Shrub { readonly at: Point; readonly radius: number; readonly tone: number }
+const parkShrubs: Shrub[] = [];
+const flowers: { readonly at: Point; readonly color: string }[] = [];
+const flowerColors = ['#e58bb1', '#f2d06b', '#f5ead1', '#d96a5a'] as const;
+for (const [i, bed] of beds.entries()) {
+  const midX = (bed.l + bed.r) / 2, midZ = (bed.n + bed.s) / 2;
+  trees.push({ at: p(midX - 1.6, midZ - 4.2), scale: 1.22, tone: i % 3, base: 0 });
+  trees.push({ at: p(midX + 1.8, midZ + 4.4), scale: 1.08, tone: (i + 1) % 3, base: 0 });
+  for (let j = 0; j < 5; j++)
+    parkShrubs.push({ at: p(bed.l + 1.4 + (j * 1.83 + i * .7) % (bed.r - bed.l - 2.8),
+      bed.n + 2 + (j * 3.1 + i * 1.3) % (bed.s - bed.n - 4)), radius: .5, tone: i + j });
+  for (let j = 0; j < 10; j++)
+    flowers.push({ at: p(bed.l + .9 + (j * 2.37 + i * 1.1) % (bed.r - bed.l - 1.8),
+      bed.n + 1.2 + (j * 4.53 + i * 2.9) % (bed.s - bed.n - 2.4)),
+      color: flowerColors[(i + j) % flowerColors.length]! });
+}
+for (const tree of trees.slice(6))
+  solids.push({ corners: rect(tree.at.x - .17, tree.at.x + .17, tree.at.z - .17, tree.at.z + .17), height: 2.4 });
+
+// Low hedges enclose the beds; the paths and lawns stay open.
+interface Hedge { readonly l: number; readonly r: number; readonly n: number; readonly s: number }
+const hedges: Hedge[] = [];
+for (const bed of beds) {
+  hedges.push(
+    { l: bed.l - .22, r: bed.r + .22, n: bed.n - .22, s: bed.n + .22 },
+    { l: bed.l - .22, r: bed.r + .22, n: bed.s - .22, s: bed.s + .22 },
+    { l: bed.l - .22, r: bed.l + .22, n: bed.n, s: bed.s },
+    { l: bed.r - .22, r: bed.r + .22, n: bed.n, s: bed.s },
+  );
+}
+for (const hedge of hedges)
+  solids.push({ corners: rect(hedge.l, hedge.r, hedge.n, hedge.s), height: .48 });
+
+// Bollards close the four park entrances to vehicles.
+const parkBollards: Point[] = [];
+for (const [x, z, dx, dz] of [
+  [cx, -110.4, 1, 0], [cx, -64.6, 1, 0],
+  [1169.6, spurZ, 0, 1], [1198.4, spurZ, 0, 1],
+] as const)
+  for (const offset of [-1.5, 0, 1.5]) parkBollards.push(p(x + dx * offset, z + dz * offset));
+for (const at of parkBollards)
+  solids.push({ corners: rect(at.x - .13, at.x + .13, at.z - .13, at.z + .13), height: .78 });
+bollards.push(...parkBollards);
+
 // Residents stroll a rectangular loop around the fountain, clear of the
 // benches, pergolas, planters and lamps. The loop stays on plaza paving,
 // so the existing concrete-run path builder keeps it whole.
+const parkWalk: Point[] = Array.from({ length: 89 }, (_, i) => {
+  const z = -109.5 + i * .5;
+  return p(parkPathCenter(z), z);
+});
+const spurWalk: Point[] = Array.from({ length: 55 }, (_, i) => p(1170.5 + i * .5, spurZ));
 const loopWalk: Point[] = [];
 {
   const l = cx - 7.6, r = cx + 7.6, n = fountain.z - 12, s = fountain.z + 12;
@@ -189,10 +316,12 @@ const loopWalk: Point[] = [];
 
 export const CIVIC = {
   squareParcel, parkParcel, fountain, plaza, surfaces, entrances,
-  furniture, solids, walks: [loopWalk] as readonly (readonly Point[])[],
+  furniture, solids, walks: [loopWalk, parkWalk, spurWalk] as readonly (readonly Point[])[],
   bounds: [
     { min: p(1168, -168), max: p(1200, -121) },
+    { min: p(1166, -115), max: p(1202, -60) },
   ] as readonly Bounds[],
+  parkPath, spurZ, beds,
   center: fountain,
   viewBounds: { min: p(1158, -172), max: p(1210, -56) } satisfies Bounds,
   preview: {
@@ -254,9 +383,9 @@ export function emitCivic(emit: Emit): void {
       emit(at(b, y), at(a, y), [center.x, base, center.z], color);
     }
   }
-  function tree({ at: pos, scale, tone }: Tree) {
+  function tree({ at: pos, scale, tone, base = .45 }: Tree) {
     const trunk = ring(pos, .19 * scale, 6);
-    prism(trunk, .45, 2.35 * scale, timberDark, timberDark, .35, pos);
+    prism(trunk, base, 2.35 * scale, timberDark, timberDark, .35, pos);
     const leaf = leafTones[tone]!;
     blob(pos, 2.05 * scale, 1.95 * scale, 4.35 * scale, leaf);
     blob(p(pos.x + .85 * scale, pos.z - .5 * scale), 1.25 * scale,
@@ -327,6 +456,13 @@ export function emitCivic(emit: Emit): void {
     shrub(p(c.x + 1.2, c.z - .4), .38, i + 1);
   }
   for (const item of trees) tree(item);
+  for (const hedge of hedges)
+    box(hedge.l, hedge.r, hedge.n, hedge.s, 0, .48, '#2f6248', '#397456');
+  for (const item of parkShrubs)
+    blob(item.at, item.radius, .08, .08 + item.radius * 1.5, leafTones[item.tone % 3]!);
+  for (const flower of flowers)
+    box(flower.at.x - .09, flower.at.x + .09, flower.at.z - .09, flower.at.z + .09,
+      .1, .34, flower.color, flower.color);
   for (const atPos of bollards) {
     box(atPos.x - .13, atPos.x + .13, atPos.z - .13, atPos.z + .13, 0, .68, teal, teal);
     box(atPos.x - .16, atPos.x + .16, atPos.z - .16, atPos.z + .16, .68, .78, cream, cream);

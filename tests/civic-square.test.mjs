@@ -36,9 +36,10 @@ test('F104 the square occupies only its reserved parcel with a solid fountain', 
         && corner.z >= b.min.z && corner.z <= b.max.z), JSON.stringify(corner));
 });
 
-test('F104 the square is reachable on foot from all four sides with dropped curbs', () => {
+test('F104 square and park are reachable on foot from every side with dropped curbs', () => {
   assert.deepEqual(CIVIC.entrances.map(e => e.id),
-    ['square-north', 'square-south', 'square-west', 'square-east']);
+    ['square-north', 'square-south', 'square-west', 'square-east',
+     'park-north', 'park-south', 'park-west', 'park-east']);
   for (const entrance of CIVIC.entrances) {
     // Walkers pass between the entrance bollards, offset from the axis.
     const dx = entrance.inside.x - entrance.outside.x, dz = entrance.inside.z - entrance.outside.z;
@@ -68,8 +69,8 @@ test('F104 furniture and lamps stay off the lanes inside existing budgets', () =
   const plan = createSceneryPlan('island-v1');
   const benches = plan.placements.filter(p => p.id.startsWith('civic:') && p.id.includes('bench'));
   const signs = plan.placements.filter(p => p.id.startsWith('civic:') && p.id.includes('sign'));
-  assert.ok(benches.length >= 8, `benches ${benches.length}`);
-  assert.equal(signs.length, 2);
+  assert.ok(benches.length >= 14, `benches ${benches.length}`);
+  assert.equal(signs.length, 4);
   const lamps = createStreetLightSites(id => createPropRegistry(assets).get(id))
     .filter(site => site.road === 'civic');
   assert.equal(lamps.length, CIVIC.furniture.filter(f => f.kind === 'lamp').length);
@@ -111,4 +112,41 @@ test('F104 geometry is bounded, tile-clipped and reuses the night finish', () =>
       }
     }
   assert.ok(colliderTiles >= 4, `collider tiles ${colliderTiles}`);
+});
+
+test('F104 the pocket park shortcut crosses the block both ways and joins the square', () => {
+  // North-south shortcut: concrete along the whole authored centerline.
+  for (const q of CIVIC.parkPath) assert.equal(surfaceAt(q), 'concrete', `${q.x}/${q.z}`);
+  for (let x = 1170; x <= 1198; x += 1)
+    assert.equal(surfaceAt({ x, z: CIVIC.spurZ }), 'concrete', `spur ${x}`);
+  // The shortcut is far shorter than walking around via a cross street.
+  let shortcut = 0;
+  for (let i = 1; i < CIVIC.parkPath.length; i++)
+    shortcut += Math.hypot(CIVIC.parkPath[i].x - CIVIC.parkPath[i - 1].x,
+      CIVIC.parkPath[i].z - CIVIC.parkPath[i - 1].z);
+  assert.ok(shortcut < 52 && shortcut < (44 + 48.7) * .6, `shortcut ${shortcut.toFixed(1)} m`);
+  // Square to park: concrete, then the zebra over the avenue, then concrete.
+  for (let z = -128; z <= -107; z += .5) {
+    const surface = surfaceAt({ x: CIVIC.fountain.x, z });
+    assert.equal(surface, z >= -121.7 && z <= -114.3 ? 'asphalt' : 'concrete', `crossing ${z}`);
+  }
+  assert.equal(curbHeightAt({ x: CIVIC.fountain.x, z: -123 }), 0, 'north curb cut');
+  assert.equal(curbHeightAt({ x: CIVIC.fountain.x, z: -113 }), 0, 'south curb cut');
+  // Planted beds stay green and hedged; lawns between paths stay grass.
+  for (const bed of CIVIC.beds) {
+    const mid = { x: (bed.l + bed.r) / 2, z: (bed.n + bed.s) / 2 };
+    assert.equal(surfaceAt(mid), 'grass');
+    assert.ok(isInsideBuildingSolid({ x: bed.l, z: mid.z }, .05), 'hedge solid');
+  }
+  assert.equal(surfaceAt({ x: 1176, z: -87.5 + 6 }), 'grass');
+  // Residents use both park paths, clear of hedges and bollards.
+  const paths = getResidentPaths();
+  for (const walk of CIVIC.walks.slice(1)) {
+    assert.ok(paths.some(path => path.points.some(q =>
+      Math.hypot(q.x - walk[10].x, q.z - walk[10].z) < 1.2)), 'resident park path');
+    for (const q of walk) {
+      assert.equal(surfaceAt(q), 'concrete');
+      assert.equal(isInsideBuildingSolid(q, .3), false);
+    }
+  }
 });

@@ -8,6 +8,8 @@ import { attribute, diffuseColor, materialColor, mix, positionWorld, texture, un
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
+import { createGroundLayer } from './ground.ts';
+import type { QualityTier } from '../quality/index.ts';
 import type { SunShadow } from './shadows.ts';
 
 export const FINISH_SIZE = 128;
@@ -121,9 +123,13 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
     .add(vec3(.019, .026, .035).mul(wet).mul(detail.r.mul(.6).add(.7))) : dryColor;
   // F078: lit panes bypass the night grade with a warm interior glow; the
   // finish id already encodes the deterministic ~60% choice per window.
+  // F094: procedural ground variation under the day/night grade, so night,
+  // rain darkening and fog treat it like the flat color it replaces.
+  const ground = createGroundLayer();
+  const groundColor = ground.shade(color, kind);
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
-  const gradedBase = grade ? color.mul(grade) : color;
+  const gradedBase = grade ? groundColor.mul(grade) : groundColor;
   const graded = water ? water.shade(gradedBase) : gradedBase;
   const glow = vec3(1.15, .74, .36);
   const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
@@ -132,7 +138,9 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
 
   return {
     terrainMaterial,
-    setWetness(value: number) { if (wetness) wetness.value = value; },
+    setWetness(value: number) { if (wetness) wetness.value = value; ground.setWetness(value); },
+    setGroundTier(tier: QualityTier) { ground.setTier(tier); },
+    groundSnapshot: () => ground.snapshot(),
     setNightFactor(value: number) { night.value = value; },
     upgrade(model: string, source: Material, geometries: readonly BufferGeometry[]): Material {
       if (disposed || (model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;

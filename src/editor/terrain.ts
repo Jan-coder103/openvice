@@ -5,6 +5,7 @@ import { ROAD_WIDTH } from './roads.ts';
 import type { RoadNetwork } from './roads.ts';
 import { VEGETATION_MODELS } from '../world/vegetation.ts';
 import type { Planting } from '../world/vegetation.ts';
+import { FINISH } from '../world/surface-finish.ts';
 
 const color = (hex: string) => [1,3,5].map(i=>{
   const c=parseInt(hex.slice(i,i+2),16)/255;
@@ -15,12 +16,12 @@ const coordinate=(i:number)=> i*CELL_SIZE-EDGE;
 type Vector = readonly [x:number,y:number,z:number];
 
 export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): IslandMesh {
-  const pos:number[] = [], rgb:number[] = [], vertices:number[] = [], indices:number[] = [];
+  const pos:number[] = [], rgb:number[] = [], finish:number[] = [], vertices:number[] = [], indices:number[] = [];
   const barriers:number[]=[], barrierIndices:number[]=[];
   const count=MAP_CELLS+1;
   for(let z=0;z<count;z++)for(let x=0;x<count;x++)vertices.push(coordinate(x),vertexHeight(map,x,z),coordinate(z));
-  const triangle=(a:Vector,b:Vector,c:Vector,shade:readonly number[])=>{
-    pos.push(...a,...b,...c);rgb.push(...shade,...shade,...shade);
+  const triangle=(a:Vector,b:Vector,c:Vector,shade:readonly number[],kind: number = FINISH.plain)=>{
+    pos.push(...a,...b,...c);rgb.push(...shade,...shade,...shade);finish.push(kind,kind,kind);
   };
   const geometry=(i:number):Vector=>[vertices[i*3]!,vertices[i*3+1]!,vertices[i*3+2]!];
   const wall=(a:number,b:number)=>{
@@ -37,7 +38,8 @@ export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): Isl
     if(s==='water')continue;
     const points=[a,b,c,d].map(geometry);
     const [A,B,C,D]=points as [Vector,Vector,Vector,Vector], shade=colors[s]!;
-    triangle(A,C,B,shade);triangle(B,C,D,shade);
+    const kind=s==='grass'?FINISH.grass:s==='sand'?FINISH.sand:s==='dirt'?FINISH.dirt:s==='asphalt'?FINISH.asphalt:FINISH.concrete;
+    triangle(A,C,B,shade,kind);triangle(B,C,D,shade,kind);
     indices.push(a,c,b,b,c,d);
     if(wet(x,z-1))wall(a,b);
     if(wet(x+1,z))wall(b,d);
@@ -59,14 +61,14 @@ export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): Isl
     };
     const ribbon=(i:number,lo:number,hi:number,up:number,c:readonly number[])=>{
       const a=at(i,lo,up),b=at(i,hi,up),d=at(i+1,lo,up),e=at(i+1,hi,up);
-      if(a&&b&&d&&e){triangle(a,b,d,c);triangle(b,e,d,c);}
+      if(a&&b&&d&&e){const kind=c===shade?FINISH.asphalt:FINISH.plain;triangle(a,b,d,c,kind);triangle(b,e,d,c,kind);}
     };
     for(let i=0;i<ps.length-1;i++){
       for(let j=0;j<6;j++)ribbon(i,-half+2*half*j/6,-half+2*half*(j+1)/6,road.kind==='main'?.046:.032,shade);
       if(i%4<2)ribbon(i,-.058,.058,.068,stripe);
     }
   }
-  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),
+  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),finish:Float32Array.from(finish),
     ...(barrierIndices.length ? {vehicleBarrier:{vertices:Float32Array.from(barriers),indices:Uint32Array.from(barrierIndices)}} : {}),
     collider:indices.length?{vertices:Float32Array.from(vertices),indices:Uint32Array.from(indices)}:null};
 }

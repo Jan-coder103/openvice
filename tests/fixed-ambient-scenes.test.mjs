@@ -15,8 +15,8 @@ const supported = point => {
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080 has five fixed scenes with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 5);
+test('F080/F090 fixed scenes have six sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 6);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
@@ -61,6 +61,7 @@ test('F080 leases at most one ready scene, retains visible fixtures and releases
   const actors = new Map();
   const runtime = createFixedAmbientScenes({
     addFixtureBoxes() { fixtures++; return { dispose() { fixtures--; } }; },
+    addBeachFixtures() { fixtures++; return { dispose() { fixtures--; } }; },
     addResident(id) {
       assert.equal(actors.has(id), false);
       actors.set(id, null);
@@ -93,4 +94,59 @@ test('F080 leases at most one ready scene, retains visible fixtures and releases
   runtime.dispose();
   assert.equal(fixtures, 0);
   assert.equal(actors.size, 0);
+});
+
+test('F090 both beach pockets sit on sand and dry attendance has three supported visitors',()=>{
+  const beaches=FIXED_AMBIENT_SITES.filter(site=>site.umbrellas);
+  assert.deepEqual(beaches.map(s=>s.id),['south-beachgoers','east-beachgoers']);
+  for (const beach of beaches) {
+    assert.equal(beach.umbrellas.length,2);
+    for(const {x,z,radius} of beach.umbrellas) for(let i=0;i<12;i++){
+      const a=i/12*2*Math.PI;
+      assert.equal(surfaceAt({x:x+radius*Math.cos(a),z:z+radius*Math.sin(a)}),'sand');
+    }
+    for (let i=0;i<180;i++) {
+      const poses=beach.sample(i/12,{phase:'day',raining:false});
+      assert.equal(poses.length,3);
+      assert.equal(poses[0].pose.ambientPose,'picnic');
+      assert.ok(poses.slice(1).every(actor=>actor.pose.motion==='walk'));
+      assert.ok(poses.every(actor=>surfaceAt(actor.pose)==='sand'));
+    }
+    assert.equal(beach.sample(0,{phase:'dusk',raining:false}).length,2);
+    assert.deepEqual(beach.sample(0,{phase:'night',raining:false}).map(p=>p.id),[beach.id+':shore-walker']);
+    assert.deepEqual(beach.sample(0,{phase:'day',raining:true}).map(p=>p.id),[beach.id+':on-towel']);
+    assert.equal(beach.sample(0,{phase:'night',raining:true}).length,0);
+  }
+});
+
+test('F090 rain retires the dry-weather rigs without recreating beach art or exceeding the cast budget',()=>{
+  const active=new Set();let art=0,loads=0,peak=0;
+  const scene={
+    addFixtureBoxes(){throw Error('Expected the beach batch');},
+    addBeachFixtures(){art++;loads++;return {dispose(){art--;}};},
+    addResident(id){
+      assert(!active.has(id));
+      active.add(id);peak=Math.max(peak,active.size);
+      return {move(){},dispose(){assert(active.delete(id));}};
+    },
+  };
+  const runtime=createFixedAmbientScenes(scene,()=>true), [first,second]=FIXED_AMBIENT_SITES.filter(s=>s.umbrellas);
+  runtime.update(first.anchor,first.bounds,0,'day',0);
+  assert.equal(runtime.snapshot().id,first.id);assert.equal(active.size,3);
+  runtime.update(first.anchor,first.bounds,1,'day',.4);
+  assert.deepEqual([...active],[first.id+':on-towel']);
+  runtime.update(first.anchor,first.bounds,2,'day',.15);
+  assert.equal(active.size,1,'rain holds through the hysteresis band');
+  runtime.update(first.anchor,first.bounds,3,'night',.12);
+  assert.equal(active.size,0);
+  runtime.update(first.anchor,first.bounds,4,'night',.05);
+  assert.deepEqual([...active],[first.id+':shore-walker']);
+  runtime.update(first.anchor,first.bounds,5,'day',0);
+  assert.equal(active.size,3);
+  assert.equal(loads,1);assert.equal(art,1);
+  runtime.update(second.anchor,second.bounds,6,'day',0);
+  assert.equal(runtime.snapshot().id,second.id);
+  assert.equal(active.size,3);assert.equal(peak,3);assert.equal(art,1);
+  runtime.dispose();
+  assert.equal(active.size,0);assert.equal(art,0);
 });

@@ -7,7 +7,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R001 | N01–02 | GTA-inspired top-down fully 3D world | F005 |
 | R002 | N03–04 | Mainly Polyfork assets; simpler models appropriate to camera distance | F004 |
 | R003 | N05 | Use suitable Three.js lighting and graphics capabilities | F005, F018, F041, F078 |
-| R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 (first wildlife pass; distinct alligator deferred per D-077) |
+| R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 (first wildlife pass; distinct alligator deferred per D-077), F090 |
 | R005 | N07 | Tile-based load/unload for FPS | F010, F011, F021 |
 | R006 | N08 | Walking and swimming | F008, F042 |
 | R007 | N08 | Cars and motorcycles | F024, F043 |
@@ -48,7 +48,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R042 | D020 | Aggressive safe distance/offscreen unloading and reconstruction | F011, F034 |
 | R043 | D011 | Warm low-angle dawn/dusk and readable moonlight in a four-phase eight-minute cycle, with subtle short midday shadows | F018, F049, F078, F089 |
 | R044 | D017 | Player-centered camera-up minimap (top-left on touch), four-phase clock and mapped garage; full north-up map on M or minimap click; separate health footer | F019, F029, F053 |
-| R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056 |
+| R045 | D018,D020 | Rich ambient details and living city before missions; local litter streaming | F023, F068, F069, F056, F090 |
 | R046 | D014 | Visual damage, smoke, acceleration loss until disabled | F030 |
 | R047 | D016 | Vacant vehicles first; later NPC removal and takeover | F026, F051 |
 | R048 | D021 | Exterior and missions first in development; interiors use separate contexts and unload the exterior | F010, F061, F062, F071 |

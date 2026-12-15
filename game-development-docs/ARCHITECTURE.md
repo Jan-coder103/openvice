@@ -436,6 +436,10 @@ The contract owns one selected site and then the plain ID of the actual accepted
 
 The F058 delivery state machine now rotates six authored supermarket routes instead of ending after one parcel. Plain gameplay state owns the offer index, elapsed job time on the fixed clock, a per-completion serial for unique wallet credits, and the set of routes completed at least once; par time and speed bonus are pure functions of the route. The HUD projects destination, base pay, bonus and countdown from the same objective that drives the world marker and both maps, so no new render or physics object exists. The composition root still gates pickup/handover to on-foot interaction and steps the timer; vehicle jobs and the active delivery stay mutually exclusive as before. Save compatibility is unchanged: balance and completed-route IDs persist, the active job does not.
 
+## F090 Beach life (R004,R045,R067)
+
+Two authored beach pockets sample the real shoreline instead of introducing new terrain. A single resident fixed-ambient scene may own three rig handles and one static, vertex-colored beach-fixture batch with striped umbrellas and towels. Dry daytime admits three visitors; twilight admits two, night admits one, and rain admits one sheltered guest or none at night. Rain hysteresis avoids rapid changes at a shower's edge. Retired visitor handles release independently while the furnishings stay until ordinary scene eviction. No new colliders, dependencies, assets, tile requests or resident budgets.
+
 ## F088 Player fishing (R004,R018,R069)
 
 The original island has two dry walking spots with validated positions in adjacent water. Cast, waiting, bite, caught and missed states advance on outdoor fixed steps. Input at a bite records one catch in the optional V1 save field; walking away or leaving the on-foot context cancels the action. The renderer owns one temporary rod, bobber, line and fish visual tied to the active player cast. Touch reuses the context button. F070 keeps its own NPC art and simulation.

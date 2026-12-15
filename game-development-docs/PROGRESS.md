@@ -1,6 +1,8 @@
 # Current progress
 
-- F089 (R043,R063,R070): Some showers get one gentle lightning flash and delayed procedural thunder. Fog eases in and out on the outdoor clock, with a clear 12 m area around the player and a weaker effect on Low. Reduced-motion mode skips the flash. The existing rain, wet-road and drying behavior is unchanged. F090 is next only after owner approval.
+- F090 (R004,R045,R067): Two beach pockets dress the south shore and east cove with striped umbrellas, towels, bags and a cooler. In dry daylight each active pocket has one seated visitor and two shoreline walkers; at night only the shore walker stays, and rain leaves at most the guest under the shade. Only one fixed ambient scene and three of its visitors are resident at a time. F091 is next only after owner approval.
+
+- F089 (R043,R063,R070): Some showers get one gentle lightning flash and delayed procedural thunder. Fog eases in and out on the outdoor clock, with a clear 12 m area around the player and a weaker effect on Low. Reduced-motion mode skips the flash. The existing rain, wet-road and drying behavior is unchanged.
 
 - F088 (R004,R018,R069): The public harbor pier and the south beach have marked fishing spots. Cast on foot, watch the bobber and reel during the bite window with E or the touch action. Walking away cancels the cast. The optional local-save catch count persists; there is no cash reward or fish inventory. The F070 NPC angler remains separate.
 

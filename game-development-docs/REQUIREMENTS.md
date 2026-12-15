@@ -75,7 +75,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R069 | D-122 | Coastal and air landmarks/activities: lighthouse, small airport on the existing runway and player fishing | F085, F086, F088 |
 | R070 | D-122 | Atmosphere and coast polish: lightning/fog weather, cheaper realistic water and a proper promenade | F089, F091, F092 |
 | R072 | D-127 | Ground reads textured instead of flat: procedural variation for grass, sand, dirt, asphalt and concrete at no asset cost, tier-scaled and shimmer-safe | F094 |
-| R073 | D-130 | Tile size is measured, not guessed: an automatic 20/40/60 m comparison over one route with area-scaled budget reports frame percentiles, streaming cost, tile loads and residency | F097 |
+| R073 | D-130 | Tile size is measured, not guessed: an automatic 20/40/60 m comparison plus 20 m warm-cache control and 10/80 m extremes over one route with area-scaled budget reports frame percentiles, streaming cost, tile loads and residency | F097 |
 | R071 | D-124 | Raised curbs and believable player-car handling: per-wheel grip, load transfer, drivetrain character and surface grip for the driven vehicle only, at no NPC cost | F093 |
 
 R057 width remains unconfirmed at approximately 300 m; suggested 20–30 houses and 4–6 shops are not fixed counts. D-030 reconfirms R013 traffic-before-pedestrian sequencing and R043 initial lighting; no new feature or queue reordering is introduced. Existing F001/F003/F005/F006 establish dependencies before camera, world, handling and polish work; these requirements refine their existing scope.

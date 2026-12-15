@@ -17,6 +17,9 @@ Integrate small, owner-approved changes into the real main world. The [feature r
 | 10 — Release/mobile | Contributor readiness, license clearance, desktop release and mobile support | Verified release checks and agreed mobile benchmarks |
 | 11 — World variety and creator tools | Procedural interiors, local random events and map editor | Validate safe generated routes, bounded events and editable map save/export |
 
+| 12 — Original island world filling | Daily routines, coastal landmarks, services, handling, ground and sound polish | Verify each scoped feature on the original island and record outstanding owner acceptance |
+| 13 — Second island expansion | East bridge extension, larger island, rural approach, prison and downtown | Safe streamed trips both ways, original island and saves preserved, map coverage, bounded traffic and population in dense blocks; finish world filling before story and desktop release |
+
 ## Task contract
 
 Follow [AGENTS.md](../AGENTS.md). Name the requirements, affected paths, acceptance tests and rollback before implementation. Keep the main-world test and record actual results in [progress](PROGRESS.md).

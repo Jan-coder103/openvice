@@ -2,6 +2,7 @@ import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, PROMENADE, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
+import { CIVIC } from './civic-square.ts';
 import type { Bounds } from './island.ts';
 import type { BuildingPlot } from './district.ts';
 
@@ -139,6 +140,15 @@ export function createSceneryPlan(seed: string) {
     const placement = prop(item.id, bench ? models.bench : models.sign,
       [item.position.x, .012, item.position.z], bench ? 1.03 : .49, item.yaw);
     props.push(bench ? { ...placement, optional: true } : placement);
+  }
+  // F104 square and park benches face the fountain and paths; signs mark
+  // the entrances. Lamps are street-light sites, not scenery.
+  for (const item of CIVIC.furniture) {
+    if (item.kind === 'lamp') continue;
+    const benchItem = item.kind === 'bench';
+    const placement = prop(item.id, benchItem ? models.bench : models.sign,
+      [item.position.x, .012, item.position.z], benchItem ? 1.03 : .49, item.yaw);
+    props.push(benchItem ? { ...placement, optional: true } : placement);
   }
   const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props]);
   // Every overlapped cell references the same placement. It survives a seam

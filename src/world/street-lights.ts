@@ -1,13 +1,14 @@
 import type { PropDefinition } from '../props/index';
 import { getTrafficLanePaths, isInsideBuildingSolid, PROMENADE, surfaceAt } from './island.ts';
 import type { Point } from './island.ts';
+import { CIVIC } from './civic-square.ts';
 
 export interface StreetLightSite {
   readonly id: string;
   readonly definition: PropDefinition;
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly yaw: number;
-  readonly road: 'boulevard' | 'local' | 'promenade';
+  readonly road: 'boulevard' | 'local' | 'promenade' | 'civic';
 }
 
 function samplePath(points: readonly Point[], spacing: number, offset: number,
@@ -76,6 +77,19 @@ export function createStreetLightSites(get: (id: string) => PropDefinition): Str
       id: item.id, definition,
       position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
       road: 'promenade',
+    });
+  }
+  // F104 square and park lamps join the same pool and night budget; they
+  // stand on authored paving, so only spacing and solids filter them.
+  for (const item of CIVIC.furniture) {
+    if (item.kind !== 'lamp') continue;
+    if (isInsideBuildingSolid(item.position, .6)) continue;
+    if (!sites.every(site => Math.hypot(site.position.x - item.position.x,
+      site.position.z - item.position.z) >= 17)) continue;
+    sites.push({
+      id: item.id, definition,
+      position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
+      road: 'civic',
     });
   }
   return sites;

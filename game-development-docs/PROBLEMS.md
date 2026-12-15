@@ -1,5 +1,7 @@
 # Open problems
 
+F092 follow-up: promenade bench/lamp density, spur placement and night glow strength remain for owner playtest on the Pixel 10a; the two bands join through existing town sidewalks rather than one continuous coastal path. F092 stays in progress until then.
+
 F091 follow-up: water glitter/foam strength and frame cost on the physical Pixel 10a remain for owner validation; the effect is a bounded fragment node with no extra pass, but no device measurement exists yet. F091 stays in progress until then.
 
 F090 follow-up: beach activity is scenic; furnishings and visitors are non-blocking, with no separate swimming or beach sports simulation. Actual Pixel frame times and appearance remain for playtest.

@@ -140,7 +140,7 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  // F097: tilebench streams the same island with 20/40/60 m tile edges;
+  // F097: tilebench streams the same island with 20/40/60/20/10/80 m edges;
   // ordinary play keeps the authored 20 m default.
   const tileBenchRun = query.get('profile') === 'tilebench' ? parseTileBenchRun(query.get('tileRun')) : 0;
   const tileSize = query.get('profile') === 'tilebench' ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TILE_BENCH_CONTROL_RUN, TILE_BENCH_ROUTE_STEPS, TILE_BENCH_RUNS, TILE_BENCH_SIZES,
+  TILE_BENCH_CONTROL_RUN, TILE_BENCH_ROUTE_STEPS, TILE_BENCH_RUNS, TILE_BENCH_SIZES, TILE_BENCH_WARMUP_MS,
   parseTileBenchRun, tileBenchIsControl, tileBenchLabel, tileBenchMovement,
   tileBenchSize, tileBenchSummaryLine, tileBudgetForSize, tileWorkForSize,
 } from '../src/profiling/tilebench.ts';
@@ -9,6 +9,9 @@ import { createFrameProfiler } from '../src/profiling/index.ts';
 import { createPropSites, wantsProp } from '../src/world/props.ts';
 import { createStreetLightSites } from '../src/world/street-lights.ts';
 import { ISLAND_SPAWN } from '../src/world/island.ts';
+import { createLaneGraph } from '../src/traffic/lanes.ts';
+import { createTrafficCandidates, TRAFFIC_CAP } from '../src/traffic/traffic.ts';
+import { getResidentPaths, sampleResident, RESIDENT_CAP, RESIDENT_RADIUS } from '../src/pedestrians/index.ts';
 
 test('tilebench runs 20/40/60 m, a 20 m control, then 10 m and 80 m extremes', () => {
   assert.deepEqual([...TILE_BENCH_SIZES], [20, 40, 60, 20, 10, 80]);
@@ -47,6 +50,19 @@ test('every run budget covers the protected relevance footprint on the route', (
   // rejects relevance above its budget.
   const dummy = id => ({ id, collider: { halfExtents: [0.3, 2, 0.3] } });
   const sites = [...createPropSites('island-v1', dummy), ...createStreetLightSites(dummy)];
+  // Traffic and residents are active in the tilebench, and their actors add
+  // protected tiles (traffic footprint 5.5 m, resident radius) on top of the
+  // props. Model a full house: up to TRAFFIC_CAP nearest eligible spawn
+  // candidates (34-80 m ring) and RESIDENT_CAP nearest resident path points
+  // (13-65 m ring, distinct paths) at every route position.
+  const selectTraffic = createTrafficCandidates(createLaneGraph().lanes);
+  const residentPoints = getResidentPaths().map(path => {
+    const points = [];
+    for (let progress = 0; progress <= path.length; progress += 4) {
+      points.push(sampleResident(path, progress, 1));
+    }
+    return points;
+  });
   for (const size of new Set(TILE_BENCH_SIZES)) {
     const tilesIn = bounds => {
       const tiles = new Set();
@@ -57,6 +73,7 @@ test('every run budget covers the protected relevance footprint on the route', (
     };
     let maxProtected = 0;
     let maxWanted = 0;
+    let maxRetained = 0;
     for (let step = 0; step <= TILE_BENCH_ROUTE_STEPS; step += 5) {
       const player = { x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z };
       // Phone-landscape ground footprint of the walking camera.
@@ -69,17 +86,44 @@ test('every run budget covers the protected relevance footprint on the route', (
           max: { x: site.position.x + 9, z: site.position.z + 9 } })) protectedTiles.add(tile);
       }
       protectedTiles.add(`${Math.floor(player.x / size)},${Math.floor(player.z / size)}`);
+      for (const car of selectTraffic(player, view, TRAFFIC_CAP, () => true)) {
+        for (const tile of tilesIn({ min: { x: car.x - 5.5, z: car.z - 5.5 },
+          max: { x: car.x + 5.5, z: car.z + 5.5 } })) protectedTiles.add(tile);
+      }
+      const residents = [];
+      for (const points of residentPoints) {
+        let best = null;
+        for (const point of points) {
+          const d = Math.hypot(point.x - player.x, point.z - player.z);
+          if (d >= 13 && d <= 65 && (!best || d < best.d)) best = { point, d };
+        }
+        if (best) residents.push(best);
+      }
+      residents.sort((a, b) => a.d - b.d);
+      for (const { point } of residents.slice(0, RESIDENT_CAP)) {
+        for (const tile of tilesIn({
+          min: { x: point.x - RESIDENT_RADIUS, z: point.z - RESIDENT_RADIUS },
+          max: { x: point.x + RESIDENT_RADIUS, z: point.z + RESIDENT_RADIUS },
+        })) protectedTiles.add(tile);
+      }
       const wanted = new Set([...protectedTiles, ...tilesIn({
         min: { x: view.min.x - 2, z: view.min.z - 2 },
         max: { x: view.max.x + 2, z: view.max.z + 2 },
       })]);
+      const retained = new Set([...wanted, ...tilesIn({
+        min: { x: view.min.x - 4, z: view.min.z - 4 },
+        max: { x: view.max.x + 4, z: view.max.z + 4 },
+      })]);
       maxProtected = Math.max(maxProtected, protectedTiles.size);
       maxWanted = Math.max(maxWanted, wanted.size);
+      maxRetained = Math.max(maxRetained, retained.size);
     }
     assert.ok(maxProtected <= tileBudgetForSize(size),
       `${size} m protected ${maxProtected} exceeds budget ${tileBudgetForSize(size)}`);
     assert.ok(maxWanted <= tileBudgetForSize(size),
       `${size} m wanted ${maxWanted} exceeds budget ${tileBudgetForSize(size)}`);
+    assert.ok(maxRetained <= tileBudgetForSize(size),
+      `${size} m retained ${maxRetained} exceeds budget ${tileBudgetForSize(size)}`);
   }
 });
 
@@ -113,7 +157,7 @@ test('tilebench profiler warms up, measures the route and reports tile counters'
   assert.equal(tick(0, 1)[0].moveRight, false);
   assert.equal(profiler.phase(), 'warmup');
   for (let i = 0; i < TILE_BENCH_ROUTE_STEPS / 2; i++) {
-    tick(1800 + i * 33, 2, 10 + i, 30 + (i % 5));
+    tick(TILE_BENCH_WARMUP_MS + i * 33, 2, 10 + i, 30 + (i % 5));
   }
   assert.equal(profiler.phase(), 'complete');
   const report = profiler.report();

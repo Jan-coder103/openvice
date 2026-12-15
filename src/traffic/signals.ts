@@ -1,12 +1,13 @@
 import { sampleLane } from './lanes.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
 import type { TrafficPlan } from './junctions';
-import { isVegetationFootprintClear, surfaceAt } from '../world/island.ts';
+import { curbHeightAt, isVegetationFootprintClear, surfaceAt } from '../world/island.ts';
+import { downtownSignalIds } from '../world/downtown.ts';
 import type { Point, Bounds } from '../world/island';
 
 export type SignalMovement = 'main' | 'side';
 export type SignalColor = 'red' | 'amber' | 'green';
-export const SIGNAL_JUNCTIONS = ['crossing:218/boulevard', 'crossing:301/boulevard'] as const;
+export const SIGNAL_JUNCTIONS = ['crossing:218/boulevard', 'crossing:301/boulevard', ...downtownSignalIds] as const;
 export const signalMovement = (dx: number, dz: number): SignalMovement => Math.abs(dx) > Math.abs(dz) ? 'main' : 'side';
 export interface SignalHead {
   readonly id: string; readonly junction: string; readonly movement: SignalMovement;
@@ -92,9 +93,16 @@ export function createSignalHeads(graph: ReturnType<typeof createLaneGraph>, pla
         return -dz*b.point.x+dx*b.point.z > -dz*a.point.x+dx*a.point.z ? b : a;
       }).point;
       let pole: Point | undefined;
-      for (const offset of [2.4,3.2,4,5,6,7,8,9,10,12,14]) {
+      const downtown = downtownSignalIds.includes(junction);
+      // Downtown poles sit by the outer edge of the wide sidewalk. Leave
+      // its center clear and do not claim a reserved building parcel.
+      const offsets= downtown
+        ? (direction.startsWith('main') ? [7.05,6.85,6.65,6.45,6.25,6.05,5.85] : [5.15,4.95,4.75,4.55,4.35,4.15,3.95])
+        : [2.4,3.2,4,5,6,7,8,9,10,12,14];
+      for (const offset of offsets) {
         const point = { x: outer.x-outer.dz*offset, z: outer.z+outer.dx*offset };
-        if (surfaceAt(point) === 'grass' && isVegetationFootprintClear({
+        if(downtown && curbHeightAt(point)>0 && surfaceAt(point)==='concrete') { pole=point; break; }
+        if (!downtown && surfaceAt(point) === 'grass' && isVegetationFootprintClear({
           min:{x:point.x-.35,z:point.z-.35},max:{x:point.x+.35,z:point.z+.35} })) { pole=point; break; }
       }
       if (!pole) throw Error(`No safe roadside signal placement: ${junction}/${direction}`);

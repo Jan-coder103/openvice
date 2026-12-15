@@ -1,4 +1,5 @@
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
+import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
@@ -256,10 +257,15 @@ for (const bridge of BRIDGES) {
   // a paved turnaround while the far-end district is still undeveloped.
   const at = (d: number) => offset(eastRoadCenter,d);
   strip(west,roadEnd,at(-11),at(11),'road',.038,undefined,true);
-  for (const d of [-9,9]) strip(west,roadEnd,at(d-.10),at(d+.10),'line',.054,undefined,true);
-  const chain = [west,...RURAL_ROADS.crossings,roadEnd];
+  const chain = [west,...RURAL_ROADS.crossings,...DOWNTOWN.crossStreets,roadEnd];
+  const downtownGap = (x: number) => DOWNTOWN.crossStreets.some(v => v===x) ? 8.3 : 0;
+  const edgeRuns = [west,...DOWNTOWN.crossStreets,roadEnd];
+  for(let i=1;i<edgeRuns.length;i++){
+    const a=edgeRuns[i-1]!,b=edgeRuns[i]!;
+    for(const d of [-9,9]) strip(a+downtownGap(a),b-downtownGap(b),at(d-.1),at(d+.1),'line',.054,undefined,true);
+  }
   for (let i=1;i<chain.length;i++) {
-    const lo=chain[i-1]!+(i===1?0:6), hi=chain[i]!-(i===chain.length-1?0:6);
+    const lo=chain[i-1]!+(i===1?0:Math.max(6,downtownGap(chain[i-1]!))), hi=chain[i]!-(i===chain.length-1?0:Math.max(6,downtownGap(chain[i]!)));
     for (let x=lo; x+3.4<hi; x+=9) for (const d of [-4.85,4.85])
       strip(x,x+3.4,at(d-.09),at(d+.09),'line',.054,undefined,true);
     strip(lo,hi,at(-.11),at(.11),'line',.054,undefined,true);
@@ -284,6 +290,7 @@ const southRoad = (x: number) => lerp(spine(x), ocean(x), southFraction(x));
 const outerNorth = (x: number) => lerp(spine(x), sampleIsland(x).uncutBay, outerNorthFraction(x));
 const outerSouth = (x: number) => lerp(spine(x), ocean(x), outerSouthFraction(x));
 export function sampleLocalRoads(x: number): readonly number[] {
+  if (x >= DOWNTOWN.west && x <= DOWNTOWN.east) return DOWNTOWN.avenues.map(a=>a.z);
   if (x >= EAST_ISLAND.west) return x >= RURAL_ROADS.start && x <= RURAL_ROADS.end
     ? [ruralRoadCenter(x,-1),ruralRoadCenter(x,1)] : [];
   return x >= TOWN.west && x <= TOWN.east
@@ -364,18 +371,20 @@ function court(from: StreetEnd, end: Point, bend: number): void {
 // walking collision height stays at grade; only wheels sample the curb.
 type WalkStrip = { lo: number; hi: number; a: (x: number) => number; b: (x: number) => number };
 const pedestrianWalks: WalkStrip[] = [];
+const downtownWalks: WalkStrip[] = [];
+const transverseWalks: Point[][] = [];
 /** Pedestrian centers from exactly the authored longitudinal sidewalk strips. */
 export function samplePedestrianWalks() {
-  return pedestrianWalks.map(({lo,hi,a,b}) => Array.from({length:Math.round((hi-lo)*2)+1},(_,i) => {
+  return [...[...pedestrianWalks,...downtownWalks].map(({lo,hi,a,b}) => Array.from({length:Math.round((hi-lo)*2)+1},(_,i) => {
     const x=lo+i*.5;
     return {x,z:(a(x)+b(x))*.5};
-  }));
+  })), ...transverseWalks];
 }
 
-function streetWalks(lo: number, hi: number, center: (x: number) => number, halfWidth: number): void {
+function streetWalks(lo: number, hi: number, center: (x: number) => number, halfWidth: number, width: (x: number) => number = () => SIDEWALK_WIDTH, walks = pedestrianWalks): void {
   for (const side of [-1, 1]) {
     const edge = offset(center, side * halfWidth);
-    const outer = offset(edge, side * SIDEWALK_WIDTH);
+    const outer = (x: number) => edge(x) + side*width(x);
     if (center === outerNorth && side === -1) {
       // Share the concrete at the inlet: the north sidewalk ends at the quay,
       // not beyond the shoreline. The quay itself supplies the missing width.
@@ -385,10 +394,10 @@ function streetWalks(lo: number, hi: number, center: (x: number) => number, half
         const blend = Math.max(0, Math.min(1, (x - 311) / 5, (328 - x) / 6));
         return Math.min(edge(x), Math.max(quayEdge(x), lerp(outer(x), quayEdge(x), blend)));
       };
-      pedestrianWalks.push({lo,hi,a:join,b:edge});
+      walks.push({lo,hi,a:join,b:edge});
       strip(lo, hi, join, edge, 'sidewalk', .021, undefined, true);
     } else {
-      pedestrianWalks.push({lo,hi,a:outer,b:edge});
+      walks.push({lo,hi,a:outer,b:edge});
       strip(lo, hi, side < 0 ? outer : edge, side < 0 ? edge : outer, 'sidewalk', .021, undefined, true);
     }
   }
@@ -457,6 +466,51 @@ for (const {path} of ruralCrossings) {
   localRibbon(path,4.6,.021,'sidewalk');
   // Higher than the sidewalk so the analytic curb drops at the crossing.
   localRibbon(path,3.8,.044,'local');
+}
+// F102 crossing paint, curb cuts and car lanes share the same dimensions.
+{
+  const {west,east,avenues,northEnd,southEnd,crossHalfWidth:cx,localHalfWidth:lr,sidewalkWidth:sw} = DOWNTOWN;
+  streetWalks(DOWNTOWN.sidewalkStart,DOWNTOWN.sidewalkEnd,eastRoadCenter,11,downtownSidewalkWidth,downtownWalks);
+  for(const {z} of avenues){
+    rect(west,east,z-lr,z+lr,'local',.040);
+    streetWalks(west,east,()=>z,lr,()=>sw,downtownWalks);
+    for(let x=west+3;x<east-3;x+=7) if(DOWNTOWN.crossStreets.every(j=>Math.abs(j-x)>10))
+      rect(x,x+2.7,z-.075,z+.075,'line',.053);
+  }
+  for(const x of DOWNTOWN.crossStreets){
+    rect(x-cx,x+cx,northEnd,southEnd,'local',.044);
+    for(const side of [-1,1]){
+      const a=x+side*cx,b=x+side*(cx+sw);
+      rect(Math.min(a,b),Math.max(a,b),northEnd,southEnd,'sidewalk',.022);
+      transverseWalks.push(Array.from({length:(southEnd-northEnd)*2+1},(_,i)=>p((a+b)/2,northEnd+i*.5)));
+    }
+    const center=eastRoadCenter(x);
+    for(let z=northEnd+4;z<southEnd-5;z+=7) if(avenues.every(a=>Math.abs(a.z-z)>8)&&Math.abs(center-z)>16)
+      rect(x-.075,x+.075,z,z+2.7,'line',.053);
+    for(const [z,w] of [[center,11] as const,...avenues.map(a=>[a.z,lr] as const)]) {
+      // Zebras run along each approach just inside the linked sidewalk band.
+      for(const side of [-1,1]){
+        const stripeX=x+side*(cx+sw*.72);
+        const mid=w===11?eastRoadCenter(stripeX):z;
+        for(let d=-w+.28;d+.38<w;d+=.83)
+          rect(stripeX-.78,stripeX+.78,mid+d,mid+d+.38,'line',.057);
+        for(const curb of [-1,1]){
+          const a=mid+curb*(w-.12), b=mid+curb*(w+sw);
+          rect(stripeX-.82,stripeX+.82,Math.min(a,b),Math.max(a,b),'approach',.043);
+        }
+        const stripeZ=z+side*(w+sw*.67);
+        for(let d=-cx+.26;d+.38<cx;d+=.78)
+          rect(x+d,x+d+.38,stripeZ-.75,stripeZ+.75,'line',.057);
+        for(const curb of [-1,1]){
+          const a=x+curb*(cx-.1), b=x+curb*(cx+sw);
+          rect(Math.min(a,b),Math.max(a,b),stripeZ-.79,stripeZ+.79,'approach',.043);
+        }
+      }
+    }
+  }
+  // Alternate grass tones distinguish buildable interiors from the road edges.
+  for(const [i,pad] of DOWNTOWN.blocks.entries())
+    rect(pad.min.x,pad.max.x,pad.min.z,pad.max.z,i%2?'meadow':'pasture',.007);
 }
 // Large uneven fields beyond the frontage, clear of the future prison site.
 for (const [lo,hi,side] of [[679,757,1],[797,847,-1],[798,849,1],[881,952,1],[974,1017,1]] as const) {
@@ -544,6 +598,11 @@ export function getTrafficLanePaths() {
       });
       addConnector(`rural-crossing:${x}`,sampled);
     }
+    for(const {id,z} of DOWNTOWN.avenues)
+      paths.push({id:`${id}:${direction}`,kind:'local',
+        points:orient(sample(DOWNTOWN.west,DOWNTOWN.east,()=>z+sign*1.52))});
+    for(const x of DOWNTOWN.crossStreets)
+      addConnector(`downtown-cross:${x}`,Array.from({length:(DOWNTOWN.southEnd-DOWNTOWN.northEnd)/2+1},(_,i)=>p(x,DOWNTOWN.northEnd+2*i)));
     for (const junction of crossings) addConnector(`crossing:${junction.x}`, crossingPath(junction));
     localLinks.forEach(([a,b,bend], i) => addConnector(`link:${i}`, linkPath(a,b,bend)));
   }
@@ -994,7 +1053,7 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 }
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
-export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'tile',
+export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'overview-detail' = 'tile',
   replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = []): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
@@ -1016,7 +1075,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     if(id===undefined){id=vertices.length/3; vertexIds.set(key,id); vertices.push(...xyz);}
     return id;
   };
-  for (const feature of mode === 'tile' ? featuresIn(bounds) : media) {
+  for (const feature of mode === 'overview' ? media : featuresIn(bounds)) {
     if (!intersects(bounds, feature.range)
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'

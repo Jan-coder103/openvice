@@ -1,5 +1,7 @@
 # Open problems
 
+F102 follow-up (R011,R036,R074,R075): owner visual and physical-device performance review remains open. Side-street tips and the eventual waterfront corridor are intentionally left for future parcels and paths. No Firefox or native WebGPU verification is claimed for this change.
+
 F100 follow-up (R011,R074): owner visual and physical-device performance review remains open. The compound is static exterior scenery; the gates admit ordinary free roam, while buildings remain closed and sports equipment is scenic. Native WebGPU and Firefox are not verified.
 
 F089 fog regression (R043,R063,R070, 2026-12-15): near-object whitening was traced to stale object-group atmosphere uniforms on unchanged meshes. The fix passed typecheck, all Node tests, the asset-gated build, the Chrome pixel regression and the complete production main-island fog cycle. The test-only software-renderer readiness/overall timeouts and viewport were adjusted; gameplay settings and assertions are unchanged. No unresolved correctness failure remains. Firefox, native WebGPU and the owner's exact device/view have not been rechecked.

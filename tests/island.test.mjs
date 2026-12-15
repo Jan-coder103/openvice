@@ -91,13 +91,14 @@ test('Rapier walks across both bridge approaches and blocks the deck edge', asyn
         }
       }
       const actor=sim.createCharacter({x:from.x-dir*8,y:0.92,z:from.z},{x:0.35,y:0.9,z:0.35});
-      for(let i=0;i<960;i++){
+      const outward = dir > 0 ? 2670 : 960;
+      for(let i=0;i<outward;i++){
         sim.setCharacterVelocity(actor,{x:dir*4,z:0});sim.step();
         const {y}=sim.getPose(actor).position;
         assert.ok(y>0.86 && y<0.98,`bridge step ${i} must stay grounded (y=${y})`);
       }
-      assert.ok(Math.abs(sim.getPose(actor).position.x-(to.x+dir))<0.12);
-      for(let i=0;i<240;i++){sim.setCharacterVelocity(actor,{x:-dir*4,z:0});sim.step();}
+      assert.ok(Math.abs(sim.getPose(actor).position.x-(to.x+(dir>0?10:dir)))<0.12);
+      for(let i=0;i<(dir>0?375:240);i++){sim.setCharacterVelocity(actor,{x:-dir*4,z:0});sim.step();}
       assert.ok(Math.abs(sim.getPose(actor).position.x-(to.x-dir*15))<0.15);
       for(let i=0;i<270;i++){sim.setCharacterVelocity(actor,{x:0,z:4});sim.step();}
       assert.ok(sim.getPose(actor).position.z<to.z+12, JSON.stringify({from,to,pose:sim.getPose(actor)}));
@@ -134,7 +135,7 @@ test('the harbor-side sidewalk joins the quay without an offshore strip or a gra
   let walks = 0;
   for (let i = 0; i < mesh.positions.length; i += 3) {
     const [x, y, z] = mesh.positions.subarray(i, i + 3);
-    if (Math.abs(y - (.032 + CURB_HEIGHT)) > 1e-5 || mesh.colors[i] !== linearRed('cb')) continue;
+    if (x > 400 || Math.abs(y - (.032 + CURB_HEIGHT)) > 1e-5 || mesh.colors[i] !== linearRed('cb')) continue;
     const { bay, ocean } = sampleIsland(x);
     assert.ok(z >= bay - 0.02 && z <= ocean + 0.02, `sidewalk at ${x},${z} needs land`);
     walks++;

@@ -42,7 +42,7 @@ test('Local minimap follows and orbits with the player while the island dialog r
   const src = await image.getAttribute('src');
   expect(decodeURIComponent(src)).toMatch(/>W<\/text>/);
   await expect(image).toHaveJSProperty('complete', true);
-  expect(await image.evaluate(i => i.naturalWidth / i.naturalHeight)).toBeCloseTo(936 / 503);
+  expect(await image.evaluate(i => i.naturalWidth / i.naturalHeight)).toBeCloseTo(1898 / 825);
   const imageBox = await image.boundingBox();
   expect(imageBox.width / mapBox.width).toBeGreaterThan(7);
   const localMarker = await map.locator('.game-minimap__player').evaluate(el => {
@@ -73,8 +73,8 @@ test('Local minimap follows and orbits with the player while the island dialog r
     return [start, moved, orbited, read()];
   });
   for (const { position, x, z } of states) {
-    expect(x).toBeCloseTo((position.x + 468) / 936 * 100);
-    expect(z).toBeCloseTo((position.z + 268) / 503 * 100);
+    expect(x).toBeCloseTo((position.x + 468) / 1898 * 100);
+    expect(z).toBeCloseTo((position.z + 590) / 825 * 100);
   }
   expect(states[1].position.z).toBeLessThan(states[0].position.z - 1);
   expect(states[1].z).toBeLessThan(states[0].z);

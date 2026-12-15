@@ -44,12 +44,19 @@ export function canDockBoat(pose: { readonly x: number; readonly z: number }, ya
 }
 
 /** Bound the authored playable water, without teleporting or clipping the hull. */
+const waterCenter = {
+  x: (ISLAND_BOUNDS.min.x + ISLAND_BOUNDS.max.x) / 2,
+  z: (ISLAND_BOUNDS.min.z + ISLAND_BOUNDS.max.z) / 2,
+};
+const waterHalf = { x: ISLAND_BOUNDS.max.x - waterCenter.x, z: ISLAND_BOUNDS.max.z - waterCenter.z };
 export const WATER_LIMITS = [
-  { position: { x: ISLAND_BOUNDS.min.x, y: .5, z: 0 }, halfExtents: { x: .2, y: 2, z: 600 } },
-  { position: { x: ISLAND_BOUNDS.max.x, y: .5, z: 0 }, halfExtents: { x: .2, y: 2, z: 600 } },
-  { position: { x: 0, y: .5, z: ISLAND_BOUNDS.min.z }, halfExtents: { x: 600, y: 2, z: .2 } },
-  { position: { x: 0, y: .5, z: ISLAND_BOUNDS.max.z }, halfExtents: { x: 600, y: 2, z: .2 } },
-] as const;
+  ...[ISLAND_BOUNDS.min.x, ISLAND_BOUNDS.max.x].map(x => ({
+    position: { x, y: .5, z: waterCenter.z }, halfExtents: { x: .2, y: 2, z: waterHalf.z + 1 },
+  })),
+  ...[ISLAND_BOUNDS.min.z, ISLAND_BOUNDS.max.z].map(z => ({
+    position: { x: waterCenter.x, y: .5, z }, halfExtents: { x: waterHalf.x + 1, y: 2, z: .2 },
+  })),
+];
 
 /** R041: use the same conservative speed and yaw limits for water transfers. */
 export function canLeaveBoat(velocity: { readonly vx: number; readonly vz: number; readonly yawRate: number }): boolean {

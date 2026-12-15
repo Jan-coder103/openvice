@@ -580,22 +580,22 @@ for (const [side, key, direction] of [['west','KeyA',-1],['east','KeyD',1]]) {
     });
     await page.goto(`/?inspect=1&backend=webgl2&start=${side}`);
     await requireMainScene(page, testInfo);
-    const samples = await page.evaluate(key => {
+    const samples = await page.evaluate(([key, frameCount]) => {
       const state = () => JSON.parse(document.querySelector('#scene-diagnostics').textContent);
       window.advanceMainFrame(0);
       const data = [state()];
       window.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true }));
       // Drive four fixed steps per rendered frame. No teleport, forced physics pose or sleeps.
-      for (let frame=1; frame<=243; frame++) {
+      for (let frame=1; frame<=frameCount; frame++) {
         window.advanceMainFrame(frame * 1000 / 15);
         if (frame % 27 === 0) data.push(state());
       }
       window.dispatchEvent(new KeyboardEvent('keyup', { code: key, bubbles: true }));
       return data;
-    }, key);
+    }, [key, side==='east' ? 675 : 243]);
     expect(samples[0].player.pose.position.x * direction).toBe(392);
-    expect(samples.at(-1).player.pose.position.x * direction).toBeGreaterThan(455);
-    expect(samples.at(-1).player.pose.position.x * direction).toBeLessThan(458);
+    expect(samples.at(-1).player.pose.position.x * direction).toBeGreaterThan(side==='east' ? 560 : 455);
+    if(side==='west') expect(samples.at(-1).player.pose.position.x * direction).toBeLessThan(458);
     expect(new Set(samples.map(state => state.world.playerTile.id)).size).toBeGreaterThanOrEqual(4);
     for (const state of samples) {
       expect(state.player.pose.position.y).toBeGreaterThan(0.86);

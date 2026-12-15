@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
+import {EAST_ISLAND} from '../src/world/east-island.ts';
 import {sampleIsland,surfaceAt,ISLAND_TILE_SIZE} from '../src/world/island.ts';
 
 test('F035 directed road and bridge lanes share exact endpoints across both tile axes',()=>{
  const graph=createLaneGraph();
  assert.equal(graph.lanes.filter(lane=>lane.kind==='boulevard').length,4);
- assert.equal(graph.lanes.filter(lane=>lane.kind==='local').length,8);
- assert.equal(graph.lanes.filter(lane=>lane.kind==='connector').length,30);
+ assert.equal(graph.lanes.filter(lane=>lane.kind==='local').length,12);
+ assert.equal(graph.lanes.filter(lane=>lane.kind==='connector').length,36);
  let seams=0;
  for(const lane of graph.lanes) {
   for(const [i,edge] of lane.edges.entries()) {
@@ -32,9 +33,10 @@ test('F035 directed road and bridge lanes share exact endpoints across both tile
  for(const side of ['east','west']){
   const lane=graph.lanes.find(l=>l.id===`boulevard:${side}:1`);
   const start=sampleLane(lane,0), end=sampleLane(lane,lane.length);
-  assert.equal(start.x,side==='east'?-455:455);
-  assert.equal(end.x,-start.x);
-  const mid=sampleLane(lane,lane.length*.5);
+  assert.equal(start.x,side==='east'?-455:EAST_ISLAND.roadEnd);
+  assert.equal(end.x,side==='east'?EAST_ISLAND.roadEnd:-455);
+  const edge=lane.edges.find(e=>e.from.x===0);
+  const mid=sampleLane(lane,edge.start);
   assert.equal(Math.sign(mid.z-sampleIsland(mid.x).spine),side==='east'?1:-1);
  }
  const another=createLaneGraph();

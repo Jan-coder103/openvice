@@ -176,6 +176,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
+| src/world/east-island.ts | Authors second island layout |
+| tests/east-island.test.mjs | Checks island expansion geometry |
+| tests/browser/east-island.spec.mjs | Exercises east island traversal |
 | src/world/vegetation.ts | Plans deterministic plant placement |
 | src/world/scenery.ts | Fits registered island scenery |
 | src/world/ambient.ts | Selects nearby ambient detail |

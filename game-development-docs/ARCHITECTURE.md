@@ -212,7 +212,11 @@ The layout revision uses shape-preserving profiles for the boulevard and indepen
 
 The existing east deck becomes a 160 m causeway from x=400 to x=560. Only its temporary east wall and landing cap are removed. A second 800 m land profile widens to 598 m; its pavement and land meet the bridge at the existing collision datum. Shared tile clipping, separate vehicle shore barriers, finite water/flight bounds and world revision 6 remain in use. The original island and the west bridge keep their coordinates, tile IDs and saves. The full map and inspection overview use the expanded bounds; the local minimap still follows the player.
 
-Two curving country roads, three through-road junctions, fields and eight approach-linked houses share the existing pavement mesh, lane graph, interiors and collision pipeline. The seed reuses local vegetation residency with lower rural density. No residency cap changes: the 20 m normal-play grid, 64 resident-tile cap and six-car traffic cap remain. The prison reserve and east-end downtown have ground and no authored infill. F100/F101 own their actual buildings and gameplay.
+Two curving country roads, three through-road junctions, fields and eight approach-linked houses share the existing pavement mesh, lane graph, interiors and collision pipeline. The seed reuses local vegetation residency with lower rural density. No residency cap changes: the 20 m normal-play grid, 64 resident-tile cap and six-car traffic cap remain. F099 left the prison and east-end downtown sites free for their own stages.
+
+### F100 rural prison (D-132)
+
+Heron Key Correctional Center sits in the reserved parcel beyond the north country road. A short drive and a paved frontage connect both permanently open gates to a walkable central yard. Two authored fence rings, five towers, four closed buildings, a basketball court, picnic tables and a gym are baked into ordinary terrain tiles. Original geometry, simple solid footprints and outdoor-save clearance use the same local coordinates. Face indexing and tile clipping avoid an independent prop/asset lifecycle; ground materials reuse the existing pavement layers. Neither traffic lanes nor the world/save revision changes. A P landmark labels the compound; the site-specific overview and spawn points require explicit inspection mode. No active guards, interior, activities, dispatch or missions are introduced.
 
 ## F015 surfaces and F016 district exteriors
 

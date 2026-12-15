@@ -2,6 +2,7 @@ import { eastPreview } from './world/east-island';
 import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
 import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
+import { PRISON } from './world/prison.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
@@ -164,6 +165,7 @@ async function start(): Promise<void> {
   const eastDriveInspection = inspectionStart === 'east-drive';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
+  const prisonOverview = inspectionStart === 'prison' && query.get('overview') === '1';
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -230,6 +232,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...BOAT_BOARDING, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'dock') {
     playerSpawn = DOCK_SPAWN;
+  } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
+    playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
     playerSpawn = { ...AIRPORT.entry, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'lighthouse') {
@@ -288,7 +292,13 @@ async function start(): Promise<void> {
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(ISLAND_BOUNDS, 'overview') : undefined;
+  const overviewBounds = prisonOverview ? PRISON.viewBounds : ISLAND_BOUNDS;
+  const reviewMargin = 84;
+  const overviewMeshBounds = prisonOverview ? {
+    min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
+    max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
+  } : overviewBounds;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -348,6 +358,7 @@ async function start(): Promise<void> {
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
     { ...LIGHTHOUSE.center, label: 'L' as const },
+    { ...PRISON.center, label: 'P' as const },
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(dealerEnabled ? [{ ...DEALERSHIP.anchor, label: 'D' as const }] : []),
@@ -526,7 +537,7 @@ async function start(): Promise<void> {
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds: ISLAND_BOUNDS } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: prisonOverview && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),

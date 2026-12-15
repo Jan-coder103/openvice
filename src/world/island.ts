@@ -1,6 +1,7 @@
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
 import { emitSkyline, insideSkylineSolid, SKYLINE } from './skyline.ts';
+import { CIVIC, emitCivic, insideCivicSolid } from './civic-square.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
@@ -715,6 +716,13 @@ surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
   ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
 
+// F104 civic square and pocket park on the F102 reserved parcels: plaza
+// and path paving join the authored surfaces, and the resident walks join
+// the transverse list so the existing path builder keeps them whole.
+for (const surface of CIVIC.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+transverseWalks.push(...CIVIC.walks.map(walk => [...walk]));
+
 // Join the original arcade forecourts to the already raised F102 sidewalks.
 for(const {lo,hi,start} of SKYLINE.walks)
   strip(lo,hi,()=>start,x=>eastRoadCenter(x)-13.13,'approach',.020,undefined,true);
@@ -985,6 +993,18 @@ emitSkyline((a,b,c,hex,finish,upperId)=>{
     if(list) list.push(face); else skylineDetails.set(band,[face]);
   }
 });
+const civicDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const civicColors = new Map<string, number[]>();
+emitCivic((a,b,c,hex,finish)=>{
+  let color=civicColors.get(hex);
+  if(!color){ color=linearColor(hex); civicColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=civicDetails.get(band);
+    if(list) list.push(face); else civicDetails.set(band,[face]);
+  }
+});
 const promenadeDetails: BuildingTriangle[] = [];
 const promenadeColors = new Map<string, number[]>();
 PROMENADE.emitDetails((a,b,c,hex)=>{
@@ -1029,7 +1049,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideSkylineSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1209,6 +1229,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height,base} of SKYLINE.solids) appendSolid(corners,height,base);
+  }
+  if (CIVIC.bounds.some(bound=>intersects(bounds,bound))) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of civicDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height,base} of CIVIC.solids) appendSolid(corners,height,base);
   }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);

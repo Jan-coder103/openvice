@@ -15,7 +15,7 @@ test('F103 seven shells occupy only the three skyline parcels',()=>{
     assert(SKYLINE.parcels.some(p=>s.corners.every(c=>c.x>=p.min.x&&c.x<=p.max.x&&c.z>=p.min.z&&c.z<=p.max.z)),
       JSON.stringify(s.corners));
   }
-  for(const block of DOWNTOWN.blocks.filter(b=>!ownerIds.has(b.id))){
+  for(const block of DOWNTOWN.blocks.filter(b=>!ownerIds.has(b.id)&&b.id!==DOWNTOWN.reservations.civicSquare)){
     const {min,max}=block;
     assert.equal(isInsideBuildingSolid({x:(min.x+max.x)/2,z:(min.z+max.z)/2},.35),false);
   }

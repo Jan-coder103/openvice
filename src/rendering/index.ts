@@ -1,3 +1,4 @@
+import { skylineUpperOccludes } from '../world/skyline.ts';
 import type { Bounds } from '../world/island.ts';
 import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
 import type { BeachUmbrella } from '../world/beach-life.ts';
@@ -161,6 +162,8 @@ export interface MainSceneSnapshot {
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
+  readonly skylineCrownHidden?: boolean;
+  readonly skylineHiddenUpper?: readonly string[];
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -179,6 +182,7 @@ interface IslandSurface extends SurfaceVisual {
   readonly lighthouse?: true;
   readonly airport?: true;
   readonly fuelCanopy?: SurfaceVisual;
+  readonly skylineUpper?: readonly (SurfaceVisual & {readonly id:string})[];
   readonly fallbacks?: readonly (SurfaceVisual & { readonly id: string })[];
   readonly collider: StaticTriangleMesh | null;
   readonly vehicleBarrier?: StaticTriangleMesh;
@@ -350,6 +354,8 @@ export async function createMainScene(
   const vehicleHandles = new Set<{ dispose(): void }>();
   const noFallbacks = new Map<string, Mesh>();
   const fallbackMeshes = new Set<Mesh>();
+  const skylineUpperMeshes = new Map<string,Set<Mesh>>();
+  const hiddenSkylineUpper = new Set<string>();
   const fuelCanopyMeshes = new Map<Mesh, Mesh['material']>();
   const translucentCanopy = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .20, depthWrite: false });
   let fuelCanopyTranslucent = false;
@@ -388,7 +394,7 @@ export async function createMainScene(
     return new Mesh(geometry, surfaceMaterial);
   };
   const overviewMesh = options.overview ? createSurface(options.overview) : undefined;
-  const overviewCamera = new OrthographicCamera(-1, 1, 1, -1, 875, 925);
+  const overviewCamera = new OrthographicCamera(-1, 1, 1, -1, 809, 925);
   if (overviewMesh) {
     scene.add(overviewMesh);
     terrainGroup.visible = false;
@@ -640,6 +646,9 @@ export async function createMainScene(
     fallbackMeshes.clear();
     for (const mesh of fuelCanopyMeshes.keys()) mesh.geometry.dispose();
     fuelCanopyMeshes.clear();
+    for (const group of skylineUpperMeshes.values()) for(const mesh of group)mesh.geometry.dispose();
+    skylineUpperMeshes.clear();
+    hiddenSkylineUpper.clear();
     translucentCanopy.dispose();
     rain?.dispose();
     atmosphere?.dispose();
@@ -748,6 +757,19 @@ export async function createMainScene(
         playerAnchor.visible = walkerVisible && !overviewMesh;
         playerAnchor.position.set(position.x, position.y, position.z);
         follow(playerPose.position);
+      }
+      if(skylineUpperMeshes.size && playerPose){
+        const {x,y,z}=playerPose.position;
+        const target={x,y:y+.35,z};
+        let changed=false;
+        for(const [id,group] of skylineUpperMeshes){
+          const hidden=skylineUpperOccludes(id,cameraPlacement.position,target);
+          if(hidden===hiddenSkylineUpper.has(id))continue;
+          if(hidden) hiddenSkylineUpper.add(id); else hiddenSkylineUpper.delete(id);
+          for(const mesh of group)mesh.visible=!hidden;
+          changed=true;
+        }
+        if(changed)shadows?.invalidate();
       }
       // The sun window follows the camera it shades, before the pass it feeds.
       combatArt?.update(gait.weaponVisuals, playerPose && walkerVisible && !gait.transfer && !gait.swimming && gait.weapon
@@ -1043,6 +1065,17 @@ export async function createMainScene(
           updateFuelCanopy(canopy, canopy.material);
           terrainGroup.add(canopy);
         }
+        const upper=(data.skylineUpper??[]).map(part=>{
+          const mesh=createSurface(part);
+          mesh.userData.traceSubjectId=`skyline-upper:${part.id}`;
+          mesh.castShadow=true;
+          mesh.visible=!hiddenSkylineUpper.has(part.id);
+          terrainGroup.add(mesh);
+          const group=skylineUpperMeshes.get(part.id)??new Set<Mesh>();
+          group.add(mesh);
+          skylineUpperMeshes.set(part.id,group);
+          return {id:part.id,mesh,group};
+        });
         const staticTile = scenery?.addTile(placements, pieces);
         if (data.lighthouse) nightLights?.setLighthouseResident(true);
         if (data.airport) nightLights?.setAirportResident(true);
@@ -1067,6 +1100,15 @@ export async function createMainScene(
           staticTile?.dispose();
           if (data.lighthouse) nightLights?.setLighthouseResident(false);
           if (data.airport) nightLights?.setAirportResident(false);
+          for(const {id,mesh:part,group} of upper){
+            group.delete(part);
+            part.removeFromParent();
+            part.geometry.dispose();
+            if(!group.size){
+              skylineUpperMeshes.delete(id);
+              hiddenSkylineUpper.delete(id);
+            }
+          }
           if (canopy && fuelCanopyMeshes.delete(canopy)) {
             canopy.removeFromParent();
             canopy.geometry.dispose();
@@ -1121,6 +1163,9 @@ export async function createMainScene(
         ...(nightLights?.lighthouseSnapshot() ? { lighthouseBeam:nightLights.lighthouseSnapshot() } : {}),
         ...(nightLights?.airportSnapshot() ? { airportLights:nightLights.airportSnapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
+        ...(skylineUpperMeshes.size ? {
+          skylineCrownHidden:hiddenSkylineUpper.has('marlin-tower'),skylineHiddenUpper:[...hiddenSkylineUpper],
+        } : {}),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };

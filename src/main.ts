@@ -3,6 +3,7 @@ import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.t
 import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
 import { DOWNTOWN, downtownPreview, downtownPreviewCar } from './world/downtown.ts';
+import { SKYLINE } from './world/skyline.ts';
 import { PRISON } from './world/prison.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -169,6 +170,9 @@ async function start(): Promise<void> {
   const downtownOverview = inspectionStart === 'downtown' && query.get('overview') === '1';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
+  const skylineInspection = inspectionStart === 'skyline' || inspectionStart === 'skyline-street'
+    || inspectionStart === 'skyline-approach' || inspectionStart === 'skyline-rear';
+  const skylineOverview = inspectionStart === 'skyline' && query.get('overview') === '1';
   const prisonOverview = inspectionStart === 'prison' && query.get('overview') === '1';
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
@@ -240,6 +244,11 @@ async function start(): Promise<void> {
     playerSpawn = { ...BOAT_BOARDING, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'dock') {
     playerSpawn = DOCK_SPAWN;
+  } else if (skylineInspection) {
+    const spot=inspectionStart==='skyline-rear'?SKYLINE.preview.rear
+      : inspectionStart==='skyline-street'?SKYLINE.preview.street
+      : inspectionStart==='skyline-approach'?SKYLINE.preview.arrival:SKYLINE.preview.frontage;
+    playerSpawn={...spot,y:ISLAND_SPAWN.y};
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
     playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
@@ -300,13 +309,13 @@ async function start(): Promise<void> {
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
-  const overviewBounds = prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = skylineOverview ? SKYLINE.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = prisonOverview || downtownOverview ? {
+  const overviewMeshBounds = prisonOverview || downtownOverview || skylineOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview ? 'overview-detail' : 'overview') : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview ? 'overview-detail' : 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -545,7 +554,7 @@ async function start(): Promise<void> {
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: prisonOverview && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -1253,7 +1262,10 @@ async function start(): Promise<void> {
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), DISTRICT_BUILDINGS.map(plot => plot.bounds), landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen());
+      ISLAND_BOUNDS, getIslandMapLayers(), [
+        ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
+        ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
+      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {

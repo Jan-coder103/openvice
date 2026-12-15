@@ -4,8 +4,8 @@ import type { AssetRegistry } from '../assets/index';
 import type { WildlifePose, WildlifeSite, WildlifeVisual } from '../wildlife/index';
 
 type State = 'loading' | 'ready' | 'unavailable';
-type Source = { root: Object3D; idle: AnimationClip; walk: AnimationClip; bottom: number; clone: (source: Object3D)=>Object3D };
-type Rig = { root: Object3D; mixer: AnimationMixer; idle: AnimationAction; walk: AnimationAction; moving?: boolean; time?: number };
+type Source = { root: Object3D; idle: AnimationClip | undefined; walk: AnimationClip; bottom: number; clone: (source: Object3D)=>Object3D };
+type Rig = { root: Object3D; mixer: AnimationMixer; idle: AnimationAction | undefined; walk: AnimationAction; moving?: boolean; time?: number };
 type Actor = { site: WildlifeSite; pivot: Group; pose?: WildlifePose; rig?: Rig };
 type Cache = { state: State; source?: Source };
 
@@ -42,10 +42,16 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
     const rig = actor.rig;
     if (!rig) return;
     if (rig.moving !== pose.moving) {
-      const current = pose.moving ? rig.walk : rig.idle;
-      const previous = rig.moving === undefined ? undefined : rig.moving ? rig.walk : rig.idle;
-      current.reset().play();
-      if (previous) previous.crossFadeTo(current,.16,false);
+      if (!rig.idle) {
+        // A walk-only rig holds its last sampled pose during patrol pauses.
+        if (rig.moving === undefined) rig.walk.play();
+        rig.walk.paused = !pose.moving;
+      } else {
+        const current = pose.moving ? rig.walk : rig.idle;
+        const previous = rig.moving === undefined ? undefined : rig.moving ? rig.walk : rig.idle;
+        current.reset().play();
+        if (previous) previous.crossFadeTo(current,.16,false);
+      }
       rig.moving = pose.moving;
     }
     rig.mixer.update(Math.max(0,pose.seconds-(rig.time??pose.seconds)));
@@ -74,7 +80,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
       }
     });
     const mixer = new AnimationMixer(root);
-    actor.rig = {root,mixer,idle:mixer.clipAction(source.idle),walk:mixer.clipAction(source.walk)};
+    actor.rig = {root,mixer,idle:source.idle ? mixer.clipAction(source.idle) : undefined,walk:mixer.clipAction(source.walk)};
     actor.pivot.add(root);
     if (actor.pose) move(actor,actor.pose);
   }
@@ -95,7 +101,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
       const idle = gltf.animations.find(clip=>clip.name==='Idle' && clip.duration>0);
       const walk = gltf.animations.find(clip=>clip.name===site.clip && clip.duration>0);
       const bottom = new Box3().setFromObject(root).min.y;
-      if (!idle || !walk || !Number.isFinite(bottom)) throw Error('Wildlife rig or clips unavailable.');
+      if (!walk || !Number.isFinite(bottom)) throw Error('Wildlife rig or clips unavailable.');
       cache.source = {root,idle,walk,bottom,clone};
       const current = actors.get(site.id);
       if (current) install(current, cache.source);
@@ -131,8 +137,12 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
     },
     snapshot() {
       return {models:Object.fromEntries([...sources.entries()].map(([id,{state}])=>[id,state])),
-        rigs:[...actors.values()].flatMap(({site,rig})=>rig ? [{id:site.id,clip:rig.moving?site.clip:'Idle',
-          time:rig.moving?rig.walk.time:rig.idle.time}] : [])};
+        rigs:[...actors.values()].flatMap(({site,rig})=>{
+          if (!rig) return [];
+          const active = !rig.moving && rig.idle ? rig.idle : rig.walk;
+          return [{id:site.id,clip:active.getClip().name,time:active.time}];
+        }),
+      };
     },
     dispose() {
       abort.abort();

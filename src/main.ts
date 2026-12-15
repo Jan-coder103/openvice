@@ -142,9 +142,10 @@ async function start(): Promise<void> {
   let transition = 0;
   // F097: tilebench streams the same island with 20/40/60/20/10/80 m edges;
   // ordinary play keeps the authored 20 m default.
-  const tileBenchRun = query.get('profile') === 'tilebench' ? parseTileBenchRun(query.get('tileRun')) : 0;
-  const tileSize = query.get('profile') === 'tilebench' ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;
-  const benchmarkLike = query.get('profile') === 'benchmark' || query.get('profile') === 'tilebench';
+  const tileBench = query.get('profile') === 'tilebench';
+  const tileBenchRun = tileBench ? parseTileBenchRun(query.get('tileRun')) : 0;
+  const tileSize = tileBench ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;
+  const benchmarkLike = query.get('profile') === 'benchmark' || tileBench;
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
@@ -297,14 +298,21 @@ async function start(): Promise<void> {
   const breakdownEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || breakdownInspection);
   const combatEnabled=!overview && !benchmarkLike;
-  // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
+  // Existing fixed inspection/benchmark routes remain repeatable. Ordinary
+  // play has traffic, and so does the tilebench: houses/scenery, parked
+  // cars, traffic with signals and residents stay on so the tile-size runs
+  // carry real gameplay load. Their spawns are authored/seeded (no
+  // Math.random in traffic or residents), time of day is the fixed
+  // reference lighting and weather stays off, so runs stay comparable;
+  // police, combat, economy, wildlife, ambient scenes and interiors stay
+  // off. The older benchmark keeps its traffic-free route unchanged.
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
-  const trafficEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
-  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
-  const residentsEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
+  const trafficEnabled = includeScenery && (!benchmarkLike || tileBench) &&
+    (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
+  const signalsEnabled = trafficEnabled && (tileBench || query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
+  const residentsEnabled = includeScenery && (!benchmarkLike || tileBench) &&
+    (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));

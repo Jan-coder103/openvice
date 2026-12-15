@@ -227,7 +227,8 @@ export function createProfilingView(options: {
     ? 'One warm-up and a four-leg walking route. Keep this tab focused and its size fixed.'
     : mode === 'tilebench'
       ? 'Six automatic 10-second sprint runs: 20 m, 40 m, 60 m, 20 m again '
-        + 'as a warm-cache control, then the 10 m and 80 m extremes. '
+        + 'as a warm-cache control, then the 10 m and 80 m extremes. Houses, '
+        + 'traffic and residents are active; weather and time of day are fixed. '
         + 'Keep this tab focused and its size fixed; the page reloads between runs.'
       : 'Record this scene for up to 30 seconds. Render values measure CPU submission, not GPU execution.';
   const hardwareLabel = page.createElement('label');

@@ -12,7 +12,8 @@ export const TILE_BENCH_SIZES = [20, 40, 60, 20, 10, 80] as const;
 export const TILE_BENCH_RUNS = TILE_BENCH_SIZES.length;
 /** Fixed-step route length: 600 steps at 60 Hz is the 10 s measurement. */
 export const TILE_BENCH_ROUTE_STEPS = 600;
-export const TILE_BENCH_WARMUP_MS = 1800;
+/** Longer than the benchmark warm-up so traffic and residents populate. */
+export const TILE_BENCH_WARMUP_MS = 5000;
 /** Resident-tile budget of ordinary play at the default 20 m edge. */
 export const TILE_BENCH_BASE_BUDGET = 64;
 export const TILE_BENCH_BASE_SIZE = 20;
@@ -87,10 +88,16 @@ const sprintEast: TileBenchMovement = Object.freeze({ ...idle, moveRight: true, 
 /**
  * The measured route: a 10 s sprint east from the island spawn. At sprint
  * speed that crosses several 20 m seams, fewer 40 m seams and about one
- * 60 m seam, which is exactly the load pattern being compared. Traffic,
- * residents, weather and other random systems are disabled in this mode
- * (as in the existing benchmark), so the six runs differ only in tile
- * size, budget and load batching.
+ * 60 m seam, which is exactly the load pattern being compared. Houses and
+ * scenery, parked cars, traffic with signals and residents are enabled so
+ * the runs carry real gameplay load; their spawns are authored/seeded, the
+ * time of day is fixed reference lighting and weather stays off. Police,
+ * combat, economy, wildlife, ambient scenes and interiors stay off, and
+ * the older benchmark keeps its traffic-free route. The sprint starts on
+ * the spine road and crosses built-up blocks eastward; traffic spawns off
+ * view at least 34 m away and residents at least 13 m away, so neither
+ * blocks the scripted route, though exact actor timing can vary slightly
+ * with tile-load readiness — part of the streaming load being measured.
  */
 export function tileBenchMovement(step: number): TileBenchMovement {
   return step >= 0 && step < TILE_BENCH_ROUTE_STEPS ? sprintEast : idle;

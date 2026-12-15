@@ -1,6 +1,10 @@
 import type { QualityTier } from '../quality/index';
+import {
+  TILE_BENCH_ROUTE_STEPS, TILE_BENCH_RUNS, TILE_BENCH_WARMUP_MS,
+  tileBenchMovement, tileBenchSize, tileBenchSummaryLine,
+} from './tilebench.ts';
 /** F013: opt-in real-time profiling of the existing main-world render loop. */
-export type ProfileMode = '1' | 'benchmark';
+export type ProfileMode = '1' | 'benchmark' | 'tilebench';
 type Backend = 'webgpu' | 'webgl2';
 type RequestedBackend = 'auto' | 'webgl2';
 type System = 'streaming' | 'simulation' | 'render';
@@ -17,6 +21,9 @@ export interface ProfileMeasurements {
   readonly drawingBuffer?: { readonly width: number; readonly height: number };
   readonly steps: number;
   readonly backlogSeconds: number;
+  /** F097: tile streaming counters, sampled per frame in tilebench mode. */
+  readonly tileLoads?: number;
+  readonly residentTiles?: number;
 }
 
 const idle: Movement = Object.freeze({ moveUp: false, moveDown: false, moveLeft: false, moveRight: false });
@@ -55,7 +62,7 @@ interface Frame {
 }
 
 export function createFrameProfiler(mode: ProfileMode, now: () => number) {
-  let phase: 'idle' | 'warmup' | 'recording' | 'complete' | 'cancelled' = mode === 'benchmark' ? 'warmup' : 'idle';
+  let phase: 'idle' | 'warmup' | 'recording' | 'complete' | 'cancelled' = mode === '1' ? 'idle' : 'warmup';
   let warmupStarted: number | null = null;
   let frame: Frame | null = null;
   let initial: ProfileMeasurements | null = null;
@@ -63,6 +70,9 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
   let routeSteps = 0;
   let simulationSteps = 0;
   let maxBacklog = 0;
+  let tileLoadsStart: number | null = null;
+  let tileLoadsEnd: number | null = null;
+  let residentTilesMax: number | null = null;
   let started = 0;
   let statusReason = '';
   let finishedAt = 0;
@@ -84,6 +94,9 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
     routeSteps = 0;
     simulationSteps = 0;
     maxBacklog = 0;
+    tileLoadsStart = null;
+    tileLoadsEnd = null;
+    residentTilesMax = null;
     started = time;
     phase = 'recording';
     statusReason = '';
@@ -105,7 +118,7 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
       const time = now();
       if (phase === 'warmup') {
         warmupStarted ??= time;
-        if (time - warmupStarted < warmupMs) return;
+        if (time - warmupStarted < (mode === 'tilebench' ? TILE_BENCH_WARMUP_MS : warmupMs)) return;
         record(time);
       }
       frame = { time, durations: { streaming: 0, simulation: 0, render: 0 } };
@@ -119,9 +132,13 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
       finally { current.durations[system] += now() - before; }
     },
     getMovement(): Movement | null {
-      if (mode !== 'benchmark') return null;
+      if (mode === '1') return null;
       if (phase === 'warmup') return idle;
       if (phase !== 'recording') return null;
+      if (mode === 'tilebench') {
+        if (routeSteps >= TILE_BENCH_ROUTE_STEPS) return idle;
+        return tileBenchMovement(routeSteps++);
+      }
       if (routeSteps >= BENCHMARK_ROUTE_STEPS) return idle;
       return routeMovement(routeSteps++);
     },
@@ -138,10 +155,18 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
       totals.push(time - current.time);
       for (const system of systems) durations[system].push(current.durations[system]);
       simulationSteps += measurements.steps;
+      if (measurements.tileLoads !== undefined) {
+        tileLoadsStart ??= measurements.tileLoads;
+        tileLoadsEnd = measurements.tileLoads;
+      }
+      if (measurements.residentTiles !== undefined) {
+        residentTilesMax = Math.max(residentTilesMax ?? 0, measurements.residentTiles);
+      }
       maxBacklog = Math.max(maxBacklog, measurements.backlogSeconds);
       if (mode === 'benchmark' && routeSteps === BENCHMARK_ROUTE_STEPS) finish(time);
+      else if (mode === 'tilebench' && routeSteps === TILE_BENCH_ROUTE_STEPS) finish(time);
       else if (time - started >= maxProfileMs || totals.length >= maxFrames) {
-        if (mode === 'benchmark') cancel('The route did not finish within the sampling limit.');
+        if (mode !== '1') cancel('The route did not finish within the sampling limit.');
         else finish(time);
       }
     },
@@ -149,7 +174,7 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
       if (phase !== 'complete' || !initial) return null;
       const elapsed = intervals.reduce((sum, ms) => sum + ms, 0);
       return {
-        mode: mode === 'benchmark' ? 'main-foundation-route-v1' : 'manual',
+        mode: mode === 'benchmark' ? 'main-foundation-route-v1' : mode === 'tilebench' ? 'tile-size-route-v1' : 'manual',
         elapsedMs: round(finishedAt - started),
         backend: initial.backend,
         ...(initial.qualityTier ? { qualityTier: initial.qualityTier } : {}),
@@ -164,6 +189,8 @@ export function createFrameProfiler(mode: ProfileMode, now: () => number) {
         cpuSystemsMs: { streaming: summarizeMilliseconds(durations.streaming),
           simulation: summarizeMilliseconds(durations.simulation), renderSubmission: summarizeMilliseconds(durations.render) },
         simulationSteps, routeSteps, maxBacklogMs: round(maxBacklog * 1000),
+        tileLoads: tileLoadsStart === null || tileLoadsEnd === null ? null : tileLoadsEnd - tileLoadsStart,
+        residentTilesMax,
       };
     },
   };
@@ -178,8 +205,12 @@ export function createProfilingView(options: {
   readonly mode: ProfileMode;
   readonly requestedBackend: RequestedBackend;
   readonly getMeasurements: () => ProfileMeasurements;
+  /** F097: which tile-size run this page load is (0, 1 or 2). */
+  readonly tileBenchRun?: number;
 }) {
   const { host, mode, requestedBackend, getMeasurements } = options;
+  const tileBenchRun = options.tileBenchRun ?? 0;
+  const tileSize = tileBenchSize(tileBenchRun);
   const page = host.ownerDocument;
   const win = page.defaultView;
   if (!win) throw new Error('Profiling needs a browser window.');
@@ -187,12 +218,17 @@ export function createProfilingView(options: {
   const panel = page.createElement('section');
   panel.id = 'scene-profiling';
   const heading = page.createElement('h2');
-  heading.textContent = mode === 'benchmark' ? 'Main-world benchmark' : 'Scene profiler';
+  heading.textContent = mode === 'benchmark' ? 'Main-world benchmark'
+    : mode === 'tilebench' ? `Tile-size benchmark, run ${tileBenchRun + 1} of ${TILE_BENCH_RUNS} (${tileSize} m tiles)`
+    : 'Scene profiler';
   panel.setAttribute('aria-label', heading.textContent);
   const instructions = page.createElement('p');
   instructions.textContent = mode === 'benchmark'
     ? 'One warm-up and a four-leg walking route. Keep this tab focused and its size fixed.'
-    : 'Record this scene for up to 30 seconds. Render values measure CPU submission, not GPU execution.';
+    : mode === 'tilebench'
+      ? 'Three automatic 10-second sprint runs with 20 m, 40 m and 60 m tiles. '
+        + 'Keep this tab focused and its size fixed; the page reloads between runs.'
+      : 'Record this scene for up to 30 seconds. Render values measure CPU submission, not GPU execution.';
   const hardwareLabel = page.createElement('label');
   hardwareLabel.textContent = 'Hardware / OS notes (optional): ';
   const hardware = page.createElement('input');
@@ -210,14 +246,15 @@ export function createProfilingView(options: {
   result.hidden = true;
   const download = page.createElement('button');
   download.type = 'button';
-  download.textContent = 'Download benchmark JSON';
+  download.textContent = mode === 'tilebench' ? 'Download tile-size JSON' : 'Download benchmark JSON';
   download.hidden = true;
   const links = page.createElement('p');
-  for (const [label, backend] of [['Automatic backend route', 'auto'], ['Forced WebGL 2 route', 'webgl2']] as const) {
+  for (const [label, backend] of [[mode === 'tilebench' ? 'Restart tile-size runs (automatic backend)' : 'Automatic backend route', 'auto'], ['Forced WebGL 2 route', 'webgl2']] as const) {
     const url = new URL(win.location.href);
     url.searchParams.delete('inspect');
     url.searchParams.delete('smoke');
-    url.searchParams.set('profile', 'benchmark');
+    url.searchParams.set('profile', mode === 'tilebench' ? 'tilebench' : 'benchmark');
+    if (mode === 'tilebench') url.searchParams.set('tileRun', '0');
     if (backend === 'webgl2') url.searchParams.set('backend', backend);
     else url.searchParams.delete('backend');
     const link = page.createElement('a');
@@ -256,38 +293,18 @@ export function createProfilingView(options: {
   const rendererEvidence = !webGLRenderer ? 'not-reported'
     : /swiftshader|llvmpipe|softpipe|swrast|lavapipe|software|basic render driver/i.test(webGLRenderer)
       ? 'software-reported' : 'driver-reported';
-  let renderedPhase = '';
-  const render = (): void => {
-    const phase = profiler.phase();
-    if (phase === renderedPhase) return;
-    renderedPhase = phase;
-    status.dataset.phase = phase;
-    const message = { idle: 'Not recording.', warmup: 'Warming up…', recording: 'Recording…',
-      complete: 'Recording complete.', cancelled: profiler.reason() }[phase];
-    status.textContent = message;
-    button.textContent = mode === 'benchmark' ? 'Cancel benchmark' : phase === 'recording' ? 'Stop profiling' : 'Start profiling';
-    button.hidden = mode === 'benchmark' && (phase === 'cancelled' || phase === 'complete');
-    const report = profiler.report();
-    result.hidden = download.hidden = !report;
-    if (!report) { result.textContent = ''; return; }
-    const rendering = rendererEvidence === 'software-reported' ? 'software renderer reported'
-      : report.backend === 'webgpu' ? 'WebGPU adapter used; hardware not verified'
-        : rendererEvidence === 'driver-reported' ? 'renderer reported; hardware not verified' : 'renderer not reported';
-    result.textContent = `${report.backend} · ${report.observedFps ?? 'n/a'} FPS · p95 ${report.intervalsMs?.p95.toFixed(2) ?? 'n/a'} ms · ${rendering}`;
-  };
-  button.addEventListener('click', () => {
-    if (page.hidden) return;
-    if (mode === 'benchmark') profiler.cancel('Benchmark cancelled.');
-    else if (profiler.phase() === 'recording') profiler.stop();
-    else profiler.start();
-    render();
-  });
-  const serialize = () => {
+
+  // F097: finished runs survive the reload between tile sizes in
+  // sessionStorage; the last run shows and downloads all three together.
+  const tileBenchKey = 'openvice-tilebench-v1';
+  type SerializedReport = ReturnType<typeof serializeRun>;
+  const serializeRun = () => {
     const report = profiler.report();
     if (!report) return null;
     return {
       format: 'openvice-scene-profile-v1',
       ...report,
+      ...(mode === 'tilebench' ? { tileSize, tileBenchRun } : {}),
       requestedBackend,
       nativeWebGPU: report.backend === 'webgpu' ? 'rendered' : webgpu,
       webGPUAdapter: adapterInfo,
@@ -298,13 +315,79 @@ export function createProfilingView(options: {
       hardwareNote: hardware.value.trim() || null,
     };
   };
+  const storedRuns = (): SerializedReport[] => {
+    try {
+      const parsed: unknown = JSON.parse(win.sessionStorage.getItem(tileBenchKey) ?? '[]');
+      return Array.isArray(parsed) ? parsed as SerializedReport[] : [];
+    } catch { return []; }
+  };
+  let tileBenchFinished = false;
+  const finishTileBenchRun = (): SerializedReport[] => {
+    const current = serializeRun();
+    const runs = storedRuns().filter(run => run && run.tileBenchRun !== tileBenchRun);
+    if (current) runs.push(current);
+    runs.sort((a, b) => (a?.tileBenchRun ?? 0) - (b?.tileBenchRun ?? 0));
+    try { win.sessionStorage.setItem(tileBenchKey, JSON.stringify(runs)); } catch { /* summary still shows */ }
+    if (!tileBenchFinished && tileBenchRun + 1 < TILE_BENCH_RUNS) {
+      tileBenchFinished = true;
+      const url = new URL(win.location.href);
+      url.searchParams.set('profile', 'tilebench');
+      url.searchParams.set('tileRun', String(tileBenchRun + 1));
+      status.textContent = `Run ${tileBenchRun + 1} complete. Loading ${tileBenchSize(tileBenchRun + 1)} m tiles…`;
+      win.setTimeout(() => { if (!disposed) win.location.assign(url.href); }, 1200);
+    }
+    return runs;
+  };
+  let renderedPhase = '';
+  const render = (): void => {
+    const phase = profiler.phase();
+    if (phase === renderedPhase) return;
+    renderedPhase = phase;
+    status.dataset.phase = phase;
+    const message = { idle: 'Not recording.', warmup: 'Warming up…', recording: 'Recording…',
+      complete: 'Recording complete.', cancelled: profiler.reason() }[phase];
+    status.textContent = message;
+    button.textContent = mode !== '1' ? 'Cancel benchmark' : phase === 'recording' ? 'Stop profiling' : 'Start profiling';
+    button.hidden = mode !== '1' && (phase === 'cancelled' || phase === 'complete');
+    const report = profiler.report();
+    result.hidden = download.hidden = !report;
+    if (!report) { result.textContent = ''; return; }
+    const rendering = rendererEvidence === 'software-reported' ? 'software renderer reported'
+      : report.backend === 'webgpu' ? 'WebGPU adapter used; hardware not verified'
+        : rendererEvidence === 'driver-reported' ? 'renderer reported; hardware not verified' : 'renderer not reported';
+    if (mode === 'tilebench') {
+      const runs = finishTileBenchRun();
+      result.textContent = runs.filter(Boolean).map(run => tileBenchSummaryLine({
+        tileSize: run!.tileSize ?? tileSize, observedFps: run!.observedFps,
+        intervalsMs: run!.intervalsMs, streamingMeanMs: run!.cpuSystemsMs.streaming?.mean ?? null,
+        tileLoads: run!.tileLoads, residentTilesMax: run!.residentTilesMax,
+      })).join(' | ');
+      return;
+    }
+    result.textContent = `${report.backend} · ${report.observedFps ?? 'n/a'} FPS · p95 ${report.intervalsMs?.p95.toFixed(2) ?? 'n/a'} ms · ${rendering}`;
+  };
+  button.addEventListener('click', () => {
+    if (page.hidden) return;
+    if (mode !== '1') profiler.cancel('Benchmark cancelled.');
+    else if (profiler.phase() === 'recording') profiler.stop();
+    else profiler.start();
+    render();
+  });
+  const serialize = () => {
+    if (mode === 'tilebench') {
+      const runs = finishTileBenchRun();
+      if (!runs.length) return null;
+      return { format: 'openvice-tile-size-benchmark-v1', runs };
+    }
+    return serializeRun();
+  };
   download.addEventListener('click', () => {
     const report = serialize();
     if (!report) return;
     const href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
     const anchor = page.createElement('a');
     anchor.href = href;
-    anchor.download = `openvice-${mode === 'benchmark' ? 'benchmark' : 'profile'}-${requestedBackend}.json`;
+    anchor.download = `openvice-${mode === 'tilebench' ? 'tilebench' : mode === 'benchmark' ? 'benchmark' : 'profile'}-${requestedBackend}.json`;
     anchor.click();
     win.setTimeout(() => URL.revokeObjectURL(href), 1000);
   });
@@ -323,7 +406,7 @@ export function createProfilingView(options: {
     measure: profiler.measure,
     getMovement: profiler.getMovement,
     cancelBenchmark(reason: string) {
-      if (mode === 'benchmark') { profiler.cancel(reason); render(); }
+      if (mode !== '1') { profiler.cancel(reason); render(); }
     },
     endFrame() {
       if (profiler.isRecording()) {

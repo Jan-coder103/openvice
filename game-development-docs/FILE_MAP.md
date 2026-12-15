@@ -251,6 +251,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/vehicles/plane.ts | Models arcade plane dynamics |
 | src/rendering/airfield.ts | Batches visual airfield markings |
 | src/vehicles/driving.ts | Models arcade driving motion |
+| src/vehicles/wheel-physics.ts | Simulates per-wheel player physics |
 | src/vehicles/motorcycle.ts | Models distinct motorcycle handling |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
@@ -314,6 +315,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/driving.test.mjs | Verifies arcade handling behaviors |
 | tests/motorcycle.test.mjs | Verifies motorcycle handling ownership |
+| tests/wheel-physics.test.mjs | Verifies per-wheel physics behavior |
 | tests/browser/motorcycle.spec.mjs | Verifies playable motorcycle lifecycle |
 | tests/weather.test.mjs | Verifies shower timing lifecycle |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |

@@ -75,13 +75,13 @@ export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], f
 
 export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
-  type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number };
+  type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number; pitch?: number };
   type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; batch?: Batch; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
   type Batch = { key: string; members: Set<Entry>; parts: readonly Part[]; meshes: InstancedMesh[] };
   const batches = new Map<string, Batch>(), dirtyBatches = new Set<Batch>();
   const staticTransform = new Object3D();
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
-    new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(0, pose.yaw, pose.lean ?? 0, 'YXZ')),
+    new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(-(pose.pitch ?? 0), pose.yaw, pose.lean ?? 0, 'YXZ')),
     new Vector3(1, 1, 1));
   const assets = new Map<SceneryModel, Cache>();
   const entries = new Map<string, Entry>();
@@ -142,7 +142,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     entry.original = parts;
     const transform = entry.transform ?? placement;
     instance.position.set(...transform.position);
-    instance.rotation.set(0, transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
+    instance.rotation.set(-('pitch' in transform ? transform.pitch ?? 0 : 0), transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
     instance.scale.set(...placement.scale);
     for (const part of parts) {
       // Even count-one meshes own removable instance resources; identical
@@ -287,12 +287,12 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       const entry = entries.get(id);
       if (!entry || !id.startsWith('parked:') && !id.startsWith('boat:') && !id.startsWith('traffic:') && !id.startsWith('air:') && !id.startsWith('police:') && !id.startsWith('garage:') && !id.startsWith('custom-car:')) return;
       const before = entry.transform;
-      const unmoved = before && before.yaw === transform.yaw && before.lean === transform.lean && before.position.every((n, i) => n === transform.position[i]);
+      const unmoved = before && before.yaw === transform.yaw && before.lean === transform.lean && before.pitch === transform.pitch && before.position.every((n, i) => n === transform.position[i]);
       if (unmoved && before.spin === transform.spin) return;
       entry.transform = transform;
       if (entry.instance) {
         entry.instance.position.set(...transform.position);
-        entry.instance.rotation.set(0, transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
+        entry.instance.rotation.set(-('pitch' in transform ? transform.pitch ?? 0 : 0), transform.yaw, 'lean' in transform ? transform.lean ?? 0 : 0, 'YXZ');
         rotateParts(entry, entry.transform?.spin ?? 0);
       }
       const pieces = fallbacks.get(id);

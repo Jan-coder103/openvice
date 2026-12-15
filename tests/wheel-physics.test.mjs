@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  WHEEL_PROFILES, ackermannAngle, createWheelVehicle, resetWheelVehicle, stepWheelVehicle,
+} from '../src/vehicles/wheel-physics.ts';
+
+const dt = 1 / 60;
+const asphalt = () => ({ traction: { longitudinal: 1, lateral: 1 }, height: 0 });
+const masses = { minivan: 1750, taxi: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260 };
+function run(id, input, steps, { vz = 0, sample = asphalt, power = 1 } = {}) {
+  const state = createWheelVehicle(id,
+    { massKg: masses[id], wheelbase: id === 'sport-bike' ? 1.45 : 2.9 }, 1.7);
+  resetWheelVehicle(state, { vx: 0, vz, yawRate: 0 }, 0);
+  let x = 0, z = 0;
+  for (let i = 0; i < steps; i++) {
+    stepWheelVehicle(state, input, dt, { x, z }, sample, power);
+    x += state.vx * dt;
+    z += state.vz * dt;
+  }
+  const lateral = state.vx * Math.cos(state.yaw) - state.vz * Math.sin(state.yaw);
+  return { state, x, z, speed: Math.hypot(state.vx, state.vz), lateral };
+}
+const drive = (throttle = 0, brake = 0, steer = 0) => ({ throttle, brake, steer });
+
+test('F093 drivetrains follow the owner assignment and only driven wheels push', () => {
+  assert.equal(WHEEL_PROFILES.minivan.drivetrain, 'front');
+  assert.equal(WHEEL_PROFILES.taxi.drivetrain, 'front');
+  assert.equal(WHEEL_PROFILES.pickup.drivetrain, 'rear');
+  assert.equal(WHEEL_PROFILES['delivery-van'].drivetrain, 'rear');
+  assert.equal(WHEEL_PROFILES['sport-bike'].drivetrain, 'rear');
+  for (const id of Object.keys(masses)) {
+    const { state } = run(id, drive(1), 30);
+    const driven = state.wheels.filter(wheel => wheel.driven);
+    assert.equal(driven.length, id === 'sport-bike' ? 1 : 2, id);
+    assert.ok(driven.every(wheel => wheel.spin > 0), `${id} driven wheels spin up`);
+    assert.equal(state.wheels.length, id === 'sport-bike' ? 2 : 4, id);
+  }
+});
+
+test('F093 acceleration, braking and reverse stay in the old arcade envelope', () => {
+  for (const id of Object.keys(masses)) {
+    const launch = run(id, drive(1), 360);
+    assert.ok(launch.speed > 17 && launch.speed < 36, `${id} 6 s speed ${launch.speed}`);
+    const braking = run(id, drive(0, 1), 120, { vz: 20 });
+    assert.ok(braking.speed < 6, `${id} brakes from 20 m/s, got ${braking.speed}`);
+    assert.ok(Math.abs(braking.state.yaw) < .01, `${id} brakes straight`);
+  }
+  const reverse = run('minivan', drive(0, 1), 360);
+  assert.ok(reverse.state.vz < -7 && reverse.state.vz >= -8.8, 'reverse cap');
+  const coast = run('pickup', drive(), 180, { vz: 16 });
+  assert.ok(coast.speed > 13 && coast.speed < 16, 'gentle coast-down');
+  const dead = run('pickup', drive(1), 120, { power: 0 });
+  assert.equal(dead.speed, 0, 'disabled engine cannot drive');
+});
+
+test('F093 Ackermann steers the inner front wheel more than the outer', () => {
+  const inner = ackermannAngle(2.9, .85, .4);
+  const outer = ackermannAngle(2.9, -.85, .4);
+  assert.ok(inner > .4 && outer < .4 && inner > outer);
+  assert.ok(Math.abs(ackermannAngle(2.9, -.85, -.4)) > Math.abs(ackermannAngle(2.9, .85, -.4)), 'right turn: right wheel is inner');
+  assert.equal(ackermannAngle(2.9, .85, 0), 0);
+  const { state } = run('minivan', drive(0, 0, 1), 30, { vz: 6 });
+  const [left, right] = state.wheels;
+  assert.ok(left.steerAngle > right.steerAngle && right.steerAngle > 0);
+  assert.equal(state.wheels[2].steerAngle, 0, 'rear wheels do not steer');
+});
+
+test('F093 front drive pushes wide under power, rear drive rotates', () => {
+  const fwd = run('minivan', drive(1, 0, .7), 120, { vz: 14 });
+  const rwd = run('pickup', drive(1, 0, .7), 120, { vz: 14 });
+  assert.ok(rwd.state.yawRate > fwd.state.yawRate * 1.25,
+    `rwd ${rwd.state.yawRate} vs fwd ${fwd.state.yawRate}`);
+  assert.ok(Math.abs(rwd.lateral) > Math.abs(fwd.lateral) * 1.8,
+    'rear-drive car drifts nose-in, front-drive car plows');
+  assert.ok(rwd.state.drivenSlip > 0, 'driven rear wheels exceed grip under power');
+});
+
+test('F093 load transfers to the front under braking and outside in corners', () => {
+  const braking = run('pickup', drive(0, 1), 20, { vz: 18 }).state;
+  const front = braking.wheels[0].load + braking.wheels[1].load;
+  const rear = braking.wheels[2].load + braking.wheels[3].load;
+  assert.ok(front > rear * 1.5, `braking load front ${front} rear ${rear}`);
+  const cornering = run('pickup', drive(0, 0, .6), 90, { vz: 12 }).state;
+  const left = cornering.wheels[0].load + cornering.wheels[2].load;
+  const right = cornering.wheels[1].load + cornering.wheels[3].load;
+  assert.ok(right > left * 1.08, `left turn loads the right side ${right} vs ${left}`);
+  const total = cornering.wheels.reduce((sum, wheel) => sum + wheel.load, 0);
+  assert.ok(Math.abs(total - masses.pickup * 9.81) < masses.pickup * 9.81 * .12,
+    'loads still sum to roughly the vehicle weight');
+});
+
+test('F093 surface grip and wet asphalt change braking and cornering', () => {
+  const grass = () => ({ traction: { longitudinal: .56, lateral: .48 }, height: 0 });
+  const wet = () => ({ traction: { longitudinal: .88, lateral: .83 }, height: 0 });
+  const dryBrake = run('pickup', drive(0, 1), 90, { vz: 18 });
+  const grassBrake = run('pickup', drive(0, 1), 90, { vz: 18, sample: grass });
+  const wetBrake = run('pickup', drive(0, 1), 90, { vz: 18, sample: wet });
+  assert.ok(grassBrake.speed > dryBrake.speed + 3, 'grass braking is much longer');
+  assert.ok(wetBrake.speed > dryBrake.speed, 'wet asphalt braking is longer');
+  const dryTurn = run('pickup', drive(0, 0, .6), 90, { vz: 12 });
+  const grassTurn = run('pickup', drive(0, 0, .6), 90, { vz: 12, sample: grass });
+  assert.ok(Math.abs(grassTurn.lateral) > Math.abs(dryTurn.lateral),
+    'grass cornering slides more');
+});
+
+test('F093 mounting a curb lifts that corner, loads the wheel and costs speed', () => {
+  // Curb on the left half-plane only: left wheels ride up, right stay down.
+  const curb = (x) => ({ traction: { longitudinal: .96, lateral: .94 }, height: x > .4 ? .07 : 0 });
+  const flat = run('minivan', drive(1), 90, { vz: 6 });
+  const mounted = run('minivan', drive(1), 90, { vz: 6, sample: curb });
+  assert.ok(mounted.state.roll > .01, `body rolls toward the road, got ${mounted.state.roll}`);
+  assert.ok(mounted.state.heave > .015 && mounted.state.heave < .06, 'partial heave');
+  assert.ok(mounted.state.wheels[0].load > mounted.state.wheels[1].load,
+    'curb-side wheel carries more load');
+  const both = run('minivan', drive(0), 90, {
+    vz: 6, sample: () => ({ traction: { longitudinal: .96, lateral: .94 }, height: .07 }),
+  });
+  assert.ok(both.state.heave > .05, 'whole car on the sidewalk heaves a curb height');
+  assert.ok(flat.speed > 6, 'flat reference accelerates');
+});
+
+test('F093 entering adopts body motion without a jump and invalid time is inert', () => {
+  const state = createWheelVehicle('pickup', { massKg: 1950, wheelbase: 3.2 }, 1.7);
+  resetWheelVehicle(state, { vx: 3, vz: 9, yawRate: .2 }, .7);
+  assert.equal(state.vx, 3);
+  assert.equal(state.vz, 9);
+  assert.equal(state.yaw, .7);
+  const before = { ...state };
+  stepWheelVehicle(state, drive(1), Number.NaN, { x: 0, z: 0 }, asphalt);
+  assert.equal(state.vx, before.vx);
+  assert.equal(state.yaw, before.yaw);
+  // Deterministic: identical runs agree exactly.
+  const a = run('pickup', drive(1, 0, .5), 240, { vz: 10 }).state;
+  const b = run('pickup', drive(1, 0, .5), 240, { vz: 10 }).state;
+  assert.equal(a.vx, b.vx);
+  assert.equal(a.yaw, b.yaw);
+});

@@ -215,7 +215,7 @@ export interface MainScene {
     showHazards(on: boolean): void; dispose(): void;
   };
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
-  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number): void;
+  moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number, pitch?: number): void;
   /** F078: night lamps for driven vehicles; parked vehicles stay dark. */
   setVehicleNightState(id: string, state: NightVehicleState): void;
   /** F078: resident street-light glow/pool light; off when knocked over. */
@@ -956,9 +956,10 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
-      moveVehicle(id, position, yaw, spin, lean) {
+      moveVehicle(id, position, yaw, spin, lean, pitch) {
         if (disposed) return;
-        scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }), ...(spin === undefined ? {} : { spin }) });
+        scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }),
+          ...(pitch === undefined ? {} : { pitch }), ...(spin === undefined ? {} : { spin }) });
         nightLights?.moveVehicle(id, position, yaw);
         const roof = taxiRoofSigns.get(id);
         if (roof) {

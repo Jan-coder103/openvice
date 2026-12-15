@@ -44,7 +44,7 @@ const palette = {
   land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
   shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
-  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#c4bbac', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
+  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
   drainFrame: '#636b6a', drainSlot: '#484f4f',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', promenade: '#e0aa7e', promenadeEdge: '#2e7f86', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
@@ -66,6 +66,10 @@ export interface IslandMesh {
 
 const QUAY_WIDTH = 3.8;
 export const SIDEWALK_WIDTH = 1.65;
+/** F093: low arcade curb. Sidewalks sit this far above the carriageway;
+ * the wheel model samples it analytically instead of a Rapier wall, so a
+ * slow car can mount it and NPC traffic paths stay untouched. */
+export const CURB_HEIGHT = .07;
 const p = (x: number, z: number): Point => ({ x, z });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ordered = (a: Point, b: Point, c: Point, d: Point) => [a,b,c,d];
@@ -304,8 +308,9 @@ function court(from: StreetEnd, end: Point, bend: number): void {
   surfaces.push({ polygon, shade: 'dirt', y: .0235 });
 }
 
-// Paved crossings mask the flush walkways where they meet. No decorative curb
-// creates an invisible ledge or changes the walking collision height.
+// Paved crossings and building approaches mask the raised walkways where
+// they meet, which drops the F093 curb at junctions and driveways. The
+// walking collision height stays at grade; only wheels sample the curb.
 type WalkStrip = { lo: number; hi: number; a: (x: number) => number; b: (x: number) => number };
 const pedestrianWalks: WalkStrip[] = [];
 /** Pedestrian centers from exactly the authored longitudinal sidewalk strips. */
@@ -694,6 +699,22 @@ export function surfaceAt(point: Point): IslandSurface {
   return result;
 }
 
+/** F093: raised-sidewalk height at a point, 0 on carriageway, crossings,
+ * driveways and everywhere else. The highest authored pavement layer wins,
+ * so a road or approach painted over a sidewalk drops the curb there. */
+export function curbHeightAt(point: Point): number {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return 0;
+  let top = -Infinity, raised = false;
+  for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
+    if (typeof feature.y !== 'number' || !pavementShades.has(feature.shade)
+      || feature.y < top || !intersects(feature.range, { min: point, max: point })
+      || !contains(feature.polygon, point)) continue;
+    if (feature.y > top) { top = feature.y; raised = feature.shade === 'sidewalk'; }
+    else if (feature.shade === 'sidewalk') raised = true;
+  }
+  return raised ? CURB_HEIGHT : 0;
+}
+
 /** Conservative whole-canopy clearance on authored ground, not only the plant origin. */
 export function isVegetationFootprintClear(bounds: Bounds): boolean {
   const { min, max } = bounds;
@@ -862,9 +883,10 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
         : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade' ? FINISH.concrete : FINISH.plain;
-    // Keep the winning pieces flush (and leave the raised quay as-is).
-    // Y used for authoring priority is not a curb or a physics step.
-    const visualY = pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
+    // Winning pavement pieces sit flush at grade, except F093 sidewalks,
+    // which rise one low curb above the carriageway (quay stays as-is).
+    const visualY = feature.shade === 'sidewalk' ? pavementHeight + CURB_HEIGHT
+      : pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
     for (const polygon of feature.visible) {
       const poly=clip(polygon,bounds);
       for(let i=2;i<poly.length;i++){
@@ -874,6 +896,25 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
         const tri=winding>0?[a,c,b]:[a,b,c];
         for(const q of tri){positions.push(q.x,typeof visualY === 'number' ? visualY : visualY(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
         if(physics&&feature.ground) indices.push(...tri.map(v=>vertex(v,0)));
+      }
+      // F093 curb face around each raised sidewalk piece. Both windings:
+      // the face must read from the carriageway and from the verge.
+      if (feature.shade === 'sidewalk') {
+        const top = pavementHeight + CURB_HEIGHT;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+          if (Math.hypot(b.x - a.x, b.z - a.z) < .01) continue;
+          const quad: readonly (readonly [Point, number])[] = [
+            [a, pavementHeight], [b, pavementHeight], [b, top],
+            [a, pavementHeight], [b, top], [a, top],
+            [a, pavementHeight], [b, top], [b, pavementHeight],
+            [a, pavementHeight], [a, top], [b, top],
+          ];
+          for (const [q, y] of quad) {
+            positions.push(q.x, y, q.z); rgb.push(...colors.curb);
+            if (physics) finish.push(FINISH.concrete);
+          }
+        }
       }
     }
   }

@@ -27,12 +27,20 @@ export function tileBenchSize(run: number): number {
 /**
  * Fair comparison: the resident budget scales with tile area, so every run
  * may keep roughly the same world area resident (64 tiles of 20 m, 16 of
- * 40 m, 8 of 60 m) instead of the larger tiles simply holding more world.
+ * 40 m) instead of the larger tiles simply holding more world. The floor
+ * covers tile quantization of the fixed relevance footprint: protected
+ * tiles (interactive props within 60 m of the player, each padded by 9 m)
+ * span 9 tiles of 60 m at spawn no matter how the area budget scales, and
+ * the streamer rejects relevance above the budget, which failed the 60 m
+ * run on the owner phone. Twelve leaves headroom for shadow casters on top
+ * of the protected set; the extra resident area at 60 m is quantization
+ * overhead, reported via peak residency in the run JSON.
  */
+export const TILE_BENCH_BUDGET_FLOOR = 12;
 export function tileBudgetForSize(size: number, baseBudget = TILE_BENCH_BASE_BUDGET,
   baseSize = TILE_BENCH_BASE_SIZE): number {
   if (!Number.isFinite(size) || size <= 0) throw new Error('Invalid tile size.');
-  return Math.max(1, Math.ceil(baseBudget * (baseSize / size) ** 2));
+  return Math.max(TILE_BENCH_BUDGET_FLOOR, Math.ceil(baseBudget * (baseSize / size) ** 2));
 }
 
 /**

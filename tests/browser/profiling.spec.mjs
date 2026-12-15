@@ -113,5 +113,5 @@ test('tile-size benchmark run measures 60 m tiles and exports the combined JSON'
   expect(report.runs[0].tileSize).toBe(60);
   expect(report.runs[0].routeSteps).toBe(600);
   expect(report.runs[0].tileLoads).toBeGreaterThanOrEqual(0);
-  expect(report.runs[0].residentTilesMax).toBeLessThanOrEqual(8);
+  expect(report.runs[0].residentTilesMax).toBeLessThanOrEqual(12);
 });

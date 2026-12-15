@@ -5,6 +5,9 @@ import {
   tileBenchSize, tileBenchSummaryLine, tileBudgetForSize, tileWorkForSize,
 } from '../src/profiling/tilebench.ts';
 import { createFrameProfiler } from '../src/profiling/index.ts';
+import { createPropSites, wantsProp } from '../src/world/props.ts';
+import { createStreetLightSites } from '../src/world/street-lights.ts';
+import { ISLAND_SPAWN } from '../src/world/island.ts';
 
 test('tilebench runs 20 m, 40 m and 60 m tiles in order', () => {
   assert.deepEqual([...TILE_BENCH_SIZES], [20, 40, 60]);
@@ -16,11 +19,56 @@ test('tilebench runs 20 m, 40 m and 60 m tiles in order', () => {
 });
 
 test('resident budget and load batching scale with tile area', () => {
-  // Same resident world area in every run: 64x20 m, 16x40 m, 8x60 m tiles.
-  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileBudgetForSize(size)), [64, 16, 8]);
+  // Same resident world area in every run: 64x20 m and 16x40 m tiles; the
+  // 60 m budget keeps a floor above the area-scaled 8 (see below).
+  assert.deepEqual(TILE_BENCH_SIZES.map(size => tileBudgetForSize(size)), [64, 16, 12]);
   assert.deepEqual(TILE_BENCH_SIZES.map(size => tileWorkForSize(size)), [4, 1, 1]);
   assert.equal(tileBudgetForSize(20), 64);
   assert.throws(() => tileBudgetForSize(0));
+});
+
+test('every run budget covers the protected relevance footprint on the route', () => {
+  // Regression: on the owner phone the 60 m run failed with "Scene
+  // unavailable" because protected tiles alone (interactive props within
+  // 60 m of the player, padded by 9 m in main relevance) span 9 tiles of
+  // 60 m at spawn, above the area-scaled budget of 8, and the streamer
+  // rejects relevance above its budget.
+  const dummy = id => ({ id, collider: { halfExtents: [0.3, 2, 0.3] } });
+  const sites = [...createPropSites('island-v1', dummy), ...createStreetLightSites(dummy)];
+  for (const size of TILE_BENCH_SIZES) {
+    const tilesIn = bounds => {
+      const tiles = new Set();
+      for (let x = Math.floor(bounds.min.x / size); x * size < bounds.max.x; x++)
+        for (let z = Math.floor(bounds.min.z / size); z * size < bounds.max.z; z++)
+          tiles.add(`${x},${z}`);
+      return tiles;
+    };
+    let maxProtected = 0;
+    let maxWanted = 0;
+    for (let step = 0; step <= TILE_BENCH_ROUTE_STEPS; step += 5) {
+      const player = { x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z };
+      // Phone-landscape ground footprint of the walking camera.
+      const view = { min: { x: player.x - 35.6, z: player.z - 25.1 },
+        max: { x: player.x + 35.6, z: player.z + 8.8 } };
+      const protectedTiles = new Set();
+      for (const site of sites) {
+        if (!wantsProp(player, site.position, view)) continue;
+        for (const tile of tilesIn({ min: { x: site.position.x - 9, z: site.position.z - 9 },
+          max: { x: site.position.x + 9, z: site.position.z + 9 } })) protectedTiles.add(tile);
+      }
+      protectedTiles.add(`${Math.floor(player.x / size)},${Math.floor(player.z / size)}`);
+      const wanted = new Set([...protectedTiles, ...tilesIn({
+        min: { x: view.min.x - 2, z: view.min.z - 2 },
+        max: { x: view.max.x + 2, z: view.max.z + 2 },
+      })]);
+      maxProtected = Math.max(maxProtected, protectedTiles.size);
+      maxWanted = Math.max(maxWanted, wanted.size);
+    }
+    assert.ok(maxProtected <= tileBudgetForSize(size),
+      `${size} m protected ${maxProtected} exceeds budget ${tileBudgetForSize(size)}`);
+    assert.ok(maxWanted <= tileBudgetForSize(size),
+      `${size} m wanted ${maxWanted} exceeds budget ${tileBudgetForSize(size)}`);
+  }
 });
 
 test('tilebench route is a deterministic 10 s sprint', () => {

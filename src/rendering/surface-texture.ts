@@ -7,6 +7,7 @@ import type { BufferGeometry, Material } from 'three/webgpu';
 import { attribute, diffuseColor, materialColor, mix, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
+import type { WaterLayer } from './water.ts';
 import type { SunShadow } from './shadows.ts';
 
 export const FINISH_SIZE = 128;
@@ -83,7 +84,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -122,7 +123,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // finish id already encodes the deterministic ~60% choice per window.
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
-  const graded = grade ? color.mul(grade) : color;
+  const gradedBase = grade ? color.mul(grade) : color;
+  const graded = water ? water.shade(gradedBase) : gradedBase;
   const glow = vec3(1.15, .74, .36);
   const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
   if (shadeOutput) terrainMaterial.fog = false;

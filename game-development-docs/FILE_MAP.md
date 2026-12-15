@@ -45,6 +45,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
 | src/rendering/atmosphere.ts | Shades fog and flashes |
+| src/rendering/water.ts | Shades animated island water |
+| tests/water.test.mjs | Checks water shading parameters |
+| tests/browser/water.spec.mjs | Exercises harbor water tiers |
 | src/audio/thunder.ts | Synthesizes outdoor thunder rumble |
 | tests/atmosphere.test.mjs | Checks deterministic atmosphere cues |
 | tests/browser/atmosphere.spec.mjs | Exercises real island atmosphere |

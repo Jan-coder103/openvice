@@ -49,6 +49,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/weather.ts | Samples outdoor shower timing |
 | src/rendering/atmosphere.ts | Shades fog and flashes |
 | src/rendering/water.ts | Shades animated island water |
+| src/rendering/ground.ts | Shades procedural ground texture |
+| tests/ground.test.mjs | Checks ground shading parameters |
+| tests/browser/ground.spec.mjs | Exercises ground quality tiers |
 | tests/water.test.mjs | Checks water shading parameters |
 | tests/browser/water.spec.mjs | Exercises harbor water tiers |
 | src/audio/thunder.ts | Synthesizes outdoor thunder rumble |

@@ -1,5 +1,7 @@
 # Open problems
 
+F094 follow-up: ground patch/dry-spot strength, fine-grain shimmer while driving and frame cost on the physical Pixel 10a remain for owner validation; cost is estimated well under half a millisecond with no profiler entry or device measurement yet. F094 stays in progress until then.
+
 F092 follow-up: promenade bench/lamp density, spur placement and night glow strength remain for owner playtest on the Pixel 10a; the two bands join through existing town sidewalks rather than one continuous coastal path. F092 stays in progress until then.
 
 F091 follow-up: water glitter/foam strength and frame cost on the physical Pixel 10a remain for owner validation; the effect is a bounded fragment node with no extra pass, but no device measurement exists yet. F091 stays in progress until then.

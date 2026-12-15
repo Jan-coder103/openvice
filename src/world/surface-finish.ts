@@ -1,6 +1,6 @@
 /** Visual-only surface semantics, independent of collision and asset loading. */
 export const FINISH = { plain: 0, asphalt: 1, timber: 2, plasterXY: 3, plasterZY: 4, concrete: 5,
-  windowLit: 6, windowDark: 7 } as const;
+  windowLit: 6, windowDark: 7, grass: 8, sand: 9, dirt: 10 } as const;
 
 /** F078: deterministic per-window choice; about 60% of windows glow at night.
  * The 3 m cell keeps both triangles of one pane on the same side. */

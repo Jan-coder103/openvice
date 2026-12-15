@@ -882,7 +882,11 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
       || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
-        : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade' ? FINISH.concrete : FINISH.plain;
+        : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade'
+          || feature.shade === 'quay' ? FINISH.concrete
+          : feature.shade === 'land' || feature.shade === 'bay' || feature.shade === 'median' ? FINISH.grass
+            : feature.shade === 'beach' || feature.shade === 'wetSand' ? FINISH.sand
+              : feature.shade === 'dirt' ? FINISH.dirt : FINISH.plain;
     // Winning pavement pieces sit flush at grade, except F093 sidewalks,
     // which rise one low curb above the carriageway (quay stays as-is).
     const visualY = feature.shade === 'sidewalk' ? pavementHeight + CURB_HEIGHT

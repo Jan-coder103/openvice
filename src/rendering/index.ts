@@ -40,6 +40,7 @@ import { sampleDayNight } from './day-night.ts';
 import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
 import { createWaterLayer } from './water.ts';
+import type { GroundLayer } from './ground.ts';
 import { createSunShadow } from './shadows.ts';
 import type { ShadowSnapshot } from './shadows.ts';
 import { bakeSun, shadowCasterBounds, SUN_ATTRIBUTE } from './shadow-plan.ts';
@@ -154,6 +155,7 @@ export interface MainSceneSnapshot {
   readonly rainStreaks: number;
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
+  readonly ground?: ReturnType<GroundLayer['snapshot']>;
   readonly workshopRoofVisible?: boolean;
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
@@ -804,6 +806,7 @@ export async function createMainScene(
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
+        finishes?.setGroundTier(tier);
         nightLights?.setQualityTier(tier);
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         // The renderer rebuilds affected pipelines from its per-draw cache key.
@@ -1091,6 +1094,7 @@ export async function createMainScene(
         rainStreaks: rain?.count() ?? 0,
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
         ...(water ? { water: water.snapshot() } : {}),
+        ...(finishes ? { ground: finishes.groundSnapshot() } : {}),
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
         vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>

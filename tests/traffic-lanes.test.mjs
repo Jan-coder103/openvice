@@ -7,8 +7,8 @@ import {sampleIsland,surfaceAt,ISLAND_TILE_SIZE} from '../src/world/island.ts';
 test('F035 directed road and bridge lanes share exact endpoints across both tile axes',()=>{
  const graph=createLaneGraph();
  assert.equal(graph.lanes.filter(lane=>lane.kind==='boulevard').length,4);
- assert.equal(graph.lanes.filter(lane=>lane.kind==='local').length,12);
- assert.equal(graph.lanes.filter(lane=>lane.kind==='connector').length,36);
+ assert.equal(graph.lanes.filter(lane=>lane.kind==='local').length,20);
+ assert.equal(graph.lanes.filter(lane=>lane.kind==='connector').length,48);
  let seams=0;
  for(const lane of graph.lanes) {
   for(const [i,edge] of lane.edges.entries()) {

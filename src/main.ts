@@ -2,6 +2,7 @@ import { eastPreview } from './world/east-island';
 import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
 import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
+import { DOWNTOWN, downtownPreview, downtownPreviewCar } from './world/downtown.ts';
 import { PRISON } from './world/prison.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -163,6 +164,9 @@ async function start(): Promise<void> {
   const fuelPreviewZ = FUEL_BAY.z - (previewFuelApproach ? 4.8 : 0);
   const eastInspection = inspectionStart !== null && Object.hasOwn(eastPreview, inspectionStart);
   const eastDriveInspection = inspectionStart === 'east-drive';
+  const downtownDriveInspection = inspectionStart === 'downtown-drive';
+  const downtownInspection = inspectionStart !== null && Object.hasOwn(downtownPreview,inspectionStart);
+  const downtownOverview = inspectionStart === 'downtown' && query.get('overview') === '1';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const prisonOverview = inspectionStart === 'prison' && query.get('overview') === '1';
@@ -197,8 +201,8 @@ async function start(): Promise<void> {
     }),
   }] : [];
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
-  const signalInspection = inspectionStart === 'signals';
-  const junctionInspection = signalInspection ? getSignalInspection() : inspectionStart === 'junction' ? getJunctionInspection() : null;
+  const signalInspection = inspectionStart === 'downtown-signals' ? 'downtown' : inspectionStart === 'signals';
+  const junctionInspection = signalInspection ? getSignalInspection(signalInspection) : inspectionStart === 'junction' ? getJunctionInspection() : null;
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
@@ -220,6 +224,10 @@ async function start(): Promise<void> {
       y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
   } else if (eastDriveInspection) {
     playerSpawn = { x: 407, z: -136.9, y: ISLAND_SPAWN.y };
+  } else if (downtownDriveInspection) {
+    playerSpawn = { x: downtownPreviewCar.x, z: downtownPreviewCar.z+2.55, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart && downtownInspection) {
+    playerSpawn = { ...downtownPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart && eastInspection) {
     playerSpawn = { ...eastPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'harbor') {
@@ -292,13 +300,13 @@ async function start(): Promise<void> {
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
-  const overviewBounds = prisonOverview ? PRISON.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = prisonOverview ? {
+  const overviewMeshBounds = prisonOverview || downtownOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, 'overview') : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview ? 'overview-detail' : 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -327,7 +335,7 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && (!benchmarkLike || tileBench) &&
     (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
-  const signalsEnabled = trafficEnabled && (tileBench || query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
+  const signalsEnabled = trafficEnabled && (tileBench || query.get('inspect') !== '1' || signalInspection !== false || query.get('signals') === '1');
   const residentsEnabled = includeScenery && (!benchmarkLike || tileBench) &&
     (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
@@ -1788,13 +1796,15 @@ async function start(): Promise<void> {
         filled === null ? 'Quote changed. Review the current offer.'
           : quote.kind === 'emergency' ? 'Emergency fuel added.' : 'Fuel added · $' + quote.price);
     }
-    if (fuelInspection || eastDriveInspection) {
+    if (fuelInspection || eastDriveInspection || downtownDriveInspection) {
       // Inspection-only supported cars use the normal boarding and driving path.
       const definition = previewFuelVan ? LAND_CARS[2]! : LAND_CARS[0]!;
       const scale = previewFuelVan ? 1 : .84;
-      const position = eastDriveInspection ? [407,.027,-139.7] as const : [fuelPreviewX,.027,fuelPreviewZ] as const;
-      const id = eastDriveInspection ? 'east:preview' : 'fuel:preview';
-      const pose = { position, yaw: eastDriveInspection ? Math.PI/2 : previewFuelApproach ? 0 : Math.PI };
+      const position = eastDriveInspection ? [407,.027,-139.7] as const
+        : downtownDriveInspection ? [downtownPreviewCar.x,.027,downtownPreviewCar.z] as const
+        : [fuelPreviewX,.027,fuelPreviewZ] as const;
+      const id = eastDriveInspection ? 'east:preview' : downtownDriveInspection ? 'downtown:preview' : 'fuel:preview';
+      const pose = { position, yaw: eastDriveInspection ? Math.PI/2 : downtownDriveInspection ? downtownPreviewCar.yaw : previewFuelApproach ? 0 : Math.PI };
       const site = { id, definition, pose, scale };
       const size = definition.size.map(d=>d*scale) as [number,number,number];
       const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
@@ -1803,7 +1813,7 @@ async function start(): Promise<void> {
         const owner = createVehicleInstance(id,definition,pose);
         const car = startDriving(site);
         const preview = query.get('fuel-start');
-        car.fuel = eastDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
+        car.fuel = eastDriveInspection || downtownDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
         physics.setDrivingActive(car.body,false);
         parked.set(id,owner);
         residentParking.set(id,site);

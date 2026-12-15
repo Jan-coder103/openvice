@@ -1,3 +1,4 @@
+import { downtownPreview, downtownReviewSignal } from '../world/downtown.ts';
 import { routineFor, trafficRoutineOffset } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
@@ -29,8 +30,20 @@ let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
 let taxiPlans: readonly TrafficPlan[] | undefined;
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
-export function getSignalInspection() {
-  const plans = plansForIsland(), fixture = getJunctionInspection()!;
+export function getSignalInspection(region: true | 'downtown' = true) {
+  const plans = plansForIsland();
+  if(region==='downtown'){
+    const id=downtownReviewSignal;
+    const through=plans.get('boulevard:east:0')!;
+    const side=[...plans.values()].find(p=>p.gates.some(g=>g.id===id &&
+      signalMovement(sampleLane(p.lane,g.enter-3.4).dx,sampleLane(p.lane,g.enter-3.4).dz)==='side'))!;
+    const start=(plan:TrafficPlan,variant:number,approachDistance:number)=>{
+      const progress=plan.gates.find(g=>g.id===id)!.enter-approachDistance;
+      return {lane:plan.lane,...sampleLane(plan.lane,progress),progress,variant};
+    };
+    return {player:downtownPreview.downtown!,candidates:[start(through,0,8),start(side,1,16)]};
+  }
+  const fixture = getJunctionInspection()!;
   const side = [...plans.values()].find(p => p.gates.some(g => g.id === fixture.gate.id &&
     signalMovement(sampleLane(p.lane,g.enter-3.4).dx,sampleLane(p.lane,g.enter-3.4).dz) === 'side'))!;
   const gate = side.gates.find(g => g.id === fixture.gate.id)!;
@@ -65,7 +78,7 @@ export function createLocalTraffic(
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
   takeoverInspection = false,
   signalsEnabled = false,
-  signalInspection = false,
+  signalInspection: boolean | 'downtown' = false,
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
   const select = candidates, plans = plansForIsland();
@@ -74,7 +87,7 @@ export function createLocalTraffic(
   const control = createJunctionControl(a => signals?.allows(a.gate.id,a.movement ?? 'main') ?? true);
   const turns = [...plans.values()].filter(plan=>plan.turn);
   const taxiInspection = taxiMode === 'inspection';
-  let initial = signalInspection ? [...getSignalInspection().candidates] : takeoverInspection ? [getTakeoverInspection().candidate]
+  let initial = signalInspection ? [...getSignalInspection(signalInspection).candidates] : takeoverInspection ? [getTakeoverInspection().candidate]
     : taxiInspection ? [getTaxiInspection().candidate]
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
@@ -136,8 +149,12 @@ export function createLocalTraffic(
     });
   }
 
-  function clear(site: TrafficCandidate, blockers: readonly Obstacle[], closeFixture = false) {
-    if (planFor(site)?.gates.some(g=>site.progress>g.enter-6&&site.progress<g.exit+10)) return false;
+  function clear(site: TrafficCandidate, blockers: readonly Obstacle[], closeFixture = false, stagedSignal = false) {
+    // The tight downtown inspection places a stopped actor after the prior
+    // junction's reservation release point. Ambient admissions keep their
+    // larger ten-metre buffer so cars don't appear just beyond a junction.
+    const exitBuffer=stagedSignal?3:10;
+    if (planFor(site)?.gates.some(g=>site.progress>g.enter-6&&site.progress<g.exit+exitBuffer)) return false;
     const model = LAND_CARS[site.variant]!;
     return blockers.every(p=>{
       if (!closeFixture) return Math.hypot(site.x-p.x,site.z-p.z)>FOOTPRINT+p.halfLength;
@@ -213,7 +230,7 @@ export function createLocalTraffic(
       }
       if (inspection || taxiInspection || takeoverInspection || signalInspection) {
         warming=initial;
-        for(const site of initial) if(ready(site)&&clear(site,blockers,takeoverInspection)) { spawn(site); initial=initial.filter(p=>p!==site); }
+        for(const site of initial) if(ready(site)&&clear(site,blockers,takeoverInspection,signalInspection==='downtown')) { spawn(site); initial=initial.filter(p=>p!==site); }
         warming=initial;
         return;
       }

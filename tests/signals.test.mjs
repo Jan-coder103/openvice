@@ -49,14 +49,14 @@ test('F068 red revokes an unentered grant, committed cars keep it, and blocked g
 });
 
 test('F068 eight heads stand off roads, cover all approaches and match real AI stop lines',()=>{
- const graph=createLaneGraph(),plans=createJunctionPlans(graph),heads=createSignalHeads(graph,plans);
+ const graph=createLaneGraph(),plans=createJunctionPlans(graph),heads=createSignalHeads(graph,plans).filter(h=>h.junction.startsWith('crossing:'));
  assert.equal(heads.length,8);assert.equal(new Set(heads.map(h=>h.id)).size,8);
  for(const h of heads){
   assert.equal(surfaceAt(h),'grass');
   assert(isVegetationFootprintClear({min:{x:h.x-.35,z:h.z-.35},max:{x:h.x+.35,z:h.z+.35}}));
   for(const stop of h.stops)assert.equal(surfaceAt(stop),'asphalt');
  }
- for(const p of plans.values())for(const gate of p.gates)if(SIGNAL_JUNCTIONS.includes(gate.id)){
+ for(const p of plans.values())for(const gate of p.gates)if(heads.some(h=>h.junction===gate.id)){
   const point=sampleLane(p.lane,gate.enter-.5);
   const matches=heads.filter(h=>h.junction===gate.id&&h.movement===signalMovement(point.dx,point.dz));
   assert(matches.some(h=>h.stops.some(s=>Math.hypot(s.x-point.x,s.z-point.z)<.2)),p.lane.id);

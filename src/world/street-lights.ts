@@ -1,5 +1,5 @@
 import type { PropDefinition } from '../props/index';
-import { getTrafficLanePaths, isInsideBuildingSolid, surfaceAt } from './island.ts';
+import { getTrafficLanePaths, isInsideBuildingSolid, PROMENADE, surfaceAt } from './island.ts';
 import type { Point } from './island.ts';
 
 export interface StreetLightSite {
@@ -7,7 +7,7 @@ export interface StreetLightSite {
   readonly definition: PropDefinition;
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly yaw: number;
-  readonly road: 'boulevard' | 'local';
+  readonly road: 'boulevard' | 'local' | 'promenade';
 }
 
 function samplePath(points: readonly Point[], spacing: number, offset: number,
@@ -64,6 +64,19 @@ export function createStreetLightSites(get: (id: string) => PropDefinition): Str
         road: boulevard ? 'boulevard' : 'local',
       });
     }
+  }
+  // F092 promenade lamps join the same knockdown pool and night budget;
+  // they stand on the paved band, so only spacing and solids filter them.
+  for (const item of PROMENADE.furniture) {
+    if (item.kind !== 'lamp') continue;
+    if (isInsideBuildingSolid(item.position, .6)) continue;
+    if (!sites.every(site => Math.hypot(site.position.x - item.position.x,
+      site.position.z - item.position.z) >= 17)) continue;
+    sites.push({
+      id: item.id, definition,
+      position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
+      road: 'promenade',
+    });
   }
   return sites;
 }

@@ -1,6 +1,6 @@
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
-import { DISTRICT_BUILDINGS, DOCK, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
+import { DISTRICT_BUILDINGS, DOCK, PROMENADE, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import type { Bounds } from './island.ts';
 import type { BuildingPlot } from './district.ts';
@@ -131,6 +131,14 @@ export function createSceneryPlan(seed: string) {
       props.push(lots.model === models.bench ? { ...candidate, optional: true } : candidate);
       break;
     }
+  }
+  // F092 promenade benches face the water; signs mark both band ends.
+  for (const item of PROMENADE.furniture) {
+    if (item.kind === 'lamp') continue;
+    const bench = item.kind === 'bench';
+    const placement = prop(item.id, bench ? models.bench : models.sign,
+      [item.position.x, .012, item.position.z], bench ? 1.03 : .49, item.yaw);
+    props.push(bench ? { ...placement, optional: true } : placement);
   }
   const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props]);
   // Every overlapped cell references the same placement. It survives a seam

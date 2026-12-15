@@ -8,7 +8,7 @@ No Freesound sound IDs or source-page URLs were included with the supplied folde
 
 At intake, files were moved byte-for-byte from `new sound files/` into `public/audio/`; no trimming, conversion, normalization, or metadata editing was performed. Categories indicate intended use only. D-089 subsequently replaces the rain WAV with a sample-preserving 20% duration trim. This D-088 record documents catalog intake; D-090 separately approves selected runtime playback for F055. The owner-confirmed license review and file hashes remain the basis for shipped bytes.
 
-License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The trimmed 19.78 MiB rain WAV is the largest file; the whole collection is 47.56 MiB.
+License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). At the D-089 stage, the trimmed 19.78 MiB rain WAV was the largest file; that collection was 47.56 MiB.
 
 ## Inventory
 
@@ -43,8 +43,19 @@ The owner requested that `raining_background.wav` retain the first 20% of its or
 | Original source (D-088) | 103680080 | 360.000 | `fd0ca30c07ff3ecbafac27c69eb34a9e84e95e4315452daf56fb9d00e5053d44` |
 | Owner-approved trim (D-089) | 20736102 | 72.000 | `fd9c7517075663a1d21b9ca8cb6e141aba9f333dfbec1d0cc384eb47ffd7d935` |
 
-The current manifest entry records the D-089 approval hash and retains the original byte count, duration and source hash for provenance. The file is about 80% smaller; no playback integration is part of this edit.
+The table preserves the D-089 approval and the original source for provenance. The file is about 80% smaller; no playback integration is part of this edit.
 
 ## Revalidation
 
-The reviewed audio index is `public/audio/manifest.json`. `npm run check:assets` and the Vite build verify that every indexed file still matches its current byte count and SHA-256, that its recorded approval hash matches, and that no unregistered public file is shipped. D-088 and D-089 point to this record. If the owner later supplies individual Freesound page URLs, add them to the relevant manifest records and update this evidence; do not infer them from filenames or embedded tags.
+The reviewed audio index is `public/audio/manifest.json`. `npm run check:assets` and the Vite build verify that every indexed file still matches its current byte count and SHA-256, that its recorded approval hash matches, and that no unregistered public file is shipped. D-088, D-089 and D-125 point to this record. If the owner later supplies individual Freesound page URLs, add them to the relevant manifest records and update this evidence; do not infer them from filenames or embedded tags.
+
+## Owner-supplied ambience encodings (D-125)
+
+The owner provided MP3 encodings of the four reviewed CC0 recordings. All four decode as stereo MP3 at 44.1 kHz. Decoding the WAVs and MP3s to a common 8 kHz stereo comparison rate gave matching sample counts and per-channel waveform correlations of 0.973 or better. The rain still contains only the approved 72-second excerpt. The original WAV hashes above remain as provenance, but those four WAV files are no longer distributed.
+
+| MP3 path | Size (bytes) | Duration (s, container) | SHA-256 |
+|---|---:|---:|---|
+| `audio/ambience/coast/waves_background_noise.mp3` | 402853 | 33.541 | `5c99c9cfa223d97931a4661fffe92f12c406dee2888684c2a879c66abb09049b` |
+| `audio/ambience/night/night_background_noise.mp3` | 475628 | 39.602 | `587c3ed3ac5e66f0bf3de602cbaff27ad215531812d34aeede5214c11e18cf6b` |
+| `audio/ambience/urban/traffic_background_noise.mp3` | 442350 | 36.833 | `08d3068593a8fab575fabfe66b99236c45bfe57d14ac0435428eb4fba03ed64f` |
+| `audio/ambience/weather/raining_background.mp3` | 864907 | 72.046 | `1643d1a94214b0fe4d3a11937c272512398f8772d371efbd508db8ba902a28db` |

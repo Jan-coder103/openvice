@@ -1,6 +1,7 @@
 import './pause-menu.css';
+import type { AudioChannel, AudioSettings } from '../audio/settings.ts';
 
-export type PauseSettings = Readonly<{ volume: number; muted: boolean }>;
+export type PauseSettings = AudioSettings;
 type Screen = 'pause' | 'settings' | 'reset';
 
 interface PauseMenuOptions {
@@ -101,6 +102,22 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   volume.step = '.01';
   volume.addEventListener('input', () => update({ ...current, volume: volume.valueAsNumber }));
   volumeLabel.append(volume);
+  const categoryControls = new Map<AudioChannel, HTMLInputElement>();
+  const categoryLabels: Record<AudioChannel, string> = {
+    footsteps: 'Footsteps', engines: 'Engines', siren: 'Siren', shots: 'Gunshots',
+  };
+  const categoryRows = (Object.keys(categoryLabels) as AudioChannel[]).map(channel => {
+    const label = page.createElement('label');
+    label.className = 'pause-menu__volume';
+    label.textContent = categoryLabels[channel];
+    const slider = page.createElement('input');
+    slider.type = 'range'; slider.min = '0'; slider.max = '1'; slider.step = '.01';
+    slider.addEventListener('input', () => update({ ...current,
+      channels: { ...current.channels, [channel]: slider.valueAsNumber } }));
+    label.append(slider);
+    categoryControls.set(channel, slider);
+    return label;
+  });
   const mute = button('Mute', () => update({ ...current, muted: !current.muted }));
   const version = page.createElement('p');
   version.className = 'pause-menu__version';
@@ -126,6 +143,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   function sync(next: PauseSettings): void {
     current = { ...next };
     volume.value = String(next.volume);
+    for (const [channel, slider] of categoryControls) slider.value = String(next.channels[channel]);
     mute.setAttribute('aria-pressed', String(next.muted));
   }
 
@@ -161,7 +179,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   sync(current);
   actions.append(resume, exit, settingsButton);
-  settings.append(volumeLabel, mute, version, storageStatus, reset, back);
+  settings.append(volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);

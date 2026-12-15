@@ -1,3 +1,4 @@
+import { DEFAULT_CHANNEL_VOLUMES } from '../src/audio/settings.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalSave, decodeProgress, SAVE_KEY, SAVE_VERSION, readAudioSettings, writeAudioSettings } from '../src/gameplay/local-save.ts';
@@ -25,7 +26,7 @@ test('F074 serializes one versioned origin-local checkpoint and de-duplicates id
   writeAudioSettings(()=>store,{volume:.4,muted:true});
   assert.equal(first.reset(),true);
   assert.equal(first.load(),null);
-  assert.deepEqual(readAudioSettings(()=>store),{volume:.4,muted:true});
+  assert.deepEqual(readAudioSettings(()=>store),{volume:.4,muted:true,channels:DEFAULT_CHANNEL_VOLUMES});
   const noPlace = decodeProgress(JSON.stringify({...sample,place:{x:'water',z:1,worldRevision:6}}));
   assert.equal(noPlace.place,null);
   assert.equal(noPlace.balance,150);
@@ -78,4 +79,15 @@ test('F074 authored solid footprints reject a saved position entirely inside a t
   const { isInsideBuildingSolid } = await import('../src/world/island.ts');
   assert.equal(isInsideBuildingSolid({x:197,z:-125},.35),true);
   assert.equal(isInsideBuildingSolid({x:216,z:10.02},.35),false);
+});
+
+test('F096 audio preferences preserve old master settings and default invalid categories individually', () => {
+  const store = memory();
+  store.setItem('openvice.audio', JSON.stringify({ volume: .4, muted: true,
+    channels: { footsteps: .2, engines: 0, siren: 'loud', shots: 9 } }));
+  assert.deepEqual(readAudioSettings(() => store), { volume: .4, muted: true,
+    channels: { footsteps: .2, engines: 0, siren: 1, shots: 1 } });
+  const next = { volume: .6, muted: false, channels: { footsteps: 0, engines: .2, siren: .3, shots: .4 } };
+  writeAudioSettings(() => store, next);
+  assert.deepEqual(readAudioSettings(() => store), next);
 });

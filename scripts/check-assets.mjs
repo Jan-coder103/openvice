@@ -11,6 +11,7 @@ const audioReviewBases = {
   'D-088': 'owner-confirmed-manual-review',
   'D-089': 'owner-authorized-lossless-trim',
   'D-125': 'owner-supplied-mp3-encoding',
+  'D-128': 'owner-confirmed-provider-permission',
 };
 
 async function filesIn(root, prefix = '') {
@@ -90,6 +91,27 @@ async function checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed })
     throw new Error('Incomplete audio review evidence: D-088.');
   }
 
+  const engineAssets = manifest.assets.filter(audio => audio.reviewDecision === 'D-128');
+  let engineEvidence = '';
+  if (engineAssets.length) {
+    const supplied = review.suppliedEngine;
+    if (supplied?.decision !== 'D-128' || supplied?.reviewedOn !== '2026-12-15'
+      || supplied?.evidencePath !== 'asset-licenses/2026-12-15-engine-permission.md'
+      || supplied?.permissionPath !== 'audio/ENGINE_PERMISSION.txt'
+      || supplied?.reviewBasis !== 'owner-confirmed-provider-permission'
+      || !decisions.includes('D-128')) throw new Error('Invalid supplied engine permission review.');
+    const evidencePath = join(evidenceRoot, supplied.evidencePath);
+    if (!(await lstat(evidencePath)).isFile()) throw new Error('Missing engine permission evidence.');
+    engineEvidence = await readFile(evidencePath, 'utf8');
+    const permission = await readFile(join(publicDir, supplied.permissionPath), 'utf8');
+    if (!engineEvidence.includes('owner-confirmed-provider-permission')
+      || !engineEvidence.includes('D-128') || !permission.includes('LicenseRef-Owner-Supplied-Permission')
+      || !permission.includes('not CC0') || !permission.includes('D-128')) {
+      throw new Error('Incomplete supplied engine permission evidence.');
+    }
+    allowed.add(supplied.permissionPath);
+  }
+
   const ids = new Set();
   const paths = new Set();
   allowed.add('audio/manifest.json');
@@ -105,10 +127,15 @@ async function checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed })
     }
     const expectedMime = { wav: 'audio/wav', flac: 'audio/flac', mp3: 'audio/mpeg' }[extension];
     const expectedReviewBasis = audioReviewBases[audio.reviewDecision];
+    const suppliedEngine = audio.reviewDecision === 'D-128';
+    const permissionMatches = suppliedEngine
+      ? audio.sourcePlatform === 'Owner-supplied Astra demo'
+        && audio.license === 'LicenseRef-Owner-Supplied-Permission' && audio.licenseUrl === null
+        && audio.category === 'effects/engine'
+      : audio.sourcePlatform === 'Freesound' && audio.license === 'CC0-1.0' && audio.licenseUrl === audioLicenseUrl;
     if (audio.mimeType !== expectedMime || audio.format !== extension
       || typeof audio.codec !== 'string' || !audio.codec
-      || audio.sourcePlatform !== 'Freesound'
-      || audio.license !== 'CC0-1.0' || audio.licenseUrl !== audioLicenseUrl
+      || !permissionMatches
       || !expectedReviewBasis || audio.reviewBasis !== expectedReviewBasis
       || !Number.isSafeInteger(audio.bytes) || audio.bytes <= 0
       || !Number.isFinite(audio.durationSeconds) || audio.durationSeconds <= 0
@@ -120,7 +147,8 @@ async function checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed })
     if (!decisions.includes(audio.reviewDecision)) {
       throw new Error(`Missing audio review decision: ${audio.reviewDecision}.`);
     }
-    if (!evidence.includes(audio.reviewDecision) || !evidence.includes(audio.path) || !evidence.includes(audio.sha256)) {
+    const fileEvidence = suppliedEngine ? engineEvidence : evidence;
+    if (!fileEvidence.includes(audio.reviewDecision) || !fileEvidence.includes(audio.path) || !fileEvidence.includes(audio.sha256)) {
       throw new Error(`Missing audio file evidence: ${audio.id}.`);
     }
     if (audio.reviewDecision === 'D-089') {

@@ -57,6 +57,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/audio/thunder.ts | Synthesizes outdoor thunder rumble |
 | tests/atmosphere.test.mjs | Checks deterministic atmosphere cues |
 | tests/browser/atmosphere.spec.mjs | Exercises real island atmosphere |
+| tests/browser/atmosphere-position.spec.mjs | Checks stationary fog updates |
 | src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/fuel.ts | Owns fuel transaction rules |
@@ -135,8 +136,15 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/neighborhood.spec.mjs | Exercises live neighborhood events |
 | tests/browser/delivery.spec.mjs | Plays through supermarket delivery |
 | src/audio/index.ts | Owns streamed game audio |
+| src/audio/settings.ts | Defines shared audio preferences |
+| tests/browser/audio-settings.spec.mjs | Checks persistent category controls |
 | src/audio/engine-model.ts | Models virtual gearbox rpm |
 | src/audio/engine-voice.ts | Synthesizes procedural engine voices |
+| src/audio/sample-engine.ts | Mixes supplied engine samples |
+| tests/sample-engine.test.mjs | Verifies sample engine lifecycle |
+| tests/browser/sample-engine.spec.mjs | Checks integrated sample playback |
+| asset-licenses/2026-12-15-engine-permission.md | Records supplied engine permission |
+| public/audio/ENGINE_PERMISSION.txt | Ships supplied permission statement |
 | src/audio/footsteps.ts | Synthesizes gait-synced footsteps |
 | src/audio/honk.ts | Times blocked-traffic honks |
 | src/audio/siren.ts | Fades police siren distance |
@@ -421,3 +429,13 @@ Bulk GLBs are indexed by the model manifest rather than individual file rows.
 | asset-licenses/2026-12-10-freesound-audio.md | Records audio license evidence |
 
 Bulk audio files are indexed by the audio manifest rather than individual file rows.
+
+## Supplied engine reference
+
+| Path | Four-word purpose |
+|---|---|
+| rally-engine-integration/INTEGRATION.md | Documents supplied integration limitations |
+| rally-engine-integration/README.md | Explains supplied reference demo |
+| rally-engine-integration/integration/engine-audio.ts | Provides unintegrated sample engine |
+
+Supplied reference retained unchanged. F095 ships the 16 hash-reviewed files through public/audio/manifest.json under the D-128 owner-confirmed permission record; the demo itself is not shipped.

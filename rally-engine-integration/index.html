@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101513" />
+    <meta
+      name="description"
+      content="Ein kleines Rallye-Cockpit mit originalen Motorsamples und Echtzeit-Drehzahlmischung."
+    />
+    <title>Rally Engine Lab</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Rally Engine Lab Start">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <span class="brand-copy">
+            <strong>RALLY <span>ENGINE LAB</span></strong>
+            <small>INTERACTIVE SOUND STUDY</small>
+          </span>
+        </a>
+
+        <div class="topbar-tools">
+          <span class="session-pill"><span class="status-dot"></span>SIMULATION BEREIT</span>
+          <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M3 8v4h3l4 3V5L6 8H3Z" />
+              <path d="M13 7a4 4 0 0 1 0 6M15 4.5a7.5 7.5 0 0 1 0 11" />
+            </svg>
+            <span id="sound-label">TON STARTEN</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="intro"><div><p class="eyebrow">THE ENGINE ROOM / AUDIO EXPERIMENT 001</p><h1>Feel every <em>revolution.</em></h1><p>Dein Cockpit. Dein Rhythmus. Jeder Gasstoß zählt.</p></div><span class="intro-badge">LIVE<br><b>SOUND LAB</b></span></section>
+      <main class="dashboard">
+        <section class="panel speed-panel" aria-labelledby="speed-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">FAHRZEUGTELEMETRIE <span>01 / 01</span></p>
+              <h1 id="speed-title">Costiera <span>RS</span></h1>
+            </div>
+            <span class="engine-tag"><span class="engine-light"></span> ENGINE ON</span>
+          </div>
+
+          <div class="speed-display">
+            <div>
+              <p class="readout-label">GESCHWINDIGKEIT</p>
+              <div class="speed-value">
+                <span id="speed-value">000</span>
+                <span class="speed-unit">km/h</span>
+              </div>
+            </div>
+            <div class="gear-display" aria-label="Aktueller Gang">
+              <span class="readout-label">GANG</span>
+              <strong id="gear-value">1</strong>
+              <span class="gear-caption">AUTO</span>
+            </div>
+          </div>
+
+          <div class="road-illustration" aria-hidden="true">
+            <div class="road-sun"></div>
+            <div class="mountain mountain-back"></div>
+            <div class="mountain mountain-front"></div>
+            <svg class="road-line" viewBox="0 0 680 190" preserveAspectRatio="none">
+              <path class="road-edge" d="M20 184 C164 177 184 132 293 144 C399 155 422 110 493 103 C551 97 605 116 680 82" />
+              <path class="road-center" d="M20 184 C164 177 184 132 293 144 C399 155 422 110 493 103 C551 97 605 116 680 82" />
+            </svg>
+            <span class="road-coordinate coordinate-one">40°37'42.8"N</span>
+            <span class="road-coordinate coordinate-two">14°29'08.1"E</span>
+            <span class="road-distance"><i></i> COSTIERA AMALFITANA</span>
+          </div>
+
+          <div class="speed-footer">
+            <span><i class="tiny-line"></i> AUTOMATIKGETRIEBE</span>
+            <span>TOP SPEED <b>225</b> <small>KM/H</small></span>
+          </div>
+        </section>
+
+        <section class="panel rpm-panel" aria-labelledby="rpm-title">
+          <div class="panel-heading rpm-heading">
+            <div>
+              <p class="eyebrow">MOTORDREHZAHL <span>LIVE</span></p>
+              <h2 id="rpm-title">Drehzahl</h2>
+            </div>
+            <span class="rpm-limit">REDLINE <b>7 200</b></span>
+          </div>
+
+          <div class="gauge-wrap">
+            <svg id="rpm-gauge" viewBox="0 0 320 230" role="img" aria-label="Drehzahlmesser">
+              <defs>
+                <linearGradient id="rpm-gradient" x1="0%" y1="100%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#73c7a2" />
+                  <stop offset="56%" stop-color="#c6d282" />
+                  <stop offset="82%" stop-color="#efb35f" />
+                  <stop offset="100%" stop-color="#ef7766" />
+                </linearGradient>
+                <filter id="needle-glow" x="-100%" y="-100%" width="300%" height="300%">
+                  <feGaussianBlur stdDeviation="2.5" result="blur" />
+                  <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                </filter>
+              </defs>
+              <path id="rpm-track" class="gauge-track" />
+              <path id="rpm-progress" class="gauge-progress" />
+              <g id="rpm-ticks" class="gauge-ticks"></g>
+              <g id="rpm-needle" class="gauge-needle" filter="url(#needle-glow)">
+                <path d="M160 140 L160 58" />
+                <circle cx="160" cy="140" r="7" />
+              </g>
+            </svg>
+            <div class="rpm-center-readout">
+              <strong id="rpm-value">1.300</strong>
+              <span>RPM</span>
+            </div>
+          </div>
+
+          <div class="rpm-scale">
+            <span>× 1 000 U/MIN</span>
+            <span id="rpm-live" class="rpm-live"><i></i> <b id="rpm-zone">LEERLAUF</b></span>
+          </div>
+        </section>
+
+        <section class="panel controls-panel" aria-labelledby="controls-title">
+          <div class="controls-heading">
+            <div>
+              <p class="eyebrow">FAHRERINPUT <span>HOLD TO DRIVE</span></p>
+              <h2 id="controls-title">Pedale</h2>
+            </div>
+            <p id="audio-status" class="audio-status" aria-live="polite">Audio startet bei der ersten Eingabe</p>
+          </div>
+
+          <div class="pedal-grid">
+            <button id="brake-pedal" class="pedal brake-pedal" type="button" aria-pressed="false">
+              <span class="pedal-topline"><span class="pedal-number">01</span><span class="pedal-key">S / ↓</span></span>
+              <span class="pedal-icon brake-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="M24 7v17l11 8M12 37a17 17 0 1 0 24-26" /></svg>
+              </span>
+              <span class="pedal-name">BREMSE</span>
+              <span class="pedal-hint">HALTEN ZUM BREMSEN</span>
+              <span class="pedal-meter"><i id="brake-meter"></i></span>
+              <span class="pedal-value"><b id="brake-value">0</b><small>%</small></span>
+            </button>
+
+            <button id="throttle-pedal" class="pedal throttle-pedal" type="button" aria-pressed="false">
+              <span class="pedal-topline"><span class="pedal-number">02</span><span class="pedal-key">W / ↑</span></span>
+              <span class="pedal-icon throttle-icon" aria-hidden="true">
+                <svg viewBox="0 0 48 48"><path d="M24 7v23M17 37h14M13 41h22M19 11h10M20 17h8M21 23h6" /></svg>
+              </span>
+              <span class="pedal-name">GAS</span>
+              <span class="pedal-hint">HALTEN ZUM BESCHLEUNIGEN</span>
+              <span class="pedal-meter"><i id="throttle-meter"></i></span>
+              <span class="pedal-value"><b id="throttle-value">0</b><small>%</small></span>
+            </button>
+          </div>
+
+          <div class="controls-footnote">
+            <span><kbd>W</kbd> / <kbd>↑</kbd> GAS</span>
+            <span><kbd>S</kbd> / <kbd>↓</kbd> BREMSE</span>
+            <span class="sample-note"><i></i> ORIGINAL ENGINE SAMPLES</span>
+          </div>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <span>RALLY ENGINE LAB <b>·</b> SAMPLE-BASED AUDIO MODEL</span>
+        <span>DEIN BROWSER STARTET AUDIO NACH DER ERSTEN EINGABE</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

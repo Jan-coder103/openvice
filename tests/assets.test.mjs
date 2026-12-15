@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, appendFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,9 +129,9 @@ test('repository packaging inventory validates all 107 approved hashes and credi
   assert.equal(await checkAssets(), 107);
 });
 
-test('repository audio catalog validates all 14 reviewed sound hashes', async () => {
+test('repository audio catalog validates all 30 reviewed sound hashes', async () => {
   const audio = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
-  assert.equal(audio.assets.length, 14);
+  assert.equal(audio.assets.length, 30);
   assert.equal(await checkAssets(), 107);
 });
 
@@ -234,4 +234,40 @@ test('direct Vite build rejects unregistered public bytes before copying them', 
     build: { outDir: join(options.evidenceRoot, 'dist') }, logLevel: 'silent',
   }), /Unregistered public file/);
   await assert.rejects(readFile(join(options.evidenceRoot, 'dist/unreviewed.png')), /ENOENT/);
+});
+
+async function suppliedEngineFixture(t) {
+  const options = await audioFixture(t);
+  const manifestPath = join(options.publicDir, 'audio/manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const source = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
+  const engine = source.assets.find(audio => audio.reviewDecision === 'D-128');
+  manifest.assets.push(engine);
+  manifest.review.suppliedEngine = source.review.suppliedEngine;
+  await mkdir(join(options.publicDir, 'audio/effects/engine'), { recursive: true });
+  await writeFile(join(options.publicDir, engine.path), await readFile(join(root, 'public', engine.path)));
+  await writeFile(join(options.publicDir, 'audio/ENGINE_PERMISSION.txt'), await readFile(join(root, 'public/audio/ENGINE_PERMISSION.txt')));
+  await writeFile(join(options.evidenceRoot, 'asset-licenses/2026-12-15-engine-permission.md'),
+    await readFile(join(root, 'asset-licenses/2026-12-15-engine-permission.md')));
+  await appendFile(join(options.evidenceRoot, 'game-development-docs/DECISIONS.md'), ' D-128 supplied permission.');
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  return { options, manifest, manifestPath };
+}
+
+test('F095 packaging accepts hash-bound supplied permission alongside unchanged CC0 review', async t => {
+  const { options } = await suppliedEngineFixture(t);
+  assert.equal(await checkAssets(options), 1);
+});
+
+test('F095 packaging rejects relabeling supplied permission as CC0', async t => {
+  const { options, manifest, manifestPath } = await suppliedEngineFixture(t);
+  manifest.assets.at(-1).license = 'CC0-1.0';
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(checkAssets(options), /Invalid audio review metadata/);
+});
+
+test('F095 packaging requires the shipping permission and file evidence', async t => {
+  const { options } = await suppliedEngineFixture(t);
+  await writeFile(join(options.publicDir, 'audio/ENGINE_PERMISSION.txt'), '');
+  await assert.rejects(checkAssets(options), /Incomplete supplied engine permission evidence/);
 });

@@ -1,0 +1,10 @@
+Supplied engine audio — D-128, 2026-12-15
+
+LicenseRef-Owner-Supplied-Permission (not CC0).
+The OpenVice owner reports that a friend created this short demo with Astra 6.3,
+sent it through Discord, and verbally gave unrestricted permission: use it
+however you want. The owner supplied it for integration and distribution in
+OpenVice. This records the owner's account of permission, not an independently
+verified license or an assertion that the recordings are public domain.
+Applies to the 16 files under audio/effects/engine/ and the supplied engine code.
+The existing Freesound files keep their separate CC0 review.

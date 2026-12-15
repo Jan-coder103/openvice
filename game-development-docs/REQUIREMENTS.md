@@ -56,7 +56,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R050 | D020 | Ordinary damaged props reset automatically after unloading or delay | F034 |
 | R051 | D022 | Defer detailed NPC behavior decisions; preserve original activity ideas | F038, F039 |
 | R052 | D009,D017 | Weapons and police later, not initial sandbox | F052, F053, F054 |
-| R053 | D018 | Initially silent; audio later using owner-sourced assets; procedural engine sound approved under D-109 | F055, F056, F076 |
+| R053 | D018 | Initially silent; owner-sourced audio, procedural NPC engines (D-109), supplied player engines with legacy retained until listening approval (D-128) | F055, F056, F076, F095, F096 |
 | R054 | D009,D018 | No initial economy or missions; add after living sandbox | F057, F058 |
 | R055 | D023 | Elevated downward-angled perspective camera with narrow configurable FOV; preserve walking/driving orientation | F009, F029 |
 | R056 | D024 | Official Rapier 3D JS/WASM bindings for bodies, collisions, forces and props; game-specific vehicle/boat handling above adapter; pin dependencies and check advisories | F001, F006, F027, F031, F033 |
@@ -67,7 +67,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R061 | D029 | Three.js WebGPURenderer with automatic WebGL 2 fallback; prefer cross-backend TSL shaders; early forced fallback and backend performance comparisons | F001, F003, F005, F013, F040, F041 |
 | R062 | D098 | Use earned cash for workshop repair and repainting; store and retrieve one vehicle at a recognizable open-bay garage with cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers with rain audio, wet asphalt, modestly reduced asphalt grip and drying; no puddles or flooding initially | F073, F089 |
-| R064 | D098,D102 | Local resume from a safe exterior location with durable progress and the stored garage vehicle; regenerate ambient actors. Pause menu provides resume, exit, settings, and confirmed progress reset | F074 |
+| R064 | D098,D102 | Local resume from a safe exterior location with durable progress and the stored garage vehicle; regenerate ambient actors. Pause menu provides resume, exit, settings, and confirmed progress reset; independent audio category levels persist (D-129) | F074, F096 |
 | R065 | D098,D117 | Separate map editor and sandbox: water-first land mask, surface and height brushes, Bézier roads with generated traffic, placeable props, seeded lasso vegetation, and local/JSON persistence. Keep the original map and save | F075 |
 | R066 | D-114 | Make the supermarket, café, snack stand and boulevard food truck feel inhabited. Bound nearby staff and customer routines; leave random events separate | F077 |
 | R067 | D-122 | Living world before story: NPC daily routines, fixed ambient scenes, player reactions and fuller beach life, all bounded by streaming/residency | F079, F080, F081, F090 |

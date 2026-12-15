@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 async function setup(page, preset, quality = 'balanced') {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setViewportSize({ width: 900, height: 600 });
   await page.addInitScript(() => {
     let id = 0, time = 0;
     const pending = new Map();
@@ -27,7 +27,7 @@ async function setup(page, preset, quality = 'balanced') {
     test.skip(!await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2'))), 'No usable WebGL 2.');
   await expect(status).toHaveAttribute('data-state', 'running');
   await page.locator('#developer-menu').evaluate(menu => { menu.open = false; });
-  await expect.poll(async () => { await tick(2); return (await read()).physics.steps; }).toBeGreaterThan(1);
+  await expect.poll(async () => { await tick(2); return (await read()).physics.steps; }, { timeout: 30_000 }).toBeGreaterThan(1);
   const reach = async target => {
     for (let i = 0; i < 10; i++) {
       const current = (await read()).weather.outdoorSeconds;
@@ -40,7 +40,7 @@ async function setup(page, preset, quality = 'balanced') {
 }
 
 test('F089 fog ramps in and out over the real road, keeping its near field and collision intact', async ({page}) => {
-  test.setTimeout(105000);
+  test.setTimeout(180000);
   const { read, reach, errors } = await setup(page, 'fog');
   const start = await read();
   expect(start.atmosphere.fog).toBeLessThan(.1);

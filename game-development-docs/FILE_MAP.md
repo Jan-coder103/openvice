@@ -234,6 +234,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/render-timing.ts | Measures render submission scopes |
 | src/rendering/webgl-timing.ts | Samples whole WebGL renders |
 | src/profiling/index.ts | Profiles main world performance |
+| src/profiling/tilebench.ts | Compares streaming tile sizes |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/camera.ts | Smooths heading and zoom |
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
@@ -366,6 +367,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/minimap.spec.mjs | Verifies minimap and orbit |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
+| tests/tilebench.test.mjs | Verifies tile-size benchmark |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
 | tests/debug-zoom.test.mjs | Verifies bounded zoom fallback |
 | tests/debug-chunks.test.mjs | Verifies chunk map projection |

@@ -1,0 +1,93 @@
+/**
+ * F097: automatic tile-size comparison. Three back-to-back runs stream the
+ * same island with 20 m, 40 m and 60 m tile edges (one tile covering what
+ * 1x1, 2x2 and 3x3 tiles cover today) over the same scripted route, so the
+ * owner can measure on the target phone whether larger tiles smooth out
+ * streaming spikes or make each load heavier.
+ */
+export const TILE_BENCH_SIZES = [20, 40, 60] as const;
+export const TILE_BENCH_RUNS = TILE_BENCH_SIZES.length;
+/** Fixed-step route length: 600 steps at 60 Hz is the 10 s measurement. */
+export const TILE_BENCH_ROUTE_STEPS = 600;
+export const TILE_BENCH_WARMUP_MS = 1800;
+/** Resident-tile budget of ordinary play at the default 20 m edge. */
+export const TILE_BENCH_BASE_BUDGET = 64;
+export const TILE_BENCH_BASE_SIZE = 20;
+
+/** Run index from the URL; anything unknown starts the sequence at run 1. */
+export function parseTileBenchRun(value: string | null): number {
+  const run = Number(value);
+  return Number.isInteger(run) && run >= 0 && run < TILE_BENCH_RUNS ? run : 0;
+}
+
+export function tileBenchSize(run: number): number {
+  return TILE_BENCH_SIZES[parseTileBenchRun(String(run))]!;
+}
+
+/**
+ * Fair comparison: the resident budget scales with tile area, so every run
+ * may keep roughly the same world area resident (64 tiles of 20 m, 16 of
+ * 40 m, 8 of 60 m) instead of the larger tiles simply holding more world.
+ */
+export function tileBudgetForSize(size: number, baseBudget = TILE_BENCH_BASE_BUDGET,
+  baseSize = TILE_BENCH_BASE_SIZE): number {
+  if (!Number.isFinite(size) || size <= 0) throw new Error('Invalid tile size.');
+  return Math.max(1, Math.ceil(baseBudget * (baseSize / size) ** 2));
+}
+
+/**
+ * Loads started per streaming update, scaled the same way: one 60 m tile
+ * builds about nine times the geometry of a 20 m tile, so starting four of
+ * them in one update would not be the same work budget.
+ */
+export function tileWorkForSize(size: number, baseWork = 4, baseSize = TILE_BENCH_BASE_SIZE): number {
+  if (!Number.isFinite(size) || size <= 0) throw new Error('Invalid tile size.');
+  return Math.max(1, Math.round(baseWork * (baseSize / size) ** 2));
+}
+
+export interface TileBenchMovement {
+  readonly moveUp: boolean;
+  readonly moveDown: boolean;
+  readonly moveLeft: boolean;
+  readonly moveRight: boolean;
+  readonly sprint: boolean;
+}
+
+const idle: TileBenchMovement = Object.freeze({
+  moveUp: false, moveDown: false, moveLeft: false, moveRight: false, sprint: false,
+});
+const sprintEast: TileBenchMovement = Object.freeze({ ...idle, moveRight: true, sprint: true });
+
+/**
+ * The measured route: a 10 s sprint east from the island spawn. At sprint
+ * speed that crosses several 20 m seams, fewer 40 m seams and about one
+ * 60 m seam, which is exactly the load pattern being compared. Traffic,
+ * residents, weather and other random systems are disabled in this mode
+ * (as in the existing benchmark), so the three runs differ only in tile
+ * size, budget and load batching.
+ */
+export function tileBenchMovement(step: number): TileBenchMovement {
+  return step >= 0 && step < TILE_BENCH_ROUTE_STEPS ? sprintEast : idle;
+}
+
+export interface TileBenchRunSummary {
+  readonly tileSize: number;
+  readonly observedFps: number | null;
+  readonly intervalsMs: { readonly p95: number; readonly p99: number; readonly max: number } | null;
+  readonly streamingMeanMs: number | null;
+  readonly tileLoads: number | null;
+  readonly residentTilesMax: number | null;
+}
+
+/** One readable line per run for the on-screen summary on the phone. */
+export function tileBenchSummaryLine(run: TileBenchRunSummary): string {
+  const fps = run.observedFps === null ? 'n/a' : run.observedFps.toFixed(1);
+  const p95 = run.intervalsMs === null ? 'n/a' : run.intervalsMs.p95.toFixed(2);
+  const p99 = run.intervalsMs === null ? 'n/a' : run.intervalsMs.p99.toFixed(2);
+  const max = run.intervalsMs === null ? 'n/a' : run.intervalsMs.max.toFixed(2);
+  const streaming = run.streamingMeanMs === null ? 'n/a' : run.streamingMeanMs.toFixed(3);
+  const loads = run.tileLoads === null ? 'n/a' : String(run.tileLoads);
+  const resident = run.residentTilesMax === null ? 'n/a' : String(run.residentTilesMax);
+  return `${run.tileSize} m tiles: ${fps} FPS, p95 ${p95} ms, p99 ${p99} ms, max ${max} ms, `
+    + `streaming mean ${streaming} ms, ${loads} tile loads, up to ${resident} resident`;
+}

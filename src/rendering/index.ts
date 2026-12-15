@@ -1,3 +1,4 @@
+import type { Bounds } from '../world/island.ts';
 import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
 import type { BeachUmbrella } from '../world/beach-life.ts';
 import { createLineFishing } from './line-fishing.ts';
@@ -247,6 +248,7 @@ export async function createMainScene(
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
     readonly outdoorWeather?: boolean;
+    readonly overviewBounds?: Bounds;
     readonly landmarkBoxes?: readonly WorkshopBox[];
     readonly combat?:boolean;
     readonly police?:boolean;
@@ -389,9 +391,11 @@ export async function createMainScene(
   if (overviewMesh) {
     scene.add(overviewMesh);
     terrainGroup.visible = false;
-    overviewCamera.position.set(0, 900, -15);
+    const b = options.overviewBounds;
+    const x = b ? (b.min.x + b.max.x) / 2 : 0, z = b ? (b.min.z + b.max.z) / 2 : -15;
+    overviewCamera.position.set(x, 900, z);
     overviewCamera.up.set(0, 0, -1);
-    overviewCamera.lookAt(0, 0, -15);
+    overviewCamera.lookAt(x, 0, z);
   }
   scene.add(sun, fill);
   const obstacleGeometry = new BoxGeometry(1, 1, 1);
@@ -590,7 +594,9 @@ export async function createMainScene(
     renderer.setDrawingBufferSize(width, height, pixelRatio);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    const halfWidth = Math.max(510, 277 * camera.aspect);
+    const b = options.overviewBounds;
+    const halfWidth = b ? Math.max((b.max.x - b.min.x) / 2 + 20, ((b.max.z - b.min.z) / 2 + 20) * camera.aspect)
+      : Math.max(510, 277 * camera.aspect);
     const halfHeight = halfWidth / camera.aspect;
     overviewCamera.left = -halfWidth;
     overviewCamera.right = halfWidth;

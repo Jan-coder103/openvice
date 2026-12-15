@@ -6,7 +6,7 @@ import { stepBoating } from '../src/vehicles/boating.ts';
 import { addDrivingBody, commandDrivingBody } from '../src/physics/vehicle.ts';
 import { createFixedStepClock } from '../src/core/index.ts';
 import { BOAT_BERTH, BOAT_BOARDING, BOAT_HALF, BOAT_PLACEMENT, FISHING_BOAT, WATER_LIMITS, canDockBoat } from '../src/world/boating.ts';
-import { buildIslandMesh, surfaceAt } from '../src/world/island.ts';
+import { ISLAND_BOUNDS, buildIslandMesh, surfaceAt } from '../src/world/island.ts';
 
 const idle = { throttle: 0, brake: 0, steer: 0 };
 const stopped = { vx: 0, vz: 0, yawRate: 0 };
@@ -61,9 +61,14 @@ test('boat Rapier hull floats, collides with real dock and shoreline, and bounds
       const wall=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(p.x,p.y,p.z));
       world.createCollider(RAPIER.ColliderDesc.cuboid(h.x,h.y,h.z),wall);
     }
-    body.setTranslation({...BOAT_BERTH,y:BOAT_BERTH.y+BOAT_HALF.y},true);
-    for(let i=0;i<240;i++) { commandDrivingBody(body,{vx:0,vz:-10,yawRate:0}); world.step(); }
-    assert(body.translation().z > -264.5,'authored water boundary blocks escape');
+    // Exercise the new northwest and northeast corners, not the retired
+    // old-island bounds. The east wall and north wall must meet without gaps.
+    for(const x of [ISLAND_BOUNDS.min.x+4,ISLAND_BOUNDS.max.x-4]) {
+      body.setTranslation({x,y:BOAT_BERTH.y+BOAT_HALF.y,z:ISLAND_BOUNDS.min.z+17},true);
+      for(let i=0;i<160;i++) { commandDrivingBody(body,{vx:0,vz:-10,yawRate:0}); world.step(); }
+      assert(body.translation().z > ISLAND_BOUNDS.min.z+2.2,'expanded water boundary blocks escape');
+      assert(body.translation().z < ISLAND_BOUNDS.min.z+5,'hull reached the expanded boundary');
+    }
   } finally { world.free(); }
 });
 

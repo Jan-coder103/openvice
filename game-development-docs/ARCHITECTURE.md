@@ -207,6 +207,13 @@ The two bridge decks are level grayboxes over water, with solid edge limits and 
 
 The layout revision uses shape-preserving profiles for the boulevard and independently varied local roads. Separate authored ribbon paths handle curved cross streets and short courts. The same tile clipper handles all ribbons and paint; an x-band index limits tile preparation to nearby features. The harbor, coast, collision, bridge approaches and grid identity are unchanged. Vehicle navigation and road surface rules remain outside F014.
 
+
+### F098/F099 connected second island (D-131)
+
+The existing east deck becomes a 160 m causeway from x=400 to x=560. Only its temporary east wall and landing cap are removed. A second 800 m land profile widens to 598 m; its pavement and land meet the bridge at the existing collision datum. Shared tile clipping, separate vehicle shore barriers, finite water/flight bounds and world revision 6 remain in use. The original island and the west bridge keep their coordinates, tile IDs and saves. The full map and inspection overview use the expanded bounds; the local minimap still follows the player.
+
+Two curving country roads, three through-road junctions, fields and eight approach-linked houses share the existing pavement mesh, lane graph, interiors and collision pipeline. The seed reuses local vegetation residency with lower rural density. No residency cap changes: the 20 m normal-play grid, 64 resident-tile cap and six-car traffic cap remain. The prison reserve and east-end downtown have ground and no authored infill. F100/F101 own their actual buildings and gameplay.
+
 ## F015 surfaces and F016 district exteriors
 
 F015 layers asphalt, compacted dirt and flush concrete on the same batched world geometry. Use `surfaceAt` for residency-independent ground material queries; visual paint is not a physics material. The quay and adjacent sidewalk share a continuous pedestrian surface without altering collision height or the coast.

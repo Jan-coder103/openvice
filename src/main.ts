@@ -1,3 +1,4 @@
+import { eastPreview } from './world/east-island';
 import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
 import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
@@ -159,6 +160,8 @@ async function start(): Promise<void> {
   const previewFuelVan = fuelInspection && query.get('fuel-vehicle') === 'delivery-van';
   const fuelPreviewX = FUEL_BAY.x + (previewFuelVan ? 3.2 : 0);
   const fuelPreviewZ = FUEL_BAY.z - (previewFuelApproach ? 4.8 : 0);
+  const eastInspection = inspectionStart !== null && Object.hasOwn(eastPreview, inspectionStart);
+  const eastDriveInspection = inspectionStart === 'east-drive';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const includeScenery = query.get('overview') !== '1'
@@ -213,6 +216,10 @@ async function start(): Promise<void> {
   } else if (inspectionBridge) {
     playerSpawn = { x: inspectionBridge.from.x + (inspectionBridge.id === 'west' ? 8 : -8),
       y: ISLAND_SPAWN.y, z: inspectionBridge.from.z };
+  } else if (eastDriveInspection) {
+    playerSpawn = { x: 407, z: -136.9, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart && eastInspection) {
+    playerSpawn = { ...eastPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'harbor') {
     playerSpawn = HARBOR.inspectionSpawn;
   } else if (inspectionStart === 'helicopter' && flightEnabled) {
@@ -509,7 +516,7 @@ async function start(): Promise<void> {
     let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
-      ...(signalInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:65}} : {}),
+      ...(signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
@@ -519,7 +526,7 @@ async function start(): Promise<void> {
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds: ISLAND_BOUNDS } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -1770,22 +1777,22 @@ async function start(): Promise<void> {
         filled === null ? 'Quote changed. Review the current offer.'
           : quote.kind === 'emergency' ? 'Emergency fuel added.' : 'Fuel added · $' + quote.price);
     }
-    if (fuelInspection) {
-      // Save-off by default: a real supported car at the original pump for visual checks.
+    if (fuelInspection || eastDriveInspection) {
+      // Inspection-only supported cars use the normal boarding and driving path.
       const definition = previewFuelVan ? LAND_CARS[2]! : LAND_CARS[0]!;
       const scale = previewFuelVan ? 1 : .84;
-      const position = [fuelPreviewX,.027,fuelPreviewZ] as const;
-      const id = 'fuel:preview';
-      const pose = { position, yaw: previewFuelApproach ? 0 : Math.PI };
+      const position = eastDriveInspection ? [407,.027,-139.7] as const : [fuelPreviewX,.027,fuelPreviewZ] as const;
+      const id = eastDriveInspection ? 'east:preview' : 'fuel:preview';
+      const pose = { position, yaw: eastDriveInspection ? Math.PI/2 : previewFuelApproach ? 0 : Math.PI };
       const site = { id, definition, pose, scale };
       const size = definition.size.map(d=>d*scale) as [number,number,number];
       const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
-        scale:[scale,scale,scale],bounds:around({x:fuelPreviewX,z:fuelPreviewZ},4)},size);
+        scale:[scale,scale,scale],bounds:around({x:position[0],z:position[2]},4)},size);
       try {
         const owner = createVehicleInstance(id,definition,pose);
         const car = startDriving(site);
         const preview = query.get('fuel-start');
-        car.fuel = preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
+        car.fuel = eastDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
         physics.setDrivingActive(car.body,false);
         parked.set(id,owner);
         residentParking.set(id,site);

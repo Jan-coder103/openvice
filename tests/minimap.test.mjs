@@ -25,7 +25,7 @@ test('F019 static map preserves detailed island geometry at its native aspect', 
   const image = map(plots);
   assert.equal(image, map(DISTRICT_BUILDINGS.map(plot => plot.bounds)));
   const svg = decodeURIComponent(image.split(',')[1]);
-  assert.match(svg, /viewBox="-468 -268 936 503"/);
+  assert.match(svg, /viewBox="-468 -590 1898 825"/);
   assert.equal(svg.match(/<rect /g)?.length, 1 + DISTRICT_BUILDINGS.length);
 });
 

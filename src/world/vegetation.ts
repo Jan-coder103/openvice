@@ -1,3 +1,4 @@
+import { EAST_ISLAND, eastRoadCenter } from './east-island.ts';
 import type { FixedCylinder } from '../core/index.ts';
 import { DISTRICT_BUILDINGS, isVegetationFootprintClear, TOWN } from './island.ts';
 import type { Bounds, Point } from './island.ts';
@@ -181,7 +182,11 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
         // Denser groves after the owner's "too little infill" review. Raising
         // the acceptance threshold only adds sites: every previously accepted
         // cell keeps its random stream, model and position.
-        if (random() > (town ? .96 : .7)) continue;
+        const centerX = (x + .5) * spacing, centerZ = (z + .5) * spacing;
+        const rural = centerX >= EAST_ISLAND.west;
+        const grove = Math.sin(centerX*.035)*Math.cos(centerZ*.043) > .34;
+        const eastChance = grove ? .78 : Math.abs(centerZ-eastRoadCenter(centerX)) < 30 ? .32 : .11;
+        if (random() > (rural ? eastChance : town ? .96 : .7)) continue;
         const kind = random();
         const model = VEGETATION_MODELS[kind < .63 ? 0 : kind < .82 ? 1 : 2];
         const scale = model === VEGETATION_MODELS[0] ? .76 + .34 * random() : 1.15 + .65 * random();

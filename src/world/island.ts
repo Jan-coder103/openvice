@@ -1,3 +1,4 @@
+import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
@@ -13,10 +14,10 @@ export type Point = { readonly x: number; readonly z: number };
 export type Bounds = { readonly min: Point; readonly max: Point };
 export const ISLAND_TILE_SIZE = 20;
 export const ISLAND_SPAWN = { x: -4, y: 0.92, z: 5 } as const;
-export const ISLAND_BOUNDS: Bounds = { min: { x: -468, z: -268 }, max: { x: 468, z: 235 } };
+export const ISLAND_BOUNDS = EAST_WORLD_EXTENT;
 export const BRIDGES = [
   { id: 'west', from: { x: -400, z: 113 }, to: { x: -455, z: 113 }, halfWidth: 12 },
-  { id: 'east', from: { x: 400, z: -142 }, to: { x: 455, z: -142 }, halfWidth: 12 },
+  { id: 'east', from: { x: 400, z: -142 }, to: { x: EAST_ISLAND.west, z: -142 }, halfWidth: 12 },
 ] as const;
 export const HARBOR = {
   mouthWest: 286, innerWest: 296, innerEast: 319, mouthEast: 333,
@@ -41,7 +42,7 @@ export const ISLAND_SECTIONS: readonly Section[] = [
 ];
 
 const palette = {
-  land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
+  pasture: '#acba74', meadow: '#83a76f', land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
   shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
   approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
@@ -112,7 +113,7 @@ export function sampleIsland(x: number) {
     ocean: lerp(a[3],b[3],t), beach: lerp(a[4],b[4],t) };
 }
 const sectionEdges = [...ISLAND_SECTIONS.map(s => s[0]), HARBOR.mouthWest, HARBOR.innerWest,
-  HARBOR.innerEast, HARBOR.mouthEast].sort((a,b) => a - b);
+  HARBOR.innerEast, HARBOR.mouthEast, ...EAST_SHORE.map(([x]) => x)].sort((a,b) => a - b);
 const breaks = (lo: number, hi: number) => [lo, ...sectionEdges.filter(x => x > lo && x < hi), hi];
 const surfaces: Surface[] = [];
 const barriers: Barrier[] = [];
@@ -158,7 +159,7 @@ strip(HARBOR.mouthWest,HARBOR.mouthEast,bay,offset(bay,QUAY_WIDTH),'quay',0.035)
 const { west: dockWest, east: dockEast, headWest, headEast, tip, shoulder } = DOCK;
 // Natural coast permits swimming. The built quay and dock retain their rails;
 // separate shoreline collision continues to contain vehicles through tile seams.
-const shoreEdges = [...sectionEdges, HARBOR.mouthWest, HARBOR.mouthEast, dockWest, dockEast].sort((a,b) => a - b);
+const shoreEdges = [...sectionEdges.filter(x => x <= 400), HARBOR.mouthWest, HARBOR.mouthEast, dockWest, dockEast].sort((a,b) => a - b);
 for (let i = 1; i < shoreEdges.length; i++) {
   const a = shoreEdges[i - 1]!, b = shoreEdges[i]!;
   vehicleBarriers.push([p(a,ocean(a)),p(b,ocean(b))]);
@@ -202,24 +203,71 @@ const dockEdges: readonly Barrier[] = [
 barriers.push(...dockEdges);
 export const DOCK_SPAWN = { x: DOCK.center, y: ISLAND_SPAWN.y, z: bay(DOCK.center) + 1.6 };
 
+// The original west cap stays in place. The east deck meets the new
+// land at the same grade, without the temporary end wall or landing pad.
 for (const bridge of BRIDGES) {
   const { from, to, halfWidth: w } = bridge;
   const west = Math.min(from.x,to.x), east = Math.max(from.x,to.x);
-  const cap = to.x + Math.sign(to.x - from.x) * 10;
-  rect(Math.min(cap,to.x),Math.max(cap,to.x),to.z-17,to.z+17,'land',0,true);
+  const cap = to.x - 10;
+  if (bridge.id === 'west') rect(cap,to.x,to.z-17,to.z+17,'land',0,true);
   rect(west,east,to.z-w,to.z+w,'bridge',0,true);
-  rect(Math.min(cap,from.x),Math.max(cap,from.x),to.z-11,to.z+11,'road',0.038);
+  rect(bridge.id === 'west' ? cap : west,east,to.z-11,to.z+11,'road',0.038);
   rect(west,east,to.z-w,to.z-w+0.65,'bridge',0.16);
   rect(west,east,to.z+w-0.65,to.z+w,'bridge',0.16);
   const edgeMark = (z: number) => rect(west,east,z-0.1,z+0.1,'line',0.054);
-  [-9,-3.3,0,3.3,9].forEach(d => edgeMark(to.z+d));
+  if (bridge.id === 'west') [-9,-3.3,0,3.3,9].forEach(d => edgeMark(to.z+d));
+  else {
+    [-9,-.22,.22,9].forEach(d => edgeMark(to.z+d));
+    for (let x=west+1; x+3.4<east; x+=9) for (const d of [-4.85,4.85])
+      rect(x,x+3.4,to.z+d-.09,to.z+d+.09,'line',.054);
+  }
   barriers.push(
     [p(from.x,bay(from.x)),p(from.x,from.z-w)], [p(from.x,from.z+w),p(from.x,ocean(from.x))],
-    [p(west,to.z-w),p(east,to.z-w)], [p(west,to.z+w),p(east,to.z+w)],
-    [p(to.x,to.z-17),p(to.x,to.z-w)], [p(to.x,to.z+w),p(to.x,to.z+17)],
-    [p(to.x,to.z-17),p(cap,to.z-17)], [p(to.x,to.z+17),p(cap,to.z+17)],
-    [p(cap,to.z-17),p(cap,to.z+17)]);
-  rect(cap-0.24,cap+0.24,to.z-12,to.z+12,'bridge',0.16);
+    [p(west,to.z-w),p(east,to.z-w)], [p(west,to.z+w),p(east,to.z+w)]);
+  if (bridge.id === 'west') {
+    barriers.push(
+      [p(to.x,to.z-17),p(to.x,to.z-w)], [p(to.x,to.z+w),p(to.x,to.z+17)],
+      [p(to.x,to.z-17),p(cap,to.z-17)], [p(to.x,to.z+17),p(cap,to.z+17)],
+      [p(cap,to.z-17),p(cap,to.z+17)]);
+    rect(cap-0.24,cap+0.24,to.z-12,to.z+12,'bridge',0.16);
+  }
+}
+{
+  const { west, east, roadEnd } = EAST_ISLAND;
+  const n = eastNorthShore, s = eastSouthShore;
+  strip(west,east,n,s,'land',0,true);
+  strip(west,east,n,offset(n,4),'beach',.009);
+  strip(west,east,offset(s,-9),s,'beach',.009);
+  strip(west,east,n,offset(n,1.3),'wetSand',.012);
+  strip(west,east,offset(s,-1.7),s,'wetSand',.012);
+  strip(west,east,offset(n,-20),n,'shelf',-.15);
+  strip(west,east,s,offset(s,20),'shelf',-.15);
+  strip(west,east,offset(n,-7),n,'shallows',-.13);
+  strip(west,east,s,offset(s,8),'shallows',-.13);
+  for (let i=1; i<EAST_SHORE.length; i++) {
+    const [xa, na, sa] = EAST_SHORE[i-1]!, [xb, nb, sb] = EAST_SHORE[i]!;
+    vehicleBarriers.push([p(xa,na),p(xb,nb)],[p(xa,sa),p(xb,sb)]);
+  }
+  const z = eastRoadCenter(west);
+  vehicleBarriers.push([p(west,n(west)),p(west,z-12)],[p(west,z+12),p(west,s(west))],
+    [p(east,n(east)),p(east,s(east))]);
+  // The straight causeway opens into a curving four-lane spine, with
+  // a paved turnaround while the far-end district is still undeveloped.
+  const at = (d: number) => offset(eastRoadCenter,d);
+  strip(west,roadEnd,at(-11),at(11),'road',.038,undefined,true);
+  for (const d of [-9,9]) strip(west,roadEnd,at(d-.10),at(d+.10),'line',.054,undefined,true);
+  const chain = [west,...RURAL_ROADS.crossings,roadEnd];
+  for (let i=1;i<chain.length;i++) {
+    const lo=chain[i-1]!+(i===1?0:6), hi=chain[i]!-(i===chain.length-1?0:6);
+    for (let x=lo; x+3.4<hi; x+=9) for (const d of [-4.85,4.85])
+      strip(x,x+3.4,at(d-.09),at(d+.09),'line',.054,undefined,true);
+    strip(lo,hi,at(-.11),at(.11),'line',.054,undefined,true);
+  }
+  const turn = Array.from({length:24},(_,i) => {
+    const a=2*Math.PI*i/24;
+    return p(roadEnd+Math.cos(a)*12,eastRoadCenter(roadEnd)+Math.sin(a)*12);
+  });
+  surfaces.push({ polygon:turn, shade:'road', y:.039 });
 }
 
 // Different, authored station spacings keep the side roads from cloning the boulevard.
@@ -235,6 +283,8 @@ const southRoad = (x: number) => lerp(spine(x), ocean(x), southFraction(x));
 const outerNorth = (x: number) => lerp(spine(x), sampleIsland(x).uncutBay, outerNorthFraction(x));
 const outerSouth = (x: number) => lerp(spine(x), ocean(x), outerSouthFraction(x));
 export function sampleLocalRoads(x: number): readonly number[] {
+  if (x >= EAST_ISLAND.west) return x >= RURAL_ROADS.start && x <= RURAL_ROADS.end
+    ? [ruralRoadCenter(x,-1),ruralRoadCenter(x,1)] : [];
   return x >= TOWN.west && x <= TOWN.east
     ? [outerNorth(x), northRoad(x), southRoad(x), outerSouth(x)]
     : [northRoad(x), southRoad(x)];
@@ -392,6 +442,28 @@ for (const side of [-1, 1]) {
   }
 }
 
+const ruralCrossings = RURAL_ROADS.crossings.map(x => {
+  const north = ruralRoadCenter(x,-1)-8, south = ruralRoadCenter(x,1)+8;
+  return {x, path:[p(x,north),p(x+1.5,eastRoadCenter(x)),p(x-1,south)]};
+});
+for (const side of [-1,1] as const) {
+  const center = (x: number) => ruralRoadCenter(x,side);
+  const {start,end,halfWidth:w} = RURAL_ROADS;
+  strip(start,end,offset(center,-w),offset(center,w),'local',.028,undefined,true);
+  streetWalks(start,end,center,w);
+}
+for (const {path} of ruralCrossings) {
+  localRibbon(path,4.6,.021,'sidewalk');
+  // Higher than the sidewalk so the analytic curb drops at the crossing.
+  localRibbon(path,3.8,.044,'local');
+}
+// Large uneven fields beyond the frontage, clear of the future prison site.
+for (const [lo,hi,side] of [[679,757,1],[797,847,-1],[798,849,1],[881,952,1],[974,1017,1]] as const) {
+  const verge = (x: number) => ruralRoadCenter(x,side)+side*(28+4*Math.sin(x*.021));
+  const edge = (x: number) => verge(x)+side*(23+11*Math.sin(x*.015));
+  strip(lo,hi,side<0?edge:verge,side<0?verge:edge,'pasture',.006,undefined,true);
+}
+
 let cursor = -400;
 for (const end of [...JUNCTIONS, 400 + opening]) {
   if (cursor < end-opening) {
@@ -435,7 +507,8 @@ export function getTrafficLanePaths() {
     const direction = sign > 0 ? 'east' : 'west';
     const orient = (points: Point[]) => sign > 0 ? points : points.reverse();
     for (const lane of [0, 1]) {
-      const points = sample(-455, 455, x => {
+      const points = sample(-455, EAST_ISLAND.roadEnd, x => {
+        if (x >= EAST_ISLAND.west) return eastRoadCenter(x) + sign * (lane ? 6.15 : 1.65);
         const blend = Math.min(1, Math.max(0, (Math.abs(x) - 400) / 24));
         const smooth = blend * blend * (3 - 2 * blend);
         return spine(x) + sign * lerp(lane ? 7.275 : 4.025, lane ? 6.15 : 1.65, smooth);
@@ -456,6 +529,19 @@ export function getTrafficLanePaths() {
         return p(q.x - sign * 1.2 * (b.z - a.z) / len, q.z + sign * 1.2 * (b.x - a.x) / len);
       });
       paths.push({ id: `${id}:${sign > 0 ? 'forward' : 'reverse'}`, kind: 'connector', points: orient(shifted) });
+    }
+    for (const side of [-1,1] as const) {
+      const points=sample(RURAL_ROADS.start,RURAL_ROADS.end,x=>ruralRoadCenter(x,side)+sign*1.52);
+      paths.push({ id:`rural-${side<0?'north':'south'}:${direction}`, kind:'local', points:orient(points) });
+    }
+    for (const {x,path} of ruralCrossings) {
+      // Densify long straight pieces before junction compilation.
+      const sampled=path.flatMap((q,i) => {
+        if (!i) return [q];
+        const a=path[i-1]!, count=Math.ceil(Math.hypot(q.x-a.x,q.z-a.z)/2);
+        return Array.from({length:count},(_,j)=>p(lerp(a.x,q.x,(j+1)/count),lerp(a.z,q.z,(j+1)/count)));
+      });
+      addConnector(`rural-crossing:${x}`,sampled);
     }
     for (const junction of crossings) addConnector(`crossing:${junction.x}`, crossingPath(junction));
     localLinks.forEach(([a,b,bend], i) => addConnector(`link:${i}`, linkPath(a,b,bend)));
@@ -527,13 +613,23 @@ function intersects(a: Bounds, b: Bounds): boolean {
   return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
 
-export const DISTRICT_BUILDINGS = createDistrict((street, x, side) => {
+const originalDistrict = createDistrict((street, x, side) => {
   const [center, width] = ({
     boulevard: [spine, 11], north: [northRoad, 3.2], south: [southRoad, 3.2],
     harbor: [outerNorth, 2.7], ocean: [outerSouth, 2.7],
   } as const)[street];
   return center(x) + side * (width + SIDEWALK_WIDTH);
 }, plotClear);
+const ruralBuildings = ruralLotXs.map(([x,side], i) => {
+  const width = 8.5 + i%3, depth = 7 + i%2;
+  const frontAt = (t: number) => ruralRoadCenter(t,side) + side*(RURAL_ROADS.halfWidth+SIDEWALK_WIDTH);
+  const z = frontAt(x) + side * (4.8 + depth/2);
+  return { id:`east-rural-house-${i+1}`, kind:'house' as const, center:p(x,z), width, depth, side,
+    style:19+i*11, bounds:{min:p(x-width/2,z-depth/2),max:p(x+width/2,z+depth/2)},
+    approach:[p(x-1.25,frontAt(x-1.25)-side*.5),p(x+1.25,frontAt(x+1.25)-side*.5),
+      p(x+1.25,z-side*depth*.34),p(x-1.25,z-side*depth*.34)] };
+});
+export const DISTRICT_BUILDINGS = [...originalDistrict,...ruralBuildings];
 for (const building of DISTRICT_BUILDINGS) {
   surfaces.push({ polygon: building.approach, shade: 'approach', y: .022 });
   if (building.id === 'marina') {
@@ -666,7 +762,7 @@ function surfaceKind(shade: Shade): IslandSurface | undefined {
     case 'dirt': return 'dirt';
     case 'bridge': case 'approach': case 'sidewalk': case 'quay':
     case 'promenade': case 'promenadeEdge': return 'concrete';
-    case 'land': case 'bay': case 'median': return 'grass';
+    case 'land': case 'bay': case 'median': case 'pasture': case 'meadow': return 'grass';
     case 'beach': case 'wetSand': return 'sand';
     case 'timber': case 'timberSeam': return 'wood';
   }
@@ -718,11 +814,17 @@ export function curbHeightAt(point: Point): number {
 /** Conservative whole-canopy clearance on authored ground, not only the plant origin. */
 export function isVegetationFootprintClear(bounds: Bounds): boolean {
   const { min, max } = bounds;
-  if (min.x <= -400 || max.x >= 400) return false;
+  const second = min.x > EAST_ISLAND.west && max.x < EAST_ISLAND.east;
+  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || max.x >= EAST_ISLAND.downtownStart)) return false;
+  if (!second && (min.x <= -400 || max.x >= 400)) return false;
   // The cut shoreline and start of beach are piecewise linear at these breaks.
   for (const x of breaks(min.x, max.x)) {
-    const { bay, ocean, beach } = sampleIsland(x);
-    if (min.z <= bay || max.z >= ocean - beach) return false;
+    if (second) {
+      if (min.z <= eastNorthShore(x)+4 || max.z >= eastSouthShore(x)-9) return false;
+    } else {
+      const { bay, ocean, beach } = sampleIsland(x);
+      if (min.z <= bay || max.z >= ocean - beach) return false;
+    }
   }
   for (const feature of featuresIn(bounds)) {
     const kind = surfaceKind(feature.shade);
@@ -740,27 +842,45 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
 type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number };
 // Small original rails and posts share the same clipping as building facades.
 const dockDetails: BuildingTriangle[] = [];
-function dockBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number): void {
+function detailBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number,
+  target: BuildingTriangle[], sideColor: readonly number[], topColor: readonly number[]): void {
   const A: Vertex = [x1,y1,z1], B: Vertex = [x2,y1,z1], C: Vertex = [x2,y1,z2], D: Vertex = [x1,y1,z2];
   const a: Vertex = [x1,y2,z1], b: Vertex = [x2,y2,z1], c: Vertex = [x2,y2,z2], d: Vertex = [x1,y2,z2];
   const face = (a: Vertex,b: Vertex,c: Vertex,d: Vertex,color: readonly number[]) => {
-    dockDetails.push({ verts:[a,b,c],color }, { verts:[a,c,d],color });
+    target.push({ verts:[a,b,c],color }, { verts:[a,c,d],color });
   };
-  face(a,d,c,b,colors.railTop);
-  face(A,a,b,B,colors.rail); face(B,b,c,C,colors.rail);
-  face(C,c,d,D,colors.rail); face(D,d,a,A,colors.rail);
+  face(a,d,c,b,topColor);
+  face(A,a,b,B,sideColor); face(B,b,c,C,sideColor);
+  face(C,c,d,D,sideColor); face(D,d,a,A,sideColor);
 }
 for (const [a,b] of dockEdges) {
   const x = Math.min(a.x,b.x), z = Math.min(a.z,b.z), X = Math.max(a.x,b.x), Z = Math.max(a.z,b.z);
   const length = Math.hypot(X-x,Z-z), count = Math.ceil(length / 2.8);
-  dockBox(x-.075,X+.075,z-.075,Z+.075,.72,.84);
+  detailBox(x-.075,X+.075,z-.075,Z+.075,.72,.84,dockDetails,colors.rail,colors.railTop);
   for (let i = 0; i < count; i++) {
     const t = i / count, px = lerp(a.x,b.x,t), pz = lerp(a.z,b.z,t);
-    dockBox(px-.13,px+.13,pz-.13,pz+.13,-.24,.91);
+    detailBox(px-.13,px+.13,pz-.13,pz+.13,-.24,.91,dockDetails,colors.rail,colors.railTop);
   }
 }
 const dockBounds: Bounds = { min: p(headWest-.2,charter.tip-.2),
   max: p(charter.east+.2,Math.max(bay(dockWest),bay(dockEast))+.2) };
+const bridgeDetails: {bounds: Bounds; triangles: BuildingTriangle[]}[] = [];
+{
+  const {from,to,halfWidth} = BRIDGES[1];
+  for (let x=from.x; x<to.x; x+=20) {
+    const end=Math.min(to.x,x+20), triangles:BuildingTriangle[]=[];
+    for (const side of [-1,1]) {
+      const z=from.z+side*(halfWidth-.33);
+      detailBox(x,end,z-.19,z+.19,.68,.83,triangles,colors.road,colors.bridge);
+      detailBox(x,end,z-.26,z+.26,-.31,.10,triangles,colors.road,colors.bridge);
+      for (let post=x+2;post<end;post+=4)
+        detailBox(post-.15,post+.15,z-.19,z+.19,.09,.75,triangles,colors.approach,colors.bridge);
+      const pier=x+10, support=from.z+side*7.7;
+      detailBox(pier-1.6,pier+1.6,support-.85,support+.85,-1.7,-.02,triangles,colors.shoulder,colors.bridge);
+    }
+    bridgeDetails.push({bounds:{min:p(x,from.z-halfWidth),max:p(end,from.z+halfWidth)},triangles});
+  }
+}
 const airportDetails: BuildingTriangle[] = [];
 const airportColors = new Map<string, number[]>();
 emitAirport((a,b,c,hex,finish)=>{
@@ -884,7 +1004,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
         : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade'
           || feature.shade === 'quay' ? FINISH.concrete
-          : feature.shade === 'land' || feature.shade === 'bay' || feature.shade === 'median' ? FINISH.grass
+          : surfaceKind(feature.shade) === 'grass' ? FINISH.grass
             : feature.shade === 'beach' || feature.shade === 'wetSand' ? FINISH.sand
               : feature.shade === 'dirt' ? FINISH.dirt : FINISH.plain;
     // Winning pavement pieces sit flush at grade, except F093 sidewalks,
@@ -961,6 +1081,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' = 'til
     }
   };
   if (intersects(bounds, dockBounds)) appendDetails(dockDetails);
+  for (const detail of bridgeDetails) if (detail.bounds.min.x < bounds.max.x && detail.bounds.max.x > bounds.min.x
+    && intersects(bounds,detail.bounds)) appendDetails(detail.triangles);
   if (PROMENADE.bounds.some(bound => intersects(bounds, bound))) {
     appendDetails(promenadeDetails);
     if (physics) for (const { corners, height } of PROMENADE.solids) appendSolid(corners,height);

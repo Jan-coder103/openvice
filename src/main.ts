@@ -97,6 +97,7 @@ import { createDebugOverlay } from './debug/index';
 import { createChunkOverview } from './debug/chunks';
 import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
+import { parseTileBenchRun, tileBenchSize, tileBudgetForSize, tileWorkForSize } from './profiling/tilebench.ts';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
@@ -139,8 +140,13 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
+  // F097: tilebench streams the same island with 20/40/60 m tile edges;
+  // ordinary play keeps the authored 20 m default.
+  const tileBenchRun = query.get('profile') === 'tilebench' ? parseTileBenchRun(query.get('tileRun')) : 0;
+  const tileSize = query.get('profile') === 'tilebench' ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;
+  const benchmarkLike = query.get('profile') === 'benchmark' || query.get('profile') === 'tilebench';
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
-    seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
+    seed: 'island-v1', tileSize });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const cafeShelterInspection = inspectionStart === 'cafe-shelter';
   const anglerInspection = inspectionStart === 'angler';
@@ -156,7 +162,7 @@ async function start(): Promise<void> {
   const inspectionBuilding = DISTRICT_BUILDINGS.find(plot => plot.id === inspectionStart);
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
-  const routinesEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
+  const routinesEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1');
   const parking = includeScenery ? createParkingPlan(worldDefinition.seed) : null;
   let plannedNightParking: ReturnType<typeof createParkingPlan>['overnight'] | undefined;
@@ -164,7 +170,7 @@ async function start(): Promise<void> {
   const previewCar = query.get('inspect') === '1' ? query.get('car') ?? (inspectionStart === 'motorcycle' ? 'parked:11' : 'parked:6') : 'parked:6';
   const parkingPreview = parking?.sites.find(site => site.id === previewCar)
     ?? parking?.sites.find(site => site.id === 'parked:6');
-  const flightEnabled = includeScenery && query.get('profile') !== 'benchmark' &&
+  const flightEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'helicopter' || inspectionStart === 'plane'
     || inspectionStart === 'airport');
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
@@ -283,46 +289,46 @@ async function start(): Promise<void> {
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
-  const economyEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const economyEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
-  const neighborhoodEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
-  const breakdownEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const breakdownEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || breakdownInspection);
-  const combatEnabled=!overview && profileMode!=='benchmark';
+  const combatEnabled=!overview && !benchmarkLike;
   // Existing fixed inspection/benchmark routes remain repeatable. Ordinary play has traffic.
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
-  const trafficEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const trafficEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection || query.get('signals') === '1');
-  const residentsEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
-  const wildlifeEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
-    : requestedQuality ?? (query.get('inspect') === '1' || profileMode === 'benchmark' || profileMode === '1'
+    : requestedQuality ?? (query.get('inspect') === '1' || benchmarkLike || profileMode === '1'
       ? 'high' : 'auto');
   // Benchmarks use a fixed preset; quality changes invalidate them.
-  if (profileMode === 'benchmark' && qualityMode === 'auto') qualityMode = 'high';
+  if (benchmarkLike && qualityMode === 'auto') qualityMode = 'high';
   const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
-  const weatherEnabled = !overview && profileMode !== 'benchmark' &&
+  const weatherEnabled = !overview && !benchmarkLike &&
     (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
   const cafeShelterEnabled = includeScenery && weatherEnabled && (!weatherInspection || cafeShelterInspection);
-  const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', profileMode === 'benchmark' || Boolean(overview));
-  const allowInteriors = !overview && profileMode !== 'benchmark' &&
+  const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
+  const allowInteriors = !overview && !benchmarkLike &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
-  const retailEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const retailEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
-  const fixedAmbientEnabled = includeScenery && profileMode !== 'benchmark' &&
+  const fixedAmbientEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || ambientInspection);
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
-  const fishingEnabled = includeScenery && profileMode !== 'benchmark' && (query.get('inspect') !== '1' || fishingInspection);
+  const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection);
   const landmarks = [
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
@@ -337,7 +343,7 @@ async function start(): Promise<void> {
   ];
   const inspection = query.get('inspect') === '1';
   const saveEnabled = economyEnabled && profileMode !== '1' && (!inspection || query.get('save') === '1');
-  const menuEnabled = !overview && profileMode !== 'benchmark';
+  const menuEnabled = !overview && !benchmarkLike;
   const touchLayout = menuEnabled && window.matchMedia('(pointer: coarse)').matches;
   if (touchLayout) {
     host.classList.add('touch-game');
@@ -377,7 +383,7 @@ async function start(): Promise<void> {
       wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
       place: validPlace(saved?.place) ? saved!.place : null as SavedPlace | null,
       paints: new Map<string, Paint>(),
-      health: !overview && profileMode !== 'benchmark' ? createPlayerHealth() : null,
+      health: !overview && !benchmarkLike ? createPlayerHealth() : null,
       deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit, saved?.completedDeliveries) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
         ? createVehicleJobs(jobRoutes, wallet.credit, saved?.vehicleDeliveries) : null,
@@ -510,7 +516,7 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
-    if (!overview && profileMode !== 'benchmark') {
+    if (!overview && !benchmarkLike) {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable);
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
@@ -868,10 +874,15 @@ async function start(): Promise<void> {
       };
     }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
-    const tileBudget = 64;
-    const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 4, workPerUpdate: 4,
+    // F097: budget and load batching scale with tile area so each run may
+    // keep and build roughly the same world area; ordinary play is 64/4/4.
+    const tileBudget = tileBudgetForSize(tileSize);
+    let tileLoadCount = 0;
+    const streaming = createTileStreamer(world, { maxResident: tileBudget,
+      maxConcurrentLoads: tileWorkForSize(tileSize), workPerUpdate: tileWorkForSize(tileSize),
       onError: failScene,
       load: tile => {
+        tileLoadCount++;
         const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
@@ -1246,9 +1257,9 @@ async function start(): Promise<void> {
     };
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     if (touchLayout && query.get('debug') === '1') debug.mountTouchLauncher();
-    const cameraZoom = !overview && profileMode !== 'benchmark' ? createCameraZoomControls(host) : null;
+    const cameraZoom = !overview && !benchmarkLike ? createCameraZoomControls(host) : null;
     if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
-    const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, ISLAND_TILE_SIZE, minimapImage) : null;
+    const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, tileSize, minimapImage) : null;
     if (chunks) debug.addPanelContent(chunks.element);
     const performancePanel = performanceTrace ? createPerformancePanel(host.ownerDocument, performanceTrace) : undefined;
     if (performancePanel) debug.addPanelContent(performancePanel.panel);
@@ -2155,7 +2166,7 @@ async function start(): Promise<void> {
       const keyInteract = input.takeInteract();
       if (tap === 'exit' && !keyInteract && (mounted || aboard) && !cancelled) {
         observeSeatChange(() => interactWithVehicle(false,true));
-      } else if ((keyInteract || tap === 'interact') && !cancelled && !overview && profileMode !== 'benchmark') {
+      } else if ((keyInteract || tap === 'interact') && !cancelled && !overview && !benchmarkLike) {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
         if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
@@ -2279,7 +2290,7 @@ async function start(): Promise<void> {
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
-        suspended() || profileMode === 'benchmark' ? 0 : input.cameraOrbit());
+        suspended() || benchmarkLike ? 0 : input.cameraOrbit());
       const carBody = mounted ? driven.get(mounted.site.id)?.body : undefined;
       const carVelocity = calibratedCamera && carBody ? physics.getDrivingVelocity(carBody) : undefined;
       const close = menuEnabled && !suspended() && !debug.active() && !document.hidden &&
@@ -2294,12 +2305,17 @@ async function start(): Promise<void> {
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
 
-    const profiler = profileMode === '1' || profileMode === 'benchmark'
-      ? createProfilingView({ host, mode: profileMode, requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
+    const profiler = profileMode === '1' || benchmarkLike
+      ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark' | 'tilebench',
+        requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
+        tileBenchRun,
         getMeasurements: () => {
           const s = scene.getSnapshot();
+          const tiles = streaming.getSnapshot();
           return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio, qualityTier: s.qualityTier,
-            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds };
+            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds,
+            tileLoads: tileLoadCount,
+            residentTiles: tiles.resident };
         },
       }) : null;
     const smokeMode = query.get('smoke');
@@ -2307,7 +2323,7 @@ async function start(): Promise<void> {
       profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
     }
     const selectAmbient = createAmbientSelector(ambientSites);
-    if (profileMode !== 'benchmark' && !overview) {
+    if (!benchmarkLike && !overview) {
       audio = createAudioSession();
       audio.setMuted(audioSettings.muted);
       audio.setVolume(audioSettings.volume);
@@ -2322,7 +2338,7 @@ async function start(): Promise<void> {
     const quality = createQualityController(qualityMode);
     const qualityView = overview ? null : createQualityView(host, qualityMode, next => {
       if (qualityMode === next) return;
-      if (profileMode === 'benchmark') profiler?.cancelBenchmark('Graphics quality changed; reload for a fixed-quality benchmark.');
+      if (benchmarkLike) profiler?.cancelBenchmark('Graphics quality changed; reload for a fixed-quality benchmark.');
       qualityMode = next;
       applyQuality(quality.setMode(next));
     });
@@ -2413,7 +2429,7 @@ async function start(): Promise<void> {
       const boardingBoat = nearbyBoat();
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
         (workshopCar() || workshopOnFoot());
-      const roadNearby = canBoardOnFoot() && !overview && profileMode !== 'benchmark' && nearbyVehicle();
+      const roadNearby = canBoardOnFoot() && !overview && !benchmarkLike && nearbyVehicle();
       const orangeAction = canBoardOnFoot() ? orangeSpill?.action(pose.position) : undefined;
       const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
       const cast = playerFishing?.state();

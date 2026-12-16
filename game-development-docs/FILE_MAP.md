@@ -270,6 +270,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/scenery.ts | Batches streamed static scenery |
 | src/rendering/rain.ts | Renders bounded camera streaks |
 | src/rendering/rain-puddles.ts | Shades localized surface rainwater |
+| src/rendering/rain-reflections.ts | Composes optional puddle reflections |
+| tests/browser/rain-reflections.spec.mjs | Checks reflection backend gating |
 | tests/rain-puddles.test.mjs | Checks gutter shader inputs |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |

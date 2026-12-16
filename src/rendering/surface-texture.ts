@@ -4,7 +4,7 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, mix, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
@@ -88,7 +88,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 }
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
-  puddles?: ReturnType<typeof createRainPuddles>) {
+  puddles?: ReturnType<typeof createRainPuddles>, fastReflections = false) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -129,7 +129,10 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // rain darkening and fog treat it like the flat color it replaces.
   const ground = createGroundLayer(authoredIslands);
   const groundColor = ground.shade(color, kind, detail.r.sub(.5));
-  const outdoorColor = puddles ? puddles.shade(groundColor, kind) : groundColor;
+  const coverage = puddles?.coverage(kind);
+  const outdoorColor = puddles && coverage ? puddles.shade(groundColor, coverage) : groundColor;
+  if (fastReflections && puddles && coverage)
+    terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), puddles.reflectionMask(coverage)) });
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const gradedBase = grade ? outdoorColor.mul(grade) : outdoorColor;

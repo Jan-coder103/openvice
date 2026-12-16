@@ -33,9 +33,9 @@ export function createRainPuddles() {
   const gutterOffset = varying(attribute(GUTTER_ATTRIBUTE, 'float'));
   const hash = (p: Node<'vec2'>) => fract(dot(p, vec2(127.1, 311.7)).sin().mul(43758.5453));
   return {
-    shade(color: Node<'vec3'>, kind: Node<'float'>) {
+    coverage(kind: Node<'float'>) {
       return Fn(() => {
-        const result = color.toVar();
+        const result = vec3(0).toVar();
         const p = positionWorld.xz;
         const asphalt = kind.equal(FINISH.asphalt);
         const hard = asphalt.or(kind.equal(FINISH.concrete));
@@ -61,15 +61,22 @@ export function createRainPuddles() {
           const broken = p.x.mul(.49).add(gutterOffset.mul(.71)).sin().mul(.25).add(.75);
           const runoff = channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
           const local = smoothstep(radius.sub(6), radius, distance).oneMinus().mul(opacity);
-          const flow = p.x.mul(4.5).sub(time.mul(5)).sin().mul(.31).add(.69);
-          const sheen = runoff.mul(flow).mul(motion).mul(.055);
-          // Tint before the shared shadow and night grade; no reflection pass.
-          result.assign(color.mul(pool.mul(.70).add(runoff.mul(.52)).mul(local).oneMinus().max(.52))
-            .add(vec3(.095,.135,.153).mul(pool.mul(.51).add(runoff.mul(.24)).add(sheen)).mul(local)));
+          result.assign(vec3(pool, runoff, local));
         });
         return result;
       })();
     },
+    shade(color: Node<'vec3'>, coverage: Node<'vec3'>) {
+      const pool = coverage.x.mul(coverage.z), runoff = coverage.y.mul(coverage.z);
+      const flow = positionWorld.x.mul(4.5).sub(time.mul(5)).sin().mul(.31).add(.69);
+      const sheen = runoff.mul(flow).mul(motion).mul(.055);
+      return color.mul(pool.mul(.70).add(runoff.mul(.52)).oneMinus().max(.52))
+        .add(vec3(.095,.135,.153).mul(pool.mul(.51).add(runoff.mul(.24)).add(sheen)));
+    },
+    reflectionMask(coverage: Node<'vec3'>) {
+      return coverage.x.max(coverage.y.mul(.54)).mul(coverage.z);
+    },
+    visible: () => opacity.value > 0,
     update(water: SurfaceWaterSample, position: { x: number; z: number }, seconds: number,
       tier: QualityTier, reducedMotion: boolean): void {
       opacity.value = water.opacity;

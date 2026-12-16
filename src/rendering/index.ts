@@ -44,6 +44,7 @@ import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
 import { createWaterLayer } from './water.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
+import type { RainReflections } from './rain-reflections.ts';
 import { COAST_ATTRIBUTE, islandCoastVertices } from './island-coasts.ts';
 import type { GroundLayer } from './ground.ts';
 import { createSunShadow } from './shadows.ts';
@@ -158,6 +159,7 @@ export interface MainSceneSnapshot {
   readonly triangles: number;
   readonly drawCalls: number;
   readonly rainStreaks: number;
+  readonly rainReflections?: 'active' | 'idle' | 'fallback';
   readonly rainPuddles?: ReturnType<ReturnType<typeof createRainPuddles>['snapshot']>;
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
@@ -269,6 +271,7 @@ export async function createMainScene(
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
     readonly authoredCoasts?: boolean;
+    readonly fastRainReflections?: boolean;
     readonly originalStaticBatches?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
@@ -345,8 +348,10 @@ export async function createMainScene(
     nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
+  let rainReflections: RainReflections | undefined;
+  const reflectionInputs = options.fastRainReflections === true && !options.forceWebGL;
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles() : undefined;
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, reflectionInputs);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -392,9 +397,12 @@ export async function createMainScene(
     if (bake) geometry.setAttribute(SUN_ATTRIBUTE, new BufferAttribute(bake.facing, 1));
     if (cycle) {
       const { facing, water } = terrainFacing(data.positions);
-      geometry.setAttribute(FACE_ATTRIBUTE, new BufferAttribute(facing, 3));
+      const normals = new BufferAttribute(facing, 3);
+      geometry.setAttribute(FACE_ATTRIBUTE, normals);
+      if (reflectionInputs) geometry.setAttribute('normal', normals);
       geometry.setAttribute(WATER_ATTRIBUTE, new BufferAttribute(water, 1));
     }
+    if (!cycle && reflectionInputs) geometry.computeVertexNormals();
     if (finishes && data.finish?.some(id => id !== 0)) {
       geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(data.finish, 1));
       if (puddles) geometry.setAttribute(GUTTER_ATTRIBUTE, new BufferAttribute(gutterVertices(data.positions), 1));
@@ -676,6 +684,7 @@ export async function createMainScene(
     hiddenSkylineUpper.clear();
     translucentCanopy.dispose();
     rain?.dispose();
+    rainReflections?.dispose();
     atmosphere?.dispose();
     nightLights?.dispose();
     scene.clear();
@@ -711,6 +720,11 @@ export async function createMainScene(
     const backend = renderer.backend instanceof WebGPUBackend ? 'webgpu'
       : renderer.backend instanceof WebGLBackend ? 'webgl2' : undefined;
     if (!backend) throw new Error('Unexpected main scene backend.');
+    if (backend === 'webgpu' && options.fastRainReflections && puddles) {
+      const { createRainReflections } = await import('./rain-reflections.ts');
+      rainReflections = createRainReflections(renderer, scene, camera);
+    }
+    const reflectionsActive = () => rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
       ? createWebGlTiming((renderer.backend as unknown as { getContext(): WebGL2RenderingContext }).getContext()) : undefined;
@@ -818,7 +832,12 @@ export async function createMainScene(
       if (water && sample) water.update(sample, gait.seconds, qualityTier, precipitation,
         reducedMotion?.matches ?? false);
       const view = overviewMesh ? overviewCamera : camera;
-      if (trace) {
+      if (reflectionsActive()) {
+        const submissionStart = trace ? performance.now() : undefined;
+        rainReflections!.render();
+        // Existing GPU spans time the direct renderer, not this multi-pass path.
+        if (submissionStart !== undefined) trace?.cpu('render-submission', submissionStart);
+      } else if (trace) {
         const submissionStart = performance.now();
         measureRender(renderer, scene, trace, backend === 'webgl2', () => {
           const sink = trace.gpuSink();
@@ -839,7 +858,7 @@ export async function createMainScene(
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
-      gpuTimingAvailable: gpuTiming.available,
+      gpuTimingAvailable: gpuTiming.available && !rainReflections,
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,
@@ -1180,6 +1199,7 @@ export async function createMainScene(
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
+        ...(options.fastRainReflections ? { rainReflections: disposed || !rainReflections ? 'fallback' : reflectionsActive() ? 'active' : 'idle' } : {}),
         ...(puddles && !disposed ? { rainPuddles: puddles.snapshot() } : {}),
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
         ...(water ? { water: water.snapshot() } : {}),

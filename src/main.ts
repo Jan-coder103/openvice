@@ -566,6 +566,7 @@ async function start(): Promise<void> {
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
+      fastRainReflections: weatherEnabled && qualityMode === 'high' && query.get('reflections') === 'fast',
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',

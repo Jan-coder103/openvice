@@ -36,19 +36,27 @@ class Context {
   async suspend() { this.suspended = true; }
   async close() { this.closed = true; for (const n of this.nodes) if (n.stopped) n.onended?.(); }
 }
+// Read the shipped samples before exercising the asynchronous engine lifecycle.
+const samples = new Map(await Promise.all(ENGINE_SAMPLE_PATHS.map(async path => {
+  const bytes = await readFile(new URL(`../public${path}`, import.meta.url));
+  return [path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)];
+})));
+
 const settle = () => new Promise(resolve => setImmediate(resolve));
 function fixture(t, fetcher) {
   const context = new Context();
   const requested = [];
   t.mock.method(globalThis, 'fetch', fetcher ?? (async url => {
     requested.push(url);
-    const bytes = await readFile(new URL(`../public${url}`, import.meta.url));
-    return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    const bytes = samples.get(url);
+    assert.ok(bytes, `unexpected sample request: ${url}`);
+    return { ok: true, arrayBuffer: async () => bytes.slice(0) };
   }));
   const session = createAudioSession({ createEngineContext: () => context, createVoice: () => { throw Error('unused'); } });
   t.after(() => session.dispose());
   const ready = async () => {
-    for (let i = 0; i < 100 && !session.snapshot().engineVoices; i++) await settle();
+    // The fixture only uses promises on this path; flush them without polling disk I/O.
+    await settle();
     assert.equal(session.snapshot().engineError, null);
     assert.equal(session.snapshot().engineVoices, 1);
   };

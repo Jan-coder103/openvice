@@ -1,4 +1,4 @@
-import { ISLAND_TILE_SIZE, isVegetationFootprintClear, sampleIsland, sampleLocalRoads, surfaceAt } from './island.ts';
+import { ISLAND_PLACEMENT_GRID_SIZE, isVegetationFootprintClear, sampleIsland, sampleLocalRoads, surfaceAt } from './island.ts';
 import { createSceneryPlan } from './scenery.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import type { Bounds } from './island.ts';
@@ -47,7 +47,7 @@ function rectangle(x: number, z: number, yaw: number, width: number, length: num
   }));
 }
 function singleOwner(b: Bounds): boolean {
-  const size = ISLAND_TILE_SIZE;
+  const size = ISLAND_PLACEMENT_GRID_SIZE;
   const x = Math.floor(b.min.x / size), z = Math.floor(b.min.z / size);
   return b.max.x <= (x + 1) * size - .12 && b.max.z <= (z + 1) * size - .12
     && b.min.x >= x * size + .12 && b.min.z >= z * size + .12;

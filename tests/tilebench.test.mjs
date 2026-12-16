@@ -8,7 +8,7 @@ import {
 import { createFrameProfiler } from '../src/profiling/index.ts';
 import { createPropSites, wantsProp } from '../src/world/props.ts';
 import { createStreetLightSites } from '../src/world/street-lights.ts';
-import { ISLAND_SPAWN } from '../src/world/island.ts';
+import { ISLAND_PLACEMENT_GRID_SIZE, ISLAND_SPAWN, ISLAND_TILE_SIZE } from '../src/world/island.ts';
 import { createLaneGraph } from '../src/traffic/lanes.ts';
 import { createTrafficCandidates, TRAFFIC_CAP } from '../src/traffic/traffic.ts';
 import { getResidentPaths, sampleResident, RESIDENT_CAP, RESIDENT_RADIUS } from '../src/pedestrians/index.ts';
@@ -74,8 +74,16 @@ test('every run budget covers the protected relevance footprint on the route', (
     let maxProtected = 0;
     let maxWanted = 0;
     let maxRetained = 0;
-    for (let step = 0; step <= TILE_BENCH_ROUTE_STEPS; step += 5) {
-      const player = { x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z };
+    // Route positions plus dense ordinary-play spots (downtown civic
+    // square, harbor, east rural road) so the adopted 40 m default budget
+    // is checked where traffic, residents and props pile up, not only on
+    // the sprint route.
+    const positions = [];
+    for (let step = 0; step <= TILE_BENCH_ROUTE_STEPS; step += 5)
+      positions.push({ x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z });
+    positions.push({ x: 1184, z: -145 }, { x: 1184, z: -88 },
+      { x: 313.5, z: -220 }, { x: 686, z: -197 }, { x: 260, z: 40 });
+    for (const player of positions) {
       // Phone-landscape ground footprint of the walking camera.
       const view = { min: { x: player.x - 35.6, z: player.z - 25.1 },
         max: { x: player.x + 35.6, z: player.z + 8.8 } };
@@ -125,6 +133,14 @@ test('every run budget covers the protected relevance footprint on the route', (
     assert.ok(maxRetained <= tileBudgetForSize(size),
       `${size} m retained ${maxRetained} exceeds budget ${tileBudgetForSize(size)}`);
   }
+});
+
+test('ordinary play defaults to 40 m streaming tiles on the 20 m placement grid', () => {
+  // D-137: adopted after owner measurements; placement grids stay authored.
+  assert.equal(ISLAND_TILE_SIZE, 40);
+  assert.equal(ISLAND_PLACEMENT_GRID_SIZE, 20);
+  assert.equal(tileBudgetForSize(ISLAND_TILE_SIZE), 16);
+  assert.equal(tileWorkForSize(ISLAND_TILE_SIZE), 1);
 });
 
 test('tilebench route is a deterministic 10 s sprint', () => {

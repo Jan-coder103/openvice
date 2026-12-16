@@ -5,7 +5,7 @@ import { createGarage } from '../src/gameplay/workshop.ts';
 import { createWallet } from '../src/gameplay/wallet.ts';
 import { decodeProgress } from '../src/gameplay/local-save.ts';
 import { DEALERSHIP, DEALER_BOXES, DEALER_DISPLAYS, DEALER_WALKWAY } from '../src/world/dealership.ts';
-import { isVegetationFootprintClear, ISLAND_TILE_SIZE, surfaceAt } from '../src/world/island.ts';
+import { isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE, surfaceAt } from '../src/world/island.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 import { createSceneryPlan } from '../src/world/scenery.ts';
 import { overlapsRetail, ROADSIDE_FIXTURES, CAFE_PATIO } from '../src/world/retail-fixtures.ts';
@@ -60,7 +60,7 @@ test('the expanded, multi-tile dealership leaves the street, gate and glazed ent
   const lot = DEALERSHIP.bounds;
   assert.equal(isVegetationFootprintClear(lot),true);
   for (const axis of ['x','z'])
-    assert.notEqual(Math.floor(lot.min[axis]/ISLAND_TILE_SIZE),Math.floor(lot.max[axis]/ISLAND_TILE_SIZE));
+    assert.notEqual(Math.floor(lot.min[axis]/ISLAND_PLACEMENT_GRID_SIZE),Math.floor(lot.max[axis]/ISLAND_PLACEMENT_GRID_SIZE));
   for (const x of [DEALER_WALKWAY.min.x,DEALER_WALKWAY.max.x]) {
     assert.equal(surfaceAt({x,z:DEALER_WALKWAY.min.z}),'concrete');
     for (let z=DEALER_WALKWAY.min.z; z<DEALER_WALKWAY.max.z; z+=.2)

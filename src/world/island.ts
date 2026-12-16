@@ -19,7 +19,17 @@ import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
 /** Authored OpenVice geography, not a tracing of the reference map. */
 export type Point = { readonly x: number; readonly z: number };
 export type Bounds = { readonly min: Point; readonly max: Point };
-export const ISLAND_TILE_SIZE = 20;
+/**
+ * Streaming tile edge for ordinary play (F097/D-137): 40 m, adopted after
+ * owner measurements showed it phone-neutral and cheaper on a weak laptop.
+ */
+export const ISLAND_TILE_SIZE = 40;
+/**
+ * Fixed authored placement raster (D-130): parking single-owner checks,
+ * scenery static batching, traffic lane cells and the island feature scan
+ * keep the 20 m grid so placement does not move with the streaming size.
+ */
+export const ISLAND_PLACEMENT_GRID_SIZE = 20;
 export const ISLAND_SPAWN = { x: -4, y: 0.92, z: 5 } as const;
 export const ISLAND_BOUNDS = EAST_WORLD_EXTENT;
 export const BRIDGES = [
@@ -812,7 +822,7 @@ const media = surfaces.map((s, order) => ({
 // More curve segments need not increase the scan cost for an unrelated tile.
 type IslandFeature = typeof media[number];
 const featureBands = new Map<number, IslandFeature[]>();
-const bandAt = (x: number) => Math.floor(x / ISLAND_TILE_SIZE);
+const bandAt = (x: number) => Math.floor(x / ISLAND_PLACEMENT_GRID_SIZE);
 for (const feature of media) {
   for (let band = bandAt(feature.range.min.x); band <= bandAt(feature.range.max.x); band++) {
     const list = featureBands.get(band);

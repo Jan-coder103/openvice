@@ -4,7 +4,7 @@ import { createRetailClock, sampleRetail, createRetailCast } from '../src/gamepl
 import { MARKET_RETAIL, CAFE_RETAIL, STAND_RETAIL, TRUCK_RETAIL } from '../src/gameplay/island-retail.ts';
 import { getIslandInterior } from '../src/world/island-interiors.ts';
 import { ROADSIDE_FIXTURES } from '../src/world/retail-fixtures.ts';
-import { ISLAND_TILE_SIZE, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
+import { ISLAND_PLACEMENT_GRID_SIZE, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
 
 function verifyRoute(site, room) {
   for (const route of site.routes) for (const leg of route) {
@@ -86,7 +86,7 @@ test('both roadside vendors serve outdoors with a clear walk and off-lane tile o
       assert.equal(isInsideBuildingSolid({ x, z }, .3), false);
     }
     for (const axis of ['x', 'z'])
-      assert.equal(Math.floor(min[axis] / ISLAND_TILE_SIZE), Math.floor(max[axis] / ISLAND_TILE_SIZE));
+      assert.equal(Math.floor(min[axis] / ISLAND_PLACEMENT_GRID_SIZE), Math.floor(max[axis] / ISLAND_PLACEMENT_GRID_SIZE));
     const solids = fixture.boxes.filter(box => box.solid).concat(fixture.collision ?? []);
     const clear = p => solids.every(box => Math.abs(p.x - box.position.x) >= box.halfExtents.x + .21
       || Math.abs(p.z - box.position.z) >= box.halfExtents.z + .21);

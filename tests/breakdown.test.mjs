@@ -7,7 +7,7 @@ import { createSceneryPlan } from '../src/world/scenery.ts';
 import { createVegetationPlanner } from '../src/world/vegetation.ts';
 import { intersectsHelipad } from '../src/world/helipad.ts';
 import { intersectsRunway } from '../src/world/runway.ts';
-import { ISLAND_TILE_SIZE, isVegetationFootprintClear, sampleIsland } from '../src/world/island.ts';
+import { ISLAND_PLACEMENT_GRID_SIZE, isVegetationFootprintClear, sampleIsland } from '../src/world/island.ts';
 import { ROADSIDE_FIXTURES, overlapsRetail } from '../src/world/retail-fixtures.ts';
 
 const site = BREAKDOWN_INSPECTION_SITE;
@@ -33,7 +33,7 @@ test('authored breakdowns fit one tile off the boulevard and clear static props'
   const scenery = createSceneryPlan(seed);
   for (const { id, position: { x, z }, bounds, driver } of BREAKDOWN_SITES) {
     for (const axis of ['x', 'z'])
-      assert.equal(Math.floor(bounds.min[axis] / ISLAND_TILE_SIZE), Math.floor(bounds.max[axis] / ISLAND_TILE_SIZE), id);
+      assert.equal(Math.floor(bounds.min[axis] / ISLAND_PLACEMENT_GRID_SIZE), Math.floor(bounds.max[axis] / ISLAND_PLACEMENT_GRID_SIZE), id);
     assert.ok(Math.abs(sampleIsland(x).spine - z) >= 15, id);
     assert.ok(isVegetationFootprintClear(bounds) && !intersectsHelipad(bounds) && !intersectsRunway(bounds, 2), id);
     assert.ok(driver.x > bounds.min.x && driver.x < bounds.max.x && driver.z > bounds.min.z && driver.z < bounds.max.z);

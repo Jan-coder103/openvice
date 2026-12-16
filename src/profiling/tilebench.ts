@@ -14,7 +14,8 @@ export const TILE_BENCH_RUNS = TILE_BENCH_SIZES.length;
 export const TILE_BENCH_ROUTE_STEPS = 600;
 /** Longer than the benchmark warm-up so traffic and residents populate. */
 export const TILE_BENCH_WARMUP_MS = 5000;
-/** Resident-tile budget of ordinary play at the default 20 m edge. */
+/** Reference budget at the 20 m baseline edge; ordinary play now defaults
+ * to 40 m (D-137), which scales to a budget of 16 through this formula. */
 export const TILE_BENCH_BASE_BUDGET = 64;
 export const TILE_BENCH_BASE_SIZE = 20;
 

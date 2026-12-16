@@ -149,7 +149,7 @@ async function start(): Promise<void> {
   let ready = false;
   let transition = 0;
   // F097: tilebench streams the same island with 20/40/60/20/10/80 m edges;
-  // ordinary play keeps the authored 20 m default.
+  // ordinary play uses the adopted 40 m default (D-137).
   const tileBench = query.get('profile') === 'tilebench';
   const tileBenchRun = tileBench ? parseTileBenchRun(query.get('tileRun')) : 0;
   const tileSize = tileBench ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;
@@ -943,7 +943,8 @@ async function start(): Promise<void> {
     }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
     // F097: budget and load batching scale with tile area so each run may
-    // keep and build roughly the same world area; ordinary play is 64/4/4.
+    // keep and build roughly the same world area; ordinary play at the
+    // 40 m default is budget 16, one load per update.
     const tileBudget = tileBudgetForSize(tileSize);
     let tileLoadCount = 0;
     const streaming = createTileStreamer(world, { maxResident: tileBudget,

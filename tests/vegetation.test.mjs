@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 import { createAssetRegistry } from '../src/assets/index.ts';
-import { DISTRICT_BUILDINGS, DOCK, ISLAND_BOUNDS, ISLAND_TILE_SIZE, isVegetationFootprintClear, sampleIsland } from '../src/world/island.ts';
+import { DISTRICT_BUILDINGS, DOCK, ISLAND_BOUNDS, ISLAND_PLACEMENT_GRID_SIZE, isVegetationFootprintClear, sampleIsland } from '../src/world/island.ts';
 import { createVegetationPlanner, getPlantTrunks, VEGETATION_MODELS } from '../src/world/vegetation.ts';
 
 const manifest = JSON.parse(readFileSync(new URL('../public/models/manifest.json', import.meta.url)));
@@ -14,7 +14,7 @@ const sort = entries => [...entries].sort((a, b) => a.id.localeCompare(b.id));
 test('vegetation is fixed-seed, half-open tile owned, and reproducible out of order', () => {
   const plan = createVegetationPlanner(seed);
   const expected = sort(plan(ISLAND_BOUNDS));
-  const size = ISLAND_TILE_SIZE;
+  const size = ISLAND_PLACEMENT_GRID_SIZE;
   const tiles = [];
   for (let x = Math.floor(ISLAND_BOUNDS.min.x / size); x < Math.ceil(ISLAND_BOUNDS.max.x / size); x++) {
     for (let z = Math.floor(ISLAND_BOUNDS.min.z / size); z < Math.ceil(ISLAND_BOUNDS.max.z / size); z++) {

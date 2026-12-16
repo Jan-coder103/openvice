@@ -2,6 +2,7 @@ import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanter
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
 import { emitSkyline, insideSkylineSolid, SKYLINE } from './skyline.ts';
+import { PUBLIC_PARKING, emitPublicParking } from './public-parking.ts';
 import { CIVIC, emitCivic, insideCivicSolid } from './civic-square.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
@@ -723,6 +724,8 @@ surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
 for (const surface of CIVIC.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 transverseWalks.push(...CIVIC.walks.map(walk => [...walk]));
+for(const polygon of [PUBLIC_PARKING.approach,PUBLIC_PARKING.courtyard])
+  surfaces.push({polygon,shade:'approach',y:.034});
 
 for (const shop of DOWNTOWN_SHOPS)
   surfaces.push({ polygon:shop.approach,shade:'approach',y:.043 });
@@ -1017,6 +1020,14 @@ emitDowntownShops((a,b,c,hex,finish)=>{
   const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
   downtownShopDetails.push({verts:[a,b,c],color,range,...(finish===undefined?{}:{finish})});
 });
+const parkingDeckDetails: BuildingTriangle[] = [];
+const parkingDeckCollision: (readonly Vertex[])[] = [];
+function parkingFace(upper:boolean) {
+  return (a:Vertex,b:Vertex,c:Vertex,hex:string,finish?:number) => parkingDeckDetails.push({
+    verts:[a,b,c],color:linearColor(hex), ...(finish===undefined?{}:{finish}),
+    ...(upper?{slot:'skyline-upper:public-parking'}:{})});
+}
+emitPublicParking(parkingFace(false),(a,b,c)=>parkingDeckCollision.push([a,b,c]),parkingFace(true));
 const promenadeDetails: BuildingTriangle[] = [];
 const promenadeColors = new Map<string, number[]>();
 PROMENADE.emitDetails((a,b,c,hex)=>{
@@ -1257,6 +1268,17 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         appendSolid(shop.footprint,shop.height);
         for(const at of shop.planters) appendSolid(shopPlanterFootprint(at),.63);
       }
+  }
+  if (intersects(bounds,PUBLIC_PARKING.bounds)) {
+    appendDetails(parkingDeckDetails,true);
+    if(physics) for(const face of parkingDeckCollision) {
+      const poly=clipTriangle(face,bounds);
+      for(let i=2;i<poly.length;i++) {
+        const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
+        if(!visibleTriangle(a,b,c))continue;
+        indices.push(...[a,b,c].map(([x,y,z])=>vertex(p(x,z),y)));
+      }
+    }
   }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);

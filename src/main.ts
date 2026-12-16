@@ -5,6 +5,7 @@ import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
 import { LIGHTHOUSE } from './world/lighthouse.ts';
 import { DOWNTOWN, downtownPreview, downtownPreviewCar } from './world/downtown.ts';
 import { SKYLINE } from './world/skyline.ts';
+import { PUBLIC_PARKING, parkingDriveSupport, parkingUpperSupport } from './world/public-parking.ts';
 import { CIVIC } from './world/civic-square.ts';
 import { PRISON } from './world/prison.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
@@ -176,6 +177,9 @@ async function start(): Promise<void> {
     || inspectionStart === 'skyline-approach' || inspectionStart === 'skyline-rear';
   const skylineOverview = inspectionStart === 'skyline' && query.get('overview') === '1';
   const prisonOverview = inspectionStart === 'prison' && query.get('overview') === '1';
+  const parkingInspection = inspectionStart === 'parking-deck' || inspectionStart === 'parking-walk' || inspectionStart === 'parking-drive';
+  const parkingOverview = inspectionStart === 'parking-deck' && query.get('overview') === '1';
+  const parkingDriveInspection = inspectionStart === 'parking-drive';
   const civicInspection = inspectionStart === 'civic-square' || inspectionStart === 'pocket-park';
   const civicOverview = inspectionStart === 'civic-square' && query.get('overview') === '1';
   const includeScenery = query.get('overview') !== '1'
@@ -253,6 +257,10 @@ async function start(): Promise<void> {
       : inspectionStart==='skyline-street'?SKYLINE.preview.street
       : inspectionStart==='skyline-approach'?SKYLINE.preview.arrival:SKYLINE.preview.frontage;
     playerSpawn={...spot,y:ISLAND_SPAWN.y};
+  } else if (parkingInspection) {
+    const spot=parkingDriveInspection ? {x:PUBLIC_PARKING.car.x-2,z:PUBLIC_PARKING.car.z}
+      : inspectionStart==='parking-walk' ? PUBLIC_PARKING.walk : {x:PUBLIC_PARKING.bounds.min.x+9,z:PUBLIC_PARKING.n-6};
+    playerSpawn={...spot,y:ISLAND_SPAWN.y};
   } else if (civicInspection) {
     playerSpawn = { ...(inspectionStart === 'pocket-park' ? CIVIC.preview.park : CIVIC.preview.square), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -315,13 +323,13 @@ async function start(): Promise<void> {
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
-  const overviewBounds = skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = prisonOverview || downtownOverview || skylineOverview || civicOverview ? {
+  const overviewMeshBounds = prisonOverview || downtownOverview || skylineOverview || civicOverview || parkingOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview ? 'overview-detail' : 'overview') : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview ? 'overview-detail' : 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -382,6 +390,7 @@ async function start(): Promise<void> {
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
     { ...LIGHTHOUSE.center, label: 'L' as const },
     { ...PRISON.center, label: 'P' as const },
+    { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
@@ -562,7 +571,7 @@ async function start(): Promise<void> {
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -1272,6 +1281,7 @@ async function start(): Promise<void> {
     const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
       ISLAND_BOUNDS, getIslandMapLayers(), [
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
+        PUBLIC_PARKING.deck,
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
         ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
       ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen());
@@ -1597,8 +1607,15 @@ async function start(): Promise<void> {
           if (!streaming.isReady(tilesIn(around(spot, radius + .15)))) continue;
           if ([[0,0], [radius,0], [-radius,0], [0,radius], [0,-radius]].some(([x,z]) =>
             surfaceAt({ x: spot.x + x!, z: spot.z + z! }) === 'water')) continue;
-          const position = physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS);
-          if (!position) continue;
+          const floor=pose.position.y-PLAYER_HALF_EXTENTS.y;
+          const bounds=PUBLIC_PARKING.bounds;
+          const elevated=floor>.50 && pose.position.x>=bounds.min.x && pose.position.x<=bounds.max.x &&
+            pose.position.z>=bounds.min.z-1.6 && pose.position.z<=bounds.max.z;
+          const upper=elevated?parkingUpperSupport(spot,floor):null;
+          if(elevated && upper===null) continue;
+          const position=upper===null ? physics.findCharacterStand(spot,PLAYER_HALF_EXTENTS)
+            : physics.findCharacterStand(spot,PLAYER_HALF_EXTENTS,undefined,false,upper);
+          if(!position) continue;
           const walker = makePlayer(position);
           if (!vehicle.vacate('driver', VEHICLE_DRIVER)) { walker.dispose(); continue; }
           physics.setDrivingActive(car.body, false);
@@ -1817,15 +1834,16 @@ async function start(): Promise<void> {
         filled === null ? 'Quote changed. Review the current offer.'
           : quote.kind === 'emergency' ? 'Emergency fuel added.' : 'Fuel added · $' + quote.price);
     }
-    if (fuelInspection || eastDriveInspection || downtownDriveInspection) {
+    if (fuelInspection || eastDriveInspection || downtownDriveInspection || parkingDriveInspection) {
       // Inspection-only supported cars use the normal boarding and driving path.
       const definition = previewFuelVan ? LAND_CARS[2]! : LAND_CARS[0]!;
       const scale = previewFuelVan ? 1 : .84;
-      const position = eastDriveInspection ? [407,.027,-139.7] as const
+      const position = parkingDriveInspection ? [PUBLIC_PARKING.car.x,.027,PUBLIC_PARKING.car.z] as const
+        : eastDriveInspection ? [407,.027,-139.7] as const
         : downtownDriveInspection ? [downtownPreviewCar.x,.027,downtownPreviewCar.z] as const
         : [fuelPreviewX,.027,fuelPreviewZ] as const;
-      const id = eastDriveInspection ? 'east:preview' : downtownDriveInspection ? 'downtown:preview' : 'fuel:preview';
-      const pose = { position, yaw: eastDriveInspection ? Math.PI/2 : downtownDriveInspection ? downtownPreviewCar.yaw : previewFuelApproach ? 0 : Math.PI };
+      const id = parkingDriveInspection ? 'parking:preview' : eastDriveInspection ? 'east:preview' : downtownDriveInspection ? 'downtown:preview' : 'fuel:preview';
+      const pose = { position, yaw: parkingDriveInspection ? PUBLIC_PARKING.car.yaw : eastDriveInspection ? Math.PI/2 : downtownDriveInspection ? downtownPreviewCar.yaw : previewFuelApproach ? 0 : Math.PI };
       const site = { id, definition, pose, scale };
       const size = definition.size.map(d=>d*scale) as [number,number,number];
       const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
@@ -1834,7 +1852,7 @@ async function start(): Promise<void> {
         const owner = createVehicleInstance(id,definition,pose);
         const car = startDriving(site);
         const preview = query.get('fuel-start');
-        car.fuel = eastDriveInspection || downtownDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
+        car.fuel = eastDriveInspection || downtownDriveInspection || parkingDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
         physics.setDrivingActive(car.body,false);
         parked.set(id,owner);
         residentParking.set(id,site);
@@ -1967,6 +1985,20 @@ async function start(): Promise<void> {
         const pose = drivenPose(car);
         if (fuelEnabled && car.fuel > 0) fuelOrigin = pose.position;
         const actual = physics.getDrivingVelocity(car.body);
+        // The chassis remains an upright planar arcade body. Use the
+        // highest supported end of its footprint on the incline, so the
+        // bumper does not meet the ramp as a wall. Stay on the floor used
+        // to enter the structure (the lower court is a separate storey).
+        const p=pose.position;
+        const b=PUBLIC_PARKING.bounds;
+        if(p.x>=b.min.x-3&&p.x<=b.max.x+3&&p.z>=b.min.z-4&&p.z<=b.max.z+3){
+          const yaw=yawOf(pose), span=car.halfExtents.z+.15;
+          const supports=[p, {x:p.x+span*Math.sin(yaw),z:p.z+span*Math.cos(yaw)},
+            {x:p.x-span*Math.sin(yaw),z:p.z-span*Math.cos(yaw)}]
+            .map(point=>parkingDriveSupport(point,p.y)).filter((y):y is number=>y!==null);
+          const base=supports.length ? Math.max(...supports) : 0;
+          if (supports.length || p.y>.035) physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
+        }
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const throttle = locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
         const brake = locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);

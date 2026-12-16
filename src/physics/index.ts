@@ -42,7 +42,7 @@ export interface PhysicsSimulation {
   removeBody(body: PhysicsBody): void;
   canReachBody(from: PhysicsPose['position'], to: PhysicsPose['position'], target: PhysicsBody): boolean;
   groundHeightAt(position: { readonly x: number; readonly z: number }): number | null;
-  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean): PhysicsPose['position'] | null;
+  findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean, elevatedSupport?: number): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
@@ -305,11 +305,17 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
           ![...entries.values()].some(entry => entry.character && entry.body.handle === collider.parent()?.handle));
       return hit?.collider.parent()?.handle === expected.handle;
     },
-    findCharacterStand(position, half, exclude, sweep = true) {
+    findCharacterStand(position, half, exclude, sweep = true, elevatedSupport) {
       assertActive();
       // The playable island's walkable collision datum is y=0. Do not
       // choose an elevated obstacle, a gap in support, or water instead.
-      const support = groundHeightAt(position);
+      let support = groundHeightAt(position);
+      if (elevatedSupport !== undefined) {
+        const ray = new RAPIER.Ray({...position,y:elevatedSupport+.25},{x:0,y:-1,z:0});
+        const hit = world.castRay(ray,.43,true,RAPIER.QueryFilterFlags.ONLY_FIXED,0x0002ffff,
+          undefined,exclude ? entryFor(exclude).body : undefined);
+        support = hit ? elevatedSupport+.25-hit.timeOfImpact : null;
+      }
       if (support === null) return null;
       const center = { ...position, y: support + half.y + .035 };
       const capsule = new RAPIER.Capsule(half.y - half.x, half.x);

@@ -1,3 +1,4 @@
+import { PUBLIC_PARKING } from '../world/public-parking.ts';
 import { skylineUpperOccludes } from '../world/skyline.ts';
 import type { Bounds } from '../world/island.ts';
 import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
@@ -780,7 +781,12 @@ export async function createMainScene(
         const target={x,y:y+.35,z};
         let changed=false;
         for(const [id,group] of skylineUpperMeshes){
-          const hidden=skylineUpperOccludes(id,cameraPlacement.position,target);
+          const deck=PUBLIC_PARKING.deck;
+          const hidden=id==='public-parking'
+            ? playerPose.position.y < PUBLIC_PARKING.height-.45
+              && target.x>=deck.min.x-.7 && target.x<=deck.max.x+.7
+              && target.z>=deck.min.z-.8 && target.z<=deck.max.z+.7
+            : skylineUpperOccludes(id,cameraPlacement.position,target);
           if(hidden===hiddenSkylineUpper.has(id))continue;
           if(hidden) hiddenSkylineUpper.add(id); else hiddenSkylineUpper.delete(id);
           for(const mesh of group)mesh.visible=!hidden;

@@ -1,6 +1,6 @@
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
-import { DISTRICT_BUILDINGS, DOCK, PROMENADE, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
+import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import { CIVIC } from './civic-square.ts';
 import type { Bounds } from './island.ts';
@@ -13,7 +13,9 @@ const models = {
   chair: 'striped-deck-chair-70b506', tide: 'tide-post-11a866',
   crate: 'fish-crate-3c3f7b', bench: 'wooden-bench-661da4', sign: 'street-sign-post-c621b4',
 } as const;
-export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e';
+export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e' | 'garbage-truck-a7ffbf' | 'city-bus-49fd97'
+  | 'ambulance-van-29919a' | 'city-bicycle-5b67d1' | 'park-bench-dc8b62' | 'fire-hydrant-b68b17'
+  | 'bus-shelter-f786b4';
 type Trim = 'deck';
 export interface SceneryPlacement {
   readonly id: string;
@@ -150,7 +152,43 @@ export function createSceneryPlan(seed: string) {
       [item.position.x, .012, item.position.z], benchItem ? 1.03 : .49, item.yaw);
     props.push(benchItem ? { ...placement, optional: true } : placement);
   }
-  const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props]);
+  // D-138 street furniture: park benches, hydrants and bus shelters on
+  // concrete sidewalk spots beside the lanes, spaced so tiles stay light.
+  const furniture: SceneryPlacement[] = [];
+  const kinds = [
+    { id: 'street:shelter', model: 'bus-shelter-f786b4', spacing: 420, radius: 1.2 },
+    { id: 'street:bench', model: 'park-bench-dc8b62', spacing: 260, radius: 1 },
+    { id: 'street:hydrant', model: 'fire-hydrant-b68b17', spacing: 320, radius: .45 },
+  ] as const;
+  for (const kind of kinds) {
+    let placed = 0;
+    for (const path of getTrafficLanePaths()) {
+      if (path.kind === 'connector') continue;
+      if (kind.id === 'street:shelter' && path.kind !== 'boulevard' && !path.id.startsWith('downtown')) continue;
+      let travelled = 0, next = kind.spacing * .37;
+      for (let i = 1; i < path.points.length; i++) {
+        const a = path.points[i-1]!, b = path.points[i]!;
+        const length = Math.hypot(b.x-a.x, b.z-a.z);
+        while (next <= travelled + length) {
+          const t = length === 0 ? 0 : (next-travelled)/length;
+          const dx = (b.x-a.x)/(length||1), dz = (b.z-a.z)/(length||1);
+          const cx = a.x+(b.x-a.x)*t, cz = a.z+(b.z-a.z)*t;
+          for (const side of [1,-1]) {
+            const spot = [3.2,4.2,5.2,6.2,7.2,8.2].map(off => ({ x: cx-dz*off*side, z: cz+dx*off*side }))
+              .find(p => surfaceAt(p) === 'concrete' && !isInsideBuildingSolid(p, kind.radius)
+                && furniture.every(f => Math.hypot(f.position[0]-p.x, f.position[2]-p.z) >= 34));
+            if (!spot) continue;
+            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [spot.x,.07,spot.z],
+              kind.radius, Math.atan2(dx,dz) + (side > 0 ? 0 : Math.PI)), optional: true });
+            break;
+          }
+          next += kind.spacing;
+        }
+        travelled += length;
+      }
+    }
+  }
+  const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props, ...furniture]);
   // Every overlapped cell references the same placement. It survives a seam
   // as long as any one of those cells is still resident.
   const changes = new Set(placements.filter(p => p.replaces).map(p => p.id));

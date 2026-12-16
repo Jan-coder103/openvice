@@ -8,7 +8,7 @@ import { createJunctionControl, createJunctionInspection, createJunctionPlans, j
 import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
 import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
-import { LAND_CARS } from '../world/parking.ts';
+import { LAND_CARS, TRAFFIC_VEHICLES } from '../world/parking.ts';
 import { surfaceAt, sampleIsland } from '../world/island.ts';
 import { blockedByPlayerObstacle } from '../audio/honk.ts';
 import type { Bounds, Point } from '../world/island.ts';
@@ -73,7 +73,7 @@ export function getTakeoverInspection() {
 /** Session-owned traffic bodies and art; immutable lanes are reused across restarts. */
 export function createLocalTraffic(
   physics: Pick<PhysicsSimulation, 'createDrivingBody' | 'removeBody' | 'getPose' | 'getDrivingVelocity' | 'setDrivingVelocity' | 'canReachBody' | 'getDrivingImpact'>,
-  scene: Pick<MainScene, 'addVehicle' | 'moveVehicle' | 'setVehicleNightState'>,
+  scene: Pick<MainScene, 'addVehicle' | 'moveVehicle' | 'setVehicleNightState' | 'addResident'>,
   inspection = false,
   taxiMode: 'off' | 'normal' | 'inspection' = 'off',
   takeoverInspection = false,
@@ -100,6 +100,7 @@ export function createLocalTraffic(
     id: string; site: TrafficCandidate; body: PhysicsBody; visual: ReturnType<typeof scene.addVehicle>;
     halfWidth: number; halfHeight: number; halfLength: number;
     taxi?: ReturnType<typeof createTaxiRide>;
+    rider?: ReturnType<typeof scene.addResident>;
     routedPlan?: TrafficPlan;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
     honkBlocked?: boolean;
@@ -113,18 +114,20 @@ export function createLocalTraffic(
   let taxiActor: Actor | null = null;
   const impactEvents: { id: string; x: number; z: number; speed: number }[] = [];
   function spawn(site: TrafficCandidate) {
-    const id = `traffic:${++serial}`, car = LAND_CARS[site.variant]!;
+    const id = `traffic:${++serial}`, car = TRAFFIC_VEHICLES[site.variant]!;
     const size = car.size.map(value=>value*SCALE) as [number,number,number];
     const halfWidth = size[0]/2, halfHeight = size[1]/2, halfLength = size[2]/2;
     const {x,z,dx,dz} = site, yaw = Math.atan2(dx,dz);
     const body = physics.createDrivingBody({position:{x,y:HEIGHT+halfHeight,z},
-      halfExtents:{x:halfWidth,y:halfHeight,z:halfLength},yaw,mass:[1750,1950,2350][site.variant]!});
+      halfExtents:{x:halfWidth,y:halfHeight,z:halfLength},yaw,mass:[1750,1950,2350,9000,11000,3200,90][site.variant]!});
     const taxi = taxiMode !== 'off' && site.variant === 0 && !taxiActor
       ? createTaxiRide(id, { position: [x, HEIGHT + halfHeight, z], yaw }) : undefined;
     try {
       const visual = scene.addVehicle({ id, model:car.model, position:[x,HEIGHT,z], yaw, scale:[SCALE,SCALE,SCALE],
         bounds:{min:{x:x-FOOTPRINT,z:z-FOOTPRINT},max:{x:x+FOOTPRINT,z:z+FOOTPRINT}} },size,taxi ? 'taxi' : undefined);
-      const actor: Actor = {id,site,body,visual,halfWidth,halfHeight,halfLength,...(taxi ? { taxi } : {}),before:site,progress:site.progress,serial};
+      const rider = car.id === 'bicycle' ? scene.addResident(`${id}:rider`) : undefined;
+      const actor: Actor = {id,site,body,visual,halfWidth,halfHeight,halfLength,...(taxi ? { taxi } : {}),
+        ...(rider ? { rider } : {}),before:site,progress:site.progress,serial};
       actors.set(id,actor);
       if (taxi) taxiActor = actor;
     } catch (error) { taxi?.dispose(); physics.removeBody(body); throw error; }
@@ -136,13 +139,14 @@ export function createLocalTraffic(
     actors.delete(actor.id);
     if (actor === taxiActor) taxiActor = null;
     actor.taxi?.dispose();
+    actor.rider?.dispose();
     try { physics.removeBody(actor.body); } finally { actor.visual.dispose(); }
     removed++;
   }
 
   /** Sample chassis corners as well as center before admitting an offscreen body. */
   function fits({x,z,dx,dz,variant}: Pick<TrafficCandidate,'x'|'z'|'dx'|'dz'|'variant'>) {
-    const [w,,l] = LAND_CARS[variant]!.size.map(n=>n*SCALE/2) as [number,number,number];
+    const [w,,l] = TRAFFIC_VEHICLES[variant]!.size.map(n=>n*SCALE/2) as [number,number,number];
     return [[0,0],[-w,-l],[-w,l],[w,-l],[w,l]].every(([u,v])=>{
       const ground = surfaceAt({x:x+u!*dz+v!*dx,z:z-u!*dx+v!*dz});
       return ground === 'asphalt' || ground === 'concrete';
@@ -155,7 +159,7 @@ export function createLocalTraffic(
     // larger ten-metre buffer so cars don't appear just beyond a junction.
     const exitBuffer=stagedSignal?3:10;
     if (planFor(site)?.gates.some(g=>site.progress>g.enter-6&&site.progress<g.exit+exitBuffer)) return false;
-    const model = LAND_CARS[site.variant]!;
+    const model = TRAFFIC_VEHICLES[site.variant]!;
     return blockers.every(p=>{
       if (!closeFixture) return Math.hypot(site.x-p.x,site.z-p.z)>FOOTPRINT+p.halfLength;
       // Inspection only: admit the staged car beside, but never overlapping, the player.
@@ -188,13 +192,14 @@ export function createLocalTraffic(
   function eligibleForTakeover(actor: Actor, player: PhysicsPose['position'], allowTaxi: boolean) {
     // The marked cab keeps its dedicated ride interaction unless explicitly requested,
     // and a passenger or a reserved stop always belongs to the taxi session.
+    if (actor.site.variant > 2) return null;
     if (actor.taxi && (!allowTaxi || actor.taxi.hasPassenger() || actor.taxi.stop() !== null)) return null;
     if (!isTaxiStopped(physics.getDrivingVelocity(actor.body))) return null;
     const pose = physics.getPose(actor.body), { position } = pose;
     const distance = Math.hypot(position.x-player.x,position.z-player.z);
     if (!Number.isFinite(distance) || !Number.isFinite(player.y) || distance >= VEHICLE_ENTRY_RADIUS || Math.abs(position.y-player.y) > 1.15 ||
       !physics.canReachBody(player,{...position,y:player.y},actor.body)) return null;
-    return { id: actor.id, body: actor.body, pose, distance, definition: LAND_CARS[actor.site.variant]!,
+    return { id: actor.id, body: actor.body, pose, distance, definition: LAND_CARS[actor.site.variant as 0|1|2]!,
       scale:SCALE, halfExtents:{x:actor.halfWidth,y:actor.halfHeight,z:actor.halfLength} };
   }
 
@@ -272,7 +277,7 @@ export function createLocalTraffic(
       const velocity = physics.getDrivingVelocity(actor.body);
       return {
         id: actor.id,
-        vehicleId: actor.taxi ? 'taxi' : LAND_CARS[actor.site.variant]!.id,
+        vehicleId: actor.taxi ? 'taxi' : TRAFFIC_VEHICLES[actor.site.variant]!.id,
         x: position.x, z: position.z,
         speed: Math.hypot(velocity.vx, velocity.vz),
       };
@@ -330,8 +335,10 @@ export function createLocalTraffic(
           && Math.hypot(velocity.vx, velocity.vz) < .6
           && blockedByPlayerObstacle(pose.position,
             sampleLane(actor.site.lane, actor.progress), obstacles);
+        const variant = actor.site.variant;
+        const speedCap = variant === 6 ? 4 : variant >= 3 ? 7 : undefined;
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
-          yawOf(pose),velocity,obstacles,dt,{stop,slow}));
+          yawOf(pose),velocity,obstacles,dt,{stop,slow,...(speedCap ? {speedCap} : {})}));
       }
     },
     afterStep() {
@@ -431,7 +438,9 @@ export function createLocalTraffic(
       for (const actor of actors.values()) {
         const pose = physics.getPose(actor.body,alpha);
         scene.moveVehicle(actor.id,[pose.position.x,pose.position.y-actor.halfHeight,pose.position.z],yawOf(pose));
-        scene.setVehicleNightState(actor.id,{on:true});
+        scene.setVehicleNightState(actor.id,{on:actor.site.variant!==6});
+        actor.rider?.move({x:pose.position.x,z:pose.position.z,yaw:yawOf(pose),motion:'idle',
+          seconds:actor.progress,footY:.55,...({riding:{lean:0}} as object)} as never);
       }
     },
     hitboxes(alpha: number) {
@@ -440,7 +449,7 @@ export function createLocalTraffic(
     },
     snapshot() {
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), signals:signals?.snapshot() ?? [], live:[...actors.values()].map(actor=>({
-        id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress,
+        id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress, variant:actor.site.variant, vehicle:TRAFFIC_VEHICLES[actor.site.variant]!.id,
         turn:actorPlan(actor)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
         signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),

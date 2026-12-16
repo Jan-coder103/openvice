@@ -88,3 +88,23 @@ test('F036 real Rapier traffic keeps fixed-step parity, bounded residency and cl
  assert(TRAFFIC_CAP>4, 'F069 must allow more traffic than the original cap');
  assert.deepEqual(run(30),run(60));
 });
+
+test('D-138 service vehicles and cyclists join traffic, denser downtown, cyclists slower', async () => {
+  const { createLaneGraph } = await import('../src/traffic/lanes.ts');
+  const { createTrafficCandidates, trafficCommand } = await import('../src/traffic/traffic.ts');
+  const lanes = createLaneGraph().lanes;
+  const select = createTrafficCandidates(lanes);
+  const view = { min: { x: -1e5, z: -1e5 }, max: { x: -9e4, z: -9e4 } };
+  const downtown = [1184,1120,1250].flatMap(x=>[-100,-180,-260].flatMap(z=>select({x,z},view,200,()=>true)));
+  const rural = [100,200,300].flatMap(x=>select({x,z:-120},view,200,()=>true));
+  const share = (list) => list.filter(c => c.variant >= 3).length / Math.max(1, list.length);
+  assert.ok(downtown.some(c => c.variant === 4), 'bus downtown');
+  assert.ok(downtown.some(c => c.variant === 6), 'cyclist downtown');
+  assert.ok(share(downtown) > share(rural), `downtown ${share(downtown)} vs rural ${share(rural)}`);
+  const lane = lanes.find(l => l.kind === 'boulevard');
+  const pose = { x: 0, z: 0 };
+  const { sampleLane } = await import('../src/traffic/lanes.ts');
+  const at = sampleLane(lane, 60);
+  const cmd = trafficCommand(lane, 60, at, Math.atan2(at.dx, at.dz), { vx: 0, vz: 0 }, [], 1, { speedCap: 4 });
+  assert.ok(Math.hypot(cmd.vx, cmd.vz) <= 4.01);
+});

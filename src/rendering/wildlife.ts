@@ -37,7 +37,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
   const actors = new Map<WildlifeSite['id'],Actor>();
   function move(actor: Actor, pose: WildlifePose): void {
     actor.pose = pose;
-    actor.pivot.position.set(pose.x,.035,pose.z);
+    actor.pivot.position.set(pose.x,pose.y,pose.z);
     actor.pivot.rotation.y = pose.yaw;
     const rig = actor.rig;
     if (!rig) return;
@@ -87,7 +87,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
   async function load(site: WildlifeSite, cache: Cache): Promise<void> {
     let root: Object3D | undefined;
     try {
-      if (assets.getModel(site.model).category !== 'wildlife') throw Error('Unexpected wildlife category.');
+      if (!['wildlife','characters'].includes(assets.getModel(site.model).category)) throw Error('Unexpected wildlife category.');
       const [{GLTFLoader},{clone},response] = await Promise.all([
         import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js'),
         fetch(assets.getModelUrl(site.model),{signal:abort.signal}),

@@ -127,3 +127,14 @@ test('static scenery batches keep shared placement references and release per-ba
   assert.equal(geometryDisposed, 1);
   assert.deepEqual(layer.snapshot(), emptyScenerySnapshot);
 });
+
+test('D-138 benches, hydrants and bus shelters stand on concrete sidewalks', async () => {
+  const { createSceneryPlan } = await import('../src/world/scenery.ts');
+  const { surfaceAt } = await import('../src/world/island.ts');
+  const furniture = createSceneryPlan('island-v1').placements.filter(p => p.id.startsWith('street:'));
+  for (const kind of ['bench', 'hydrant', 'shelter'])
+    assert.ok(furniture.some(p => p.id.includes(kind)), kind);
+  assert.ok(furniture.length < 80, `bounded count ${furniture.length}`);
+  for (const p of furniture)
+    assert.equal(surfaceAt({ x: p.position[0], z: p.position[2] }), 'concrete', p.id);
+});

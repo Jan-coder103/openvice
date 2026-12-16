@@ -12,7 +12,7 @@ const overlap = (a,b) => a.min.x<b.max.x && a.max.x>b.min.x && a.min.z<b.max.z &
 
 test('F047 both bounded patrols stay on dry authored ground away from planting and buildings',()=>{
   const plants = createVegetationPlanner('island-v1')({min:{x:260,z:-5},max:{x:315,z:50}});
-  for (const site of WILDLIFE) for(let t=0;t<45;t+=.1) {
+  for (const site of WILDLIFE.filter(site=>!('path' in site))) for(let t=0;t<45;t+=.1) {
     const p = sampleWildlife(site,t);
     const r = site.radius;
     const bounds = {min:{x:p.x-r,z:p.z-r},max:{x:p.x+r,z:p.z+r}};
@@ -42,7 +42,7 @@ test('F047 residency gates motion, never exceeds two animals and cleans up after
   assert.equal(fleet.snapshot().live.length,0);
   fleet.update(WILDLIFE_START,near,()=>true);
   fleet.update(WILDLIFE_START,near,()=>true);
-  assert.equal(fleet.snapshot().live.length,2);
+  assert.equal(fleet.snapshot().live.length,3);
   const homes = fleet.snapshot().live;
   fleet.step(PHYSICS_STEP_SECONDS,()=>false);
   assert.equal(fleet.snapshot().live[0].x,homes[0].x);
@@ -53,12 +53,44 @@ test('F047 residency gates motion, never exceeds two animals and cleans up after
   fleet.update(farPlayer,near,()=>true);
   assert.equal(released,0);
   fleet.update(farPlayer,far,()=>true);
-  assert.equal(released,2);
+  assert.equal(released,3);
   assert.equal(visuals.size,0);
   fleet.update(WILDLIFE_START,near,()=>true);
   assert.equal(fleet.snapshot().live[0].x,homes[0].x);
   fleet.dispose();
   fleet.dispose();
-  assert.equal(released,4);
+  assert.equal(released,6);
   assert.equal(fleet.snapshot().live.length,0);
+});
+
+test('D-138 cats roam, rats stay downtown, stingray is rare, crow perches on lamps',()=>{
+  const byId = id => WILDLIFE.find(site=>site.id===id);
+  for (const id of ['cat-arch','cat-harbor']) {
+    const site = byId(id);
+    const states = Array.from({length:600},(_,i)=>sampleWildlife(site,i*.1));
+    assert.ok(states.some(p=>p.moving) && states.some(p=>!p.moving), id);
+    assert.ok(states.every(p=>['asphalt','concrete','grass'].includes(surfaceAt(p))), id);
+  }
+  for (const id of ['rat-square','rat-park']) {
+    const site = byId(id);
+    for (let t=0;t<60;t+=.25) {
+      const p = sampleWildlife(site,t);
+      assert.ok(p.x>1056 && p.x<1312 && p.z>-329 && p.z<-39, `${id} downtown`);
+    }
+  }
+  const ray = byId('stingray');
+  assert.ok(sampleWildlife(ray,5).y<0 && sampleWildlife(ray,5).moving);
+  assert.equal(surfaceAt(sampleWildlife(ray,5)),'water');
+  assert.equal(sampleWildlife(ray,100).y,-4);
+  const crow = byId('crow');
+  const states = Array.from({length:400},(_,i)=>sampleWildlife(crow,i*.1));
+  assert.ok(states.some(p=>p.moving && p.y>8));
+  assert.ok(states.some(p=>!p.moving && Math.abs(p.y-6.1)<.01));
+});
+
+test('D-138 workshop mechanic walks the forecourt and pauses',()=>{
+  const mechanic = WILDLIFE.find(site=>site.id==='workshop-mechanic');
+  const states = Array.from({length:400},(_,i)=>sampleWildlife(mechanic,i*.1));
+  assert.ok(states.some(p=>p.moving) && states.some(p=>!p.moving));
+  assert.ok(states.every(p=>Math.hypot(p.x-227,p.z-12)<6));
 });

@@ -196,6 +196,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/downtown.test.mjs | Checks downtown street contracts |
 | tests/browser/downtown.spec.mjs | Exercises downtown street traversal |
 | src/world/prison.ts | Authors detailed prison compound |
+| src/world/farm.ts | Authors rural farm compound |
+| tests/farm.test.mjs | Checks farm fences animals |
+| tests/browser/farm.spec.mjs | Exercises farm gate entry |
 | tests/prison.test.mjs | Checks gates and geometry |
 | tests/browser/prison.spec.mjs | Traverses streamed prison yard |
 | tests/east-island.test.mjs | Checks island expansion geometry |

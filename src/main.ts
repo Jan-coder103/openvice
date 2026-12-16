@@ -105,7 +105,6 @@ import { createDebugOverlay } from './debug/index';
 import { createChunkOverview } from './debug/chunks';
 import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
-import { parseTileBenchRun, tileBenchSize, tileBudgetForSize, tileWorkForSize } from './profiling/tilebench.ts';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
@@ -148,12 +147,8 @@ async function start(): Promise<void> {
   let destroyed = false;
   let ready = false;
   let transition = 0;
-  // F097: tilebench streams the same island with 20/40/60/20/10/80 m edges;
-  // ordinary play uses the adopted 40 m default (D-137).
-  const tileBench = query.get('profile') === 'tilebench';
-  const tileBenchRun = tileBench ? parseTileBenchRun(query.get('tileRun')) : 0;
-  const tileSize = tileBench ? tileBenchSize(tileBenchRun) : ISLAND_TILE_SIZE;
-  const benchmarkLike = query.get('profile') === 'benchmark' || tileBench;
+  const tileSize = ISLAND_TILE_SIZE;
+  const benchmarkLike = query.get('profile') === 'benchmark';
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
@@ -353,21 +348,15 @@ async function start(): Promise<void> {
   const breakdownEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || breakdownInspection);
   const combatEnabled=!overview && !benchmarkLike;
-  // Existing fixed inspection/benchmark routes remain repeatable. Ordinary
-  // play has traffic, and so does the tilebench: houses/scenery, parked
-  // cars, traffic with signals and residents stay on so the tile-size runs
-  // carry real gameplay load. Their spawns are authored/seeded (no
-  // Math.random in traffic or residents), time of day is the fixed
-  // reference lighting and weather stays off, so runs stay comparable;
-  // police, combat, economy, wildlife, ambient scenes and interiors stay
-  // off. The older benchmark keeps its traffic-free route unchanged.
+  // Existing fixed inspection/benchmark routes remain repeatable; the
+  // benchmark keeps its traffic-free route unchanged.
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
-  const trafficEnabled = includeScenery && (!benchmarkLike || tileBench) &&
-    (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
-  const signalsEnabled = trafficEnabled && (tileBench || query.get('inspect') !== '1' || signalInspection !== false || query.get('signals') === '1');
-  const residentsEnabled = includeScenery && (!benchmarkLike || tileBench) &&
-    (tileBench || query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
+  const trafficEnabled = includeScenery && !benchmarkLike &&
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
+  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || query.get('signals') === '1');
+  const residentsEnabled = includeScenery && !benchmarkLike &&
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife');
   const requestedQuality = parseQualityMode(query.get('quality'));
@@ -942,16 +931,13 @@ async function start(): Promise<void> {
       };
     }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
-    // F097: budget and load batching scale with tile area so each run may
-    // keep and build roughly the same world area; ordinary play at the
-    // 40 m default is budget 16, one load per update.
-    const tileBudget = tileBudgetForSize(tileSize);
-    let tileLoadCount = 0;
+    // F097/D-137: 40 m tiles keep the resident world area of the former
+    // 64-tile 20 m budget, so residency caps at 16 with one load per update.
+    const tileBudget = 16;
     const streaming = createTileStreamer(world, { maxResident: tileBudget,
-      maxConcurrentLoads: tileWorkForSize(tileSize), workPerUpdate: tileWorkForSize(tileSize),
+      maxConcurrentLoads: 1, workPerUpdate: 1,
       onError: failScene,
       load: tile => {
-        tileLoadCount++;
         const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
@@ -2404,16 +2390,12 @@ async function start(): Promise<void> {
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
 
     const profiler = profileMode === '1' || benchmarkLike
-      ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark' | 'tilebench',
+      ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark',
         requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
-        tileBenchRun,
         getMeasurements: () => {
           const s = scene.getSnapshot();
-          const tiles = streaming.getSnapshot();
           return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio, qualityTier: s.qualityTier,
-            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds,
-            tileLoads: tileLoadCount,
-            residentTiles: tiles.resident };
+            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds };
         },
       }) : null;
     const smokeMode = query.get('smoke');

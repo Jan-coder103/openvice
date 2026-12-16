@@ -92,29 +92,3 @@ test('foreground loss cancels a warm-up without exporting partial evidence', asy
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'cancelled');
   await expect(page.getByRole('button', { name: 'Download benchmark JSON' })).toBeHidden();
 });
-
-test('tile-size benchmark last run measures 80 m tiles and exports the combined JSON', async ({ page }, testInfo) => {
-  await page.goto('/?profile=tilebench&tileRun=5');
-  await requireGraphics(page, testInfo);
-  await expect(page.getByRole('heading', { name: /Tile-size benchmark, run 6 \(80 m\) of 6/ })).toBeVisible();
-  const status = page.locator('#profiling-status');
-  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, { timeout: 36_000 });
-  await expect(status).toHaveAttribute('data-phase', 'complete');
-  await expect(page.locator('#profiling-result')).toContainText('run 6 (80 m):');
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download tile-size JSON' }).click();
-  const download = await pending;
-  const body = await readFile(await download.path());
-  const report = JSON.parse(body);
-  await testInfo.attach('tilebench-80m', { body, contentType: 'application/json' });
-  expect(report.format).toBe('openvice-tile-size-benchmark-v1');
-  expect(report.runs).toHaveLength(1);
-  expect(report.runs[0].mode).toBe('tile-size-route-v1');
-  expect(report.runs[0].tileSize).toBe(80);
-  expect(report.runs[0].tileBenchRun).toBe(5);
-  expect(report.runs[0].tileBenchLabel).toBe('run 6 (80 m)');
-  expect(report.runs[0].tileBenchControl).toBe(false);
-  expect(report.runs[0].routeSteps).toBe(600);
-  expect(report.runs[0].tileLoads).toBeGreaterThanOrEqual(0);
-  expect(report.runs[0].residentTilesMax).toBeLessThanOrEqual(12);
-});

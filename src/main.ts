@@ -568,6 +568,7 @@ async function start(): Promise<void> {
       outdoorWeather: weatherEnabled,
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
+      authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',

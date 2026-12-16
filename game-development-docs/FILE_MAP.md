@@ -50,10 +50,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/atmosphere.ts | Shades fog and flashes |
 | src/rendering/water.ts | Shades animated island water |
 | src/rendering/ground.ts | Shades procedural ground texture |
+| src/rendering/island-coasts.ts | Samples authored coastline shading |
+| tests/island-coasts.test.mjs | Checks coast seam interpolation |
 | tests/ground.test.mjs | Checks ground shading parameters |
 | tests/browser/ground.spec.mjs | Exercises ground quality tiers |
 | tests/water.test.mjs | Checks water shading parameters |
-| tests/browser/water.spec.mjs | Exercises harbor water tiers |
+| tests/browser/water.spec.mjs | Exercises both island coasts |
 | src/audio/thunder.ts | Synthesizes outdoor thunder rumble |
 | tests/atmosphere.test.mjs | Checks deterministic atmosphere cues |
 | tests/browser/atmosphere.spec.mjs | Exercises real island atmosphere |

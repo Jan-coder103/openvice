@@ -86,7 +86,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -125,8 +125,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // finish id already encodes the deterministic ~60% choice per window.
   // F094: procedural ground variation under the day/night grade, so night,
   // rain darkening and fog treat it like the flat color it replaces.
-  const ground = createGroundLayer();
-  const groundColor = ground.shade(color, kind);
+  const ground = createGroundLayer(authoredIslands);
+  const groundColor = ground.shade(color, kind, detail.r.sub(.5));
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const gradedBase = grade ? groundColor.mul(grade) : groundColor;

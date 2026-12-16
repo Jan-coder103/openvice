@@ -1,7 +1,8 @@
-import { NearestFilter, RenderPipeline, UnsignedByteType } from 'three/webgpu';
+import { Matrix4, NearestFilter, RenderPipeline, UnsignedByteType } from 'three/webgpu';
 import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
-import { float, mrt, normalView, output, packNormalToRGB, pass, sample, unpackRGBToNormal, vec4 } from 'three/tsl';
+import { float, getViewPosition, mrt, normalView, output, packNormalToRGB, pass, sample, screenUV, smoothstep, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import type { RainSky } from './rain-sky.ts';
 
 export const FAST_RAIN_SSR = {
   resolutionScale: .5, quality: .125, maxDistance: 8, thickness: .19, intensity: .58,
@@ -9,7 +10,7 @@ export const FAST_RAIN_SSR = {
 
 /** Pack scene normals and the rain mask in a single byte attachment.
  * No velocity attachment, temporal history or recurrent denoiser. */
-export function createRainReflections(renderer: WebGPURenderer, world: Scene, camera: Camera) {
+export function createRainReflections(renderer: WebGPURenderer, world: Scene, camera: Camera, sky: RainSky) {
   const beauty = pass(world, camera, { samples: 0 });
   beauty.setMRT(mrt({ output, rainMask: vec4(packNormalToRGB(normalView), 0) }));
   const mask = beauty.getTextureNode('rainMask');
@@ -32,9 +33,25 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
 
   // Low-resolution rays must not brighten adjacent dry pixels at their edges.
   const gate = mask.a.greaterThan(0).select(1, 0);
-  const pipeline = new RenderPipeline(renderer, vec4(color.rgb.add(reflected.rgb.mul(gate)), color.a));
+  // A perspective ray direction is independent of its reconstruction depth.
+  // Use the same world-up elevation and wet coverage as the terrain shade.
+  // The composition quad has its own camera. Use the actual scene matrices.
+  const sceneView = uniform(new Matrix4());
+  const sceneInverseProjection = uniform(new Matrix4());
+  const up = sceneView.mul(vec4(0, 1, 0, 0)).xyz;
+  const ray = getViewPosition(screenUV, float(.5), sceneInverseProjection).normalize();
+  const skyLight = sky.reflection(mask.a, ray.negate().dot(up));
+  // r187 stores positive hit distance in alpha (zero on a miss). Fade the
+  // handoff near screen borders rather than replacing sky with black.
+  const border = screenUV.min(screenUV.oneMinus());
+  const edge = smoothstep(0, .12, border.x.min(border.y));
+  const hit = smoothstep(.015, .30, reflected.a).mul(edge).mul(gate);
+  const combined = color.rgb.add(reflected.rgb.sub(skyLight).mul(hit));
+  const pipeline = new RenderPipeline(renderer, vec4(combined.max(0), color.a));
   return {
     render() {
+      sceneView.value.copy(camera.matrixWorldInverse);
+      sceneInverseProjection.value.copy(camera.projectionMatrixInverse);
       const autoReset = renderer.info.autoReset;
       renderer.info.reset();
       renderer.info.autoReset = false;

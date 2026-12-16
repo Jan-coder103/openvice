@@ -1,6 +1,6 @@
 # Open problems
 
-F073 fast reflection experiment: this is an opt-in comparison, not a graphics preset or default. Screen-space hits cannot reflect scenery outside the view and a half-resolution result can disappear on very thin water. The first wet frame can incur shader compilation. Real WebGPU/Pixel frame pacing and the cost of the scene MRT remain unverified. Keep the existing WebGL 2 fallback.
+F073 fast reflection experiment: this is an opt-in comparison, not a graphics preset or default. Screen-space hits cannot reflect scenery outside the view and a half-resolution result can disappear on very thin water. The procedural sky gradient remains on misses; there are no reflected clouds. The first wet frame can incur shader compilation. Real WebGPU/Pixel frame pacing and the cost of the scene MRT remain unverified. Keep the existing WebGL 2 fallback.
 
 F073 surface water follow-up (D-139): the effect is visual only, does not alter vehicle grip, and does not simulate flooding or water under individual roof overhangs. Pixel frame pacing and native GPU/Firefox coverage remain open. Three unrelated island assertions fail on the baseline, and the known F095 timing failure passed when rerun in isolation.
 

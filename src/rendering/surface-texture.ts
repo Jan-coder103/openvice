@@ -9,6 +9,7 @@ import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
 import type { createRainPuddles } from './rain-puddles.ts';
+import type { RainSky } from './rain-sky.ts';
 import { createGroundLayer } from './ground.ts';
 import type { QualityTier } from '../quality/index.ts';
 import type { SunShadow } from './shadows.ts';
@@ -88,7 +89,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 }
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
-  puddles?: ReturnType<typeof createRainPuddles>, fastReflections = false) {
+  puddles?: ReturnType<typeof createRainPuddles>, fastReflections = false, rainSky?: RainSky) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -130,9 +131,10 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const ground = createGroundLayer(authoredIslands);
   const groundColor = ground.shade(color, kind, detail.r.sub(.5));
   const coverage = puddles?.coverage(kind);
+  const reflectionMask = puddles && coverage ? puddles.reflectionMask(coverage) : undefined;
   const outdoorColor = puddles && coverage ? puddles.shade(groundColor, coverage) : groundColor;
-  if (fastReflections && puddles && coverage)
-    terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), puddles.reflectionMask(coverage)) });
+  if (fastReflections && reflectionMask)
+    terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), reflectionMask) });
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const gradedBase = grade ? outdoorColor.mul(grade) : outdoorColor;
@@ -140,7 +142,9 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const glow = vec3(1.15, .74, .36);
   const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
   if (shadeOutput) terrainMaterial.fog = false;
-  terrainMaterial.outputNode = shadeOutput ? shadeOutput(surfaceOutput) : surfaceOutput;
+  const atmospheric = shadeOutput ? shadeOutput(surfaceOutput) : surfaceOutput;
+  terrainMaterial.outputNode = rainSky && reflectionMask
+    ? vec4(rainSky.shade(atmospheric.rgb, reflectionMask), atmospheric.a) : atmospheric;
 
   return {
     terrainMaterial,

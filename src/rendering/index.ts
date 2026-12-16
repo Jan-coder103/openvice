@@ -45,6 +45,8 @@ import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } fr
 import { createWaterLayer } from './water.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
+import { createRainSky } from './rain-sky.ts';
+import type { RainSky } from './rain-sky.ts';
 import { COAST_ATTRIBUTE, islandCoastVertices } from './island-coasts.ts';
 import type { GroundLayer } from './ground.ts';
 import { createSunShadow } from './shadows.ts';
@@ -333,6 +335,7 @@ export async function createMainScene(
   let precipitation = 0;
   let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
   let nightLights: NightLights | undefined;
+  let rainSky: RainSky | undefined;
   const applyDayNight = (next: DayNightSample): void => {
     if (sample === next) return;
     sample = next;
@@ -345,13 +348,16 @@ export async function createMainScene(
     fill.intensity = next.fillIntensity;
     terrainLight?.update(next);
     finishes?.setNightFactor(next.nightFactor);
+    rainSky?.setLight(next);
     nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
   let rainReflections: RainReflections | undefined;
   const reflectionInputs = options.fastRainReflections === true && !options.forceWebGL;
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles() : undefined;
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, reflectionInputs);
+  rainSky = puddles ? createRainSky() : undefined;
+  if (sample) rainSky?.setLight(sample);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, reflectionInputs, rainSky);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -720,9 +726,9 @@ export async function createMainScene(
     const backend = renderer.backend instanceof WebGPUBackend ? 'webgpu'
       : renderer.backend instanceof WebGLBackend ? 'webgl2' : undefined;
     if (!backend) throw new Error('Unexpected main scene backend.');
-    if (backend === 'webgpu' && options.fastRainReflections && puddles) {
+    if (backend === 'webgpu' && options.fastRainReflections && puddles && rainSky) {
       const { createRainReflections } = await import('./rain-reflections.ts');
-      rainReflections = createRainReflections(renderer, scene, camera);
+      rainReflections = createRainReflections(renderer, scene, camera, rainSky);
     }
     const reflectionsActive = () => rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
@@ -869,6 +875,7 @@ export async function createMainScene(
         precipitation = weather.precipitation;
         finishes?.setWetness(weather.asphaltWetness);
         puddles?.update(surfaceWater, focus, seconds, qualityTier, reducedMotion?.matches ?? false);
+        rainSky?.setFog(conditions.fog);
         rain?.update(focus, seconds, weather.precipitation, qualityTier);
         atmosphere?.update(conditions, focus, qualityTier, sample?.nightFactor ?? 0, reducedMotion?.matches ?? false);
       },

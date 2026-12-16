@@ -178,6 +178,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/island.ts | Builds streamed island geometry |
 | src/world/east-island.ts | Authors second island layout |
 | src/world/downtown.ts | Authors downtown street parcels |
+| src/world/downtown-shops.ts | Authors detailed downtown storefronts |
+| tests/downtown-shops.test.mjs | Checks downtown shop layouts |
+| tests/browser/downtown-shops.spec.mjs | Exercises downtown shop transitions |
 | src/world/skyline.ts | Authors downtown skyline geometry |
 | src/world/civic-square.ts | Authors civic square park |
 | tests/civic-square.test.mjs | Checks square park contracts |

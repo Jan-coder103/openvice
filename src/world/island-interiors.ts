@@ -1,3 +1,4 @@
+import { DOWNTOWN_SHOP_DOORS, getDowntownShop } from './downtown-shops.ts';
 import { DISTRICT_BUILDINGS, surfaceAt } from './island.ts';
 import { box, room } from './room-boxes.ts';
 import { createProceduralInterior, frontDoor } from './procedural-interiors.ts';
@@ -112,11 +113,11 @@ for (const plot of DISTRICT_BUILDINGS) {
 }
 
 /** Keep only lightweight metadata resident; a selected room's boxes are built on demand. */
-export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values()]);
+export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values(), ...DOWNTOWN_SHOP_DOORS]);
 
 export function getIslandInterior(id: string): Interior | undefined {
   const scripted = authored.get(id);
   if (scripted) return scripted;
   const plot = plots.get(id), door = doors.get(id);
-  return plot && door ? createProceduralInterior(plot, door) : undefined;
+  return plot && door ? createProceduralInterior(plot, door) : getDowntownShop(id);
 }

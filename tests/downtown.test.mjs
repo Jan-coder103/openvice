@@ -15,11 +15,12 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
   const ids=new Set(DOWNTOWN.blocks.map(b=>b.id));
   assert.equal(ids.size,20);
   assert(Object.values(DOWNTOWN.reservations).flat().every(id=>ids.has(id)));
-  const builtSkyline=new Set([...DOWNTOWN.reservations.skyline,DOWNTOWN.reservations.civicSquare,DOWNTOWN.reservations.pocketPark]);
+  const builtParcels=new Set([...DOWNTOWN.reservations.skyline,DOWNTOWN.reservations.civicSquare,
+    DOWNTOWN.reservations.pocketPark,DOWNTOWN.reservations.diner,DOWNTOWN.reservations.recordShop]);
   for(const {min,max,id} of DOWNTOWN.blocks)
     for(let x=min.x;x<=max.x;x+=2) for(let z=min.z;z<=max.z;z+=2){
       const finish=surfaceAt({x,z});
-      assert.ok(finish==='grass'||(builtSkyline.has(id)&&finish==='concrete'),id);
+      assert.ok(finish==='grass'||(builtParcels.has(id)&&finish==='concrete'),id);
     }
   for(const x of DOWNTOWN.crossStreets)
     for(let z=DOWNTOWN.avenues[0].z;z<=DOWNTOWN.avenues.at(-1).z;z++)

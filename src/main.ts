@@ -1,3 +1,4 @@
+import { DOWNTOWN_SHOPS } from './world/downtown-shops.ts';
 import { eastPreview } from './world/east-island';
 import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
 import { FISHING_SPOTS, fishingSpotAt } from './world/fishing-spots.ts';
@@ -37,7 +38,7 @@ import type { WorkshopAction } from './ui/workshop.ts';
 import type { Paint } from './gameplay/workshop.ts';
 import { createFixedAmbientScenes } from './gameplay/ambient-scenes.ts';
 import { FIXED_AMBIENT_SITES } from './world/ambient-scenes.ts';
-import { CAFE_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
+import { CAFE_RETAIL, DOWNTOWN_RETAIL, ISLAND_RETAIL } from './gameplay/island-retail.ts';
 import { CAFE_PATIO, overlapsRetail, ROADSIDE_FIXTURES } from './world/retail-fixtures.ts';
 import { createRetailCast, createRetailClock, sampleRetail } from './gameplay/retail.ts';
 import type { RetailSite } from './gameplay/retail.ts';
@@ -388,6 +389,7 @@ async function start(): Promise<void> {
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...AIRPORT.tower, label: 'A' as const }] : []),
     ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: room.id === CAFE_RETAIL.id ? 'C' as const : 'IN' as const })) : []),
+    ...(allowInteriors ? DOWNTOWN_RETAIL.map(shop => ({ ...shop.anchor, label:'IN' as const })) : []),
     ...(retailEnabled ? ROADSIDE_FIXTURES.map(fixture => ({ ...fixture.anchor, label: 'F' as const })) : []),
   ];
   const inspection = query.get('inspect') === '1';
@@ -1271,6 +1273,7 @@ async function start(): Promise<void> {
       ISLAND_BOUNDS, getIslandMapLayers(), [
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
+        ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
       ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;

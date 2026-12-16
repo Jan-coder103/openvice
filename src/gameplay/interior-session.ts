@@ -37,7 +37,7 @@ export async function createInteriorSession(options: {
   const spawn = { ...room.spawn, y: PLAYER_HALF_EXTENTS.y + .035 };
   const scene = await createMainScene(host, {
     onError: options.onError, forceWebGL: options.forceWebGL, neutralLighting: true,
-    walkingCamera: { fov: 40, pitchDegrees: 73, distance: 19 },
+    walkingCamera: { fov: 40, pitchDegrees: 73, distance: room.cameraDistance ?? 19 },
     player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: options.assets, residents: Boolean(options.retail), originalMaterials: true, roomBoxes: room.boxes,
   });

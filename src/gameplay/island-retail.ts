@@ -1,3 +1,4 @@
+import { DOWNTOWN_SHOPS } from '../world/downtown-shops.ts';
 import { hold, place as p, walk } from './retail.ts';
 import type { RetailLeg, RetailSite } from './retail.ts';
 import { FOOD_TRUCK, STAND } from '../world/retail-fixtures.ts';
@@ -60,4 +61,23 @@ export const STAND_RETAIL = sidewalkService(STAND, 'Sunset Snacks', p(232, -92.9
   [p(227.75, -90.04), p(230.40, -90.76)], false);
 export const TRUCK_RETAIL = sidewalkService(FOOD_TRUCK, 'Boulevard Food Truck', p(246, -95.25), p(246, -93.91),
   [p(255.08, -92.50), p(251.6, -93.2), p(247.45, -93.5)], true);
-export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL, CAFE_RETAIL, STAND_RETAIL, TRUCK_RETAIL];
+export const DOWNTOWN_RETAIL: readonly RetailSite[] = DOWNTOWN_SHOPS.map(shop=>{
+  const { entrance } = shop.door;
+  const front=p(entrance.x,-124.05);
+  const door=p(.65,5.25);
+  const aisle=p(.65,2.4);
+  const counter=shop.diner?p(3.12,-.55):p(3.4,3.54);
+  const browse=p(1.61,-2.14);
+  return { id:shop.id,name:shop.name,anchor:entrance,
+    staff:{zone:inside,point:shop.diner?p(6.97,-.55):p(5.35,5.23),yaw:shop.diner?-Math.PI/2:Math.PI},
+    routes:[[
+      ...walk(outside,'approach',[front,entrance]),
+      ...walk(inside,shop.diner?'approach':'browse',[door,aisle,shop.diner?p(2.8,1.9):browse]),
+      ...(shop.diner?[]:[hold(inside,'browse',browse,3,Math.PI/2)]),
+      ...walk(inside,'order',shop.diner?[p(2.8,1.9),counter]:[browse,p(1.58,3.54),counter]),
+      hold(inside,'order',counter,3,shop.diner?Math.PI/2:0),
+      ...walk(inside,'leave',[counter,aisle,door]),
+      ...walk(outside,'leave',[entrance,front]),
+    ]] };
+});
+export const ISLAND_RETAIL: readonly RetailSite[] = [MARKET_RETAIL, CAFE_RETAIL, STAND_RETAIL, TRUCK_RETAIL, ...DOWNTOWN_RETAIL];

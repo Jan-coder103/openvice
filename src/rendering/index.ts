@@ -430,7 +430,23 @@ export async function createMainScene(
     }
     return material;
   };
-  for (const box of options.roomBoxes ?? []) {
+  let roomBatch:InstancedMesh|undefined;
+  const roomBoxes = options.roomBoxes ?? [];
+  if (roomBoxes.length >= 80) {
+    // A tile, record sleeve or trim strip is not a separate submission.
+    const batch = new InstancedMesh(obstacleGeometry, boxMaterial('#ffffff'), roomBoxes.length);
+    const transform = new Object3D(), tint = new Color();
+    for (const [i, { position:p,halfExtents:h,color }] of roomBoxes.entries()) {
+      transform.position.set(p.x,p.y,p.z);
+      transform.scale.set(h.x*2,h.y*2,h.z*2);
+      transform.updateMatrix();
+      batch.setMatrixAt(i,transform.matrix);
+      batch.setColorAt(i,tint.set(color));
+    }
+    batch.computeBoundingSphere();
+    scene.add(batch);
+    roomBatch = batch;
+  } else for (const box of roomBoxes) {
     const mesh = new Mesh(obstacleGeometry, boxMaterial(box.color));
     const { position: p, halfExtents: h } = box;
     mesh.position.set(p.x, p.y, p.z);
@@ -664,6 +680,7 @@ export async function createMainScene(
     for (const batch of landmarkBatches.values()) batch.dispose();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
+    roomBatch?.dispose();
     for (const material of roomMaterials.values()) material.dispose();
     playerGeometry?.dispose();
     playerMaterial.dispose();

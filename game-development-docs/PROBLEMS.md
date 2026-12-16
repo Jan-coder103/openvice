@@ -1,5 +1,7 @@
 # Open problems
 
+F105 follow-up (R036,R045,R067,R075): owner visual and target-device review remain open. Shop furniture and routines are scenic; no transactions, playable records or licensed music. The storefront floorplans are separate streamed indoor sessions, not physically connected see-through interiors.
+
 F104 follow-up (R011,R045,R075): owner visual review and target-device frame pacing remain open. The fountain jets are static geometry, the square and park have no events, sports simulation or seated-visitor routines yet (F108 owns bounded street life), and the zebra crossing is unsignalized. No Firefox or native WebGPU verification is claimed; the browser spec could not run where Playwright browsers are not installed.
 
 F103 follow-up (R019,R036,R075): owner review and target-device frame pacing remain open. The skyline is exterior only; no interior entry, rooftop access system or later parcels are shipped. No Firefox or native WebGPU verification is claimed.

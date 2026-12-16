@@ -25,7 +25,16 @@ export function createTrafficCandidates(lanes: readonly TrafficLane[]) {
       const {x,z,dx,dz} = sampleLane(lane,progress);
       const key = `${band(x)},${band(z)}`;
       const items = bins.get(key) ?? [];
-      items.push({lane,progress,x,z,dx,dz,variant:(i+Math.floor(progress/16))%3});
+      // D-138: service vehicles and cyclists join the mix, more often
+      // downtown (x > 1000) where the city should feel fuller.
+      const roll = (i*37+Math.floor(progress)*13)%100;
+      const downtown = x > 1000;
+      const variant = roll < (downtown ? 12 : 5) ? 4
+        : roll < (downtown ? 20 : 9) ? 3
+        : roll < (downtown ? 26 : 12) ? 5
+        : roll < (downtown ? 32 : 16) ? 6
+        : (i+Math.floor(progress/16))%3;
+      items.push({lane,progress,x,z,dx,dz,variant});
       bins.set(key,items);
     }
   }
@@ -62,7 +71,7 @@ const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 /** Closed-loop lane following. Only the physics pose moves an actor along the route. */
 export function trafficCommand(lane: TrafficLane, progress: number, pose: Point, yaw: number,
   velocity: { readonly vx: number; readonly vz: number }, obstacles: readonly Obstacle[], dt: number,
-  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined }) {
+  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined; readonly speedCap?: number | undefined }) {
   const center = sampleLane(lane,progress);
   const ahead = sampleLane(lane,progress+(policy?.slow ? 2 : 4));
   const nx = ahead.x-pose.x, nz = ahead.z-pose.z;
@@ -71,7 +80,7 @@ export function trafficCommand(lane: TrafficLane, progress: number, pose: Point,
   if (length < .05 || distance(center,pose)>2.8) return {vx:0,vz:0,yawRate:0};
   const dx = nx/length, dz = nz/length;
   const remaining = Math.max(0,Math.min(lane.length-3.4,policy?.stop??Infinity)-progress);
-  let speed = Math.min(policy?.slow ? 4.5 : lane.kind === 'boulevard' ? 11 : 7, Math.sqrt(8*remaining));
+  let speed = Math.min(policy?.speedCap ?? (policy?.slow ? 4.5 : lane.kind === 'boulevard' ? 11 : 7), Math.sqrt(8*remaining));
   let emergency = remaining<.08;
   for (const obstacle of obstacles) {
     const x = obstacle.x-pose.x, z = obstacle.z-pose.z;

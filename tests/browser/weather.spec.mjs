@@ -114,3 +114,34 @@ test('F073 outdoor rain pauses in a real building and resumes at its exit', asyn
   expect(returned.world.playerTile.id).toBe(first.world.playerTile.id);
   expect(errors).toEqual([]);
 });
+
+test('F073 the boulevard keeps local rainwater after rain, then fades it without new draws', async ({page}) => {
+  test.setTimeout(150000);
+  const {read,advance,open,errors} = await setup(page);
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open('ending');
+  const heldAt = async (target) => {
+    let current = await read();
+    for (let i=0; i<10 && current.weather.outdoorSeconds < target; i++) {
+      await advance(Math.min(60, Math.ceil((target - current.weather.outdoorSeconds) / .125)));
+      current = await read();
+    }
+    expect(current.weather.outdoorSeconds).toBeGreaterThanOrEqual(target);
+    return current;
+  };
+  const full = await heldAt(30.2);
+  expect(full.weather.precipitation).toBe(0);
+  expect(full.weather.asphaltWetness).toBe(0);
+  expect(full.rainPuddles.opacity).toBe(1);
+  expect(full.rainPuddles.radius).toBe(31);
+  const fade = await heldAt(32.45);
+  expect(fade.rainPuddles.opacity).toBeGreaterThan(.30);
+  expect(fade.rainPuddles.opacity).toBeLessThan(.65);
+  expect(fade.rainPuddles.seed).toBe(full.rainPuddles.seed);
+  const dry = await heldAt(34.15);
+  expect(dry.rainPuddles.opacity).toBe(0);
+  expect(dry.drawCalls).toBe(full.drawCalls);
+  expect(dry.triangles).toBe(full.triangles);
+  expect(errors).toEqual([]);
+});

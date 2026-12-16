@@ -46,6 +46,46 @@ export function outdoorWeather(inspecting: boolean, preset: string | null, secon
   }
 }
 
+export type SurfaceWaterSample = Readonly<{ opacity: number; seed: number }>;
+export const SURFACE_WATER_HOLD = 30;
+export const SURFACE_WATER_FADE = 3;
+const NO_SURFACE_WATER: SurfaceWaterSample = Object.freeze({ opacity: 0, seed: 0 });
+
+/** Share the outdoor schedule, without changing precipitation or tire grip.
+ * The 33-second tail includes five seconds in the next dry phase. */
+export function sampleSurfaceWater(seconds: number): SurfaceWaterSample {
+  if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid weather clock.');
+  const cycle = Math.floor(seconds / CYCLE_SECONDS);
+  let start = cycle * CYCLE_SECONDS;
+  for (const [i, { calm, rain }] of showers.entries()) {
+    const age = seconds - (start + calm);
+    if (age >= 0 && age < rain + SURFACE_WATER_HOLD + SURFACE_WATER_FADE) return {
+      opacity: fade(age / 7) * (1 - fade((age - rain - SURFACE_WATER_HOLD) / SURFACE_WATER_FADE)),
+      seed: (cycle * showers.length + i) % 997 + 1,
+    };
+    start += calm + rain + DRYING_SECONDS;
+  }
+  // The final shower's film can carry into the first five seconds of a cycle.
+  const trail = seconds - (cycle * CYCLE_SECONDS - DRYING_SECONDS);
+  if (cycle > 0 && trail < SURFACE_WATER_HOLD + SURFACE_WATER_FADE) return {
+    opacity: 1 - fade((trail - SURFACE_WATER_HOLD) / SURFACE_WATER_FADE),
+    seed: (cycle * showers.length - 1) % 997 + 1,
+  };
+  return NO_SURFACE_WATER;
+}
+
+export function outdoorSurfaceWater(inspecting: boolean, preset: string | null, seconds: number): SurfaceWaterSample {
+  if (!inspecting) return sampleSurfaceWater(seconds);
+  const first = showers[0];
+  switch (preset) {
+    case 'rain': case 'storm': return { opacity: 1, seed: 1 };
+    case 'ending': return sampleSurfaceWater(first.calm + first.rain - 1 + seconds);
+    case 'cycle': return sampleSurfaceWater(first.calm - 1 + seconds);
+    case 'drying': return sampleSurfaceWater(first.calm + first.rain + DRYING_SECONDS * .55);
+    default: return NO_SURFACE_WATER;
+  }
+}
+
 export type AtmosphereSample = Readonly<{
   fog: number;
   lightning: number;

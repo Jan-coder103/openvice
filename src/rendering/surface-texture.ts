@@ -4,10 +4,12 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, mix, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
+import type { createRainPuddles } from './rain-puddles.ts';
+import type { RainSky } from './rain-sky.ts';
 import { createGroundLayer } from './ground.ts';
 import type { QualityTier } from '../quality/index.ts';
 import type { SunShadow } from './shadows.ts';
@@ -86,7 +88,8 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
 }
 
-export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false) {
+export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
+  puddles?: ReturnType<typeof createRainPuddles>, fastReflections = false, rainSky?: RainSky) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -127,14 +130,21 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // rain darkening and fog treat it like the flat color it replaces.
   const ground = createGroundLayer(authoredIslands);
   const groundColor = ground.shade(color, kind, detail.r.sub(.5));
+  const coverage = puddles?.coverage(kind);
+  const reflectionMask = puddles && coverage ? puddles.reflectionMask(coverage) : undefined;
+  const outdoorColor = puddles && coverage ? puddles.shade(groundColor, coverage) : groundColor;
+  if (fastReflections && reflectionMask)
+    terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), reflectionMask) });
   const night = uniform(0);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
-  const gradedBase = grade ? groundColor.mul(grade) : groundColor;
+  const gradedBase = grade ? outdoorColor.mul(grade) : outdoorColor;
   const graded = water ? water.shade(gradedBase) : gradedBase;
   const glow = vec3(1.15, .74, .36);
   const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
   if (shadeOutput) terrainMaterial.fog = false;
-  terrainMaterial.outputNode = shadeOutput ? shadeOutput(surfaceOutput) : surfaceOutput;
+  const atmospheric = shadeOutput ? shadeOutput(surfaceOutput) : surfaceOutput;
+  terrainMaterial.outputNode = rainSky && reflectionMask
+    ? vec4(rainSky.shade(atmospheric.rgb, reflectionMask), atmospheric.a) : atmospheric;
 
   return {
     terrainMaterial,

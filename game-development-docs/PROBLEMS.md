@@ -1,5 +1,9 @@
 # Open problems
 
+F073 fast reflection experiment: this is an opt-in comparison, not a graphics preset or default. Screen-space hits cannot reflect scenery outside the view and a half-resolution result can disappear on very thin water. The procedural sky gradient remains on misses; there are no reflected clouds. The first wet frame can incur shader compilation. Real WebGPU/Pixel frame pacing and the cost of the scene MRT remain unverified. Keep the existing WebGL 2 fallback.
+
+F073 surface water follow-up (D-139): the effect is visual only, does not alter vehicle grip, and does not simulate flooding or water under individual roof overhangs. Pixel frame pacing and native GPU/Firefox coverage remain open. Three unrelated island assertions fail on the baseline, and the known F095 timing failure passed when rerun in isolation.
+
 F091/F094 two-island and coast finish: the owner approved the South Beach look and requested the two-island rollout. Visual review of the rollout and Pixel 10a frame pacing are open; reference screenshots use WebGL 2 software rendering, not a phone benchmark. There is no new reflection pass. The 2026-12-16 baseline already fails three legacy assertions in `tests/island.test.mjs` (northeast road tiers, supermarket exterior collision fixture, and tidal-water collider fixture); the rollout reproduces them without any changes to geometry or collision. The legacy F042 exact-distance swim assertion also reports 2.1337890625 m instead of 2 m on both builds; the separate South Beach entry/return check covers the same surface transitions without that exact-distance assertion.
 
 F107 follow-up (R004,R011,R070,R075): owner visual and target-phone frame pacing review remain open. Lanterns use the existing night material and do not project new dynamic light. The lookout is public scenery, not a berth, fishing slot or additional NPC routine; F108 covers downtown street life.

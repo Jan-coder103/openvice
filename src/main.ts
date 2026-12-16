@@ -33,7 +33,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalS
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
 import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
 import { createPauseMenu } from './ui/pause-menu.ts';
-import { CLEAR_ATMOSPHERE, DRY_WEATHER, outdoorAtmosphere, outdoorWeather } from './gameplay/weather.ts';
+import { CLEAR_ATMOSPHERE, DRY_WEATHER, outdoorAtmosphere, outdoorSurfaceWater, outdoorWeather } from './gameplay/weather.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -566,6 +566,7 @@ async function start(): Promise<void> {
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
+      fastRainReflections: weatherEnabled && qualityMode === 'high' && query.get('reflections') === 'fast',
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
@@ -2672,7 +2673,8 @@ async function start(): Promise<void> {
       combatInput?.sync();
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
-      if (weatherEnabled) scene.updateWeather(weather, atmosphere, pose.position, progress.outdoorSeconds);
+      if (weatherEnabled) scene.updateWeather(weather, atmosphere, pose.position, progress.outdoorSeconds,
+        outdoorSurfaceWater(weatherInspection, weatherPreset, progress.outdoorSeconds));
       if (retailCast) {
         const distance = (shop: RetailSite) => Math.hypot(shop.anchor.x - pose.position.x, shop.anchor.z - pose.position.z);
         // A pair of adjacent vendors should both look open. Keep the budget

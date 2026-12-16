@@ -79,13 +79,16 @@ test('F079 streams overnight pull-offs only after ready ground without replacing
 });
 
 test('F079 a daytime visit reaches the real supermarket aisle', async ({page}) => {
+  test.setTimeout(80000);
   const {tick,read,errors}=await start(page,'door-supermarket','day');
-  await tick(1,'KeyE');
-  await expect(page.locator('.interior-location')).toHaveText('Supermarket');
+  await expect.poll(async () => { await tick(2); return page.locator('#vehicle-hint').textContent(); },
+    {timeout:20000}).toBe('E · Enter Supermarket');
+  await tick(2,'KeyE');
+  await expect(page.locator('.interior-location')).toHaveText('Supermarket',{timeout:15000});
   await expect.poll(async () => {
     await tick(4);
     return (await read()).retail.actors.some(actor=>actor.activity==='browse');
-  },{timeout:18000}).toBe(true);
+  },{timeout:30000}).toBe(true);
   await expect.poll(async () => {
     await tick(1);
     return (await read()).retail.rigs;
@@ -95,4 +98,39 @@ test('F079 a daytime visit reaches the real supermarket aisle', async ({page}) =
     await page.screenshot({path:process.env.OPENVICE_ROUTINE_SCREENSHOT});
   }
   expect(errors).toEqual([]);
+});
+
+test('F108 the actual downtown has a lunch flow and the night cap stays low', async ({page}) => {
+  test.setTimeout(120000);
+  const day = await start(page,'downtown','day');
+  let traffic;
+  await expect.poll(async () => {
+    await day.tick(5);
+    traffic = (await day.read()).traffic;
+    return traffic.live.filter(a=>a.lane.startsWith('downtown-') || a.lane.startsWith('boulevard:')).length;
+  },{timeout:30000}).toBeGreaterThanOrEqual(2);
+  expect(traffic.live.length).toBeLessThanOrEqual(6);
+  const night = await start(page,'downtown','night');
+  await night.tick(24);
+  const quiet = await night.read();
+  expect(quiet.traffic.live.length).toBeLessThanOrEqual(2);
+  expect(quiet.residents.live.length).toBeLessThanOrEqual(2);
+  expect(day.errors).toEqual([]);
+  expect(night.errors).toEqual([]);
+});
+
+test('F108 one evening diner visitor takes a booth in the real interior', async ({page}) => {
+  test.setTimeout(100000);
+  const dusk = await start(page,'door-sunline-diner','dusk');
+  await expect.poll(async () => { await dusk.tick(2); return page.locator('#vehicle-hint').textContent(); },
+    {timeout:24000}).toBe('E · Enter Sunline Diner');
+  await dusk.tick(2,'KeyE');
+  await expect(page.locator('.interior-location')).toHaveText('Sunline Diner',{timeout:15000});
+  await expect.poll(async () => {
+    await dusk.tick(12);
+    const actors = (await dusk.read()).retail.actors;
+    expect(actors.length).toBeLessThanOrEqual(2);
+    return actors.find(actor=>actor.id==='sunline-diner:customer')?.activity;
+  },{timeout:50000}).toBe('sit');
+  expect(dusk.errors).toEqual([]);
 });

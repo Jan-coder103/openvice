@@ -19,7 +19,7 @@ import { DEALER_OFFERS } from './gameplay/dealership.ts';
 import type { DealerModel } from './gameplay/dealership.ts';
 import { DEALERSHIP, DEALER_BOXES, DEALER_DISPLAYS, DEALER_WALKWAY } from './world/dealership.ts';
 import { createDealerView } from './ui/dealership.ts';
-import { parkedRoutineIsHidden, routineFor } from './gameplay/daily-routines.ts';
+import { parkedRoutineIsHidden, retailRoutineGap, routineFor } from './gameplay/daily-routines.ts';
 import type { LightPhase } from './rendering/day-night.ts';
 import type { Point } from './world/island.ts';
 import { createMapModes } from './editor/modes.ts';
@@ -545,12 +545,12 @@ async function start(): Promise<void> {
     const dayNight = dayNightClock ? { ...dayNightClock, offset: dayNightClock.offset + progress.daylight } : undefined;
     let ambientPhase = dayNight ? sampleDayNight(dayNight.offset).phase : undefined;
     let routinePhase: LightPhase | undefined = routinesEnabled ? ambientPhase : undefined;
-    const retailGap = () => routinePhase ? routineFor(routinePhase).retailGap : 0;
+    const retailGap = (shop: RetailSite) => retailRoutineGap(routinePhase, shop.id);
     if (currentRoom) {
       const shop = retailEnabled ? ISLAND_RETAIL.find(shop => shop.id === currentRoom?.room.id) : undefined;
       const interior = await createInteriorSession({
       host, room: currentRoom.room, assets,
-      ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap() } } : {}), health: progress.health, wallet: progress.wallet,
+      ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap(shop) } } : {}), health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
@@ -1946,7 +1946,7 @@ async function start(): Promise<void> {
       waitingForCollision = !streaming.isReady(criticalTiles(0.5));
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
-      for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap());
+      for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap(shop));
       if (weatherEnabled) {
         progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
         weather = sampleOutdoorWeather();

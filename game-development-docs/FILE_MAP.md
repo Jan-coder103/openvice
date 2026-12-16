@@ -269,6 +269,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Batches streamed static scenery |
 | src/rendering/rain.ts | Renders bounded camera streaks |
+| src/rendering/rain-puddles.ts | Shades localized surface rainwater |
+| tests/rain-puddles.test.mjs | Checks gutter shader inputs |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
 | src/rendering/day-night.ts | Samples authored lighting phases |

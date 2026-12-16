@@ -158,6 +158,30 @@ const bay = (x: number) => sampleIsland(x).bay;
 const ocean = (x: number) => sampleIsland(x).ocean;
 const spine = (x: number) => sampleIsland(x).spine;
 const offset = (center: (x: number) => number, d: number) => (x: number) => center(x) + d;
+
+export const BOULEVARD_HALF_WIDTH = 11;
+export const BOULEVARD_GUTTERS = { west: [-385, 385], east: [EAST_ISLAND.west, EAST_ISLAND.roadEnd] } as const;
+const boulevardKnots = [...new Set([...breaks(-400,400),
+  ...Array.from({ length: 399 }, (_, index) => -398 + index * 2)])].sort((a,b) => a-b)
+  .map(x => [x, spine(x)] as const);
+const eastBoulevardKnots = breaks(EAST_ISLAND.west, EAST_ISLAND.roadEnd)
+  .map(x => [x, eastRoadCenter(x)] as const);
+
+/** The drawn boulevard ribbon, not the higher-resolution traffic spline. */
+export function boulevardGutterCenter(x: number): number {
+  const knots = x < 480 ? boulevardKnots : eastBoulevardKnots;
+  if (x <= knots[0]![0]) return knots[0]![1];
+  if (x >= knots.at(-1)![0]) return knots.at(-1)![1];
+  let low = 0, high = knots.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >>> 1;
+    if (knots[mid]![0] > x) high = mid;
+    else low = mid;
+  }
+  const [a, u] = knots[low]!, [b, v] = knots[high]!;
+  return lerp(u, v, (x - a) / (b - a));
+}
+
 strip(-400,400,bay,ocean,'land',0,true);
 strip(-400,400,(x)=>ocean(x)-sampleIsland(x).beach,ocean,'beach',0.009);
 strip(-400,400,offset(ocean,-1.7),ocean,'wetSand',0.012);
@@ -273,7 +297,7 @@ for (const bridge of BRIDGES) {
   // The straight causeway opens into a curving four-lane spine, with
   // a paved turnaround while the far-end district is still undeveloped.
   const at = (d: number) => offset(eastRoadCenter,d);
-  strip(west,roadEnd,at(-11),at(11),'road',.038,undefined,true);
+  strip(west,roadEnd,at(-BOULEVARD_HALF_WIDTH),at(BOULEVARD_HALF_WIDTH),'road',.038,undefined,true);
   const chain = [west,...RURAL_ROADS.crossings,...DOWNTOWN.crossStreets,roadEnd];
   const downtownGap = (x: number) => DOWNTOWN.crossStreets.some(v => v===x) ? 8.3 : 0;
   const edgeRuns = [west,...DOWNTOWN.crossStreets,roadEnd];
@@ -428,9 +452,9 @@ for (const center of [outerNorth,outerSouth]) {
   streetWalks(TOWN.west,TOWN.east,center,2.7);
   strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024,undefined,true);
 }
-streetWalks(-385,385,spine,11);
+streetWalks(...BOULEVARD_GUTTERS.west,spine,BOULEVARD_HALF_WIDTH);
 const pavementHeight = .032;
-strip(-400,400,offset(spine,-11),offset(spine,11),'shoulder',pavementHeight,undefined,true);
+strip(-400,400,offset(spine,-BOULEVARD_HALF_WIDTH),offset(spine,BOULEVARD_HALF_WIDTH),'shoulder',pavementHeight,undefined,true);
 strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
 function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
   const center = p(x, spine(x)), a = endPoint(north), d = endPoint(south);

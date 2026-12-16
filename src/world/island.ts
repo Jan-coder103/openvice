@@ -1,3 +1,4 @@
+import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
@@ -730,6 +731,10 @@ for(const polygon of [PUBLIC_PARKING.approach,PUBLIC_PARKING.courtyard])
 for (const shop of DOWNTOWN_SHOPS)
   surfaces.push({ polygon:shop.approach,shade:'approach',y:.043 });
 
+// F107 ties the pocket park to a contained public shoreline and pier.
+surfaces.push(...WATERFRONT.surfaces);
+barriers.push(...WATERFRONT.rails);
+
 // Join the original arcade forecourts to the already raised F102 sidewalks.
 for(const {lo,hi,start} of SKYLINE.walks)
   strip(lo,hi,()=>start,x=>eastRoadCenter(x)-13.13,'approach',.020,undefined,true);
@@ -1028,6 +1033,18 @@ function parkingFace(upper:boolean) {
     ...(upper?{slot:'skyline-upper:public-parking'}:{})});
 }
 emitPublicParking(parkingFace(false),(a,b,c)=>parkingDeckCollision.push([a,b,c]),parkingFace(true));
+const waterfrontDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const waterfrontColors = new Map<string, number[]>();
+emitWaterfront((a,b,c,hex,finish)=>{
+  let color=waterfrontColors.get(hex);
+  if(!color){ color=linearColor(hex); waterfrontColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=waterfrontDetails.get(band);
+    if(list) list.push(face); else waterfrontDetails.set(band,[face]);
+  }
+});
 const promenadeDetails: BuildingTriangle[] = [];
 const promenadeColors = new Map<string, number[]>();
 PROMENADE.emitDetails((a,b,c,hex)=>{
@@ -1072,7 +1089,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1279,6 +1296,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         indices.push(...[a,b,c].map(([x,y,z])=>vertex(p(x,z),y)));
       }
     }
+  }
+  if (intersects(bounds,WATERFRONT.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of waterfrontDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height,base} of WATERFRONT.solids) appendSolid(corners,height,base);
   }
   if (intersects(bounds,AIRPORT.bounds)) {
     appendDetails(airportDetails);

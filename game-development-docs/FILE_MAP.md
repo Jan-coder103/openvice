@@ -186,6 +186,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/downtown-shops.spec.mjs | Exercises downtown shop transitions |
 | src/world/skyline.ts | Authors downtown skyline geometry |
 | src/world/civic-square.ts | Authors civic square park |
+| src/world/downtown-waterfront.ts | Authors downtown coastal geometry |
+| tests/downtown-waterfront.test.mjs | Checks pier support seams |
+| tests/browser/downtown-waterfront.spec.mjs | Exercises waterfront walking route |
 | tests/civic-square.test.mjs | Checks square park contracts |
 | tests/browser/civic-square.spec.mjs | Exercises square park traversal |
 | tests/skyline.test.mjs | Checks skyline geometry contracts |

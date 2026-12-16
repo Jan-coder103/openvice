@@ -45,7 +45,7 @@ test('all authored rooms keep door and spawn clear on collidable ground', async 
 test('every existing plot has a stable, bounded room selected lazily by its own ID', async () => {
   const { getIslandInterior, ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
   const { DISTRICT_BUILDINGS } = await import('../src/world/island.ts');
-  assert.equal(ISLAND_INTERIOR_DOORS.length, DISTRICT_BUILDINGS.length);
+  assert.equal(ISLAND_INTERIOR_DOORS.length, DISTRICT_BUILDINGS.length + 2);
   assert.equal(new Set(ISLAND_INTERIOR_DOORS.map(d => d.id)).size, ISLAND_INTERIOR_DOORS.length);
   assert.equal(getIslandInterior('missing-plot'), undefined);
   const shapes = new Set();
@@ -86,6 +86,7 @@ test('each generated entrance has Rapier capsule clearance on the real island ap
   for (const door of ISLAND_INTERIOR_DOORS) {
     if (ISLAND_INTERIORS.some(i => i.id === door.id)) continue;
     const plot = DISTRICT_BUILDINGS.find(p => p.id === door.id);
+    if (!plot) continue; // F105 has its own exterior/collision coverage.
     assert.equal(frontDoor(plot, () => 'water'), undefined);
     const { x, z } = door.entrance;
     const outer = (plot.approach[0].z + plot.approach[1].z) / 2;

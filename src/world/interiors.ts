@@ -9,6 +9,7 @@ export type Interior = InteriorDoor & Readonly<{
   exit: Point;
   spawn: Point;
   boxes: readonly RoomBox[];
+  cameraDistance?: number;
 }>;
 
 export const DOOR_RANGE = 1.65;

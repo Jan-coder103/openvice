@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };

@@ -1,3 +1,4 @@
+import { PUBLIC_PARKING } from '../world/public-parking.ts';
 import { skylineUpperOccludes } from '../world/skyline.ts';
 import type { Bounds } from '../world/island.ts';
 import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
@@ -430,7 +431,23 @@ export async function createMainScene(
     }
     return material;
   };
-  for (const box of options.roomBoxes ?? []) {
+  let roomBatch:InstancedMesh|undefined;
+  const roomBoxes = options.roomBoxes ?? [];
+  if (roomBoxes.length >= 80) {
+    // A tile, record sleeve or trim strip is not a separate submission.
+    const batch = new InstancedMesh(obstacleGeometry, boxMaterial('#ffffff'), roomBoxes.length);
+    const transform = new Object3D(), tint = new Color();
+    for (const [i, { position:p,halfExtents:h,color }] of roomBoxes.entries()) {
+      transform.position.set(p.x,p.y,p.z);
+      transform.scale.set(h.x*2,h.y*2,h.z*2);
+      transform.updateMatrix();
+      batch.setMatrixAt(i,transform.matrix);
+      batch.setColorAt(i,tint.set(color));
+    }
+    batch.computeBoundingSphere();
+    scene.add(batch);
+    roomBatch = batch;
+  } else for (const box of roomBoxes) {
     const mesh = new Mesh(obstacleGeometry, boxMaterial(box.color));
     const { position: p, halfExtents: h } = box;
     mesh.position.set(p.x, p.y, p.z);
@@ -664,6 +681,7 @@ export async function createMainScene(
     for (const batch of landmarkBatches.values()) batch.dispose();
     obstacleGeometry.dispose();
     obstacleMaterial.dispose();
+    roomBatch?.dispose();
     for (const material of roomMaterials.values()) material.dispose();
     playerGeometry?.dispose();
     playerMaterial.dispose();
@@ -763,7 +781,12 @@ export async function createMainScene(
         const target={x,y:y+.35,z};
         let changed=false;
         for(const [id,group] of skylineUpperMeshes){
-          const hidden=skylineUpperOccludes(id,cameraPlacement.position,target);
+          const deck=PUBLIC_PARKING.deck;
+          const hidden=id==='public-parking'
+            ? playerPose.position.y < PUBLIC_PARKING.height-.45
+              && target.x>=deck.min.x-.7 && target.x<=deck.max.x+.7
+              && target.z>=deck.min.z-.8 && target.z<=deck.max.z+.7
+            : skylineUpperOccludes(id,cameraPlacement.position,target);
           if(hidden===hiddenSkylineUpper.has(id))continue;
           if(hidden) hiddenSkylineUpper.add(id); else hiddenSkylineUpper.delete(id);
           for(const mesh of group)mesh.visible=!hidden;

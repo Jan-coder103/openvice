@@ -108,6 +108,12 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [ ] | F106 | 13 | Public parking deck | R007,R011,R064,R075 | Add a compact, open two-level parking structure with bays, a driveable ramp and a separate pedestrian route. It provides public parking, not player-owned storage. Verify car traction, ramp/edge collision, movement on both decks, a safe exit, and safe checkpoint behavior without changing save format. |
 | [ ] | F107 | 13 | Waterfront promenade and sunset lookout | R004,R011,R070,R075 | Run a continuous path from the city square to a bayside promenade and short public viewing pier. Use shade, benches and the existing night-lighting style. Verify the walking loop, rail/collision behavior and transitions between shore tiles. No new harbor service or boat mechanics. |
 | [ ] | F108 | 13 | Downtown bustle and performance pass | R016,R019,R045,R067,R075 | Reuse existing daily routines for midday lunch traffic, square and diner visitors at dusk, and quieter nights. Start within current actor, streaming and light budgets. On a matched downtown walk and drive, record p95/p99 and frames over 33.3 ms on the Pixel 10a, with WebGL 2 fallback checks. Prefer stable 30 FPS to erratic 60; optimize before raising caps. |
+| [ ] | F109 | 14 | Rural farm | R011,R045,R074 | Add a small farm in the rural part of the second island using the existing cow and chicken models, with fenced pasture/yard, a barn or shelter and a farm track off the local road. Animals stay inside the farm bounds and within existing actor/streaming caps. No farming economy, breeding or missions. The rabbit model is not assigned yet. |
+| [ ] | F110 | 14 | Construction sites | R011,R045,R075 | Add several authored construction sites that make the world feel lived-in, using the forklift, forklift operator and mechanic models plus fitting props such as crash barriers and lifting barrier arms where sensible. Sites stay clear of traffic lanes and pedestrian routes; workers use simple authored routines within existing caps. No construction gameplay or economy. |
+| [ ] | F111 | 14 | Lifeguard and beach hut | R004,R045,R070 | Place the lifeguard character primarily walking the beach, with the existing lifeguard tower model as the hut/post. Keep within existing resident/actor caps and beach-life thinning at night/rain. No rescue gameplay. |
+| [ ] | F112 | 14 | Bus stops that buses use | R011,R045,R075 | Later follow-up once bus shelters are placed: buses on the main road and downtown actually stop at shelters, dwell briefly and pull out safely without blocking traffic permanently. Depends on the direct bus/shelter integration. No passenger boarding economy. |
+| [ ] | F113 | 14 | Food props in scenes | R036,R045 | Later: place the hamburger, hotdog, muffin and baguette models in fitting food scenes (cafe, diner, market or picnic spots) as static detail. No eating mechanic or economy unless separately approved. |
+| [ ] | F114 | 14 | Remaining sound files | R020,R053 | Later: wire the remaining unused audio (explosion, explosion2, bullet_impacts, gun_reload) to fitting events with distance attenuation and category volume, or record why a file stays unused. Owner listening check required; no file is deleted without owner approval. |
 | [~] | F097 | 12 | Tile-size benchmark | R019,R073 | Implemented after F096; its remaining acceptance follows the island expansion in the queue (D-131). `?profile=tilebench` runs six automatic 10 s sprint measurements over the same route — 20 m, 40 m, 60 m, a 20 m warm-cache control, then 10 m and 80 m extremes — budget and load batching scaled by tile area, one combined JSON plus on-screen summary. Ordinary play keeps 20 m tiles. Owner results recorded in D-137: 20 m has the cleanest frame tail on the Pixel 10a, 40 m is phone-neutral and measurably cheaper on the owner's laptop even against the warm-cache control; the default decision stays open until the owner's six-run Pixel 10a JSON is available. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind both world-filling passes (D-122, D-131); story scope needs separate owner approval. Free roam remains independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last per D-098, D-122 and D-131, after world filling and story: license clearance, setup docs, tests and benchmark evidence complete. |
@@ -137,6 +143,31 @@ The far end of the second island becomes a Florida-style downtown with a larger 
 - **F108:** (10) a local day-to-night street-life pass.
 
 F102 reserves the blocks, walking links, shoreline access and parking footprint before the individual places are built. F103–F107 deliver visitable places in queue order. F108 ties them together with existing routines and checks the dense route on target hardware; it is not a prerequisite for earlier feature builds. Keep the bridge, rural district and prison intact. Keep F097, F060 and F063 behind this sequence in their existing relative order. This documentation records proposals, not authorization to implement any of them.
+
+
+## Asset integration plan (D-138, owner plan 2026-12-16)
+
+An audit on 2026-12-16 found 66 of 107 models (20.0 MiB) plus 4 audio files in the manifest but never loaded. The owner wants all of them used eventually for more world detail; nothing is deleted. Larger items are recorded as features F109–F114 above, queued after the downtown sequence F105–F108 and before F097/F060/F063. Recording them is not implementation approval for any single one; each starts only on owner assignment.
+
+### Direct integrations (no separate feature needed)
+
+These are noted here only; the owner assigns their implementation separately after this documentation.
+
+- Cats roam freely in suitable areas.
+- Rats appear only in the big city (downtown).
+- The stingray spawns in water with a low chance.
+- The crow occasionally flies through the scene and lands on street lamps (Idle/Walk/Fly clips exist).
+- The mechanic walks around the car workshop or stands there smoking.
+- The garbage truck drives the main road occasionally and spawns more often downtown.
+- The bus drives the main road and more often downtown; stopping at shelters is F112.
+- The ambulance drives the main road a few times.
+- NPCs occasionally ride bicycles on the road, slower than cars.
+- Benches and fire hydrants are placed at fitting spots beside or on sidewalks.
+- Bus shelters are placed (without stop behavior until F112).
+
+### Unassigned reserve
+
+The remaining unused buildings, vehicles, vegetation and props (including supercar, sports coupe, scooter, jet ski, shops and houses) and the rabbit model are not assigned yet. They stay in the manifest as reserve until the owner gives them a place; nothing is invented for them here.
 
 ## Playtest follow-ups (owner-approved queue, 2026-12-09)
 

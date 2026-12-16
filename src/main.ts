@@ -1,3 +1,4 @@
+import { WATERFRONT } from './world/downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS } from './world/downtown-shops.ts';
 import { eastPreview } from './world/east-island';
 import { createFishing, fishingPrompts, MAX_CATCHES } from './gameplay/fishing.ts';
@@ -180,6 +181,10 @@ async function start(): Promise<void> {
   const parkingInspection = inspectionStart === 'parking-deck' || inspectionStart === 'parking-walk' || inspectionStart === 'parking-drive';
   const parkingOverview = inspectionStart === 'parking-deck' && query.get('overview') === '1';
   const parkingDriveInspection = inspectionStart === 'parking-drive';
+  const waterfrontStart = inspectionStart === 'waterfront' ? WATERFRONT.preview.shore
+    : inspectionStart === 'sunset-lookout' ? WATERFRONT.preview.pier
+    : inspectionStart === 'waterfront-path' ? WATERFRONT.preview.path : undefined;
+  const waterfrontOverview = inspectionStart === 'waterfront' && query.get('overview') === '1';
   const civicInspection = inspectionStart === 'civic-square' || inspectionStart === 'pocket-park';
   const civicOverview = inspectionStart === 'civic-square' && query.get('overview') === '1';
   const includeScenery = query.get('overview') !== '1'
@@ -261,6 +266,8 @@ async function start(): Promise<void> {
     const spot=parkingDriveInspection ? {x:PUBLIC_PARKING.car.x-2,z:PUBLIC_PARKING.car.z}
       : inspectionStart==='parking-walk' ? PUBLIC_PARKING.walk : {x:PUBLIC_PARKING.bounds.min.x+9,z:PUBLIC_PARKING.n-6};
     playerSpawn={...spot,y:ISLAND_SPAWN.y};
+  } else if (waterfrontStart) {
+    playerSpawn = { ...waterfrontStart, y: ISLAND_SPAWN.y };
   } else if (civicInspection) {
     playerSpawn = { ...(inspectionStart === 'pocket-park' ? CIVIC.preview.park : CIVIC.preview.square), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -323,13 +330,13 @@ async function start(): Promise<void> {
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   const initialSpawn = playerSpawn;
-  const overviewBounds = parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = prisonOverview || downtownOverview || skylineOverview || civicOverview || parkingOverview ? {
+  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || parkingOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview ? 'overview-detail' : 'overview') : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview') : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -392,6 +399,7 @@ async function start(): Promise<void> {
     { ...PRISON.center, label: 'P' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
+    { ...WATERFRONT.lookout, label: 'WP' as const },
     ...(fuelEnabled ? [{ x: FUEL_BAY.x, z: FUEL_BAY.z, label: 'G' as const }] : []),
     ...(workshopEnabled ? [{ ...WORKSHOP, label: 'W' as const }] : []),
     ...(dealerEnabled ? [{ ...DEALERSHIP.anchor, label: 'D' as const }] : []),
@@ -571,7 +579,7 @@ async function start(): Promise<void> {
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),

@@ -1,5 +1,7 @@
 # Open problems
 
+F107 follow-up (R004,R011,R070,R075): owner visual and target-phone frame pacing review remain open. Lanterns use the existing night material and do not project new dynamic light. The lookout is public scenery, not a berth, fishing slot or additional NPC routine; F108 covers downtown street life.
+
 F106 follow-up (R007,R011,R064,R075): owner review and target-device frame pacing remain open. Display cars, parking kiosk and signs are scenery; no paid parking, saved storage, autonomous parking or traffic routing through the decks. The existing ground-level save format is unchanged.
 
 F105 follow-up (R036,R045,R067,R075): owner visual and target-device review remain open. Shop furniture and routines are scenic; no transactions, playable records or licensed music. The storefront floorplans are separate streamed indoor sessions, not physically connected see-through interiors.

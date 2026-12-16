@@ -151,7 +151,7 @@ An audit on 2026-12-16 found 66 of 107 models (20.0 MiB) plus 4 audio files in t
 
 ### Direct integrations (no separate feature needed)
 
-These are noted here only; the owner assigns their implementation separately after this documentation.
+Implemented 2026-12-16 on owner assignment (owner visual/target-device acceptance open): cats roam authored loops, rats stay on downtown square/park paths, the stingray visits the south water rarely (35 s of every 180 s), the crow flies between two harbor street lamps and perches, the mechanic walks the workshop forecourt, garbage truck/bus/ambulance and NPC cyclists join traffic within the unchanged cap (service share higher downtown, cyclists capped at 4 m/s), and 49 benches/hydrants/bus shelters stand on concrete sidewalk spots. Bus stop behavior remains F112.
 
 - Cats roam freely in suitable areas.
 - Rats appear only in the big city (downtown).

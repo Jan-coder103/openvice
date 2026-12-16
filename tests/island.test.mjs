@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_PLACEMENT_GRID_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 
-const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_TILE_SIZE, z:z+ISLAND_TILE_SIZE } });
+// Authored coordinates below are written against the fixed 20 m placement
+// grid, not the streaming tile size (40 m since D-137): a 40 m cell at
+// (300,-260) reaches the quay, and cell(180,-140) no longer ends at the
+// x=200 seam these assertions probe.
+const cell = (x,z) => ({ min: { x, z }, max: { x:x+ISLAND_PLACEMENT_GRID_SIZE, z:z+ISLAND_PLACEMENT_GRID_SIZE } });
 const triangles = mesh => Array.from({ length: mesh.positions.length / 9 }, (_, i) =>
   mesh.positions.slice(i * 9, i * 9 + 9));
 

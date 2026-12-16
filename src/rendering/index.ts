@@ -43,6 +43,7 @@ import { sampleDayNight } from './day-night.ts';
 import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
 import { createWaterLayer } from './water.ts';
+import { COAST_ATTRIBUTE, islandCoastVertices } from './island-coasts.ts';
 import type { GroundLayer } from './ground.ts';
 import { createSunShadow } from './shadows.ts';
 import type { ShadowSnapshot } from './shadows.ts';
@@ -265,6 +266,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
+    readonly authoredCoasts?: boolean;
     readonly originalStaticBatches?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
@@ -321,7 +323,8 @@ export async function createMainScene(
   if (shadows) scene.add(sun.target);
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
-  const water = cycle ? createWaterLayer() : undefined;
+  const authoredCoasts = options.authoredCoasts === true && !options.overview;
+  const water = cycle ? createWaterLayer(authoredCoasts) : undefined;
   let precipitation = 0;
   let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
   let nightLights: NightLights | undefined;
@@ -340,7 +343,7 @@ export async function createMainScene(
     nightLights?.setNightFactor(next.nightFactor);
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -381,6 +384,7 @@ export async function createMainScene(
     geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
     const bake = warm && !cycle ? bakeSun(data.positions, data.colors, lighting.direction) : undefined;
     geometry.setAttribute('color', new BufferAttribute(bake?.colors ?? data.colors, 3));
+    if (authoredCoasts) geometry.setAttribute(COAST_ATTRIBUTE, new BufferAttribute(islandCoastVertices(data.positions), 4));
     // Tier changes reuse the existing attributes and never rebuild tile colors.
     if (bake) geometry.setAttribute(SUN_ATTRIBUTE, new BufferAttribute(bake.facing, 1));
     if (cycle) {

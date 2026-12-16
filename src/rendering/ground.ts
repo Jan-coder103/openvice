@@ -1,9 +1,11 @@
+import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
-  cameraPosition, dot, floor, fract, mix, positionWorld, sin, smoothstep, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dot, floor, fract, mix, positionWorld, sin, smoothstep, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import { FINISH } from '../world/surface-finish.ts';
+import { islandCoastNodes } from './island-coasts.ts';
 
 /**
  * F094 procedural ground texture. The island ground is flat vertex-colored
@@ -111,7 +113,7 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
     largeTint[2] * fineMul * wetMul];
 }
 
-export function createGroundLayer() {
+export function createGroundLayer(authoredIslands = false) {
   const largeAmt = uniform(GROUND_DETAIL.high.large);
   const fineAmt = uniform(GROUND_DETAIL.high.fine);
   const wet = uniform(0);
@@ -130,7 +132,7 @@ export function createGroundLayer() {
 
   return {
     /** Apply to the dry/wet terrain color, before the day/night grade. */
-    shade(color: Node<'vec3'>, kind: Node<'float'>) {
+    shade(color: Node<'vec3'>, kind: Node<'float'>, aggregate: Node<'float'>) {
       const p = positionWorld.xz;
       const patch = noiseNode(p.div(7.5), 11);
       const large = noiseNode(p.div(16), 3);
@@ -175,7 +177,36 @@ export function createGroundLayer() {
       const wetDarken = grass.mul(.12).add(sand.mul(.22)).add(dirt.mul(.18))
         .add(concrete.mul(.08));
       const wetMul = wet.mul(wetDarken).mul(-1).add(1);
-      return color.mul(largeTint).mul(fineMul).mul(wetMul);
+      const original = color.mul(largeTint).mul(fineMul).mul(wetMul);
+      if (!authoredIslands) return original;
+      return Fn(() => {
+        const result = original.toVar();
+        const shore = islandCoastNodes();
+        // Same material and noise; only ground gets the new palette. Low keeps F094 art.
+        If(largeAmt.greaterThan(0).and(grass.add(sand).greaterThan(0)), () => {
+          const palette = (hex: number) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
+          const field = patch.mul(.54).add(large.mul(.30)).add(fine.add(.5).mul(.16));
+          const yellow = smoothstep(.44, .68, field.add(dry.mul(.09)));
+          const grassColor = mix(
+            mix(palette(0x567b49), palette(0x84a267), smoothstep(.21, .56, field)),
+            palette(0xc8b677), yellow);
+          // Sand creeps into the verge; the same blending curve is used on
+          // both sides of the old polygon edge, including the wet-sand seam.
+          const ragged = fine.mul(2.4).add(patch.sub(.5).mul(1.7));
+          const beach = smoothstep(-1.6, 1.8, shore.beachward.add(ragged))
+            .mul(shore.beachWidth.greaterThan(0).select(1, 0));
+          const damp = smoothstep(-3.1, -.4, shore.waterward.add(ragged.mul(.52)));
+          const drySand = mix(palette(0xc6b188), palette(0xe4cba1), patch);
+          const sandColor = mix(drySand, palette(0xab9474), damp);
+          const grit = smoothstep(.06, .20, aggregate).mul(smoothstep(.52, .75, patch))
+            .mul(smoothstep(-4, -.7, shore.waterward)).mul(fade);
+          const natural = mix(grassColor, mix(sandColor, palette(0xe3d5bd), grit.mul(.73)), beach);
+          const texture = fine.mul(.22).add(grain.mul(.32)).add(aggregate.mul(.37)).mul(fade).add(1);
+          const inland = smoothstep(-36, -21, shore.waterward).oneMinus();
+          result.assign(mix(original, natural.mul(texture).mul(wetMul), inland.mul(-.17).add(1)));
+        });
+        return result;
+      })();
     },
     setTier(tier: QualityTier) {
       largeAmt.value = GROUND_DETAIL[tier].large;

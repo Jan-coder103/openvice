@@ -1,9 +1,10 @@
 import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { attribute, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { Fn, If, attribute, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import type { DayNightSample } from './day-night.ts';
 import { WATER_ATTRIBUTE } from './terrain-light.ts';
+import { islandCoastNodes } from './island-coasts.ts';
 
 /**
  * F091 water rework. The island water is flat vertex-colored terrain below
@@ -28,13 +29,15 @@ export function waterDepthFactor(depth: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export function createWaterLayer() {
+export function createWaterLayer(authoredIslands = false) {
   const time = uniform(0);
   const detail = uniform(WATER_DETAIL.high);
   const glitter = uniform(.2);
   const glitterTint = uniform(new Color(1, .9, .7));
   const rain = uniform(0);
   const motion = uniform(1);
+  const coastSea = uniform(new Color());
+  const coastLight = uniform(1);
 
   const depth = attribute(WATER_ATTRIBUTE, 'float');
   const isWater = depth.greaterThan(.01).select(1, 0);
@@ -67,11 +70,49 @@ export function createWaterLayer() {
       const lit = tinted.mul(chop.mul(.10).mul(detail).add(stipple.mul(.05)).add(1))
         .add(vec3(.55, .62, .60).mul(foam).mul(.35))
         .add(glitterTint.mul(sparkle).mul(.5));
-      return mix(color, lit, isWater);
+      if (!authoredIslands) return mix(color, lit, isWater);
+      return Fn(() => {
+        const result = color.toVar();
+        // Keep water math off dry fragments. An unprofiled submerged face
+        // still falls back to the original F091 shade.
+        If(depth.greaterThan(.01), () => {
+          const shore = islandCoastNodes();
+          If(shore.waterward.greaterThanEqual(-.001), () => {
+            const d = shore.waterward.max(0);
+            // Blend by actual distance from the sculpted shore. Unlike vertex
+            // depth this does not reveal the 7 m shelf polygon or static ripples.
+            const shallows = smoothstep(0, shore.shelfEnd.sub(4), d).oneMinus();
+            const shoreTint = vec3(.105, .21, .125).mul(shallows).mul(coastLight)
+              .mul(shore.harbor.mul(-.52).add(1));
+            const coast = vec3(coastSea.r, coastSea.g, coastSea.b).add(shoreTint);
+            // A thin wave train travels landward; the old crossing trains
+            // fragment the crests into short dashes rather than parallel lines.
+            const moving = d.mul(2.48).add(waveA.mul(1.36)).add(waveB.mul(.42)).add(t.mul(1.31)).cos();
+            const breaks = smoothstep(.0, .66, waveB.add(waveA.mul(.45)));
+            const streaks = smoothstep(.80, .985, moving).mul(breaks)
+              .mul(smoothstep(6, shore.shelfEnd.sub(2), d).oneMinus()).mul(detail);
+            const lip = smoothstep(.06, .44, d).mul(smoothstep(.50, 1.36, d).oneMinus());
+            const edgeFoam = lip.mul(smoothstep(-.35, .58, waveA.add(waveB.mul(.42))))
+              .mul(detail);
+            const dim = coastLight.mul(rain.mul(-.40).add(1));
+            const ribbons = vec3(.34, .49, .47).mul(
+              streaks.mul(shore.harbor.mul(-.18).add(.48))
+                .add(edgeFoam.mul(shore.harbor.oneMinus()).mul(.58))).mul(dim);
+            const swell = waveA.mul(.065).mul(detail).mul(shallows).add(1);
+            result.assign(coast.mul(swell).add(ribbons)
+              .add(glitterTint.mul(sparkle).mul(shallows).mul(.34)));
+          }).Else(() => {
+            result.assign(lit);
+          });
+        });
+        return result;
+      })();
     },
     update(sample: DayNightSample, seconds: number, tier: QualityTier,
       precipitation: number, reducedMotion: boolean) {
       time.value = seconds;
+      coastSea.value.setRGB(...sample.background);
+      coastLight.value = (1 - sample.nightFactor) * .85 + .15;
       detail.value = WATER_DETAIL[tier];
       glitter.value = waterGlitterStrength(sample) * (1 - .7 * precipitation);
       glitterTint.value.setRGB(...sample.beam);

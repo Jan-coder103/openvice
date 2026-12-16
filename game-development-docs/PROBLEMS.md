@@ -1,5 +1,7 @@
 # Open problems
 
+F091/F094 two-island and coast finish: the owner approved the South Beach look and requested the two-island rollout. Visual review of the rollout and Pixel 10a frame pacing are open; reference screenshots use WebGL 2 software rendering, not a phone benchmark. There is no new reflection pass. The 2026-12-16 baseline already fails three legacy assertions in `tests/island.test.mjs` (northeast road tiers, supermarket exterior collision fixture, and tidal-water collider fixture); the rollout reproduces them without any changes to geometry or collision. The legacy F042 exact-distance swim assertion also reports 2.1337890625 m instead of 2 m on both builds; the separate South Beach entry/return check covers the same surface transitions without that exact-distance assertion.
+
 F107 follow-up (R004,R011,R070,R075): owner visual and target-phone frame pacing review remain open. Lanterns use the existing night material and do not project new dynamic light. The lookout is public scenery, not a berth, fishing slot or additional NPC routine; F108 covers downtown street life.
 
 F106 follow-up (R007,R011,R064,R075): owner review and target-device frame pacing remain open. Display cars, parking kiosk and signs are scenery; no paid parking, saved storage, autonomous parking or traffic routing through the decks. The existing ground-level save format is unchanged.

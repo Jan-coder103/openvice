@@ -50,6 +50,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/atmosphere.ts | Shades fog and flashes |
 | src/rendering/water.ts | Shades animated island water |
 | src/rendering/ground.ts | Shades procedural ground texture |
+| src/world/foundation-verges.ts | Generates soft foundation verges |
+| tests/foundation-verges.test.mjs | Checks verges and seams |
+| tests/browser/foundation-verges.spec.mjs | Compares batched building verges |
 | src/rendering/island-coasts.ts | Samples authored coastline shading |
 | tests/island-coasts.test.mjs | Checks coast seam interpolation |
 | tests/ground.test.mjs | Checks ground shading parameters |

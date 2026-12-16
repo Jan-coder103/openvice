@@ -87,3 +87,10 @@ test('D-138 cats roam, rats stay downtown, stingray is rare, crow perches on lam
   assert.ok(states.some(p=>p.moving && p.y>8));
   assert.ok(states.some(p=>!p.moving && Math.abs(p.y-6.1)<.01));
 });
+
+test('D-138 workshop mechanic walks the forecourt and pauses',()=>{
+  const mechanic = WILDLIFE.find(site=>site.id==='workshop-mechanic');
+  const states = Array.from({length:400},(_,i)=>sampleWildlife(mechanic,i*.1));
+  assert.ok(states.some(p=>p.moving) && states.some(p=>!p.moving));
+  assert.ok(states.every(p=>Math.hypot(p.x-227,p.z-12)<6));
+});

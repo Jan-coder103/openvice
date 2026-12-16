@@ -35,6 +35,9 @@ export const WILDLIFE: readonly WildlifeSite[] = [
   { id: 'stingray', model: 'stingray-base', clip: 'Swim', scale: 1.2, speed: 1.3, pause: 2,
     radius: 1, duty: { period: 180, active: 35 },
     path: [{ x: 282, z: 38, y: -.35 }, { x: 296, z: 45, y: -.35 }, { x: 310, z: 38, y: -.35 }] },
+  { id: 'workshop-mechanic', model: 'forklift-mechanic-base', clip: 'Walk', scale: 1.02,
+    speed: .8, pause: 8, radius: .45,
+    path: [{ x: 224.8, z: 12.5 }, { x: 229.2, z: 12.5 }, { x: 229.2, z: 10.8 }, { x: 224.8, z: 10.8 }] },
   { id: 'crow', model: 'crow-base', clip: 'Fly', scale: 1.1, speed: 7, pause: 7, radius: .5,
     path: [{ x: 293.1, z: -196.2, y: 6.1 }, { x: 284.8, z: -190.7, y: 9.5 }, { x: 276.4, z: -185.2, y: 6.1 }] },
 ];

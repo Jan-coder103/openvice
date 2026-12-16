@@ -45,7 +45,7 @@ export function sampleRetail(site: RetailSite, seconds: number, zone: RetailZone
       const t = local / leg.seconds;
       result.push({ id: site.id + ':customer', activity: leg.activity,
         pose: { x: leg.from.x + dx * t, z: leg.from.z + dz * t, seconds,
-          yaw: leg.yaw ?? Math.atan2(dx, dz), motion: moving ? 'walk' : 'idle',
+          yaw: leg.yaw ?? Math.atan2(dx, dz), motion: moving && leg.activity !== 'sit' ? 'walk' : 'idle',
           ...(leg.activity === 'carry' || leg.activity === 'sit' ? { retailDrink: true } : {}),
           ...(leg.activity === 'sit' ? { shopPose: 'sit' as const } : leg.activity === 'order' ? { shopPose: 'order' as const } : {}) } });
     }

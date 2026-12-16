@@ -1,4 +1,4 @@
-import { residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
+import { civicPlazaRoutineArea, civicVisitWalks, residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
@@ -54,6 +54,7 @@ export interface ResidentPath {
   readonly points: readonly Point[];
   readonly length: number;
   readonly offsets: readonly number[];
+  readonly plazaVisit?: true;
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -66,7 +67,9 @@ let paths: readonly ResidentPath[] | undefined;
 
 /** Never cross an asphalt gap: each concrete run terminates before the intersection. */
 export function getResidentPaths(): readonly ResidentPath[] {
-  return paths ??= samplePedestrianWalks().flatMap(strip => {
+  if (paths) return paths;
+  const ordinary = samplePedestrianWalks();
+  return paths = [...ordinary, ...civicVisitWalks].flatMap((strip, index) => {
     const runs: Point[][] = [];
     let run: Point[] = [];
     function close(){
@@ -80,11 +83,11 @@ export function getResidentPaths(): readonly ResidentPath[] {
       run.push(p);
     }
     close();
-    return runs;
-  }).map((points,id)=>{
+    return runs.map(points => ({ points, plazaVisit: index >= ordinary.length }));
+  }).map(({points,plazaVisit},id)=>{
     let length=0;
     const offsets=points.map((p,i)=> i ? length+=distance(p,points[i-1]!) : 0);
-    return {id,points,offsets,length};
+    return {id,points,offsets,length,...(plazaVisit ? {plazaVisit:true as const} : {})};
   });
 }
 
@@ -104,6 +107,7 @@ type Actor = { id: string; path: ResidentPath | null; position: ResidentPose; pr
   progress: number; direction: number; pauseUntil: number; phase: number; canJog: boolean; visual: ResidentVisual;
   body?: ResidentBody; recovering?: { since: number; away: Point }; fleeing?: { until: number; away: Point; run: boolean };
   cooldown?: number; fixture?: boolean; returning?: boolean;
+  plazaDwellUntil?: number; nextPlazaDwell?: number;
   scoldSince?: number; phoneSince?: number; hopSince?: number;
   pull?: { from: Point & { footY: number }; since: number } };
 type Site = {path: ResidentPath; progress:number; p:Point};
@@ -150,6 +154,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
     return hazards.some(h=>distance(p,h)<h.radius+.48) ||
       [...actors.values()].some(a=>a!==ignore && distance(p,a.position)<1.15);
   }
+  let outdoorPhase: LightPhase | undefined;
   function spawn(position: ResidentPose, path: ResidentPath | null, progress: number, direction: number, fixture = false) {
     const body = options.body?.(position);
     if (options.body && !body) return null;
@@ -259,7 +264,21 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
       if(distance(home,a.position)>.12){if(!moveFree(a,home,ready,1.25,dt))idle();return;}
       a.returning=false;
     }
-    const onJog=a.canJog && (seconds+a.phase)%19>=14 && (seconds+a.phase)%19<17;
+    const inPlaza = outdoorPhase === 'dusk' && civicPlazaRoutineArea(a.position);
+    if (inPlaza) {
+      a.nextPlazaDwell ??= seconds + 2.8 + a.phase % 3;
+      if (a.plazaDwellUntil !== undefined && seconds < a.plazaDwellUntil && !blocked(a.position,hazards,a)) { idle(); return; }
+      if (seconds >= a.nextPlazaDwell && !blocked(a.position,hazards,a)) {
+        a.plazaDwellUntil = seconds + 2.4 + a.phase % 2;
+        a.nextPlazaDwell = seconds + 19 + a.phase % 7;
+        idle();
+        return;
+      }
+    } else {
+      delete a.plazaDwellUntil;
+      delete a.nextPlazaDwell;
+    }
+    const onJog=!inPlaza && a.canJog && (seconds+a.phase)%19>=14 && (seconds+a.phase)%19<17;
     const speed=onJog?2.45:1.28;
     let progress=Math.min(a.path.length,Math.max(0,a.progress+speed*dt*a.direction));
     if((progress===0||progress===a.path.length) && a.pauseUntil===0){
@@ -275,6 +294,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
 
   return {
     update(player:Point,view:Bounds,hazards:readonly (Point & {radius:number})[],ready:(p:Point)=>boolean, phase?: LightPhase){
+      outdoorPhase=phase;
       for(const actor of actors.values()) if([actor.position,actor.previous].every(p=>
         distance(player,p)>87 && !inside(p,view,10))) release(actor);
       if (options.fixture) {
@@ -286,19 +306,19 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
       }
       if([...actors.values()].filter(a=>a.path).length>=(phase ? Math.min(RESIDENT_CAP,routineFor(phase).residents) : RESIDENT_CAP) || seconds<nextSpawn) return;
       nextSpawn=seconds+.32;
-      const eligible:Site[]=[];
+      const eligible:{site:Site; rank:number}[]=[];
       for(let x=cell(player.x-65);x<=cell(player.x+65);x++) for(let z=cell(player.z-65);z<=cell(player.z+65);z++){
         for(const site of sites.get(x+','+z)??[]){
+          if(site.path.plazaVisit && phase!=='dusk') continue;
           const d=distance(player,site.p);
           if(d>65||d<13||inside(site.p,view,2)||!ready(site.p)||blocked(site.p,hazards)) continue;
           if([...actors.values()].some(a=>distance(a.position,site.p)<8 ||
             a.path?.id===site.path.id)) continue;
-          eligible.push(site);
+          eligible.push({site,rank:d+(phase ? residentRoutineOffset(phase,site.p) : 0)-(site.path.plazaVisit ? 14 : 0)});
         }
       }
-      const rank = (site: Site) => distance(site.p,player) + (phase ? residentRoutineOffset(phase,site.p) : 0);
-      eligible.sort((a,b)=>rank(a)-rank(b));
-      for(const {path,progress} of eligible){
+      eligible.sort((a,b)=>a.rank-b.rank);
+      for(const {site:{path,progress}} of eligible){
         const forward=sampleResident(path,Math.min(path.length,progress+5),1);
         const back=sampleResident(path,Math.max(0,progress-5),-1);
         const direction=(phase && routineDirection(phase,forward,back)) ?? (distance(forward,player)<distance(back,player)?1:-1);

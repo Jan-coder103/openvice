@@ -1,5 +1,7 @@
 # Open problems
 
+F108 follow-up: the owner’s matched two-route Pixel 10a capture is still pending. No new actor cap, visual downgrade or native-hardware performance claim. The quieter night applies on admission, not by deleting already visible traffic or visitors.
+
 F094 foundation-verge follow-up (D-140): visual/device review is open; this pass treats existing natural soil around authored wall footprints, not footprints of custom-map props or buildings surrounded only by paved slabs. Native GPU and Pixel performance are unmeasured.
 
 F073 fast reflection experiment: this is an opt-in comparison, not a graphics preset or default. Screen-space hits cannot reflect scenery outside the view and a half-resolution result can disappear on very thin water. The procedural sky gradient remains on misses; there are no reflected clouds. The first wet frame can incur shader compilation. Real WebGPU/Pixel frame pacing and the cost of the scene MRT remain unverified. Keep the existing WebGL 2 fallback.

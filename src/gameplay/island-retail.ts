@@ -68,6 +68,17 @@ export const DOWNTOWN_RETAIL: readonly RetailSite[] = DOWNTOWN_SHOPS.map(shop=>{
   const aisle=p(.65,2.4);
   const counter=shop.diner?p(3.12,-.55):p(3.4,3.54);
   const browse=p(1.61,-2.14);
+  const boothApproach=p(-4.02,1.72), boothSeat=p(-4.78,1.72);
+  // Only the sit pose may slide onto this specific cushion. Walking
+  // ends in the aisle so neither approach nor exit cuts through a bench.
+  const sitSlide = (from: ReturnType<typeof p>, to: ReturnType<typeof p>) => ({
+    ...hold(inside,'sit',to,.48,0), from,
+  });
+  const boothRoute = shop.diner ? [
+    ...walk(inside,'carry',[counter,p(2.8,1.72),boothApproach]),
+    sitSlide(boothApproach,boothSeat), hold(inside,'sit',boothSeat,7.5,0),
+    sitSlide(boothSeat,boothApproach), ...walk(inside,'leave',[boothApproach,aisle,door]),
+  ] : walk(inside,'leave',[counter,aisle,door]);
   return { id:shop.id,name:shop.name,anchor:entrance,
     staff:{zone:inside,point:shop.diner?p(6.97,-.55):p(5.35,5.23),yaw:shop.diner?-Math.PI/2:Math.PI},
     routes:[[
@@ -76,7 +87,7 @@ export const DOWNTOWN_RETAIL: readonly RetailSite[] = DOWNTOWN_SHOPS.map(shop=>{
       ...(shop.diner?[]:[hold(inside,'browse',browse,3,Math.PI/2)]),
       ...walk(inside,'order',shop.diner?[p(2.8,1.9),counter]:[browse,p(1.58,3.54),counter]),
       hold(inside,'order',counter,3,shop.diner?Math.PI/2:0),
-      ...walk(inside,'leave',[counter,aisle,door]),
+      ...boothRoute,
       ...walk(outside,'leave',[entrance,front]),
     ]] };
 });

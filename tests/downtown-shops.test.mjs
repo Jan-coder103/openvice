@@ -49,19 +49,21 @@ test('F105 generates only the selected layout and both staff and visitor routes 
     assert.ok(room.boxes.length>160 && room.boxes.length<430);
     assert.notEqual(getIslandInterior(site.id).boxes,room.boxes);
     const blockers=room.boxes.filter(b=>b.solid && b.position.y>0);
-    const check=({x,z})=>assert.ok(!blockers.some(b=>
-      Math.abs(x-b.position.x)<b.halfExtents.x+.24 && Math.abs(z-b.position.z)<b.halfExtents.z+.24),
+    const check=({x,z}, seating = false)=>assert.ok(!blockers.some(b=>
+      !(seating && b.position.x === -5.66 && Math.abs(b.position.z-1.72)<.001 && b.halfExtents.y === .245)
+      && Math.abs(x-b.position.x)<b.halfExtents.x+.24 && Math.abs(z-b.position.z)<b.halfExtents.z+.24),
     `${site.id} blocked at ${x.toFixed(2)},${z.toFixed(2)}`);
     check(room.spawn);check(room.exit);check(site.staff.point);
     const route=site.routes[0], duration=route.reduce((s,l)=>s+l.seconds,0);
     const phases=new Set();
     for(let seconds=0;seconds<duration;seconds+=.1){
       for(const actor of sampleRetail(site,seconds,'interior')){
-        check(actor.pose);
+        check(actor.pose,site.id==='sunline-diner' && actor.activity==='sit');
         phases.add(actor.activity);
       }
     }
     for(const activity of ['staff','order','leave'])assert.ok(phases.has(activity));
     assert.equal(phases.has('browse'),site.id==='paradise-records');
+    assert.equal(phases.has('sit'),site.id==='sunline-diner');
   }
 });

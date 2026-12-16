@@ -947,7 +947,8 @@ async function start(): Promise<void> {
         const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
-        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true, nightPads);
+        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true, nightPads,
+          !inspection || query.get('foundations') !== 'original');
         if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled

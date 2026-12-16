@@ -16,6 +16,7 @@ import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
 import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
+import { emitFoundationTuft, FOUNDATION_DIRT, FOUNDATION_GRASS, foundationStrips } from './foundation-verges.ts';
 
 /** Authored OpenVice geography, not a tracing of the reference map. */
 export type Point = { readonly x: number; readonly z: number };
@@ -1154,6 +1155,103 @@ export function isInsideBuildingSolid(point: Point, padding: number): boolean {
   });
 }
 
+type ContactPatch = {
+  polygon: readonly Point[]; range: Bounds; y: number; color: readonly number[];
+  grade: number; weight(point: Point): number;
+};
+const foundationPatches = new Map<number, ContactPatch[]>();
+type ContactTuft = { range: Bounds; triangles: BuildingTriangle[] };
+const foundationTufts = new Map<number, ContactTuft[]>();
+const foundationCuts = new Map<IslandFeature, ContactPatch[]>();
+const foundationGroundPieces = new Map<IslandFeature, readonly (readonly Point[])[]>();
+const indexByBand = <T>(map: Map<number, T[]>, range: Bounds, value: T): void => {
+  for (let band = bandAt(range.min.x); band <= bandAt(range.max.x); band++) {
+    const list = map.get(band);
+    if (list) list.push(value); else map.set(band, [value]);
+  }
+};
+
+function intersectConvex(subject: readonly Point[], mask: readonly Point[]): readonly Point[] {
+  const sign = Math.sign(polygonArea(mask));
+  let inside = subject;
+  for (let i = 0; i < mask.length && significant(inside); i++) {
+    const a = mask[i]!, b = mask[(i + 1) % mask.length]!;
+    const next: Point[] = [];
+    for (let j = 0; j < inside.length; j++) {
+      const u = inside[j]!, v = inside[(j + 1) % inside.length]!;
+      const du = area(a, b, u) * sign, dv = area(a, b, v) * sign;
+      if (du >= 0) next.push(u);
+      if (du * dv < 0) {
+        const t = du / (du - dv);
+        next.push(p(lerp(u.x, v.x, t), lerp(u.z, v.z, t)));
+      }
+    }
+    inside = next;
+  }
+  return inside;
+}
+
+const foundationFootprints = [
+  ...buildingMeshes.map(b => b.solids[0]!),
+  ...DOWNTOWN_SHOPS.map(s => ({ corners: s.footprint, height: s.height })),
+  ...SKYLINE.solids.filter(s => s.base === 0 && s.height >= 8),
+  ...PRISON.solids.filter(s => s.height >= 3 && Math.abs(polygonArea(s.corners)) > 8),
+  ...FARM.solids.filter(s => s.height >= 1.6),
+];
+const tuftColors = [linearColor('#536b38'), linearColor('#829447')];
+for (const { corners } of foundationFootprints) {
+  const seed = Math.imul(Math.round(corners[0]!.x * 100), 37) ^ Math.round(corners[0]!.z * 100);
+  for (const strip of foundationStrips(corners, seed)) {
+    const bounds = rangeOf(strip.polygon);
+    const nearby = [...featuresIn(bounds)].filter(feature =>
+      typeof feature.y === 'number' && hasPlanarOverlap(bounds, feature.range));
+    for (const ground of nearby) {
+      const kind = surfaceKind(ground.shade), height = ground.y;
+      if ((kind !== 'grass' && kind !== 'dirt') || ground.shade === 'median' || typeof height !== 'number') continue;
+      const intersection = intersectConvex(strip.polygon, ground.polygon);
+      if (!significant(intersection)) continue;
+      let pieces = [intersection];
+      for (const mask of nearby) {
+        if (typeof mask.y !== 'number' || mask === ground || !surfaceKind(mask.shade)
+          || mask.y < height || (mask.y === height && mask.order > ground.order)) continue;
+        pieces = pieces.flatMap(piece => cutPavement(piece, mask.polygon));
+        if (!pieces.length) break;
+      }
+      for (const polygon of pieces) {
+        const range = rangeOf(polygon), y = height;
+        const patch = { polygon, range, y, color: colors[ground.shade],
+          grade: kind === 'grass' ? FOUNDATION_GRASS : FOUNDATION_DIRT, weight: strip.weight };
+        indexByBand(foundationPatches, range, patch);
+        const cuts = foundationCuts.get(ground);
+        if (cuts) cuts.push(patch); else foundationCuts.set(ground, [patch]);
+        const tuft = strip.tuft;
+        if (kind !== 'grass' || !tuft || !contains(polygon, tuft.point)
+            || isInsideBuildingSolid(tuft.point, .10)) continue;
+        // A tuft's full footprint stays on the same natural ground, even near a doorway.
+        if ([-.22, .22].some(dx => [-.22, .22].some(dz =>
+          surfaceAt(p(tuft.point.x + dx, tuft.point.z + dz)) !== 'grass'))) continue;
+        const triangles: BuildingTriangle[] = [];
+        emitFoundationTuft(tuft.point, y + .001, tuft.seed, (a, b, c, light) =>
+          triangles.push({ verts: [a,b,c], color: tuftColors[light ? 1 : 0]! }));
+        const tuftRange = rangeOf(triangles.flatMap(face => face.verts.map(([x,,z]) => p(x,z))));
+        indexByBand(foundationTufts, tuftRange, { range: tuftRange, triangles });
+      }
+    }
+  }
+}
+
+// Contact art replaces the original visual pixels, rather than layering
+// coplanar decals. The collider still consumes feature.visible verbatim.
+for (const [ground, patches] of foundationCuts) {
+  let clear = ground.visible.map(polygon => ({ polygon, range: rangeOf(polygon) }));
+  for (const patch of patches) {
+    clear = clear.flatMap(piece => !hasPlanarOverlap(piece.range, patch.range) ? [piece]
+      : cutPavement(piece.polygon, patch.polygon).map(polygon => ({ polygon, range: rangeOf(polygon) })));
+  }
+  foundationGroundPieces.set(ground, clear.map(piece => piece.polygon));
+}
+foundationCuts.clear();
+
 function clipTriangle(input: readonly Vertex[], bounds: Bounds): Vertex[] {
   let poly = [...input];
   for (const [axis, limit, sign] of edges(bounds)) {
@@ -1183,7 +1281,7 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'overview-detail' = 'tile',
-  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = []): IslandMesh {
+  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = [], foundations = true): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const finish: number[] = [];
@@ -1219,7 +1317,17 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     // which rise one low curb above the carriageway (quay stays as-is).
     const visualY = feature.shade === 'sidewalk' ? pavementHeight + CURB_HEIGHT
       : pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
-    for (const polygon of feature.visible) {
+    const contactPieces = physics && foundations ? foundationGroundPieces.get(feature) : undefined;
+    if (contactPieces && feature.ground) for (const polygon of feature.visible) {
+      const poly = clip(polygon, bounds);
+      for (let i = 2; i < poly.length; i++) {
+        const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
+        const winding = area(a, b, c);
+        if (Math.abs(winding) < .00001) continue;
+        indices.push(...(winding > 0 ? [a,c,b] : [a,b,c]).map(v => vertex(v, 0)));
+      }
+    }
+    for (const polygon of contactPieces ?? feature.visible) {
       const poly=clip(polygon,bounds);
       for(let i=2;i<poly.length;i++){
         const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
@@ -1227,7 +1335,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(Math.abs(winding)<0.00001) continue;
         const tri=winding>0?[a,c,b]:[a,b,c];
         for(const q of tri){positions.push(q.x,typeof visualY === 'number' ? visualY : visualY(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
-        if(physics&&feature.ground) indices.push(...tri.map(v=>vertex(v,0)));
+        if(physics&&feature.ground&&!contactPieces) indices.push(...tri.map(v=>vertex(v,0)));
       }
       // F093 curb face around each raised sidewalk piece. Both windings:
       // the face must read from the carriageway and from the verge.
@@ -1379,6 +1487,28 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if (!intersects(bounds, building.bounds)) continue;
     appendDetails(building.triangles);
     if (physics) for (const { corners,height } of building.solids) appendSolid(corners,height);
+  }
+  if (physics && foundations) {
+    const patches = new Set<ContactPatch>();
+    const tufts = new Set<ContactTuft>();
+    for (let band = bandAt(bounds.min.x); band <= bandAt(bounds.max.x); band++) {
+      for (const patch of foundationPatches.get(band) ?? []) if (intersects(bounds,patch.range)) patches.add(patch);
+      for (const tuft of foundationTufts.get(band) ?? []) if (intersects(bounds,tuft.range)) tufts.add(tuft);
+    }
+    for (const { polygon, color, y, grade, weight } of patches) {
+      const poly = clip(polygon, bounds);
+      for (let i = 2; i < poly.length; i++) {
+        const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
+        const winding = area(a,b,c);
+        if (Math.abs(winding) < 1e-5) continue;
+        for (const q of winding > 0 ? [a,c,b] : [a,b,c]) {
+          positions.push(q.x, y, q.z); rgb.push(...color); finish.push(grade + weight(q));
+        }
+      }
+    }
+    for (const tuft of tufts)
+      if (![...parking, ...parkingPads].some(site => hasPlanarOverlap(tuft.range, rangeOf(site.pad))))
+        appendDetails(tuft.triangles);
   }
   const parkedColliders: NonNullable<IslandMesh['parkedColliders']>[number][] = [];
   // Render the same fallback with optional independently owned physics.

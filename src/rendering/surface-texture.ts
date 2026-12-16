@@ -1,11 +1,12 @@
 import type { Node } from 'three/webgpu';
 import {
-  BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial,
+  BufferAttribute, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial,
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
+import { FOUNDATION_DIRT, FOUNDATION_GRASS } from '../world/foundation-verges.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
 import type { createRainPuddles } from './rain-puddles.ts';
@@ -99,7 +100,10 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   map.generateMipmaps = true;
   map.needsUpdate = true;
 
-  const kind = attribute(FINISH_ATTRIBUTE, 'float');
+  const surface = attribute(FINISH_ATTRIBUTE, 'float');
+  const contactGrass = surface.greaterThanEqual(FOUNDATION_GRASS).and(surface.lessThan(FOUNDATION_DIRT));
+  const contactDirt = surface.greaterThanEqual(FOUNDATION_DIRT);
+  const kind = contactGrass.select(FINISH.grass, contactDirt.select(FINISH.dirt, surface));
   const concrete = kind.greaterThan(4.5).and(kind.lessThan(5.5));
   const horizontal = kind.lessThan(2.5).or(concrete);
   const wood = kind.greaterThan(1.5).and(kind.lessThan(2.5));
@@ -130,9 +134,14 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // rain darkening and fog treat it like the flat color it replaces.
   const ground = createGroundLayer(authoredIslands);
   const groundColor = ground.shade(color, kind, detail.r.sub(.5));
+  const contact = contactGrass.select(surface.sub(FOUNDATION_GRASS),
+    contactDirt.select(surface.sub(FOUNDATION_DIRT), 0));
+  const soil = new Color(0x755941);
+  const soilColor = vec3(soil.r, soil.g, soil.b).mul(detail.r.sub(.5).mul(.77).add(1));
+  const grounded = mix(groundColor, soilColor, smoothstep(0, .91, contact).mul(.89));
   const coverage = puddles?.coverage(kind);
   const reflectionMask = puddles && coverage ? puddles.reflectionMask(coverage) : undefined;
-  const outdoorColor = puddles && coverage ? puddles.shade(groundColor, coverage) : groundColor;
+  const outdoorColor = puddles && coverage ? puddles.shade(grounded, coverage) : grounded;
   if (fastReflections && reflectionMask)
     terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), reflectionMask) });
   const night = uniform(0);

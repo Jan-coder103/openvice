@@ -1,3 +1,4 @@
+import { FOUNDATION_DIRT, FOUNDATION_GRASS } from '../src/world/foundation-verges.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three/webgpu';
@@ -43,8 +44,15 @@ test('pavement and plaster finish labels survive exact tile clipping', () => {
       if (!mesh.finish) continue;
       assert.equal(mesh.positions.length / 3, mesh.finish.length);
       for (let i=0; i<mesh.finish.length; i+=3) {
-        assert.equal(mesh.finish[i],mesh.finish[i+1]);
-        assert.equal(mesh.finish[i],mesh.finish[i+2]);
+        // Foundation bands interpolate a shade weight, not a material.
+        const first = mesh.finish[i];
+        if (first >= FOUNDATION_GRASS) {
+          const base = first >= FOUNDATION_DIRT ? FOUNDATION_DIRT : FOUNDATION_GRASS;
+          for (const value of mesh.finish.subarray(i, i + 3)) assert.ok(value >= base && value <= base + 1);
+        } else {
+          assert.equal(first,mesh.finish[i+1]);
+          assert.equal(first,mesh.finish[i+2]);
+        }
       }
     }
   }

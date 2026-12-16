@@ -1,15 +1,45 @@
 import { sampleIsland } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
+export type WildlifePoint = Point & { readonly y?: number };
+type CoastSite = {
+  readonly id: string; readonly model: string; readonly clip: string;
+  readonly scale: number; readonly speed: number; readonly pause: number; readonly radius: number;
+  readonly a: number; readonly b: number; readonly setback: number;
+};
+type PathSite = {
+  readonly id: string; readonly model: string; readonly clip: string;
+  readonly scale: number; readonly speed: number; readonly pause: number; readonly radius: number;
+  readonly path: readonly WildlifePoint[];
+  /** Rare visitors: present only `active` seconds of every `period`. */
+  readonly duty?: { readonly period: number; readonly active: number };
+};
+export type WildlifeSite = CoastSite | PathSite;
+
 // F092: the crocodile patrols inland of the oceanfront promenade band.
-export const WILDLIFE = [
+// D-138 direct integrations: cats roam freely, rats stay downtown, the
+// stingray visits rarely, and the crow flies between street lamps.
+export const WILDLIFE: readonly WildlifeSite[] = [
   { id: 'shore-crab', model: 'shore-crab-6889f5', a: 283.5, b: 291, setback: 5.2, scale: 3.2,
     clip: 'Walk Sideways', speed: .85, pause: 1.65, radius: .55 },
   { id: 'crocodile', model: 'crocodile-base', a: 262, b: 269, setback: 20, scale: 1.08,
     clip: 'Walk', speed: .62, pause: 2.4, radius: 2.1 },
-] as const;
-export type WildlifeSite = typeof WILDLIFE[number];
-export type WildlifePose = Point & { readonly yaw: number; readonly moving: boolean; readonly seconds: number };
+  { id: 'cat-arch', model: 'arched-black-cat-407cf6', clip: 'Walk', scale: 1, speed: 1.1,
+    pause: 3, radius: .4, path: [{ x: 14, z: -14 }, { x: 26, z: -18 }, { x: 30, z: -6 }, { x: 18, z: 2 }] },
+  { id: 'cat-harbor', model: 'cat-option-b-base', clip: 'Walk', scale: 1.1, speed: 1, pause: 3.5,
+    radius: .4, path: [{ x: 292, z: -202 }, { x: 300, z: -196 }, { x: 306, z: -202 }, { x: 298, z: -208 }] },
+  { id: 'rat-square', model: 'rat-base', clip: 'Walk', scale: .32, speed: 1.6, pause: 1.2,
+    radius: .35, path: [{ x: 1174, z: -132 }, { x: 1194, z: -132 }, { x: 1194, z: -158 }, { x: 1174, z: -158 }] },
+  { id: 'rat-park', model: 'rat-base', clip: 'Walk', scale: .32, speed: 1.4, pause: 1.6,
+    radius: .35, path: [{ x: 1178, z: -80 }, { x: 1190, z: -80 }, { x: 1190, z: -95 }, { x: 1178, z: -95 }] },
+  { id: 'stingray', model: 'stingray-base', clip: 'Swim', scale: 1.2, speed: 1.3, pause: 2,
+    radius: 1, duty: { period: 180, active: 35 },
+    path: [{ x: 282, z: 38, y: -.35 }, { x: 296, z: 45, y: -.35 }, { x: 310, z: 38, y: -.35 }] },
+  { id: 'crow', model: 'crow-base', clip: 'Fly', scale: 1.1, speed: 7, pause: 7, radius: .5,
+    path: [{ x: 293.1, z: -196.2, y: 6.1 }, { x: 284.8, z: -190.7, y: 9.5 }, { x: 276.4, z: -185.2, y: 6.1 }] },
+];
+export type WildlifePose = Point & { readonly y: number; readonly yaw: number;
+  readonly moving: boolean; readonly seconds: number };
 export interface WildlifeVisual {
   move(pose: WildlifePose): void;
   dispose(): void;
@@ -25,8 +55,7 @@ const inView = (p: Point, v: Bounds, r: number) => p.x >= v.min.x-r && p.x <= v.
 const smooth = (t: number) => t*t*(3-2*t);
 const mix = (a: number,b: number,t: number) => a+(b-a)*t;
 
-/** A fixed authored strip above the waterline, with a pause and turn at each endpoint. */
-export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePose {
+function sampleCoast(site: CoastSite, seconds: number): WildlifePose {
   const a = coast(site.a,site.setback), b = coast(site.b,site.setback);
   const heading = Math.atan2(b.x-a.x,b.z-a.z);
   const travel = distance(a,b)/site.speed, period = 2*(travel+site.pause);
@@ -37,10 +66,51 @@ export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePos
   const point = coast(mix(outbound ? site.a : site.b, outbound ? site.b : site.a, progress),site.setback);
   const turn = smooth(Math.max(0,Math.min(1,(leg-travel)/site.pause)));
   const yaw = heading + (site.id === 'shore-crab' ? -Math.PI/2 : 0) + (outbound ? 0 : Math.PI) + Math.PI*turn;
-  return { ...point,yaw,moving:leg<travel,seconds };
+  return { ...point,y:.035,yaw,moving:leg<travel,seconds };
 }
 
-/** No bodies, pathfinding or interaction: two nearby, tile-gated decorative actors at most. */
+/** Ping-pong along an authored polyline, pausing (and idling) at both ends. */
+function samplePath(site: PathSite, seconds: number): WildlifePose {
+  const points = site.path;
+  const legs: { from: WildlifePoint; to: WildlifePoint; length: number }[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i-1]!, to = points[i]!;
+    legs.push({ from, to, length: Math.hypot(to.x-from.x, to.z-from.z, (to.y ?? 0)-(from.y ?? 0)) });
+  }
+  const travel = legs.reduce((sum,leg) => sum+leg.length,0)/site.speed;
+  const period = 2*(travel+site.pause);
+  const t = ((seconds%period)+period)%period;
+  const outbound = t < travel+site.pause;
+  let legSeconds = outbound ? t : t-(travel+site.pause);
+  const ordered = outbound ? legs : [...legs].reverse().map(leg => ({ from: leg.to, to: leg.from, length: leg.length }));
+  const end = ordered.at(-1)!.to;
+  if (legSeconds >= travel) {
+    const last = ordered.at(-1)!;
+    return { x: end.x, z: end.z, y: end.y ?? .035,
+      yaw: Math.atan2(last.to.x-last.from.x, last.to.z-last.from.z), moving: false, seconds };
+  }
+  for (const leg of ordered) {
+    const duration = leg.length/site.speed;
+    if (legSeconds > duration) { legSeconds -= duration; continue; }
+    const p = duration === 0 ? 1 : legSeconds/duration;
+    return { x: mix(leg.from.x,leg.to.x,p), z: mix(leg.from.z,leg.to.z,p),
+      y: mix(leg.from.y ?? .035, leg.to.y ?? .035, p),
+      yaw: Math.atan2(leg.to.x-leg.from.x, leg.to.z-leg.from.z), moving: true, seconds };
+  }
+  return { x: end.x, z: end.z, y: end.y ?? .035, yaw: 0, moving: false, seconds };
+}
+
+/** A fixed authored strip or path, with a pause and turn at each endpoint. */
+export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePose {
+  const pose = 'path' in site ? samplePath(site,seconds) : sampleCoast(site,seconds);
+  if ('path' in site && site.duty) {
+    const phase = ((seconds%site.duty.period)+site.duty.period)%site.duty.period;
+    if (phase >= site.duty.active) return { ...pose, y: -4, moving: false };
+  }
+  return pose;
+}
+
+/** No bodies, pathfinding or interaction: nearby, tile-gated decorative actors. */
 export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
@@ -78,7 +148,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
     render(alpha: number) {
       for (const { visual, pose:a, previous:b } of actors.values()) {
         const turn = Math.atan2(Math.sin(a.yaw-b.yaw),Math.cos(a.yaw-b.yaw));
-        visual.move({...a,x:mix(b.x,a.x,alpha),z:mix(b.z,a.z,alpha),yaw:b.yaw+turn*alpha,seconds:mix(b.seconds,a.seconds,alpha)});
+        visual.move({...a,x:mix(b.x,a.x,alpha),z:mix(b.z,a.z,alpha),y:mix(b.y,a.y,alpha),yaw:b.yaw+turn*alpha,seconds:mix(b.seconds,a.seconds,alpha)});
       }
     },
     snapshot: () => ({cap:WILDLIFE_CAP,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),

@@ -11,6 +11,7 @@ import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
 import { emitLighthouse, insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
 import { emitPrison, insidePrisonSolid, PRISON } from './prison.ts';
+import { emitFarm, FARM, insideFarmSolid } from './farm.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -725,6 +726,9 @@ surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
 
 // The prison drive ends on the rural carriageway. Flush authored surfaces
 // reuse pavement overlap masks, traction, minimap layers and plant clearance.
+// F109 farm track, yard and chicken run join the authored surfaces.
+for (const surface of FARM.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
   ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
@@ -917,7 +921,7 @@ export function curbHeightAt(point: Point): number {
 export function isVegetationFootprintClear(bounds: Bounds): boolean {
   const { min, max } = bounds;
   const second = min.x > EAST_ISLAND.west && max.x < EAST_ISLAND.east;
-  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || max.x >= EAST_ISLAND.downtownStart)) return false;
+  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || intersects(bounds,FARM.bounds) || max.x >= EAST_ISLAND.downtownStart)) return false;
   if (!second && (min.x <= -400 || max.x >= 400)) return false;
   // The cut shoreline and start of beach are piecewise linear at these breaks.
   for (const x of breaks(min.x, max.x)) {
@@ -1000,6 +1004,18 @@ emitPrison((a,b,c,hex,finish)=>{
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=prisonDetails.get(band);
     if(list) list.push(face); else prisonDetails.set(band,[face]);
+  }
+});
+const farmDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const farmColors = new Map<string, number[]>();
+emitFarm((a,b,c,hex,finish)=>{
+  let color=farmColors.get(hex);
+  if (!color) { color=linearColor(hex); farmColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=farmDetails.get(band);
+    if(list) list.push(face); else farmDetails.set(band,[face]);
   }
 });
 const skylineDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
@@ -1099,7 +1115,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1263,6 +1279,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   if (PROMENADE.bounds.some(bound => intersects(bounds, bound))) {
     appendDetails(promenadeDetails);
     if (physics) for (const { corners, height } of PROMENADE.solids) appendSolid(corners,height);
+  }
+  if (intersects(bounds,FARM.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of farmDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height} of FARM.solids) appendSolid(corners,height);
   }
   if (intersects(bounds,PRISON.bounds)) {
     const faces = new Set<BuildingTriangle>();

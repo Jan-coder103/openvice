@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
 import {EAST_ISLAND} from '../src/world/east-island.ts';
-import {sampleIsland,surfaceAt,ISLAND_TILE_SIZE} from '../src/world/island.ts';
+import {sampleIsland,surfaceAt,ISLAND_PLACEMENT_GRID_SIZE} from '../src/world/island.ts';
 
 test('F035 directed road and bridge lanes share exact endpoints across both tile axes',()=>{
  const graph=createLaneGraph();
@@ -14,11 +14,11 @@ test('F035 directed road and bridge lanes share exact endpoints across both tile
   for(const [i,edge] of lane.edges.entries()) {
    assert.equal(graph.getEdge(edge.id),edge);
    const midpoint=sampleLane(lane,(edge.start+edge.end)/2);
-   assert.equal(edge.tile,`${Math.floor(midpoint.x/ISLAND_TILE_SIZE)},${Math.floor(midpoint.z/ISLAND_TILE_SIZE)}`);
+   assert.equal(edge.tile,`${Math.floor(midpoint.x/ISLAND_PLACEMENT_GRID_SIZE)},${Math.floor(midpoint.z/ISLAND_PLACEMENT_GRID_SIZE)}`);
    assert(['asphalt','concrete'].includes(surfaceAt(midpoint)),edge.id);
    for(const axis of ['x','z']){
     const lower=Math.min(edge.from[axis],edge.to[axis]), upper=Math.max(edge.from[axis],edge.to[axis]);
-    assert((Math.floor((lower+1e-7)/ISLAND_TILE_SIZE)+1)*ISLAND_TILE_SIZE>=upper-1e-7,edge.id);
+    assert((Math.floor((lower+1e-7)/ISLAND_PLACEMENT_GRID_SIZE)+1)*ISLAND_PLACEMENT_GRID_SIZE>=upper-1e-7,edge.id);
    }
    const next=lane.edges[i+1];
    assert.equal(edge.next,next?.id??null);

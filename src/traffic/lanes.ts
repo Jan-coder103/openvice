@@ -1,4 +1,4 @@
-import { getTrafficLanePaths, ISLAND_TILE_SIZE } from '../world/island.ts';
+import { getTrafficLanePaths, ISLAND_PLACEMENT_GRID_SIZE } from '../world/island.ts';
 import type { Point } from '../world/island.ts';
 
 export interface LaneEdge {
@@ -16,7 +16,7 @@ export type TrafficLane = Readonly<Pick<LanePath, 'id' | 'kind'> & {
   length: number;
   edges: readonly LaneEdge[];
 }>;
-const cell = (value: number) => Math.floor(value / ISLAND_TILE_SIZE);
+const cell = (value: number) => Math.floor(value / ISLAND_PLACEMENT_GRID_SIZE);
 const pointAt = (a: Point, b: Point, t: number): Point =>
   t === 0 ? a : t === 1 ? b : { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
 
@@ -24,8 +24,8 @@ function seams(a: Point, b: Point): number[] {
   const cuts = [0, 1];
   for (const axis of ['x', 'z'] as const) {
     const lo = Math.min(a[axis], b[axis]), hi = Math.max(a[axis], b[axis]);
-    for (let k = cell(lo) + 1; k * ISLAND_TILE_SIZE < hi; k++) {
-      const t = (k * ISLAND_TILE_SIZE - a[axis]) / (b[axis] - a[axis]);
+    for (let k = cell(lo) + 1; k * ISLAND_PLACEMENT_GRID_SIZE < hi; k++) {
+      const t = (k * ISLAND_PLACEMENT_GRID_SIZE - a[axis]) / (b[axis] - a[axis]);
       if (t > 1e-10 && t < 1 - 1e-10) cuts.push(t);
     }
   }

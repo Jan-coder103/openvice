@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOrangeSpill } from '../src/gameplay/oranges.ts';
 import { ORANGE_SITE, ORANGE_FRUIT } from '../src/world/neighborhood-sites.ts';
-import { ISLAND_TILE_SIZE, surfaceAt } from '../src/world/island.ts';
+import { ISLAND_PLACEMENT_GRID_SIZE, surfaceAt } from '../src/world/island.ts';
 
 test('spilled oranges stay on the supermarket approach; helping is optional and cannot be repeated', () => {
   for (const point of [ORANGE_SITE.position, ...ORANGE_FRUIT]) {
     assert.equal(surfaceAt(point), 'concrete');
-    assert.equal(Math.floor(point.x / ISLAND_TILE_SIZE), Math.floor(ORANGE_SITE.position.x / ISLAND_TILE_SIZE));
-    assert.equal(Math.floor(point.z / ISLAND_TILE_SIZE), Math.floor(ORANGE_SITE.position.z / ISLAND_TILE_SIZE));
+    assert.equal(Math.floor(point.x / ISLAND_PLACEMENT_GRID_SIZE), Math.floor(ORANGE_SITE.position.x / ISLAND_PLACEMENT_GRID_SIZE));
+    assert.equal(Math.floor(point.z / ISLAND_PLACEMENT_GRID_SIZE), Math.floor(ORANGE_SITE.position.z / ISLAND_PLACEMENT_GRID_SIZE));
   }
   const last = ORANGE_FRUIT.at(-1), recipient = ORANGE_FRUIT.at(-2);
   const spill = createOrangeSpill();

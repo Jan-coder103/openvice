@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Box3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildIslandMesh, isVegetationFootprintClear, ISLAND_TILE_SIZE, surfaceAt } from '../src/world/island.ts';
+import { buildIslandMesh, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE, surfaceAt } from '../src/world/island.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 import { createAssetRegistry } from '../src/assets/index.ts';
 
@@ -20,7 +20,7 @@ test('parked sites are stable, separated, linked to sidewalks and owned by one c
       const a = site.bounds, b = other.bounds;
       assert(a.max.x <= b.min.x || a.min.x >= b.max.x || a.max.z <= b.min.z || a.min.z >= b.max.z);
     }
-    const size = ISLAND_TILE_SIZE;
+    const size = ISLAND_PLACEMENT_GRID_SIZE;
     const min = { x: Math.floor(site.bounds.min.x / size) * size, z: Math.floor(site.bounds.min.z / size) * size };
     const tile = { min, max: { x:min.x+size, z:min.z+size } };
     assert(site.bounds.max.x < tile.max.x && site.bounds.max.z < tile.max.z);

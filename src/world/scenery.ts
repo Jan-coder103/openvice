@@ -1,6 +1,6 @@
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
-import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_TILE_SIZE } from './island.ts';
+import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import { CIVIC } from './civic-square.ts';
 import type { Bounds } from './island.ts';
@@ -84,7 +84,7 @@ const prop = (id: string, model: SceneryModel, position: Triple, radius: number,
 // Favor the largest group that actually shares a tile. The key partitions
 // rendering only: every intersecting tile still references its placements.
 function groupStaticScenery(placements: readonly SceneryPlacement[]): SceneryPlacement[] {
-  const size = ISLAND_TILE_SIZE;
+  const size = ISLAND_PLACEMENT_GRID_SIZE;
   const candidates = new Map<string, SceneryPlacement[]>();
   for (const p of placements) {
     if ((!p.replaces && p.trim !== 'deck') || p.optional) continue;

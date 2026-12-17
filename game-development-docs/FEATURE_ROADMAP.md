@@ -114,9 +114,15 @@ Single authoritative execution queue. F001/F002/F003/F004/F005/F006/F007/F008/F0
 | [~] | F112 | 14 | Bus stops that buses use | R011,R045,R075 | Four marked stops are served, two on the main road and two downtown. All 14 shelters sit on separate pads behind the sidewalk. Incoming buses can use an existing local traffic slot. They brake at the curbside lane, dwell for 3.8 seconds and continue only when the lane ahead is clear. Stops are clear of junction gates, with bounded abort behavior. No dedicated bus bays, boarding, tickets or new assets. Owner visual and device review remain open. |
 | [~] | F113 | 14 | Food props in scenes | R036,R045 | Four registered models now dress the Sunline Diner plates, Palm Cup pastry case, supermarket bread shelf and Sunset Snacks counter. Displays are static and locally resident, without new colliders, interactions or purchases. Owner visual review remains open. |
 | [ ] | F114 | 14 | Remaining sound files | R020,R053 | Later: wire the remaining unused audio (explosion, explosion2, bullet_impacts, gun_reload) to fitting events with distance attenuation and category volume, or record why a file stays unused. Owner listening check required; no file is deleted without owner approval. |
+| [ ] | F115 | 15 | Jet ski rental | R011,R045,R076 | Rent the registered jet ski model at the harbor or beach through the F084 rental flow; reuse boat physics with a faster, more agile profile and spray. Return/dock handling mirrors rented boats; no races yet (owner explicitly deferred racing). |
+| [ ] | F116 | 15 | Motel safehouse | R036,R064,R076 | Buy the motel as a player home: spawn point after restart, garage beside it, enterable interior, and a bed that skips the night to morning. Purchase and ownership persist in the save; gives earning money a large savings goal. |
+| [ ] | F117 | 15 | Hospital and respawn | R036,R045,R076 | Add a hospital building with a marked entrance; after death the player respawns there instead of the default spawn. Landmark and respawn point first, no interior treatment simulation; prerequisite place for F118. |
+| [ ] | F118 | 15 | Emergency callouts | R011,R045,R076 | Earn money as an ambulance driver: collect injured people and deliver them to the F117 hospital against a readable timer, paid like the F087 delivery jobs (base pay plus speed bonus, no fail softlock). Uses the ambulance model and mission flow. |
+| [ ] | F119 | 15 | Golden palm collectibles | R036,R064,R076 | About 20 small gilded palms float glowing above the ground at notable places on both islands; each find pays cash and is counted in the save, rewarding exploration. No map markers for uncollected palms. |
+| [ ] | F120 | 15 | Weekly market at the civic square | R036,R045,R067,R076 | On set day phases, market stalls (fruit, fish) and about three food trucks dress the F104 civic square with visitors; food can be bought (healing or a short sprint-stamina effect). Reuse food props and routines within existing caps. |
 | [x] | F097 | 12 | Tile-size benchmark | R019,R073 | Completed 2026-12-16: the six-run tilebench measurements (D-130/D-137) led the owner to adopt 40 m streaming tiles as the ordinary-play default (resident budget 16, one load per update; authored placement grids stay on the 20 m raster), and the tilebench mode was removed from the code once the decision was made. Measurement history stays in D-137; target-device acceptance of ordinary play at 40 m remains the owner's check. |
-| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind both world-filling passes (D-122, D-131); story scope needs separate owner approval. Free roam remains independent. |
-| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last per D-098, D-122 and D-131, after world filling and story: license clearance, setup docs, tests and benchmark evidence complete. |
+| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind the world-filling passes (D-122, D-131, D-141); story scope needs separate owner approval. Free roam remains independent. |
+| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last per D-098, D-122, D-131 and D-141, after world filling and story: license clearance, setup docs, tests and benchmark evidence complete. |
 
 The owner set an earlier nine-feature queue on 2026-12-11 (D-098); later decisions extend it, including D-131. Phase numbers group work; table order controls priority. Earlier in-progress work (F041, F067 and F056) retains its existing ownership and open acceptance criteria; this reorder does not close it or make it a prerequisite for starting F072.
 
@@ -167,7 +173,11 @@ Implemented 2026-12-16 on owner assignment (owner visual/target-device acceptanc
 
 ### Unassigned reserve
 
-The remaining unused buildings, vehicles, vegetation and props (including supercar, sports coupe, scooter, jet ski, shops and houses) and the rabbit model are not assigned yet. They stay in the manifest as reserve until the owner gives them a place; nothing is invented for them here.
+The remaining unused buildings, vehicles, vegetation and props (including supercar, sports coupe, scooter, shops and houses) and the rabbit model are not assigned yet. They stay in the manifest as reserve until the owner gives them a place; nothing is invented for them here.
+
+## Second world-filling pass before story and release (D-141, owner plan 2026-12-17)
+
+With F110-F113 built and only F114 (sound cleanup) left before story/release, the owner selected six further concept features on 2026-12-17 and moved F060/F063 behind them again: F115 jet ski rental, F116 motel safehouse, F117 hospital with death respawn, F118 emergency callouts (needs F117 as the delivery place), F119 golden palm collectibles and F120 weekly market at the civic square. Checkpoint racing was explicitly deferred by the owner and is not recorded. Recording these features is not implementation approval for any single one; each starts only on owner assignment, with its own scope check first.
 
 ## Playtest follow-ups (owner-approved queue, 2026-12-09)
 

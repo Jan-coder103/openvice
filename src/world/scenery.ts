@@ -1,3 +1,4 @@
+import { BUS_STOPS } from './bus-stops.ts';
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
@@ -197,7 +198,13 @@ export function createSceneryPlan(seed: string) {
     position: [LIFEGUARD.center.x, .012, LIFEGUARD.center.z], scale: [1, 1, 1],
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
   props.push(...CONSTRUCTION.flatMap(site=>site.placements));
-  const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props, ...furniture]);
+  // Mark the four served shelters as permanent scenery on all tiers.
+  const served = new Set<string>(BUS_STOPS.map(s=>s.shelter));
+  // The GLB runs along local X, with its open side along local +Z.
+  const shelters = BUS_STOPS.map(stop => prop(stop.shelter,'bus-shelter-f786b4',
+    [stop.x,.07,stop.z],2.3,Math.atan2(stop.paint[3],-stop.paint[2])));
+  const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props,
+    ...furniture.filter(p=>!served.has(p.id)), ...shelters]);
   // Every overlapped cell references the same placement. It survives a seam
   // as long as any one of those cells is still resident.
   const changes = new Set(placements.filter(p => p.replaces).map(p => p.id));

@@ -1,3 +1,4 @@
+import { BUS_STOPS } from './world/bus-stops.ts';
 import { WATERFRONT } from './world/downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS } from './world/downtown-shops.ts';
 import { eastPreview } from './world/east-island';
@@ -93,7 +94,7 @@ import { initializeApplication, startFrameLoop, createSessionLifecycle, createFi
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createStreetLightSites } from './world/street-lights';
-import { createLocalTraffic, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
+import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -218,6 +219,7 @@ async function start(): Promise<void> {
   let playerSpawn: { x: number; y: number; z: number } = ISLAND_SPAWN;
   const signalInspection = inspectionStart === 'downtown-signals' ? 'downtown' : inspectionStart === 'signals';
   const junctionInspection = signalInspection ? getSignalInspection(signalInspection) : inspectionStart === 'junction' ? getJunctionInspection() : null;
+  const busInspection = inspectionStart === 'bus-downtown' ? 'downtown' : inspectionStart === 'bus-boulevard' ? 'boulevard' : null;
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
@@ -226,7 +228,9 @@ async function start(): Promise<void> {
     : witnessPath && parkingPreview ? {path:witnessPath,progress:46,player:parkingPreview.approach} : undefined;
   const streetReactionPreview = query.get('inspect') === '1' && inspectionStart === 'pedestrian-reactions'
     ? query.get('street-reaction') : null;
-  if (taxiInspection) {
+  if (busInspection) {
+    playerSpawn = { ...getBusInspection(busInspection).player, y: ISLAND_SPAWN.y };
+  } else if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
   } else if (takeoverPreview) {
     playerSpawn = { ...takeoverPreview.player, y: ISLAND_SPAWN.y };
@@ -362,8 +366,8 @@ async function start(): Promise<void> {
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
-  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || query.get('signals') === '1');
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || busInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
+  const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || busInspection !== null || query.get('signals') === '1');
   const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
@@ -398,6 +402,7 @@ async function start(): Promise<void> {
     { ...PRISON.center, label: 'P' as const },
     { ...FARM.center, label: 'FM' as const },
     ...CONSTRUCTION.map(site=>({...site.center,label:'CS' as const})),
+    ...BUS_STOPS.map(({x,z})=>({x,z,label:'BS' as const})),
     { ...LIFEGUARD.center, label: 'LG' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
@@ -664,7 +669,7 @@ async function start(): Promise<void> {
     }) : null;
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
-      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection) : null;
+      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
     const propSites=includeScenery ? [...createPropSites(worldDefinition.seed,props.get), ...createStreetLightSites(props.get)] : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];

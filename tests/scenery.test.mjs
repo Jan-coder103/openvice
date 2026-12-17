@@ -130,11 +130,31 @@ test('static scenery batches keep shared placement references and release per-ba
 
 test('D-138 benches, hydrants and bus shelters stand on concrete sidewalks', async () => {
   const { createSceneryPlan } = await import('../src/world/scenery.ts');
-  const { surfaceAt } = await import('../src/world/island.ts');
+  const { CURB_HEIGHT, curbHeightAt, surfaceAt } = await import('../src/world/island.ts');
   const furniture = createSceneryPlan('island-v1').placements.filter(p => p.id.startsWith('street:'));
   for (const kind of ['bench', 'hydrant', 'shelter'])
     assert.ok(furniture.some(p => p.id.includes(kind)), kind);
   assert.ok(furniture.length < 80, `bounded count ${furniture.length}`);
   for (const p of furniture)
     assert.equal(surfaceAt({ x: p.position[0], z: p.position[2] }), 'concrete', p.id);
+  // Benches lie along the road at the back edge of the sidewalk, not
+  // across it: both ends stay on concrete and a walking strip of at
+  // least half a metre stays clear in front of bench and hydrant alike
+  // (owner feedback 2026-12-17). Shelters keep their pads behind the
+  // sidewalk, covered by the F112 bus-service checks.
+  for (const p of furniture.filter(p => !p.id.includes('shelter'))) {
+    const [x, y, z] = p.position;
+    const bench = p.id.includes('bench');
+    const halfDepth = bench ? .37 : .26;
+    const facing = { x: Math.sin(p.yaw), z: Math.cos(p.yaw) };
+    if (bench) for (const d of [-.85, .85]) {
+      const end = { x: x + Math.cos(p.yaw) * d, z: z - Math.sin(p.yaw) * d };
+      assert.equal(surfaceAt(end), 'concrete', `${p.id} end on concrete`);
+    }
+    if (curbHeightAt({ x, z }) > 0) {
+      assert.ok(Math.abs(y - (.032 + CURB_HEIGHT)) < 1e-9, `${p.id} on the sidewalk top`);
+      const clear = { x: x + facing.x * (halfDepth + .5), z: z + facing.z * (halfDepth + .5) };
+      assert.ok(curbHeightAt(clear) > 0, `${p.id} leaves a clear walking strip`);
+    }
+  }
 });

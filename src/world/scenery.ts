@@ -161,8 +161,8 @@ export function createSceneryPlan(seed: string) {
   // concrete sidewalk spots beside the lanes, spaced so tiles stay light.
   const furniture: SceneryPlacement[] = [];
   const kinds = [
-    { id: 'street:bench', model: 'park-bench-dc8b62', spacing: 260, radius: 1 },
-    { id: 'street:hydrant', model: 'fire-hydrant-b68b17', spacing: 320, radius: .45 },
+    { id: 'street:bench', model: 'park-bench-dc8b62', spacing: 260, radius: 1, halfDepth: .37 },
+    { id: 'street:hydrant', model: 'fire-hydrant-b68b17', spacing: 320, radius: .45, halfDepth: .26 },
   ] as const;
   for (const kind of kinds) {
     let placed = 0;
@@ -179,13 +179,40 @@ export function createSceneryPlan(seed: string) {
           for (const side of [1,-1]) {
             const spot = [3.2,4.2,5.2,6.2,7.2,8.2].map(off => ({ x: cx-dz*off*side, z: cz+dx*off*side }))
               .find(p => surfaceAt(p) === 'concrete' && !isInsideBuildingSolid(p, kind.radius)
+                // A bench lies along the road: both ends stay on concrete,
+                // clear of junction mouths and driveway crossings.
+                && (kind.id !== 'street:bench' || [-.85, .85].every(d =>
+                  surfaceAt({ x: p.x + dx * d, z: p.z + dz * d }) === 'concrete'))
                 && furniture.every(f => Math.hypot(f.position[0]-p.x, f.position[2]-p.z) >= 34));
             if (!spot) continue;
+            // The bench length runs along local X and its seat faces
+            // local +Z, so yaw = travel yaw + side * 90 degrees puts the
+            // length parallel to the road and the seat toward the
+            // carriageway. (The old travel-parallel yaw laid the 1.8 m
+            // bench across the 1.65 m sidewalk and blocked it; owner
+            // feedback 2026-12-17.) On a raised sidewalk the piece also
+            // moves to the back edge, leaving the walking strip in front
+            // of it clear; quay/plaza concrete keeps its spot.
+            const away = { x: -dz * side, z: dx * side };
+            let at = spot;
+            if (curbHeightAt(spot) > 0) {
+              let edge = 0;
+              for (let d = .05; d <= 2; d += .05) {
+                const probe = { x: spot.x + away.x * d, z: spot.z + away.z * d };
+                if (curbHeightAt(probe) <= 0 || surfaceAt(probe) !== 'concrete'
+                  || isInsideBuildingSolid(probe, kind.radius)) break;
+                edge = d;
+              }
+              if (edge < 2) {
+                const shift = Math.max(-.6, edge - kind.halfDepth);
+                at = { x: spot.x + away.x * shift, z: spot.z + away.z * shift };
+              }
+            }
             // Stand on the raised sidewalk top; quay/plaza concrete keeps
             // its authored grade.
-            const groundY = curbHeightAt(spot) > 0 ? .032 + CURB_HEIGHT : .07;
-            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [spot.x,groundY,spot.z],
-              kind.radius, Math.atan2(dx,dz) + (side > 0 ? 0 : Math.PI)), optional: true });
+            const groundY = curbHeightAt(at) > 0 ? .032 + CURB_HEIGHT : .07;
+            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [at.x,groundY,at.z],
+              kind.radius, Math.atan2(dx,dz) + side * Math.PI / 2), optional: true });
             break;
           }
           next += kind.spacing;

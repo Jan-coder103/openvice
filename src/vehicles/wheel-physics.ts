@@ -13,7 +13,7 @@ import type { DrivingInput, DrivingState, DrivingTraction, DrivingTuning } from 
  * one friction ellipse per wheel, so braking or driving hard spends the
  * grip that cornering needs: front-drive cars push wide under power,
  * rear-drive cars rotate. Load transfers with acceleration, braking and
- * cornering, and a wheel that climbs the low sidewalk curb gains load,
+ * cornering, and a wheel that climbs the sidewalk curb gains load,
  * lifts its corner of the body and costs climbing energy.
  *
  * The step is deterministic, allocation-free after creation and runs two

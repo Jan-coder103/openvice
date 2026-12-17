@@ -103,19 +103,25 @@ test('F093 surface grip and wet asphalt change braking and cornering', () => {
     'grass cornering slides more');
 });
 
-test('F093 mounting a curb lifts that corner, loads the wheel and costs speed', () => {
+test('F093 mounting a 14 cm curb lifts that corner, loads the wheel and costs speed', () => {
   // Curb on the left half-plane only: left wheels ride up, right stay down.
-  const curb = (x) => ({ traction: { longitudinal: .96, lateral: .94 }, height: x > .4 ? .07 : 0 });
+  const curbAt = (height) => (x) => ({
+    traction: { longitudinal: .96, lateral: .94 }, height: x > .4 ? height : 0,
+  });
   const flat = run('minivan', drive(1), 90, { vz: 6 });
-  const mounted = run('minivan', drive(1), 90, { vz: 6, sample: curb });
-  assert.ok(mounted.state.roll > .01, `body rolls toward the road, got ${mounted.state.roll}`);
-  assert.ok(mounted.state.heave > .015 && mounted.state.heave < .06, 'partial heave');
+  const mounted = run('minivan', drive(1), 90, { vz: 6, sample: curbAt(.14) });
+  const halfCurb = run('minivan', drive(1), 90, { vz: 6, sample: curbAt(.07) });
+  assert.ok(mounted.state.roll > .02, `body rolls toward the road, got ${mounted.state.roll}`);
+  assert.ok(mounted.state.heave > .03 && mounted.state.heave < .11, 'partial heave');
   assert.ok(mounted.state.wheels[0].load > mounted.state.wheels[1].load,
     'curb-side wheel carries more load');
+  assert.ok(mounted.speed < halfCurb.speed,
+    `doubled curb costs more climbing energy (${mounted.speed} vs ${halfCurb.speed})`);
+  assert.ok(mounted.speed > 3, 'a slow car can still mount the 14 cm curb');
   const both = run('minivan', drive(0), 90, {
-    vz: 6, sample: () => ({ traction: { longitudinal: .96, lateral: .94 }, height: .07 }),
+    vz: 6, sample: () => ({ traction: { longitudinal: .96, lateral: .94 }, height: .14 }),
   });
-  assert.ok(both.state.heave > .05, 'whole car on the sidewalk heaves a curb height');
+  assert.ok(both.state.heave > .12, 'whole car on the sidewalk heaves a curb height');
   assert.ok(flat.speed > 6, 'flat reference accelerates');
 });
 

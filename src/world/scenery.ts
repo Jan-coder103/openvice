@@ -2,7 +2,7 @@ import { BUS_SHELTERS, busShelterPads } from './bus-stops.ts';
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { FoodModel } from './food-display.ts';
 import type { ParkingModel } from './parking.ts';
-import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
+import { CURB_HEIGHT, DISTRICT_BUILDINGS, DOCK, PROMENADE, curbHeightAt, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import { CONSTRUCTION } from './construction.ts';
 import { CIVIC } from './civic-square.ts';
@@ -181,7 +181,10 @@ export function createSceneryPlan(seed: string) {
               .find(p => surfaceAt(p) === 'concrete' && !isInsideBuildingSolid(p, kind.radius)
                 && furniture.every(f => Math.hypot(f.position[0]-p.x, f.position[2]-p.z) >= 34));
             if (!spot) continue;
-            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [spot.x,.07,spot.z],
+            // Stand on the raised sidewalk top; quay/plaza concrete keeps
+            // its authored grade.
+            const groundY = curbHeightAt(spot) > 0 ? .032 + CURB_HEIGHT : .07;
+            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [spot.x,groundY,spot.z],
               kind.radius, Math.atan2(dx,dz) + (side > 0 ? 0 : Math.PI)), optional: true });
             break;
           }

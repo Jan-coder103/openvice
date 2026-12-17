@@ -2756,7 +2756,8 @@ async function start(): Promise<void> {
         if([live,rendered].every(p=>Math.hypot(p.x-target.x,p.z-target.z)>75 && !isPropInView(p,bounds))) releaseAdopted(id);
       }
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
-      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
+      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
+        { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase);
       updateOvernight(target,bounds,physics.getStepCount()*PHYSICS_STEP_SECONDS);

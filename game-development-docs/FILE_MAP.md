@@ -204,6 +204,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/farm.ts | Authors rural farm compound |
 | tests/farm.test.mjs | Checks farm fences animals |
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |
+| src/world/lifeguard.ts | Authors lifeguard beach post |
+| tests/lifeguard.test.mjs | Checks lifeguard post patrol |
+| tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
 | tests/browser/prison.spec.mjs | Traverses streamed prison yard |
 | tests/east-island.test.mjs | Checks island expansion geometry |

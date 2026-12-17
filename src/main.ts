@@ -10,6 +10,7 @@ import { PUBLIC_PARKING, parkingDriveSupport, parkingUpperSupport } from './worl
 import { CIVIC } from './world/civic-square.ts';
 import { PRISON } from './world/prison.ts';
 import { FARM } from './world/farm.ts';
+import { LIFEGUARD } from './world/lifeguard.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
@@ -268,6 +269,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...(inspectionStart === 'pocket-park' ? CIVIC.preview.park : CIVIC.preview.square), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'farm') {
     playerSpawn = { ...FARM.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'lifeguard') {
+    playerSpawn = { ...LIFEGUARD.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
     playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
@@ -361,7 +364,7 @@ async function start(): Promise<void> {
   const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm');
+    (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard');
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || benchmarkLike || profileMode === '1'
@@ -390,6 +393,7 @@ async function start(): Promise<void> {
     { ...LIGHTHOUSE.center, label: 'L' as const },
     { ...PRISON.center, label: 'P' as const },
     { ...FARM.center, label: 'FM' as const },
+    { ...LIFEGUARD.center, label: 'LG' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -2756,7 +2760,8 @@ async function start(): Promise<void> {
         if([live,rendered].every(p=>Math.hypot(p.x-target.x,p.z-target.z)>75 && !isPropInView(p,bounds))) releaseAdopted(id);
       }
       residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
-      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady);
+      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
+        { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
       traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase);
       updateOvernight(target,bounds,physics.getStepCount()*PHYSICS_STEP_SECONDS);

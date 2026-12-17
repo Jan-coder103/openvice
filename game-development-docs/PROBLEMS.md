@@ -1,5 +1,7 @@
 # Open problems
 
+F111 follow-up: owner visual review of the tower orientation/scale and lifeguard patrol on the Pixel 10a remains open; the browser spec could not run where Playwright browsers are not installed. The tower footprint is fully solid, so walking under the hut is not possible. No rescue gameplay.
+
 F108 follow-up: the owner’s matched two-route Pixel 10a capture is still pending. No new actor cap, visual downgrade or native-hardware performance claim. The quieter night applies on admission, not by deleting already visible traffic or visitors.
 
 F094 foundation-verge follow-up (D-140): visual/device review is open; this pass treats existing natural soil around authored wall footprints, not footprints of custom-map props or buildings surrounded only by paved slabs. Native GPU and Pixel performance are unmeasured.

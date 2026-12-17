@@ -6,6 +6,8 @@ type CoastSite = {
   readonly id: string; readonly model: string; readonly clip: string;
   readonly scale: number; readonly speed: number; readonly pause: number; readonly radius: number;
   readonly a: number; readonly b: number; readonly setback: number;
+  /** Daytime duty (F111): absent at night and while it rains. */
+  readonly daylight?: true;
 };
 type PathSite = {
   readonly id: string; readonly model: string; readonly clip: string;
@@ -22,6 +24,10 @@ export type WildlifeSite = CoastSite | PathSite;
 export const WILDLIFE: readonly WildlifeSite[] = [
   { id: 'shore-crab', model: 'shore-crab-6889f5', a: 283.5, b: 291, setback: 5.2, scale: 3.2,
     clip: 'Walk Sideways', speed: .85, pause: 1.65, radius: .55 },
+  // F111: the lifeguard patrols the waterline in front of the tower
+  // post at x 300, clear of the chairs, crab strip and beach pockets.
+  { id: 'lifeguard', model: 'lifeguard-321302', a: 293, b: 309, setback: 3.4, scale: 1,
+    clip: 'Walk', speed: 1.15, pause: 7, radius: .45, daylight: true },
   { id: 'crocodile', model: 'crocodile-base', a: 262, b: 269, setback: 20, scale: 1.08,
     clip: 'Walk', speed: .62, pause: 2.4, radius: 2.1 },
   { id: 'cat-arch', model: 'arched-black-cat-407cf6', clip: 'Walk', scale: 1, speed: 1.1,
@@ -130,6 +136,7 @@ export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePos
 }
 
 /** No bodies, pathfinding or interaction: nearby, tile-gated decorative actors. */
+export type WildlifeConditions = Readonly<{ phase?: string; raining?: boolean }>;
 export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
@@ -141,9 +148,16 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
     released++;
   }
   return {
-    update(player: Point,view: Bounds,ready: (p: Point,radius: number)=>boolean) {
+    update(player: Point,view: Bounds,ready: (p: Point,radius: number)=>boolean,
+      conditions?: WildlifeConditions) {
       for (const {site,home} of catalog) {
         const actor = actors.get(site.id);
+        // F111/F090 rhythm: daylight duty ends at night and in rain.
+        if ('daylight' in site && site.daylight
+          && (conditions?.phase === 'night' || conditions?.raining)) {
+          if (actor) release(actor);
+          continue;
+        }
         if (actor) {
           if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10))) release(actor);
         } else if (distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {

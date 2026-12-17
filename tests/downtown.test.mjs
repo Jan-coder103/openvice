@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CONSTRUCTION } from '../src/world/construction.ts';
 import { DOWNTOWN, downtownSignalIds } from '../src/world/downtown.ts';
 import { eastRoadCenter } from '../src/world/east-island.ts';
 import { surfaceAt, curbHeightAt, CURB_HEIGHT, buildIslandMesh } from '../src/world/island.ts';
@@ -17,10 +18,13 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
   assert(Object.values(DOWNTOWN.reservations).flat().every(id=>ids.has(id)));
   const builtParcels=new Set([...DOWNTOWN.reservations.skyline,DOWNTOWN.reservations.civicSquare,
     DOWNTOWN.reservations.pocketPark,DOWNTOWN.reservations.diner,DOWNTOWN.reservations.recordShop,DOWNTOWN.reservations.parkingDeck]);
+  const cityWorksite=CONSTRUCTION.find(site=>site.id==='city').bounds;
   for(const {min,max,id} of DOWNTOWN.blocks)
     for(let x=min.x;x<=max.x;x+=2) for(let z=min.z;z<=max.z;z+=2){
       const finish=surfaceAt({x,z});
-      assert.ok(finish==='grass'||(builtParcels.has(id)&&finish==='concrete'),id);
+      const worksite = x>=cityWorksite.min.x && x<=cityWorksite.max.x && z>=cityWorksite.min.z && z<=cityWorksite.max.z;
+      assert.ok(finish==='grass'||(builtParcels.has(id)&&finish==='concrete')
+        ||(worksite&&['concrete','dirt'].includes(finish)),id);
     }
   for(const x of DOWNTOWN.crossStreets)
     for(let z=DOWNTOWN.avenues[0].z;z<=DOWNTOWN.avenues.at(-1).z;z++)

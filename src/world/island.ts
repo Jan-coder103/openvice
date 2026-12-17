@@ -1,3 +1,4 @@
+import { CONSTRUCTION, constructionSoilColor, emitConstruction, insideConstructionSolid } from './construction.ts';
 import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
@@ -755,6 +756,7 @@ surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
 // F109 farm track, yard and chicken run join the authored surfaces.
 for (const surface of FARM.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
   ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
@@ -947,7 +949,7 @@ export function curbHeightAt(point: Point): number {
 export function isVegetationFootprintClear(bounds: Bounds): boolean {
   const { min, max } = bounds;
   const second = min.x > EAST_ISLAND.west && max.x < EAST_ISLAND.east;
-  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || intersects(bounds,FARM.bounds) || max.x >= EAST_ISLAND.downtownStart)) return false;
+  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || intersects(bounds,FARM.bounds) || CONSTRUCTION.some(site=>intersects(bounds,site.bounds)) || max.x >= EAST_ISLAND.downtownStart)) return false;
   if (!second && (min.x <= -400 || max.x >= 400)) return false;
   // The cut shoreline and start of beach are piecewise linear at these breaks.
   for (const x of breaks(min.x, max.x)) {
@@ -972,7 +974,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
 }
 
 
-type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number };
+type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number; readonly vertexColor?: (x:number,z:number)=>readonly number[] };
 // Small original rails and posts share the same clipping as building facades.
 const dockDetails: BuildingTriangle[] = [];
 function detailBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number,
@@ -1043,6 +1045,25 @@ emitFarm((a,b,c,hex,finish)=>{
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=farmDetails.get(band);
     if(list) list.push(face); else farmDetails.set(band,[face]);
+  }
+});
+const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const constructionColors = new Map<string, number[]>();
+function sampleConstructionSoil(x:number,z:number): readonly number[] {
+  const hex=constructionSoilColor(x,z);
+  let color=constructionColors.get(hex);
+  if (!color) { color=linearColor(hex); constructionColors.set(hex,color); }
+  return color;
+}
+emitConstruction((a,b,c,hex,finish)=>{
+  let color=constructionColors.get(hex);
+  if (!color) { color=linearColor(hex); constructionColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish}),
+    ...(finish===FINISH.dirt?{vertexColor:sampleConstructionSoil}:{})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=constructionDetails.get(band);
+    if(list) list.push(face); else constructionDetails.set(band,[face]);
   }
 });
 const skylineDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
@@ -1142,7 +1163,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1367,7 +1388,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     indices.push(a0,b0,a1,b0,b1,a1);
   }
   const appendDetails = (triangles: readonly BuildingTriangle[], clipOverview = false): void => {
-    for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
+    for (const { verts, color, slot, vertexColor, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
       let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
       if (physics && slot?.startsWith('skyline-upper:') && poly.length>=3) {
@@ -1386,7 +1407,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
         if (!visibleTriangle(a, b, c)) continue;
         target.positions.push(...a, ...b, ...c);
-        target.colors.push(...color, ...color, ...color);
+        if (vertexColor) target.colors.push(...vertexColor(a[0],a[2]), ...vertexColor(b[0],b[2]), ...vertexColor(c[0],c[2]));
+        else target.colors.push(...color, ...color, ...color);
         target.finish?.push(faceFinish, faceFinish, faceFinish);
       }
     }
@@ -1421,6 +1443,16 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height} of FARM.solids) appendSolid(corners,height);
+  }
+  const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
+  if (constructionSites.length) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of constructionDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const site of constructionSites)
+      for(const {corners,height} of site.solids) appendSolid(corners,height);
   }
   if (physics && intersects(bounds,LIFEGUARD.bounds))
     for (const { corners, height } of LIFEGUARD.solids) appendSolid(corners,height);

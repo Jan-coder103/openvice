@@ -9,6 +9,7 @@ import { SKYLINE } from './world/skyline.ts';
 import { PUBLIC_PARKING, parkingDriveSupport, parkingUpperSupport } from './world/public-parking.ts';
 import { CIVIC } from './world/civic-square.ts';
 import { PRISON } from './world/prison.ts';
+import { CONSTRUCTION, constructionPreview } from './world/construction.ts';
 import { FARM } from './world/farm.ts';
 import { LIFEGUARD } from './world/lifeguard.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
@@ -267,6 +268,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...waterfrontStart, y: ISLAND_SPAWN.y };
   } else if (civicInspection) {
     playerSpawn = { ...(inspectionStart === 'pocket-park' ? CIVIC.preview.park : CIVIC.preview.square), y: ISLAND_SPAWN.y };
+  } else if (inspectionStart && Object.hasOwn(constructionPreview, inspectionStart)) {
+    playerSpawn = { ...constructionPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'farm') {
     playerSpawn = { ...FARM.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'lifeguard') {
@@ -364,7 +367,8 @@ async function start(): Promise<void> {
   const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard');
+    (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
+      (inspectionStart !== null && Object.hasOwn(constructionPreview,inspectionStart)));
   const requestedQuality = parseQualityMode(query.get('quality'));
   let qualityMode = overview ? 'high'
     : requestedQuality ?? (query.get('inspect') === '1' || benchmarkLike || profileMode === '1'
@@ -393,6 +397,7 @@ async function start(): Promise<void> {
     { ...LIGHTHOUSE.center, label: 'L' as const },
     { ...PRISON.center, label: 'P' as const },
     { ...FARM.center, label: 'FM' as const },
+    ...CONSTRUCTION.map(site=>({...site.center,label:'CS' as const})),
     { ...LIFEGUARD.center, label: 'LG' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },

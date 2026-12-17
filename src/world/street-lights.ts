@@ -21,10 +21,14 @@ function samplePath(points: readonly Point[], spacing: number, offset: number,
     while (next <= travelled + length) {
       const t = length === 0 ? 0 : (next - travelled) / length;
       const dx = (b.x - a.x) / (length || 1), dz = (b.z - a.z) / (length || 1);
-      // Left of travel is the outside verge for the outer lane of each road.
+      // Right of travel is the outside verge for the outer lane of each
+      // road. The cobra-head arm runs along local +Z, so the lamp yaw is
+      // the travel yaw turned 90 degrees: the arm reaches back over the
+      // curb and carriageway instead of running parallel to the sidewalk
+      // (owner feedback 2026-12-17).
       result.push({
         point: { x: a.x + (b.x - a.x) * t - dz * offset, z: a.z + (b.z - a.z) * t + dx * offset },
-        yaw: Math.atan2(dx, dz),
+        yaw: Math.atan2(dx, dz) + Math.PI / 2,
       });
       next += spacing;
     }
@@ -53,8 +57,10 @@ export function createStreetLightSites(get: (id: string) => PropDefinition): Str
     const offset = boulevard ? 5.6 : 3.6;
     const phase = path.id.includes('west') ? spacing / 2 : spacing * .25;
     for (const { point, yaw } of samplePath(path.points, spacing, offset, phase)) {
-      // Prefer the verge; step outward/inward past driveways and crossings.
-      const px = Math.cos(yaw), pz = -Math.sin(yaw);
+      // Prefer the verge; step outward/inward past driveways and
+      // crossings. The arm direction (sin yaw, cos yaw) points from the
+      // verge back toward the carriageway.
+      const px = Math.sin(yaw), pz = Math.cos(yaw);
       const chosen = [0, 1.4, -1, 2.6].map(shift => ({ x: point.x + px * shift, z: point.z + pz * shift }))
         .find(candidate => clear(candidate));
       if (!chosen) continue;

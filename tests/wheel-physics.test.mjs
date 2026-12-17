@@ -103,19 +103,25 @@ test('F093 surface grip and wet asphalt change braking and cornering', () => {
     'grass cornering slides more');
 });
 
-test('F093 mounting a curb lifts that corner, loads the wheel and costs speed', () => {
+test('F093 mounting a 14 cm curb lifts that corner, loads the wheel and costs speed', () => {
   // Curb on the left half-plane only: left wheels ride up, right stay down.
-  const curb = (x) => ({ traction: { longitudinal: .96, lateral: .94 }, height: x > .4 ? .07 : 0 });
+  const curbAt = (height) => (x) => ({
+    traction: { longitudinal: .96, lateral: .94 }, height: x > .4 ? height : 0,
+  });
   const flat = run('minivan', drive(1), 90, { vz: 6 });
-  const mounted = run('minivan', drive(1), 90, { vz: 6, sample: curb });
-  assert.ok(mounted.state.roll > .01, `body rolls toward the road, got ${mounted.state.roll}`);
-  assert.ok(mounted.state.heave > .015 && mounted.state.heave < .06, 'partial heave');
+  const mounted = run('minivan', drive(1), 90, { vz: 6, sample: curbAt(.14) });
+  const halfCurb = run('minivan', drive(1), 90, { vz: 6, sample: curbAt(.07) });
+  assert.ok(mounted.state.roll > .02, `body rolls toward the road, got ${mounted.state.roll}`);
+  assert.ok(mounted.state.heave > .03 && mounted.state.heave < .11, 'partial heave');
   assert.ok(mounted.state.wheels[0].load > mounted.state.wheels[1].load,
     'curb-side wheel carries more load');
+  assert.ok(mounted.speed < halfCurb.speed,
+    `doubled curb costs more climbing energy (${mounted.speed} vs ${halfCurb.speed})`);
+  assert.ok(mounted.speed > 3, 'a slow car can still mount the 14 cm curb');
   const both = run('minivan', drive(0), 90, {
-    vz: 6, sample: () => ({ traction: { longitudinal: .96, lateral: .94 }, height: .07 }),
+    vz: 6, sample: () => ({ traction: { longitudinal: .96, lateral: .94 }, height: .14 }),
   });
-  assert.ok(both.state.heave > .05, 'whole car on the sidewalk heaves a curb height');
+  assert.ok(both.state.heave > .12, 'whole car on the sidewalk heaves a curb height');
   assert.ok(flat.speed > 6, 'flat reference accelerates');
 });
 
@@ -134,4 +140,37 @@ test('F093 entering adopts body motion without a jump and invalid time is inert'
   const b = run('pickup', drive(1, 0, .5), 240, { vz: 10 }).state;
   assert.equal(a.vx, b.vx);
   assert.equal(a.yaw, b.yaw);
+});
+
+test('F093 body rolls outward, dives under braking and squats under power', () => {
+  // Pitch > 0 is nose up, roll > 0 lifts the left side. The visual
+  // spring-damper must lean outward in corners (not into them), dive
+  // nose-down under braking and squat nose-up under power, visibly but
+  // within a few degrees (owner feedback 2026-12-17).
+  const left = run('minivan', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.ok(left.roll > .05 && left.roll < .11, `left turn rolls outward, got ${left.roll}`);
+  const right = run('minivan', drive(0, 0, -.6), 90, { vz: 12 }).state;
+  assert.ok(right.roll < -.05 && right.roll > -.11, `right turn rolls outward, got ${right.roll}`);
+  const braking = run('minivan', drive(0, 1), 30, { vz: 18 }).state;
+  assert.ok(braking.pitch < -.03 && braking.pitch > -.09,
+    `braking dives nose down, got ${braking.pitch}`);
+  const launching = run('minivan', drive(1), 60).state;
+  assert.ok(launching.pitch > .012 && launching.pitch < .06,
+    `power squats the rear, got ${launching.pitch}`);
+  // The tall van rolls more than the minivan in the same corner.
+  const van = run('delivery-van', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.ok(van.roll > left.roll, `van roll ${van.roll} exceeds minivan ${left.roll}`);
+  // The bike banks through its own lean model, not the body roll.
+  const bike = run('sport-bike', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.equal(bike.roll, 0);
+  // After the brake releases, the body settles back near level.
+  const settled = run('minivan', drive(0, 1), 30, { vz: 18 });
+  let { x, z } = settled;
+  for (let i = 0; i < 180; i++) {
+    stepWheelVehicle(settled.state, drive(), dt, { x, z }, asphalt);
+    x += settled.state.vx * dt;
+    z += settled.state.vz * dt;
+  }
+  assert.ok(Math.abs(settled.state.pitch) < .01,
+    `body settles level, got ${settled.state.pitch}`);
 });

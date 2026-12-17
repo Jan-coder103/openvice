@@ -90,10 +90,12 @@ export interface IslandMesh {
 
 const QUAY_WIDTH = 3.8;
 export const SIDEWALK_WIDTH = 1.65;
-/** F093: low arcade curb. Sidewalks sit this far above the carriageway;
- * the wheel model samples it analytically instead of a Rapier wall, so a
- * slow car can mount it and NPC traffic paths stay untouched. */
-export const CURB_HEIGHT = .07;
+/** F093: arcade curb, doubled from 7 cm to 14 cm on owner feedback
+ * (2026-12-17). Sidewalks sit this far above the carriageway; the wheel
+ * model samples it analytically instead of a Rapier wall, so a slow car
+ * can still mount it and NPC traffic paths stay untouched. Dropped
+ * sections at crossings, driveways and parking pads stay at grade. */
+export const CURB_HEIGHT = .14;
 const p = (x: number, z: number): Point => ({ x, z });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ordered = (a: Point, b: Point, c: Point, d: Point) => [a,b,c,d];
@@ -1344,7 +1346,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
             : feature.shade === 'beach' || feature.shade === 'wetSand' ? FINISH.sand
               : feature.shade === 'dirt' ? FINISH.dirt : FINISH.plain;
     // Winning pavement pieces sit flush at grade, except F093 sidewalks,
-    // which rise one low curb above the carriageway (quay stays as-is).
+    // which rise one curb above the carriageway (quay stays as-is).
     const visualY = feature.shade === 'sidewalk' ? pavementHeight + CURB_HEIGHT
       : pavementShades.has(feature.shade) && feature.shade !== 'quay' ? pavementHeight : feature.y;
     const contactPieces = physics && foundations ? foundationGroundPieces.get(feature) : undefined;

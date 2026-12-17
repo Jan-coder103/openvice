@@ -367,8 +367,8 @@ test('small slotted drains are flush and sparse on both boulevard shoulders', ()
   }
 });
 
-test('F093 sidewalks rise one low curb above the carriageway and drop at crossings', () => {
-  assert.ok(CURB_HEIGHT >= .05 && CURB_HEIGHT <= .09, 'arcade-low curb');
+test('F093 sidewalks rise one 14 cm curb above the carriageway and drop at crossings', () => {
+  assert.equal(CURB_HEIGHT, .14, 'owner-doubled curb height');
   for (const x of [-200, 0, 200]) {
     const { spine } = sampleIsland(x);
     assert.equal(curbHeightAt({ x, z: spine + 5 }), 0, 'carriageway at grade');

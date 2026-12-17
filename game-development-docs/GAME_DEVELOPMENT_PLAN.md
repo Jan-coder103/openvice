@@ -7,7 +7,7 @@ Integrate small, owner-approved changes into the real main world. The [feature r
 | 0 — Foundation | Repo, dependencies, boundaries, CI, licensing | Pinned compatible dependencies and advisory checks; repeatable startup/build; Firefox/Chrome backend smoke evidence |
 | 1 — Engine | Loop, physics, input, walking, camera, streaming, F3 | Rapier walking/collision at 30/60 FPS; perspective camera; WebGPU/WebGL 2 fallback evidence; early integrated-GPU profiling |
 | 2 — Initial island | Stable road/building layout, two bridges, coast, marina, warm light, minimap | Approximately 800 m Florida Keys island; confirm width; designed roads/landmarks and seeded homes; at least 20 houses and several shops; navigation across tiles |
-| 3 — Procedural greens | Seeded vegetation, adaptive quality, local litter | Stable placement, bounded resources, quality recovery |
+| 3 — Procedural greens | Seeded vegetation, graphics presets, local litter | Stable placement, bounded resources, manual quality selection |
 | 4 — Early playable sandbox | Parked cars, semi-realistic handling, boats, damage, interactive props | Driving/boating and knockable props, safe entry/exit and unload/reset |
 | 5 — Local traffic and NPCs | Lane graph, traffic, pedestrians after scope approval | Local population and navigation; measured performance |
 | 6 — World and transport detail | Materials, lighting, swimming, motorcycles, aircraft, taxi, wildlife, animations, day cycle, events | Each approved mode playable and streaming-safe |

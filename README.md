@@ -49,7 +49,7 @@ npm run test:browser
 
 Playwright tests the production build on port 4173 with Firefox and branded Chrome. The HTML report in `playwright-report/` includes browser traces and graphics capability evidence. A reported skip or software/WebGL 2 fallback is not native GPU performance evidence.
 
-The game prefers WebGPU with automatic WebGL 2 fallback and runs a fixed 60 Hz simulation. Vite emits a locally served Rapier WASM file verified against the pinned package; `application/wasm` enables streaming compilation. Serve the full `dist/` over HTTP(S), not selected files. **Developer tools** has Start/Stop and Graphics quality. Stop releases the scene; graphics context loss permits a clean restart.
+The game prefers WebGPU with automatic WebGL 2 fallback and runs a fixed 60 Hz simulation. Vite emits a locally served Rapier WASM file verified against the pinned package; `application/wasm` enables streaming compilation. Serve the full `dist/` over HTTP(S), not selected files. **Developer tools** has Start/Stop. Change **Graphics quality** in the pause menu under **Settings**. Stop releases the scene; graphics context loss permits a clean restart.
 
 ### Deploy to GitHub Pages
 
@@ -62,7 +62,7 @@ Set **Settings → Pages → Build and deployment → Source → GitHub Actions*
 - **Record performance (30 s)** works during normal play with F3 closed; reopen F3 and **Export performance trace**. Use `?debug=1&trace=1` to capture startup. Reports stay local.
 - `?profile=1` opens manual profiling. `?profile=benchmark` runs the fixed four-leg route; add `&backend=webgl2` for the forced fallback. The route is not representative of the full live game.
 - For stutters, record normal play without inspection or benchmark modes. Compare **p95/p99 and frames over 33.3 ms** at matched viewport, quality and scene conditions. CPU submission can include driver waits and nested spans overlap. WebGL 2 can report whole-render GPU timing; supported hardware WebGPU can report individual pass timing. Missing measurements are unavailable, not zero.
-- **Auto** may drop optional detail (Balanced), then render resolution (Low). The sun shadow pass is enabled on High. Pin quality, for example `?quality=high`, when comparing. The current hardware baseline is recorded under D-118 in [progress](game-development-docs/PROGRESS.md).
+- **High**, **Balanced** and **Low** are fixed presets. The game remembers your selection. Balanced disables optional detail and sun shadows; Low also uses a 75% render scale. Pin quality, for example `?quality=high`, when comparing. The current hardware baseline is recorded under D-118 in [progress](game-development-docs/PROGRESS.md).
 
 ### Inspection shortcuts
 

@@ -88,6 +88,9 @@ test('F075 authors, exports, imports and plays a custom island without changing 
   const stats=()=>page.locator('#custom-map-diagnostics').evaluate(out=>JSON.parse(out.textContent));
   await advance(6);
   const start=await stats();
+  // The custom scene starts at the same fixed Low preset as the original island.
+  const scale=await page.locator('#world-view > canvas').evaluate(canvas=>canvas.width/canvas.clientWidth);
+  expect(scale).toBeCloseTo(.75);
   if(process.env.OPENVICE_EDITOR_SHOTS)await page.getByLabel('Main world view').screenshot({path:process.env.OPENVICE_EDITOR_SHOTS+'/custom-map.png'});
   expect(start.lanes).toBeGreaterThanOrEqual(6);
   expect(start.invalidRoads).toBe(0);

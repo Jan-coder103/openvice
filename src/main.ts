@@ -133,8 +133,8 @@ import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
-import { createQualityController, parseQualityMode, QUALITY_SETTINGS } from './quality/index';
-import { createQualityView, qualityLabel } from './ui/quality';
+import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality } from './quality/index';
+import type { QualityTier } from './quality/index';
 import { createAudioControls } from './ui/audio';
 import './style.css';
 
@@ -373,12 +373,6 @@ async function start(): Promise<void> {
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
       (inspectionStart !== null && Object.hasOwn(constructionPreview,inspectionStart)));
-  const requestedQuality = parseQualityMode(query.get('quality'));
-  let qualityMode = overview ? 'high'
-    : requestedQuality ?? (query.get('inspect') === '1' || benchmarkLike || profileMode === '1'
-      ? 'high' : 'auto');
-  // Benchmarks use a fixed preset; quality changes invalidate them.
-  if (benchmarkLike && qualityMode === 'auto') qualityMode = 'high';
   const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
   const weatherEnabled = !overview && !benchmarkLike &&
     (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
@@ -425,6 +419,11 @@ async function start(): Promise<void> {
     if (inspection) host.dataset.touchInspect = 'true';
   }
   const storage = () => window.localStorage;
+  const qualityKey = inspection ? QUALITY_SETTINGS_KEY + '.inspection' : QUALITY_SETTINGS_KEY;
+  const useQualityStorage = !overview && !benchmarkLike && profileMode !== '1';
+  const requestedQuality = parseQualityTier(query.get('quality'));
+  let qualityTier = overview ? DEFAULT_QUALITY : requestedQuality ??
+    (useQualityStorage ? readGraphicsQuality(storage, qualityKey) : DEFAULT_QUALITY);
   const saveKey = inspection ? SAVE_KEY + '.inspection' : SAVE_KEY;
   const audioKey = inspection ? AUDIO_SETTINGS_KEY + '.inspection' : AUDIO_SETTINGS_KEY;
   const localSave = saveEnabled ? createLocalSave(storage, saveKey) : null;
@@ -486,7 +485,7 @@ async function start(): Promise<void> {
   }
   let paused = false, running = false, titleShown = false, restarting = false;
   type Runtime = { resetInput(): void; setPaused?(paused: boolean): void;
-    setAudio?(settings: SavedAudio): void; blocked?(): boolean; capturePlace?(): void };
+    setAudio?(settings: SavedAudio): void; setQuality?(tier: QualityTier): void; blocked?(): boolean; capturePlace?(): void };
   let runtime: Runtime | null = null;
   const setAudioSettings = (settings: SavedAudio) => {
     audioSettings = settings;
@@ -495,7 +494,7 @@ async function start(): Promise<void> {
     pauseMenu?.sync(settings);
   };
   const mapModes = menuEnabled ? createMapModes({
-    host,storage,assets:()=>assets,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
+    host,storage,assets:()=>assets,quality:()=>qualityTier,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
     title(message) {
       titleShown=true;
       pauseMenu?.showTitle();
@@ -515,7 +514,13 @@ async function start(): Promise<void> {
     else await mapModes.saved();
   }
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
-    version: gameVersion, settings: audioSettings, resetEnabled: saveEnabled,
+    version: gameVersion, settings: audioSettings, quality: qualityTier, resetEnabled: saveEnabled,
+    onQuality(next) {
+      if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
+      if (next === qualityTier) return;
+      qualityTier = next;
+      runtime?.setQuality?.(next);
+    },
     blocked: () => !running || changingWorld || restarting || !!runtime?.blocked?.(),
     onPause(next) {
       paused = next;
@@ -565,11 +570,11 @@ async function start(): Promise<void> {
       const interior = await createInteriorSession({
       host, room: currentRoom.room, assets,
       ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap(shop) } } : {}), health: progress.health, wallet: progress.wallet,
-      forceWebGL: query.get('backend') === 'webgl2', quality: qualityMode,
+      forceWebGL: query.get('backend') === 'webgl2', quality: qualityTier,
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
       });
-      return { ...interior, runtime: { resetInput: interior.resetInput } satisfies Runtime };
+      return { ...interior, runtime: { resetInput: interior.resetInput, setQuality: interior.setQuality } satisfies Runtime };
     }
     const resumePlace = !returnPoint ? progress.place : null;
     const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
@@ -580,7 +585,7 @@ async function start(): Promise<void> {
       trafficSignals: signalsEnabled, residents: residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
-      fastRainReflections: weatherEnabled && qualityMode === 'high' && query.get('reflections') === 'fast',
+      fastRainReflections: weatherEnabled && qualityTier === 'high' && query.get('reflections') === 'fast',
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
@@ -2497,24 +2502,14 @@ async function start(): Promise<void> {
     let nextAmbientUpdate = -Infinity;
     let ambientPosition = getPlayerPose().position;
     let ambientSpeed = 0;
-    const quality = createQualityController(qualityMode);
-    const qualityView = overview ? null : createQualityView(host, qualityMode, next => {
-      if (qualityMode === next) return;
-      if (benchmarkLike) profiler?.cancelBenchmark('Graphics quality changed; reload for a fixed-quality benchmark.');
-      qualityMode = next;
-      applyQuality(quality.setMode(next));
-    });
-    function applyQuality(tier: ReturnType<typeof quality.getTier>): void {
+    function applyQuality(tier: QualityTier): void {
       scene.setQualityTier(tier);
       nextAmbientUpdate = -Infinity;
       if (!QUALITY_SETTINGS[tier].optionalDetails) {
         scene.setAmbientDetails(selectAmbient(ambientPosition, scene.getGroundViewBounds(), 0, false));
       }
-      qualityView?.update(tier);
     }
-    const resetQuality = () => quality.reset();
-    document.addEventListener('visibilitychange', resetQuality);
-    applyQuality(quality.getTier());
+    applyQuality(qualityTier);
     const boatSnapshot = (craft?: Boat | null) => craft ? {
       ...craft.vehicle.snapshot(), pose:boatPose(craft),
       ...physics.getDrivingVelocity(craft.body), dockable:docked(craft),
@@ -2668,7 +2663,7 @@ async function start(): Promise<void> {
         vehicleHint.textContent = hint;
         vehicleHint.hidden = !hint;
       }
-      if (ambientSites.length && QUALITY_SETTINGS[quality.getTier()].optionalDetails) {
+      if (ambientSites.length && QUALITY_SETTINGS[qualityTier].optionalDetails) {
         const position = getPlayerPose().position;
         if (timing.steps) {
           ambientSpeed = Math.hypot(position.x - ambientPosition.x, position.z - ambientPosition.z)
@@ -2871,7 +2866,7 @@ async function start(): Promise<void> {
         if (paused) { clock.reset(); previousFrame = undefined; performanceTrace?.gap(); return; }
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
-        visibleTrace?.beginFrame(time, quality.getTier());
+        visibleTrace?.beginFrame(time, qualityTier);
         if (previousFrame !== undefined) lightTime += time - previousFrame;
         previousFrame = time;
         const lightStart = visibleTrace ? performance.now() : undefined;
@@ -2885,10 +2880,6 @@ async function start(): Promise<void> {
         minimap?.setPhase(lightPhase);
         const debugActive = debug.active();
         if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
-        if (!document.hidden) {
-          const next = quality.sample(time);
-          if (next) applyQuality(next);
-        }
         profiler?.startFrame();
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
@@ -2911,7 +2902,7 @@ async function start(): Promise<void> {
           const counts = scene.getRenderCounts();
           const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
-          visibleTrace.endFrame(triangles, drawCalls, quality.getTier(), counters);
+          visibleTrace.endFrame(triangles, drawCalls, qualityTier, counters);
           if (!visibleTrace.active()) performancePanel?.update();
         }
         if (debugActive) debug.update(time, () => {
@@ -2928,9 +2919,10 @@ async function start(): Promise<void> {
     });
     const controls: Runtime = {
       blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
-      resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; quality.reset(); },
+      resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
+      setQuality: applyQuality,
       capturePlace,
     };
     return {
@@ -2941,8 +2933,6 @@ async function start(): Promise<void> {
         audio?.dispose();
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
-        document.removeEventListener('visibilitychange', resetQuality);
-        qualityView?.dispose();
         profiler?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();

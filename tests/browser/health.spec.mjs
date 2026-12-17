@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 test('F053 a real crash drains player HP across seats, with a working map and fresh restart', async ({ page }, testInfo) => {
@@ -55,7 +56,7 @@ test('F053 a real crash drains player HP across seats, with a working map and fr
   expect(state.vehicleDamage.worn).toContain('parked:8');
   expect(state.vehicleDamage.instances).toBeLessThanOrEqual(state.parked.length * 9);
   await page.screenshot({ path: testInfo.outputPath('health-after-crash.png') });
-  await page.getByRole('combobox', { name: 'Graphics quality', exact: true }).selectOption('low');
+  await selectGraphicsQuality(page, 'low');
   await advance(2);
   state = await read();
   for (let i = 0; i < 100 && speed(state) > .6; i++) {

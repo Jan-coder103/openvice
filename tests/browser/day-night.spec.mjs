@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 const route = '/?inspect=1&start=quay&backend=webgl2&quality=high';
@@ -155,13 +156,12 @@ test('F049 keeps a cached hold, updates during a two-second transition and prese
   const day = await read(page);
   expect(day.lighting.phase).toBe('day');
   expect(day.lighting.transition).toBe(0);
-  const quality = page.getByRole('combobox', { name: 'Graphics quality' });
-  await quality.selectOption('balanced');
+  await selectGraphicsQuality(page, 'balanced');
   await step(4);
   const balanced = await read(page);
   expect(balanced.lighting.direction).toEqual(day.lighting.direction);
   expect(balanced.shadows.enabled).toBe(false);
-  await quality.selectOption('high');
+  await selectGraphicsQuality(page, 'high');
   await step(4);
   expect((await read(page)).shadows.enabled).toBe(true);
   await page.getByRole('button', { name: 'Stop scene' }).click();

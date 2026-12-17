@@ -57,6 +57,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/island-coasts.test.mjs | Checks coast seam interpolation |
 | tests/ground.test.mjs | Checks ground shading parameters |
 | tests/browser/ground.spec.mjs | Exercises ground quality tiers |
+| tests/browser/manual-quality.spec.mjs | Checks fixed graphics presets |
+| tests/browser/quality-settings.mjs | Drives pause graphics controls |
 | tests/water.test.mjs | Checks water shading parameters |
 | tests/browser/water.spec.mjs | Exercises both island coasts |
 | src/audio/thunder.ts | Synthesizes outdoor thunder rumble |
@@ -323,8 +325,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/touch-controls.ts | Captures simultaneous touch controls |
 | src/ui/touch-controls.css | Places responsive touch overlays |
 | src/ui/minimap.ts | Draws local island maps |
-| src/ui/quality.ts | Shows graphics quality controls |
-| src/quality/index.ts | Selects adaptive graphics tiers |
+| src/quality/index.ts | Stores fixed graphics presets |
 | src/style.css | Styles main world viewport |
 | src/assets/README.md | Documents reviewed asset ownership |
 | src/assets/public-url.ts | Resolves public deployment paths |
@@ -412,7 +413,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/infill.spec.mjs | Verifies island infill rendering |
 | tests/ambient.test.mjs | Verifies ambient selection rules |
 | tests/browser/ambient.spec.mjs | Verifies streamed ambient details |
-| tests/quality.test.mjs | Verifies quality cadence hysteresis |
+| tests/quality.test.mjs | Tests graphics preference persistence |
 | tests/browser/touch.spec.mjs | Plays touch island interactions |
 | tests/browser/minimap.spec.mjs | Verifies minimap and orbit |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |

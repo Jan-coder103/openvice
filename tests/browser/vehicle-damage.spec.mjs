@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 test('F030 real island crashes show damage and smoke, preserve health across seats, and clean up', async ({ page }, testInfo) => {
@@ -49,7 +50,7 @@ test('F030 real island crashes show damage and smoke, preserve health across sea
   expect(state.vehicleDamage.smoking).toContain('parked:1');
   expect(state.vehicleDamage.instances).toBeLessThanOrEqual(state.parked.length * 9);
   await page.screenshot({ path: testInfo.outputPath('crash-smoke.png') });
-  await page.getByRole('combobox', { name: 'Graphics quality', exact: true }).selectOption('low');
+  await selectGraphicsQuality(page, 'low');
   await advance(2);
   expect((await read()).vehicleDamage.smoking).toContain('parked:1');
   state = await read();

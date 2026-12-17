@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import {test,expect} from '@playwright/test';
 for(const missing of [false,true]) test(`F033/F034 roadside props ${missing?'retain fallback collision and release on stop':'unload offscreen and restore on return'}`,async({page})=>{
  test.setTimeout(120000);
@@ -26,8 +27,7 @@ for(const missing of [false,true]) test(`F033/F034 roadside props ${missing?'ret
  await advance(2,'KeyE');expect((await read()).interaction.mounted).toBe('parked:4');
  for(let i=0;i<60;i++){await advance(5,'KeyW');if((await read()).interactiveProps.some(p=>p.active))break;}
  expect((await read()).interactiveProps.some(p=>p.active)).toBe(true);
- await page.getByRole('combobox',{name:'Graphics quality',exact:true}).selectOption('low');
- await page.getByRole('combobox',{name:'Graphics quality',exact:true}).blur();
+ await selectGraphicsQuality(page, 'low');
  await advance(30);
  expect((await read()).interactiveProps.some(p=>p.active)).toBe(true);
  await page.screenshot({path:`/tmp/f033-props-${missing?'fallback':'model'}.png`});

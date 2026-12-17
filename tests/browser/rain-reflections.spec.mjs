@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { expect, test } from '@playwright/test';
 
 const wet = '/?inspect=1&start=crossing&time=day&quality=high&weather=drying';
@@ -41,7 +42,7 @@ test('F073 the WebGPU preview activates only for wet terrain and can be disabled
   const snapshot = await read();
   expect(snapshot.backend).toBe('webgpu');
   expect(snapshot.rainReflections).toBe('active');
-  await page.getByLabel('Graphics quality').selectOption('low');
+  await selectGraphicsQuality(page, 'low');
   await expect.poll(async () => (await read()).rainReflections).toBe('idle');
   expect(errors).toEqual([]);
 });

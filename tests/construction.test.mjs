@@ -90,3 +90,23 @@ test('F110 authored geometry is clipped into existing production cells and props
     }
   }
 });
+
+test('F110 each worksite has contrasting soil above grade and solid rubble; only the city has a tower crane',()=>{
+  const pileCenters = [[{x:1191.7,z:-270.2},{x:1174,z:-283}],
+    [{x:948.45,z:-121.25},{x:927.9,z:-114.35}]];
+  for(const [i,site] of CONSTRUCTION.entries()){
+    const mesh=buildIslandMesh(site.bounds);
+    const soilColors=new Set();
+    for(let k=0;k<mesh.positions.length;k+=3)
+      if(Math.abs(mesh.positions[k+1]-.037)<1e-5) soilColors.add(mesh.colors.slice(k,k+3).join(','));
+    assert.ok(soilColors.size>=5,`${site.id} soil shades`);
+    for(const center of pileCenters[i]){
+      assert.ok(isInsideBuildingSolid(center,.25));
+      assert.ok(mesh.positions.some((y,j)=>j%3===1&&y>.75&&y<1.6
+        &&Math.hypot(mesh.positions[j-1]-center.x,mesh.positions[j+1]-center.z)<1.2));
+    }
+    const maxY=mesh.positions.reduce((top,v,j)=>j%3===1?Math.max(top,v):top,0);
+    assert.ok(i===0?maxY>=18.5&&maxY<19:maxY<4);
+  }
+  assert.ok(isInsideBuildingSolid({x:1178.5,z:-293.95},.25),'crane mast solid');
+});

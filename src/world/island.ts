@@ -1,4 +1,4 @@
-import { CONSTRUCTION, emitConstruction, insideConstructionSolid } from './construction.ts';
+import { CONSTRUCTION, constructionSoilColor, emitConstruction, insideConstructionSolid } from './construction.ts';
 import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
@@ -974,7 +974,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
 }
 
 
-type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number };
+type BuildingTriangle = { readonly verts: readonly Vertex[]; readonly color: readonly number[]; readonly slot?: string; readonly finish?: number; readonly vertexColor?: (x:number,z:number)=>readonly number[] };
 // Small original rails and posts share the same clipping as building facades.
 const dockDetails: BuildingTriangle[] = [];
 function detailBox(x1: number, x2: number, z1: number, z2: number, y1: number, y2: number,
@@ -1049,11 +1049,18 @@ emitFarm((a,b,c,hex,finish)=>{
 });
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const constructionColors = new Map<string, number[]>();
+function sampleConstructionSoil(x:number,z:number): readonly number[] {
+  const hex=constructionSoilColor(x,z);
+  let color=constructionColors.get(hex);
+  if (!color) { color=linearColor(hex); constructionColors.set(hex,color); }
+  return color;
+}
 emitConstruction((a,b,c,hex,finish)=>{
   let color=constructionColors.get(hex);
   if (!color) { color=linearColor(hex); constructionColors.set(hex,color); }
   const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
-  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish}),
+    ...(finish===FINISH.dirt?{vertexColor:sampleConstructionSoil}:{})};
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=constructionDetails.get(band);
     if(list) list.push(face); else constructionDetails.set(band,[face]);
@@ -1381,7 +1388,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     indices.push(a0,b0,a1,b0,b1,a1);
   }
   const appendDetails = (triangles: readonly BuildingTriangle[], clipOverview = false): void => {
-    for (const { verts, color, slot, finish: faceFinish = FINISH.plain } of triangles) {
+    for (const { verts, color, slot, vertexColor, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
       let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
       if (physics && slot?.startsWith('skyline-upper:') && poly.length>=3) {
@@ -1400,7 +1407,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         const a = poly[0]!, b = poly[i - 1]!, c = poly[i]!;
         if (!visibleTriangle(a, b, c)) continue;
         target.positions.push(...a, ...b, ...c);
-        target.colors.push(...color, ...color, ...color);
+        if (vertexColor) target.colors.push(...vertexColor(a[0],a[2]), ...vertexColor(b[0],b[2]), ...vertexColor(c[0],c[2]));
+        else target.colors.push(...color, ...color, ...color);
         target.finish?.push(faceFinish, faceFinish, faceFinish);
       }
     }

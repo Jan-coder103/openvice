@@ -1,9 +1,10 @@
+import type { QualityTier } from '../quality/index.ts';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createEditHistory, createIslandDraft, loadIsland } from './map.ts';
 import type { IslandDraft, MapStorage } from './map.ts';
 
 type Options={host:HTMLElement; assets():AssetRegistry; storage():MapStorage|null; inspect:boolean; touch:boolean;
-  forceWebGL:boolean; title(message?:string):void};
+  forceWebGL:boolean; quality():QualityTier; title(message?:string):void};
 
 export function createMapModes(options:Options) {
   const history=createEditHistory();
@@ -50,7 +51,7 @@ export function createMapModes(options:Options) {
       const {playCustomIsland}=await import('./play.ts');
       if(token!==version)return;
       const session=await playCustomIsland({host:options.host,assets:options.assets(),map,forceWebGL:options.forceWebGL,
-        inspect:options.inspect,touch:options.touch,exit:()=>{if(fromEditor)void edit();else void goTitle();},
+        inspect:options.inspect,touch:options.touch,quality:options.quality(),exit:()=>{if(fromEditor)void edit();else void goTitle();},
         onError:error=>{if(token===version)void close().then(()=>options.title(String(error)));}});
       if(token===version)play=session;
       else await session.dispose();

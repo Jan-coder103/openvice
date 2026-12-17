@@ -1,5 +1,7 @@
 import './pause-menu.css';
 import type { AudioChannel, AudioSettings } from '../audio/settings.ts';
+import { parseQualityTier, qualityLabel, QUALITY_TIERS } from '../quality/index.ts';
+import type { QualityTier } from '../quality/index.ts';
 
 export type PauseSettings = AudioSettings;
 type Screen = 'pause' | 'settings' | 'reset';
@@ -7,12 +9,14 @@ type Screen = 'pause' | 'settings' | 'reset';
 interface PauseMenuOptions {
   readonly version: string;
   readonly settings: PauseSettings;
+  readonly quality: QualityTier;
   readonly resetEnabled: boolean;
   onPause(paused: boolean): void;
   onExit(): void;
   onStart(): void;
   onEditMap?(): void;
   onCustomMap?(): void;
+  onQuality(tier: QualityTier): void;
   onSettings(settings: PauseSettings): void;
   onReset(): void;
   blocked(): boolean;
@@ -92,6 +96,23 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     start.append(original);
   }
 
+  const qualityLabelElement = page.createElement('label');
+  qualityLabelElement.className = 'pause-menu__quality';
+  qualityLabelElement.textContent = 'Graphics quality';
+  const quality = page.createElement('select');
+  for (const tier of QUALITY_TIERS) {
+    const option = page.createElement('option');
+    option.value = tier;
+    option.textContent = qualityLabel(tier);
+    quality.append(option);
+  }
+  quality.value = options.quality;
+  quality.addEventListener('change', () => {
+    const next = parseQualityTier(quality.value);
+    if (next) options.onQuality(next);
+  });
+  qualityLabelElement.append(quality);
+
   const volumeLabel = page.createElement('label');
   volumeLabel.className = 'pause-menu__volume';
   volumeLabel.textContent = 'Volume';
@@ -131,7 +152,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   storageStatus.hidden = true;
   const back = button('Back', () => screenTo('pause'));
   const warning = page.createElement('p');
-  warning.textContent = 'This permanently deletes the saved game in this browser. Your audio settings will stay.';
+  warning.textContent = 'This permanently deletes the saved game in this browser. Your settings will stay.';
   const cancel = button('Cancel', () => screenTo('settings'));
   const deleteProgress = button('Delete progress', () => {
     if (screen !== 'reset') return;
@@ -179,7 +200,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   sync(current);
   actions.append(resume, exit, settingsButton);
-  settings.append(volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
+  settings.append(qualityLabelElement, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);

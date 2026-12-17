@@ -15,7 +15,7 @@ import { createWalletView } from '../ui/wallet.ts';
 import { createWorldContext } from '../world/index.ts';
 import { interiorDefinition, nearDoor } from '../world/interiors.ts';
 import type { Interior } from '../world/interiors.ts';
-import type { QualityMode } from '../quality/index.ts';
+import type { QualityTier } from '../quality/index.ts';
 
 export async function createInteriorSession(options: {
   host: HTMLElement;
@@ -25,7 +25,7 @@ export async function createInteriorSession(options: {
   health: ReturnType<typeof createPlayerHealth> | null;
   wallet: ReturnType<typeof createWallet> | null;
   forceWebGL: boolean;
-  quality: QualityMode;
+  quality: QualityTier;
   suspended(): boolean;
   paused(): boolean;
   touch: boolean;
@@ -95,7 +95,7 @@ export async function createInteriorSession(options: {
     cleanups.push(() => { healthView?.dispose(); walletView?.dispose(); });
     const debug = createDebugOverlay(host, scene.setDebugVisibility);
     cleanups.push(debug.dispose);
-    scene.setQualityTier(options.quality === 'auto' ? 'balanced' : options.quality);
+    scene.setQualityTier(options.quality);
     let motion: 'idle' | 'walk' | 'run' = 'idle', yaw = Math.PI;
     let hasRendered = false;
     const clock = createFixedStepClock(() => {
@@ -140,7 +140,7 @@ export async function createInteriorSession(options: {
       cancelFrame: id => cancelAnimationFrame(id), render: time => { if (options.paused()) clock.reset(); else draw(time, clock.advance(time).alpha); },
       onError: options.onError });
     cleanups.push(loop.stop);
-    return { backend: scene.backend, resetInput, async dispose() { await release(); publish(); } };
+    return { backend: scene.backend, resetInput, setQuality: scene.setQualityTier, async dispose() { await release(); publish(); } };
   } catch (error) {
     await release();
     throw error;

@@ -1,3 +1,4 @@
+import type { QualityTier } from '../quality/index.ts';
 import './editor.css';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../core/index.ts';
@@ -19,10 +20,10 @@ import { createCustomTraffic, CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './
 
 const dt=PHYSICS_STEP_SECONDS;
 const yawOf=(pose:PhysicsPose)=>2*Math.atan2(pose.rotation.y,pose.rotation.w);
-type Options={ host:HTMLElement; assets:AssetRegistry; map:IslandDraft; forceWebGL:boolean; inspect:boolean; touch:boolean;
+type Options={ host:HTMLElement; assets:AssetRegistry; map:IslandDraft; forceWebGL:boolean; inspect:boolean; touch:boolean; quality:QualityTier;
   exit():void; onError(error:unknown):void };
 
-export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch,exit,onError}:Options){
+export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch,quality,exit,onError}:Options){
   const point=map.spawn;
   if(!point||!clearGround(map,point)||map.props.some(p=>propContains(p,point,.55)))
     throw Error('This map needs a clear dry start point. Set one in the editor.');
@@ -172,7 +173,7 @@ export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch
         invalidRoads:roads.roads.filter(r=>r.error).length,plantCount:plants.length,props:cars.length,
       });
     }
-    scene.setQualityTier('balanced');
+    scene.setQualityTier(quality);
     render(0);
     const loop=startFrameLoop({ requestFrame:cb=>window.requestAnimationFrame(cb),
       cancelFrame:id=>window.cancelAnimationFrame(id),render,onError });

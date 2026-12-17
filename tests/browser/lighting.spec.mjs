@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 const route = '/?inspect=1&start=props&car=parked:4&backend=webgl2&quality=high';
@@ -152,18 +153,17 @@ test('F041 the shadow window follows the player and quality tiers switch the pas
     expect(to.streaming.peakResident).toBeLessThanOrEqual(64);
   }
   // Balanced and Low shed the pass; collision and simulation never depend on it.
-  const quality = page.getByRole('combobox', { name: 'Graphics quality' });
   const colliders = east.physics.colliders;
   const shadowed = east.drawCalls;
-  await quality.selectOption('balanced');
+  await selectGraphicsQuality(page, 'balanced');
   await advance(4);
   expect((await read()).shadows.enabled).toBe(false);
   expect((await read()).drawCalls).toBeLessThan(shadowed);
   expect((await read()).physics.colliders).toBe(colliders);
-  await quality.selectOption('low');
+  await selectGraphicsQuality(page, 'low');
   await advance(4);
   expect((await read()).shadows.enabled).toBe(false);
-  await quality.selectOption('high');
+  await selectGraphicsQuality(page, 'high');
   await advance(4);
   const restored = await read();
   expect(restored.shadows.enabled).toBe(true);

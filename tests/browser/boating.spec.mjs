@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 for (const missingModel of [false,true]) test(`F031 dock boarding, water travel and safe return${missingModel?' with fallback boat':''}`, async ({page}) => {
@@ -58,8 +59,7 @@ for (const missingModel of [false,true]) test(`F031 dock boarding, water travel 
   await advance(2,'KeyE');
   expect((await read()).interaction.mounted).toBe('boat:marina');
   expect((await read()).interaction.noSafeExit).toBe(true);
-  await page.getByLabel('Graphics quality').selectOption('low');
-  await page.getByLabel('Graphics quality').blur();
+  await selectGraphicsQuality(page, 'low');
   // Feedback helm returns along the same water corridor using real reverse thrust.
   for(let i=0;i<420;i++) {
     state=await read();

@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import {test,expect} from '@playwright/test';
 async function setup(page,start,missing){
  await page.setViewportSize({width:1000,height:690});
@@ -39,9 +40,9 @@ for(const missing of [false,true])test(`F068 ${missing?'fallback':'model'} light
  expect(state.signalArt.heads.length).toBeGreaterThan(0);expect(state.signalArt.heads.length).toBeLessThanOrEqual(8);
  expect(state.signalArt.heads.filter(h=>h.id.includes('301/boulevard/main')).every(h=>h.color==='red')).toBe(true);
  await capture(page,info.outputPath('red.png'));
- await page.getByRole('combobox',{name:'Graphics quality'}).selectOption('high');
+ await selectGraphicsQuality(page, 'high');
  state=await frames();expect(state.qualityTier).toBe('high');expect(state.signalArt.heads.length).toBeGreaterThan(0);
- await page.getByRole('combobox',{name:'Graphics quality'}).selectOption('low');
+ await selectGraphicsQuality(page, 'low');
  state=await frames();expect(state.qualityTier).toBe('low');expect(state.signalArt.heads.length).toBeGreaterThan(0);
  let moved=false;const phases=new Set();
  for(let i=0;i<200;i++){

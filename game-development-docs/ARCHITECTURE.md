@@ -7,7 +7,7 @@ TypeScript, Three.js, desktop web first, no required hosted game server. Long-te
 
 ## Proposed module boundaries
 - `core`: lifecycle, clock, fixed-step scheduler, configuration and composition root.
-- `rendering`: scene adapter, camera, lighting, materials, visibility, quality controller and GPU resource lifecycle.
+- `rendering`: scene adapter, camera, lighting, materials, visibility, graphics presets and GPU resource lifecycle.
 - `world`: tile coordinates, deterministic generation, manifests, streaming, landmarks and persistent world overrides.
 - `physics`: collision and rigid-body adapter, fixed-step simulation, interpolation and queries.
 - `input`: action mapping, keyboard/mouse now and touch later.
@@ -30,10 +30,10 @@ Use deliberately designed roads and major landmarks with fixed-seed, rule-based 
 ## World streaming
 Use stable tile IDs and a versioned world seed; derive procedural randomness from tile ID and category, not load order. Separate terrain/roads/buildings, collision/navigation data, vegetation and cosmetic props. Maintain cross-tile connectivity for roads, pedestrian paths and water boundaries. Load ahead of travel direction and speed, retain a buffer, unload behind with hysteresis. Prioritize essential geometry and collision ahead of decoration. Budget work per frame; consider workers for expensive generation only after profiling. Dispose or reference-count GPU resources. Keep landmarks stable even when cosmetic detail changes. Persist meaningful world changes separately if persistence is approved. Tile dimensions and radii must be measured, not fixed arbitrarily.
 
-## Rendering and adaptive performance
+## Rendering and performance
 Target 60 FPS (16.67 ms/frame); stable 30 FPS (33.33 ms/frame) is acceptable when necessary. These are goals, not measured results. Top-down camera does not guarantee lower load: visible area, shadows, transparency and draw calls can dominate. Use instancing, spatial culling, LOD, shared materials, mipmaps, resource reuse and appropriate lighting/shadows. Allow texture/material upgrades independently of gameplay; verify UVs and licenses for Polyfork assets.
 
-Proposed quality controller: monitor rolling frame times, apply hysteresis and cooldowns, reduce optional grass/trash and distant cosmetics first, then optional shadows/effects or resolution if needed. Gradually restore quality when headroom returns. At high speed, defer small props and prefetch essential tiles; lazily add detail when slowing/stopping. Never remove gameplay-relevant collision, hazards, road visibility or nearby actors solely to improve FPS. Keep a manual quality override. Benchmark worst-case scenes with recorded device/browser/resolution. Target ordinary laptops with integrated GPUs, without requiring a dedicated GPU; do not use CPU-only software rendering as the target. The owner Firefox foundation baseline is recorded in F013; exact target hardware/resolution and full-game performance budgets remain open.
+Players set graphics quality in pause Settings. Use fixed optional-detail, shadow and resolution presets, not rolling frame-time switches (D-143). At high speed, defer small props and prefetch essential tiles; lazily add detail when slowing/stopping. Never remove gameplay-relevant collision, hazards, road visibility or nearby actors solely to improve FPS. Benchmark worst-case scenes with recorded device/browser/resolution. Target ordinary laptops with integrated GPUs, without requiring a dedicated GPU; do not use CPU-only software rendering as the target. The owner Firefox foundation baseline is recorded in F013; exact target hardware/resolution and full-game performance budgets remain open.
 
 ## Simulation
 Fixed timestep (candidate 60 Hz) independent of rendering, with accumulator, bounded catch-up and interpolation; choose actual rate after measurement. The physics adapter owns Rapier rigid bodies, colliders, forces, queries and cleanup. Vehicle and boat modules implement game-specific handling above that adapter; do not build a complete custom physics engine. Use distance-based update frequencies for NPC and traffic AI, while preserving nearby gameplay correctness. Do not assume decoupling automatically improves performance. Test behavior at both 30 and 60 rendered FPS.
@@ -272,11 +272,11 @@ Keep one instance per placement referenced by all intersecting resident cells. U
 
 D-111 groups the opaque repeated shells and trimmed deck runs into one static instance batch per compatible prepared part and shared 20 m placement-grid cell. The key is stable across frame and tile load order; it is not an ownership transfer. Placements retain their references from every overlapped tile and their original transforms, fallback and colliders. Membership changes refresh only the affected batch, whose union bounds are culled by Three.js. Collision, animated/moving assets and optional scenery keep their existing paths. `?scenery-batches=original` disables the grouping without changing other settings; F3 reports main/shadow draw counts separately during recording.
 
-## F022 adaptive quality (R021,R059)
+## F022 fixed graphics presets (R021,R059; D-143)
 
-The quality controller reads delivered foreground frame timestamps, not GPU duration. It uses one-second averaging windows, two consecutive slow windows at ≥22.5 ms, five consecutive fast windows at ≤18.5 ms, a three-second cooldown and exponential retry delay (12–120 seconds) after a failed upgrade. Ignore long scheduling gaps and reset sampling on visibility changes. Apply one tier at a time without allocating per-frame sampler arrays. Thresholds are provisional until measured on target hardware.
+The pause Settings selector is the only player control for graphics quality. Startup uses High unless a valid local preference exists. A manual choice applies to the current scene and carries across sessions, interior transitions and custom-map startup; it is stored separately from progress. Frame cadence and visibility changes no longer affect the selected tier. Inspection uses separate preference storage. A valid explicit URL preset wins at startup for reproducible comparisons, and benchmark and overview starts do not read user preferences. F3 and profiling report the applied tier.
 
-Only explicitly optional F066 detail (beach chairs, bench and catch crate) is hidden in Balanced and Low. Low scales the drawing buffer to 75% on both axes without altering viewport size, camera projection or UI. Core scenery and collision use the same path at all qualities. The local selector and F3 show the chosen/current tier. Manual presets last for the page session; a query preset provides reproducible inspection. Automated benchmarks pin a fixed preset and cancel on a quality change, and profiling reports record their tier. F023 can adopt the optional detail policy without changing physics.
+Balanced and Low omit optional details and the sun shadow pass. Low scales the drawing buffer to 75% on both axes without altering viewport size, camera projection or UI. Core scenery and collision use the same path at all qualities. A manual change can still incur rendering setup work on resume.
 
 ## F023 nearby ambient litter (R002,R022,R045,R058)
 

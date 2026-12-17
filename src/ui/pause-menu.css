@@ -17,8 +17,10 @@
 .pause-menu__title[hidden] { display: none; }
 .pause-menu__actions p { margin: .2rem 0; }
 .pause-menu__version { opacity: .8; font-size: .85rem; }
+.pause-menu__quality,
 .pause-menu__volume { display: grid; gap: .2rem; }
 .pause-menu__volume input { width: 100%; margin: 0; accent-color: #9bd8c2; }
+.pause-menu select,
 .pause-menu button,
 .pause-menu__title button {
   padding: .5rem .85rem;
@@ -30,6 +32,7 @@
 }
 .pause-menu button:focus-visible,
 .pause-menu input:focus-visible,
+.pause-menu select:focus-visible,
 .pause-menu__title button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 2px; }
 .pause-menu button:hover,
 .pause-menu__title button:hover { background: #244b52; }

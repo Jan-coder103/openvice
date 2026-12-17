@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 test('F023 real litter loads near the dock, unloads on walking away, and honors graphics quality', async ({ page }) => {
@@ -55,12 +56,11 @@ test('F023 real litter loads near the dock, unloads on walking away, and honors 
   // Let the last walking camera update finish its tile handoff.
   await advance(12);
   const colliders = (await read()).physics.colliders;
-  const quality = page.getByRole('combobox', { name: 'Graphics quality' });
-  await quality.selectOption('balanced');
+  await selectGraphicsQuality(page, 'balanced');
   await advance(3);
   expect((await read()).ambient.placed).toEqual([]);
   expect((await read()).physics.colliders).toBe(colliders);
-  await quality.selectOption('high');
+  await selectGraphicsQuality(page, 'high');
   await advance(3);
   expect((await read()).ambient.placed).toContain(near);
 

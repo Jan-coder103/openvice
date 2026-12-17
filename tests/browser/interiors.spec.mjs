@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { expect, test } from '@playwright/test';
 
 const rooms = [
@@ -56,6 +57,7 @@ for (const [id, name, feature] of rooms) {
       const inside = await read();
       expect(inside.world.worldId).toBe('interior-' + id);
       expect(inside.terrainTiles).toBe(0);
+      expect(inside.qualityTier).toBe(id === 'marina' && trip === 1 ? 'balanced' : 'low');
       expect(inside.physics.characters).toBe(1);
       expect(inside.health).toEqual(exterior.health);
       const identity = { tile: inside.world.playerTile.id, bodies: inside.physics.bodies, pose: inside.player.pose };
@@ -63,6 +65,11 @@ for (const [id, name, feature] of rooms) {
       else firstRoom = identity;
       await expect(hint).toHaveText('E · Exit ' + name);
       if (trip === 0) {
+        if (id === 'marina') {
+          await selectGraphicsQuality(page, 'balanced');
+          await advance(1);
+          expect((await read()).qualityTier).toBe('balanced');
+        }
         await expect.poll(async () => { await advance(1); return (await read()).playerArt.state; },
           { timeout: 10000 }).toBe('ready');
         if (process.env.OPENVICE_INTERIOR_SCREENSHOTS)
@@ -84,6 +91,7 @@ for (const [id, name, feature] of rooms) {
       await expect(canvas).toHaveCount(1);
       const outside = await read();
       expect(outside.world.playerTile.id).toBe(exterior.world.playerTile.id);
+      expect(outside.qualityTier).toBe(id === 'marina' ? 'balanced' : 'low');
       expect(outside.player.pose.position.x).toBeCloseTo(exterior.player.pose.position.x, 2);
       expect(outside.player.pose.position.z).toBeCloseTo(exterior.player.pose.position.z, 2);
       await expect(hint).toHaveText('E · Enter ' + name);

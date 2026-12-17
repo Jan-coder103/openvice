@@ -1,5 +1,7 @@
 # Open problems
 
+F022 follow-up (D-143; issue #48): adaptive quality no longer changes presets during play. A manual change may still rebuild materials when resuming; unrelated stutter and target-device frame pacing are not addressed by this change.
+
 P-007 streaming stall follow-up: the previous relevance cap dropped tiles that physics still required. The fix preserves complete collision footprints within the existing budget before filling the camera view. Browser evidence is software-rendered; confirm the original route on the owner laptop, including fixed 160% zoom.
 
 F113 follow-up (R036,R045): owner visual review remains open. Software WebGL 2 checks do not establish native GPU or target-device performance. The food is decorative, with no purchase, consumption or interaction.

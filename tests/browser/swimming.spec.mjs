@@ -1,3 +1,4 @@
+import { selectGraphicsQuality } from './quality-settings.mjs';
 import { test, expect } from '@playwright/test';
 
 async function setup(page,start,missingArt=false) {
@@ -45,7 +46,7 @@ for(const missingArt of [false,true])test(`F042 real beach swimming and safe sho
   await advance(8,'KeyS','ShiftLeft');
   state=await read();
   expect(state.player.pose.position.z-origin.z).toBeCloseTo(2,1);
-  await page.getByLabel('Graphics quality').selectOption('low');await page.getByLabel('Graphics quality').blur();
+  await selectGraphicsQuality(page, 'low');
   await advance(2);
   expect((await read()).player.locomotion).toBe('swimming');
   await page.screenshot({path:`/tmp/openvice-f042-swim-${missingArt?'fallback':'model'}.png`});

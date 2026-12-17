@@ -24,7 +24,7 @@ Rows describe planned coverage; partial implementation evidence is recorded belo
 | R018 | N12 | Later vehicle entry animations, NPC reactions and separately scoped random events | F048, F050, F070 |
 | R019 | N13 | Good visual quality despite simpler models | F018, F041, F078 |
 | R020 | N14 | Later texture/material upgrades on initial models | F004, F040, F068 |
-| R021 | N15 | Adaptive FPS safety net removes optional small details such as grass/trash | F022 |
+| R021 | N15 | Fixed graphics presets are selected in Settings and saved independently of progress; frame timing never changes the preset (D-143 supersedes N15’s automatic behavior) | F022 |
 | R022 | N15 | At high speeds defer small details; lazy loading when slow/stopped | F023 |
 | R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional camera calibration, chunk overview and performance trace | F012, F013 |
 | R024 | N17 | Develop in main game world; avoid endless test worlds | AGENTS.md, F003 |

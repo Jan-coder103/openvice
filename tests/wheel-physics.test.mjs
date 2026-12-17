@@ -141,3 +141,36 @@ test('F093 entering adopts body motion without a jump and invalid time is inert'
   assert.equal(a.vx, b.vx);
   assert.equal(a.yaw, b.yaw);
 });
+
+test('F093 body rolls outward, dives under braking and squats under power', () => {
+  // Pitch > 0 is nose up, roll > 0 lifts the left side. The visual
+  // spring-damper must lean outward in corners (not into them), dive
+  // nose-down under braking and squat nose-up under power, visibly but
+  // within a few degrees (owner feedback 2026-12-17).
+  const left = run('minivan', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.ok(left.roll > .05 && left.roll < .11, `left turn rolls outward, got ${left.roll}`);
+  const right = run('minivan', drive(0, 0, -.6), 90, { vz: 12 }).state;
+  assert.ok(right.roll < -.05 && right.roll > -.11, `right turn rolls outward, got ${right.roll}`);
+  const braking = run('minivan', drive(0, 1), 30, { vz: 18 }).state;
+  assert.ok(braking.pitch < -.03 && braking.pitch > -.09,
+    `braking dives nose down, got ${braking.pitch}`);
+  const launching = run('minivan', drive(1), 60).state;
+  assert.ok(launching.pitch > .012 && launching.pitch < .06,
+    `power squats the rear, got ${launching.pitch}`);
+  // The tall van rolls more than the minivan in the same corner.
+  const van = run('delivery-van', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.ok(van.roll > left.roll, `van roll ${van.roll} exceeds minivan ${left.roll}`);
+  // The bike banks through its own lean model, not the body roll.
+  const bike = run('sport-bike', drive(0, 0, .6), 90, { vz: 12 }).state;
+  assert.equal(bike.roll, 0);
+  // After the brake releases, the body settles back near level.
+  const settled = run('minivan', drive(0, 1), 30, { vz: 18 });
+  let { x, z } = settled;
+  for (let i = 0; i < 180; i++) {
+    stepWheelVehicle(settled.state, drive(), dt, { x, z }, asphalt);
+    x += settled.state.vx * dt;
+    z += settled.state.vz * dt;
+  }
+  assert.ok(Math.abs(settled.state.pitch) < .01,
+    `body settles level, got ${settled.state.pitch}`);
+});

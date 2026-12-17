@@ -16,6 +16,13 @@ import type { DrivingInput, DrivingState, DrivingTraction, DrivingTuning } from 
  * cornering, and a wheel that climbs the sidewalk curb gains load,
  * lifts its corner of the body and costs climbing energy.
  *
+ * Suspension honesty: there are no simulated springs or dampers per
+ * wheel. Vertical load transfer is analytic (acceleration, braking,
+ * cornering, curb height), and the visible body heave/pitch/roll is a
+ * spring-damper visual driven by the sampled wheel heights plus that
+ * load transfer, so the body leans outward in corners, dives under
+ * braking and squats under power without feeding back into grip.
+ *
  * The step is deterministic, allocation-free after creation and runs two
  * fixed substeps so the stiff lateral tire force stays stable at 60 Hz.
  * Rapier still owns position, contacts and crash resolution; this model
@@ -103,10 +110,15 @@ export interface WheelVehicleState extends Omit<DrivingState, 'vx' | 'vz' | 'yaw
   readonly wheelbase: number;
   readonly track: number;
   readonly wheels: WheelState[];
-  /** Body lift/pitch/roll from wheel heights and load transfer, visual. */
+  /** Body lift/pitch/roll from wheel heights and load transfer, visual.
+   * Pitch > 0 is nose up, roll > 0 lifts the left side (outward lean in
+   * a left turn). Velocities belong to the visual spring-damper. */
   heave: number;
   pitch: number;
   roll: number;
+  heaveVel: number;
+  pitchVel: number;
+  rollVel: number;
   /** Largest |slip angle| this step, radians (tire audio/telemetry). */
   slip: number;
   /** Driven-wheel slip beyond grip this step, 0 = hooked up. */
@@ -152,7 +164,8 @@ export function createWheelVehicle(
       ? [wheel(front, 0, false, true), wheel(rear, 0, true, false)]
       : [wheel(front, halfTrack, frontDriven, true), wheel(front, -halfTrack, frontDriven, true),
         wheel(rear, halfTrack, !frontDriven, false), wheel(rear, -halfTrack, !frontDriven, false)],
-    heave: 0, pitch: 0, roll: 0, slip: 0, drivenSlip: 0,
+    heave: 0, pitch: 0, roll: 0, heaveVel: 0, pitchVel: 0, rollVel: 0,
+    slip: 0, drivenSlip: 0,
     prevAx: 0, prevAy: 0, seeded: false,
   };
 }
@@ -168,6 +181,9 @@ export function resetWheelVehicle(
   state.steer = 0;
   state.prevAx = 0;
   state.prevAy = 0;
+  state.heaveVel = 0;
+  state.pitchVel = 0;
+  state.rollVel = 0;
   state.seeded = false;
   return state;
 }
@@ -334,15 +350,40 @@ export function stepWheelVehicle(
     state.vz *= scale;
   }
   const targetHeave = wheels.reduce((sum, wheel) => sum + wheel.height, 0) / wheels.length;
-  const blend = 1 - Math.exp(-10 * dt);
-  state.heave += (targetHeave - state.heave) * blend;
-  const targetPitch = Math.atan2(frontH / Math.max(1, frontN) - rearH / Math.max(1, rearN),
-    state.wheelbase) + clamp(-state.prevAx * .004, -.03, .03);
-  const targetRoll = (state.track > 0
-    ? Math.atan2(leftH / 2 - rightH / 2, state.track) : 0)
-    + clamp(state.prevAy * .005, -.045, .045);
-  state.pitch += (targetPitch - state.pitch) * blend;
-  state.roll += (targetRoll - state.roll) * blend;
+  // Body targets: wheel-height geometry, softened because real springs
+  // absorb part of a one-sided curb, plus load-transfer lean scaled by
+  // centre-of-gravity height (the tall delivery van rolls most). Pitch
+  // follows longitudinal acceleration directly: braking (prevAx < 0)
+  // dives the nose down, power squats the rear. The earlier sign did
+  // the opposite and the roll gain capped near 2.5 degrees, so the body
+  // barely moved (owner feedback 2026-12-17); hard cornering now leans
+  // about 5 degrees, hard braking dives about 3.5 degrees. The
+  // bike keeps its separate banking lean and gets no load roll here.
+  const cgScale = profile.cgHeight / .62;
+  const targetPitch = .7 * Math.atan2(frontH / Math.max(1, frontN) - rearH / Math.max(1, rearN),
+    state.wheelbase) + clamp(state.prevAx * .0058 * cgScale, -.055, .045);
+  const targetRoll = state.track > 0
+    ? .7 * Math.atan2(leftH / 2 - rightH / 2, state.track)
+      + clamp(state.prevAy * .0105 * cgScale, -.095, .095)
+    : 0;
+  // Visual spring-damper per axis: a little overshoot and settle like a
+  // real body, substepped so large frame steps stay stable. It never
+  // feeds back into tire forces, so handling cannot destabilise.
+  const spring = (axis: 'heave' | 'pitch' | 'roll', vel: 'heaveVel' | 'pitchVel' | 'rollVel',
+    target: number, omega: number, zeta: number) => {
+    const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const accel = omega * omega * (target - state[axis]) - 2 * zeta * omega * state[vel];
+      state[vel] = clamp(state[vel] + accel * h, -2, 2);
+      state[axis] += state[vel] * h;
+    }
+  };
+  spring('heave', 'heaveVel', targetHeave, 9, .55);
+  spring('pitch', 'pitchVel', targetPitch, 7, .38);
+  spring('roll', 'rollVel', targetRoll, 7, .38);
+  state.heave = clamp(state.heave, -.05, .25);
+  state.pitch = clamp(state.pitch, -.12, .12);
+  state.roll = clamp(state.roll, -.17, .17);
   state.slip = slip;
   state.drivenSlip = drivenSlip;
   return state;

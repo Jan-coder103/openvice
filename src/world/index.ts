@@ -116,6 +116,34 @@ export interface TileRelevance {
   readonly retained: readonly TileIdentity[];
   readonly protected: readonly TileIdentity[];
 }
+
+/**
+ * Prioritize relevance into the resident budget instead of rejecting it.
+ * Protected tiles win over visible ones, visible over retained-only, and
+ * nearer tiles win inside each class. A wide desktop driving view can name
+ * far more 40 m tiles than the budget holds (owner laptop, 2026-12-17:
+ * "Relevance exceeds streaming budget" killed the scene while driving);
+ * dropping the farthest tiles degrades to edge pop-in, never to a dead scene.
+ * The tile containing the center always survives: at most a handful of tile
+ * centers can be nearer to it than its own.
+ */
+export function capTileRelevance(relevance: TileRelevance, maxResident: number,
+  center: TileCoordinates): TileRelevance {
+  const distance = (tile: TileIdentity): number => Math.hypot(
+    (tile.bounds.min.x + tile.bounds.max.x) / 2 - center.x,
+    (tile.bounds.min.z + tile.bounds.max.z) / 2 - center.z);
+  const take = (seed: readonly TileIdentity[], extra: readonly TileIdentity[]): TileIdentity[] => {
+    const seen = new Set(seed.map(tile => tile.id));
+    const rest = [...new Map(extra.filter(tile => !seen.has(tile.id))
+      .map(tile => [tile.id, tile])).values()].sort((a, b) => distance(a) - distance(b));
+    return [...seed, ...rest].slice(0, maxResident);
+  };
+  const protectedTiles = take([], relevance.protected);
+  const wanted = take(protectedTiles, relevance.wanted);
+  const retained = take(wanted, relevance.retained);
+  return { protected: protectedTiles, wanted, retained };
+}
+
 export interface TileStreamingOptions {
   readonly maxResident: number;
   readonly maxConcurrentLoads: number;
@@ -178,24 +206,31 @@ export function createTileStreamer(context: WorldContext, options: TileStreaming
   return {
     update(relevance: TileRelevance): void {
       assertActive();
-      // Validate complete input before changing residency. Requested and retained sets are bounded too.
-      if ([relevance.wanted, relevance.retained, relevance.protected].some(tiles => tiles.length > maxResident)) {
-        throw new Error('Relevance exceeds streaming budget.');
-      }
+      // Validate complete input before changing residency, then truncate
+      // oversized relevance to the budget (protected first, then wanted,
+      // then retained) instead of failing the scene. Callers prioritize by
+      // distance via capTileRelevance; this is the last-resort guard.
+      const validated = {
+        protected: relevance.protected.map(canonical),
+        wanted: relevance.wanted.map(canonical),
+        retained: relevance.retained.map(canonical),
+      };
       const desired = new Map<string, TileIdentity>();
       const protectedNext = new Set<string>();
-      for (const tile of relevance.protected) {
-        const valid = canonical(tile);
+      for (const valid of validated.protected) {
+        if (desired.size >= maxResident && !desired.has(valid.id)) continue;
         protectedNext.add(valid.id);
         desired.set(valid.id, valid);
       }
-      for (const tile of relevance.wanted) {
-        const valid = canonical(tile);
+      for (const valid of validated.wanted) {
+        if (desired.size >= maxResident && !desired.has(valid.id)) continue;
         desired.set(valid.id, valid);
       }
-      if (desired.size > maxResident) throw new Error('Relevance exceeds streaming budget.');
-      const keep = new Set<string>();
-      for (const tile of relevance.retained) keep.add(canonical(tile).id);
+      const keep = new Set<string>(desired.keys());
+      for (const valid of validated.retained) {
+        if (keep.size >= maxResident && !keep.has(valid.id)) continue;
+        keep.add(valid.id);
+      }
       protectedIds = protectedNext;
       wanted = new Set(desired.keys());
       retained = keep;

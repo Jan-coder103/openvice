@@ -111,7 +111,7 @@ import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
-import { createWorldDefinition, createWorldContext, createTileStreamer } from './world/index';
+import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -1253,7 +1253,10 @@ async function start(): Promise<void> {
         if (!retained.some(t=>t.id===tile.id) && retained.length < tileBudget) retained.push(tile);
         if (retained.some(t=>t.id===tile.id) && wanted.length < tileBudget && !wanted.some(t=>t.id===tile.id)) wanted.push(tile);
       }
-      return { protected: protectedTiles, wanted, retained };
+      // The wide desktop driving view (zoom 70) names more tiles than the
+      // 16-tile budget holds; cap by distance so far edge tiles pop in late
+      // instead of the streamer rejecting relevance and killing the scene.
+      return capTileRelevance({ protected: protectedTiles, wanted, retained }, tileBudget, center);
     };
     try {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.

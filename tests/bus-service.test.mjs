@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BUS_STOPS,busStopPaint} from '../src/world/bus-stops.ts';
-import {surfaceAt,curbHeightAt,isInsideBuildingSolid} from '../src/world/island.ts';
+import {BUS_STOPS,BUS_SHELTERS,BUS_PAD_HALF_WIDTH,BUS_PAD_HALF_DEPTH,busStopPaint,shelterPoint} from '../src/world/bus-stops.ts';
+import {surfaceAt,curbHeightAt,isInsideBuildingSolid,samplePedestrianWalks} from '../src/world/island.ts';
 import {createSceneryPlan} from '../src/world/scenery.ts';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
 import {createJunctionPlans} from '../src/traffic/junctions.ts';
@@ -27,12 +27,39 @@ test('F112 four served shelters sit at a curb, on the right, and clear of every 
     for(const dx of [-1.12,1.12])for(const dz of [-4.62,4.62])
       assert.equal(surfaceAt({x:a.x+a.dx*dz+a.dz*dx,z:a.z+a.dz*dz-a.dx*dx}),'asphalt');
     const prop=props.find(p=>p.id===s.shelter);
-    assert.deepEqual(prop.position,[s.x,.07,s.z]);
+    const shelter=BUS_SHELTERS.find(a=>a.id===s.shelter);
+    assert.deepEqual(prop.position,[shelter.x,.032,shelter.z]);
+    const dx=s.x-shelter.x,dz=s.z-shelter.z;
+    assert.ok(dx*Math.sin(shelter.yaw)+dz*Math.cos(shelter.yaw)>1.9,'curb point stays road-side');
+    assert.ok(Math.abs(dx*Math.cos(shelter.yaw)-dz*Math.sin(shelter.yaw))<4,'shelter remains alongside the stopped bus');
     assert.ok(!prop.optional);
     assert.ok(canAdmitServiceBus(route,lane,route.progress-30,s));
     assert.ok(!canAdmitServiceBus(route,lane,route.progress-5,s));
   }
   assert.ok(busStopPaint().every(poly=>poly.every(p=>surfaceAt(p)==='asphalt')));
+});
+
+test('F112 every shelter and its entire pad are behind, not on, the public sidewalk',()=>{
+  const props=createSceneryPlan('island-v1').placements;
+  const paths=samplePedestrianWalks();
+  for(const shelter of BUS_SHELTERS){
+    const u=BUS_PAD_HALF_WIDTH,v=BUS_PAD_HALF_DEPTH;
+    const contains=(a,margin=0)=>{
+      const x=a.x-shelter.x,z=a.z-shelter.z,c=Math.cos(shelter.yaw),s=Math.sin(shelter.yaw);
+      return Math.abs(x*c-z*s)<=u+margin&&Math.abs(x*s+z*c)<=v+margin;
+    };
+    for(let i=0;i<=8;i++)for(let j=0;j<=4;j++){
+      const p=shelterPoint(shelter,(i/4-1)*u,(j/2-1)*v);
+      assert.equal(curbHeightAt(p),0,shelter.id);
+      assert.equal(surfaceAt(p),'concrete',shelter.id);
+      assert.ok(!isInsideBuildingSolid(p,.08),shelter.id);
+    }
+    assert.ok(!paths.some(path=>path.some(p=>contains(p,.4))),shelter.id);
+    assert.ok(!props.some(p=>p.id.startsWith('street:')&&p.model!=='bus-shelter-f786b4'
+      &&contains({x:p.position[0],z:p.position[2]},.55)),shelter.id);
+    const roadFacing = Array.from({length:14},(_,i)=>shelterPoint(shelter,0,v+.15+i*.16));
+    assert.ok(roadFacing.some(p=>curbHeightAt(p)>0),`${shelter.id} adjacent sidewalk`);
+  }
 });
 
 test('F112 only a true stop starts a dwell, and departure uses the old obstacle brake',()=>{

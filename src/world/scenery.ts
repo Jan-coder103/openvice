@@ -1,4 +1,4 @@
-import { BUS_STOPS } from './bus-stops.ts';
+import { BUS_SHELTERS, busShelterPads } from './bus-stops.ts';
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
@@ -160,7 +160,6 @@ export function createSceneryPlan(seed: string) {
   // concrete sidewalk spots beside the lanes, spaced so tiles stay light.
   const furniture: SceneryPlacement[] = [];
   const kinds = [
-    { id: 'street:shelter', model: 'bus-shelter-f786b4', spacing: 420, radius: 1.2 },
     { id: 'street:bench', model: 'park-bench-dc8b62', spacing: 260, radius: 1 },
     { id: 'street:hydrant', model: 'fire-hydrant-b68b17', spacing: 320, radius: .45 },
   ] as const;
@@ -168,7 +167,6 @@ export function createSceneryPlan(seed: string) {
     let placed = 0;
     for (const path of getTrafficLanePaths()) {
       if (path.kind === 'connector') continue;
-      if (kind.id === 'street:shelter' && path.kind !== 'boulevard' && !path.id.startsWith('downtown')) continue;
       let travelled = 0, next = kind.spacing * .37;
       for (let i = 1; i < path.points.length; i++) {
         const a = path.points[i-1]!, b = path.points[i]!;
@@ -198,13 +196,18 @@ export function createSceneryPlan(seed: string) {
     position: [LIFEGUARD.center.x, .012, LIFEGUARD.center.z], scale: [1, 1, 1],
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
   props.push(...CONSTRUCTION.flatMap(site=>site.placements));
-  // Mark the four served shelters as permanent scenery on all tiers.
-  const served = new Set<string>(BUS_STOPS.map(s=>s.shelter));
   // The GLB runs along local X, with its open side along local +Z.
-  const shelters = BUS_STOPS.map(stop => prop(stop.shelter,'bus-shelter-f786b4',
-    [stop.x,.07,stop.z],2.3,Math.atan2(stop.paint[3],-stop.paint[2])));
+  // Shelters sit on their own pads behind the continuous sidewalk.
+  const shelters: SceneryPlacement[] = BUS_SHELTERS.map((stop,i) => {
+    const pad=busShelterPads[i]!;
+    return { ...prop(stop.id,'bus-shelter-f786b4',[stop.x,.032,stop.z],2.3,stop.yaw),
+      bounds:bounds(Math.min(...pad.map(p=>p.x)),Math.max(...pad.map(p=>p.x)),
+        Math.min(...pad.map(p=>p.z)),Math.max(...pad.map(p=>p.z))),
+      ...(stop.served?{}:{optional:true as const}),
+    };
+  });
   const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props,
-    ...furniture.filter(p=>!served.has(p.id)), ...shelters]);
+    ...furniture, ...shelters]);
   // Every overlapped cell references the same placement. It survives a seam
   // as long as any one of those cells is still resident.
   const changes = new Set(placements.filter(p => p.replaces).map(p => p.id));

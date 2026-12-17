@@ -12,12 +12,14 @@ for(const [region,id] of [['boulevard','harbor-road'],['downtown','downtown-nort
       const queue=new Map();
       window.requestAnimationFrame=cb=>{queue.set(++id,cb);return id;};
       window.cancelAnimationFrame=key=>queue.delete(key);
-      window.stepBus=(n,capture=false)=>{
+      window.stepBus=(n,capture=false,code)=>{
+        if(code)window.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
         for(let i=0;i<n;i++){
           time+=85;
           const ready=[...queue.values()];queue.clear();
           for(const cb of ready)cb(time);
         }
+        if(code)window.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));
         if(capture){
           const c=document.querySelector('canvas'),out=document.createElement('canvas');
           out.width=c.width;out.height=c.height;out.getContext('2d').drawImage(c,0,0);
@@ -61,6 +63,15 @@ for(const [region,id] of [['boulevard','harbor-road'],['downtown','downtown-nort
     expect(departed?.bus.phase).toBe('served');
     expect(departed.progress).toBeGreaterThan(origin+3);
     expect(s.traffic.limit).toBe(6);
+    if(region==='downtown'){
+      const from=s.player.pose.position;
+      for(let i=0;i<12&&s.player.pose.position.x-from.x<5;i++){
+        s=await page.evaluate(()=>window.stepBus(4,false,'KeyD'));
+        expect(s.player.groundSurface).toBe('concrete');
+      }
+      expect(s.player.pose.position.x-from.x).toBeGreaterThan(5);
+      expect(Math.abs(s.player.pose.position.z-from.z)).toBeLessThan(.2);
+    }
     expect(errors).toEqual([]);
   });
 }

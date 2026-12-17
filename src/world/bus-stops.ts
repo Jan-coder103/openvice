@@ -8,6 +8,39 @@ export const BUS_STOPS = [
 ] as const;
 
 
+type Shelter = { readonly id:string; readonly x:number; readonly z:number; readonly yaw:number; readonly served:boolean };
+const shelter = (index:number,x:number,z:number,yaw:number,served=false): Shelter =>
+  ({id:`street:shelter:${index}`,x,z,yaw,served});
+
+/** The 4 × 1.9 m shelter belongs beyond the back of the sidewalk.
+ * Keep service points independent: buses still stop at the same curb. */
+export const BUS_SHELTERS: readonly Shelter[] = [
+  shelter(0,341.75,-146.585,.2487,true),
+  shelter(1,-50.5222,1.5638,.3171),
+  // There is no grass verge on either bridge: use the island landings.
+  shelter(2,-382.78,95.82,.29),
+  shelter(3,1152.6,-317.32,0),
+  shelter(4,1184,-253.3,0,true),
+  shelter(5,1172.6,-125.32,0),
+  shelter(6,1152.6,-64.32,0),
+  shelter(7,-299.8443,107.2632,-2.9459,true),
+  shelter(8,101.356,-21.8827,3.5433),
+  shelter(9,381.97168,-126.57283,-2.99383),
+  shelter(10,1215.4,-302.68,Math.PI),
+  shelter(11,1215.4,-238.68,Math.PI),
+  shelter(12,1228,-49.7,Math.PI,true),
+  shelter(13,1215.4,-49.68,Math.PI),
+];
+export const BUS_PAD_HALF_WIDTH=2.16, BUS_PAD_HALF_DEPTH=1.1;
+
+export const shelterPoint = ({x,z,yaw}:Shelter,u:number,v:number) =>
+  ({x:x+u*Math.cos(yaw)+v*Math.sin(yaw),z:z-u*Math.sin(yaw)+v*Math.cos(yaw)});
+
+export const busShelterPads = BUS_SHELTERS.map(s=> {
+  const u=BUS_PAD_HALF_WIDTH,v=BUS_PAD_HALF_DEPTH;
+  return [shelterPoint(s,-u,-v),shelterPoint(s,u,-v),shelterPoint(s,u,v),shelterPoint(s,-u,v)];
+});
+
 // Vector stencils sit behind the stopped bus where they remain visible.
 export function busStopPaint() {
   const glyphs=[['110','101','110','101','110'],['101','101','101','101','111'],['111','100','111','001','111']];

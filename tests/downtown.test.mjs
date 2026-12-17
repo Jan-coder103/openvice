@@ -1,3 +1,4 @@
+import {BUS_SHELTERS,BUS_PAD_HALF_WIDTH,BUS_PAD_HALF_DEPTH} from '../src/world/bus-stops.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONSTRUCTION } from '../src/world/construction.ts';
@@ -23,7 +24,11 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
     for(let x=min.x;x<=max.x;x+=2) for(let z=min.z;z<=max.z;z+=2){
       const finish=surfaceAt({x,z});
       const worksite = x>=cityWorksite.min.x && x<=cityWorksite.max.x && z>=cityWorksite.min.z && z<=cityWorksite.max.z;
-      assert.ok(finish==='grass'||(builtParcels.has(id)&&finish==='concrete')
+      const shelterPad=BUS_SHELTERS.some(s=>{
+        const u=x-s.x,v=z-s.z,c=Math.cos(s.yaw),n=Math.sin(s.yaw);
+        return Math.abs(u*c-v*n)<=BUS_PAD_HALF_WIDTH&&Math.abs(u*n+v*c)<=BUS_PAD_HALF_DEPTH;
+      });
+      assert.ok(finish==='grass'||((builtParcels.has(id)||shelterPad)&&finish==='concrete')
         ||(worksite&&['concrete','dirt'].includes(finish)),id);
     }
   for(const x of DOWNTOWN.crossStreets)

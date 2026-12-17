@@ -118,8 +118,9 @@ test('invalid/foreign requests and loader failures do not silently become ready'
     const foreign = createWorldContext({ ...definition, id: 'another-world' });
     assert.throws(() => f.streamer.update(relevant([foreign.getTile({ x: 0, z: 0 })])), /Foreign/);
     foreign.dispose();
-    assert.throws(() => f.streamer.update(relevant(Array.from({ length: 5 }, (_, i) => f.tile(i)))), /budget/);
-    assert.equal(f.streamer.getSnapshot().resident, 0);
+    // Oversized relevance truncates to the budget instead of throwing.
+    f.streamer.update(relevant(Array.from({ length: 5 }, (_, i) => f.tile(i))));
+    assert.ok(f.streamer.getSnapshot().requested <= 4);
     assert.throws(() => createTileStreamer(f.context, { maxResident: 1, maxConcurrentLoads: 2, workPerUpdate: 1 }), /budget/);
   } finally { await f.dispose(); }
   const failure = new Error('source failed');
@@ -194,5 +195,20 @@ test('protected work still takes priority and rejected relevance leaves residenc
     // Even a forged object that maps to a warm cache entry cannot change relevance.
     assert.throws(() => f.streamer.update(relevant([a], [{ ...b, worldRevision: 2 }], [a])), /Foreign/);
     assert.deepEqual(f.streamer.getSnapshot(), before);
+  } finally { await f.dispose(); }
+});
+
+test('oversized relevance is truncated to the budget instead of failing the scene', async () => {
+  const f = fixture(); // maxResident 4
+  try {
+    const tiles = [0, 1, 2, 3, 4, 5, 6, 7].map(x => f.tile(x));
+    // Protected tiles win over wanted, wanted over retained-only; the
+    // streamer must not throw (owner laptop driving crash, 2026-12-17).
+    const relevance = { protected: [tiles[7]], wanted: tiles, retained: [...tiles].reverse() };
+    pump(f.streamer, relevance);
+    const snapshot = f.streamer.getSnapshot();
+    assert.ok(snapshot.resident <= 4);
+    assert.ok(f.streamer.isReady([tiles[7]]), 'protected tile survives truncation');
+    assert.equal(f.errors.length, 0);
   } finally { await f.dispose(); }
 });

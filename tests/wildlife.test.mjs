@@ -16,7 +16,7 @@ test('F047 both bounded patrols stay on dry authored ground away from planting a
     const p = sampleWildlife(site,t);
     const r = site.radius;
     const bounds = {min:{x:p.x-r,z:p.z-r},max:{x:p.x+r,z:p.z+r}};
-    assert.equal(surfaceAt(p),site.id==='shore-crab'?'sand':'grass');
+    assert.equal(surfaceAt(p),site.id==='crocodile'?'grass':'sand');
     for (const dx of [-r,0,r]) for (const dz of [-r,0,r])
       assert.ok(['sand','grass'].includes(surfaceAt({x:p.x+dx,z:p.z+dz})));
     assert.ok(!DISTRICT_BUILDINGS.some(b=>overlap(b.bounds,bounds)));
@@ -42,7 +42,7 @@ test('F047 residency gates motion, never exceeds two animals and cleans up after
   assert.equal(fleet.snapshot().live.length,0);
   fleet.update(WILDLIFE_START,near,()=>true);
   fleet.update(WILDLIFE_START,near,()=>true);
-  assert.equal(fleet.snapshot().live.length,3);
+  assert.equal(fleet.snapshot().live.length,4);
   const homes = fleet.snapshot().live;
   fleet.step(PHYSICS_STEP_SECONDS,()=>false);
   assert.equal(fleet.snapshot().live[0].x,homes[0].x);
@@ -53,13 +53,13 @@ test('F047 residency gates motion, never exceeds two animals and cleans up after
   fleet.update(farPlayer,near,()=>true);
   assert.equal(released,0);
   fleet.update(farPlayer,far,()=>true);
-  assert.equal(released,3);
+  assert.equal(released,4);
   assert.equal(visuals.size,0);
   fleet.update(WILDLIFE_START,near,()=>true);
   assert.equal(fleet.snapshot().live[0].x,homes[0].x);
   fleet.dispose();
   fleet.dispose();
-  assert.equal(released,6);
+  assert.equal(released,8);
   assert.equal(fleet.snapshot().live.length,0);
 });
 

@@ -18,12 +18,12 @@ test('F047 approved crab and crocodile clips animate on the existing island and 
   page.on('pageerror',error=>errors.push(error.message));
   const {status,snapshot}=await openWildlife(page);
   await expect.poll(async()=>(await snapshot()).wildlife.art.models,{timeout:12_000})
-    .toEqual({'shore-crab':'ready',crocodile:'ready'});
+    .toEqual({'shore-crab':'ready',lifeguard:'ready',crocodile:'ready'});
   const before=await snapshot();
   const byId=(data,id)=>data.wildlife.live.find(a=>a.id===id);
-  expect(before.wildlife.live.map(a=>a.id)).toEqual(['shore-crab','crocodile']);
+  expect(before.wildlife.live.map(a=>a.id)).toEqual(['shore-crab','lifeguard','crocodile']);
   const motion=()=>snapshot().then(s=>s.wildlife.art.rigs.map(({clip})=>clip));
-  await expect.poll(motion).toEqual(['Walk Sideways','Walk']);
+  await expect.poll(motion).toEqual(['Walk Sideways','Walk','Walk']);
   await expect.poll(async()=>byId(await snapshot(),'shore-crab').x).toBeGreaterThan(byId(before,'shore-crab').x+.35);
   expect(byId(await snapshot(),'crocodile').x).toBeGreaterThan(byId(before,'crocodile').x+.2);
   expect(before.physics.characters).toBe(1);

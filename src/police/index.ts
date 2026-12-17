@@ -344,10 +344,12 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     },
     protectedPoints(): readonly {point:Point;radius:number}[] {
       if(!car)return [];
-      const next=car.route[car.next];
       return [{point:physics.getPose(car.body).position,radius:POLICE_FOOTPRINT},
-        ...(next===undefined?[]:[{point:routes().point(next),radius:POLICE_FOOTPRINT}]),
         ...(officer?[{point:officer.point,radius:1.2}]:[])];
+    },
+    nextRoutePoint() {
+      const next = car?.route[car.next];
+      return next === undefined ? undefined : routes().point(next);
     },
     warming:()=>candidates.map(s=>s.position),
     render(alpha:number):PoliceVisuals {

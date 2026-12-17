@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorldContext, createTileStreamer } from '../src/world/index.ts';
+import { createWorldContext, createTileStreamer, fitCollisionFootprints } from '../src/world/index.ts';
 import { createFixedStepClock, PHYSICS_STEP_SECONDS as dt } from '../src/core/index.ts';
 import { initializePhysicsDependency, createPhysicsSimulation } from '../src/physics/index.ts';
 import { createWalkingController } from '../src/player/index.ts';
@@ -118,8 +118,8 @@ test('invalid/foreign requests and loader failures do not silently become ready'
     const foreign = createWorldContext({ ...definition, id: 'another-world' });
     assert.throws(() => f.streamer.update(relevant([foreign.getTile({ x: 0, z: 0 })])), /Foreign/);
     foreign.dispose();
-    // Oversized relevance truncates to the budget instead of throwing.
-    f.streamer.update(relevant(Array.from({ length: 5 }, (_, i) => f.tile(i))));
+    // Oversized optional requests truncate to the budget without weakening collision.
+    f.streamer.update(relevant(Array.from({ length: 5 }, (_, i) => f.tile(i)), [], []));
     assert.ok(f.streamer.getSnapshot().requested <= 4);
     assert.throws(() => createTileStreamer(f.context, { maxResident: 1, maxConcurrentLoads: 2, workPerUpdate: 1 }), /budget/);
   } finally { await f.dispose(); }
@@ -209,6 +209,37 @@ test('oversized relevance is truncated to the budget instead of failing the scen
     const snapshot = f.streamer.getSnapshot();
     assert.ok(snapshot.resident <= 4);
     assert.ok(f.streamer.isReady([tiles[7]]), 'protected tile survives truncation');
+    assert.equal(f.errors.length, 0);
+  } finally { await f.dispose(); }
+});
+
+test('over-budget collision drops whole optional actors before waiting, even at a tight zoom', async () => {
+  const f = fixture();
+  try {
+    const core = [f.tile(0), f.tile(1)];
+    const nearby = { tiles: [f.tile(1), f.tile(2)] };
+    const remote = { tiles: [f.tile(3), f.tile(4)] };
+    const shared = { tiles: [f.tile(2)] };
+    const actors = [nearby, remote, shared];
+    const raw = [...core, ...actors.flatMap(actor => actor.tiles)];
+    assert.throws(() => f.streamer.update({ protected: raw, wanted: [], retained: [] }), /Protected collision/);
+    const result = fitCollisionFootprints(core, actors, 4);
+    assert.deepEqual(result.deferred, [remote]);
+    // The tight view contributes no extra cells. Without whole-actor
+    // deferral it still cannot satisfy the physics gate (5 cells vs 4).
+    const plan = { protected: result.tiles, wanted: core, retained: core };
+    pump(f.streamer, plan);
+    const liveCollision = [...core, ...actors.filter(actor => !result.deferred.includes(actor)).flatMap(actor => actor.tiles)];
+    assert(f.streamer.isReady(liveCollision));
+    assert(!f.streamer.isReady(raw));
+    assert.equal(f.streamer.getSnapshot().resident, 3);
+
+    // Advance over a seam when every slot is occupied. Collision has
+    // priority over the old view and no half-footprint is simulated.
+    const next = fitCollisionFootprints([f.tile(1), f.tile(2)], [{ tiles: [f.tile(3), f.tile(4)] }], 4);
+    pump(f.streamer, { protected: next.tiles, wanted: [...core, f.tile(5)], retained: [] });
+    assert(f.streamer.isReady(next.tiles));
+    assert.equal(f.streamer.getSnapshot().peakResident, 4);
     assert.equal(f.errors.length, 0);
   } finally { await f.dispose(); }
 });

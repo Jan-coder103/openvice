@@ -111,7 +111,7 @@ import './debug/chunks.css';
 import { createProfilingView } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
-import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance } from './world/index';
+import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -679,6 +679,10 @@ async function start(): Promise<void> {
       scene.removeStreetLight(prop.id);
       try { physics.removeBody(prop.body); } finally { prop.visual.dispose(); }
     }
+    const fixedPropFootprint = ({ definition }: (typeof propSites)[number]) => {
+      const { halfExtents: [x,,z], center: [cx,,cz] } = definition.collider;
+      return Math.hypot(x + Math.abs(cx), z + Math.abs(cz)) + .35;
+    };
     function updateProps(view: Bounds): void {
       if (!propSites.length) return;
       const player = getPlayerPose().position;
@@ -689,9 +693,13 @@ async function start(): Promise<void> {
         interactiveProps.splice(i, 1);
         releaseProp(prop);
       }
-      for (const site of propSites) {
-        if (interactiveProps.some(prop => prop.id === site.id) || !wantsProp(player, site.position, view)
-          || (deferredPropSites.has(site.id) && isPropInView(site.position, view))) continue;
+      let reserved: Set<string> | undefined;
+      // Try nearer props first when a wide view introduces many new sites.
+      const distance = (site: (typeof propSites)[number]) => Math.hypot(site.position.x - player.x, site.position.z - player.z);
+      const candidates = propSites.filter(site => !interactiveProps.some(prop => prop.id === site.id) && wantsProp(player, site.position, view));
+      candidates.sort((a,b) => distance(a) - distance(b));
+      for (const site of candidates) {
+        if (deferredPropSites.has(site.id) && isPropInView(site.position, view)) continue;
         const overlaps = (p: PhysicsPose['position'], radius: number) =>
           Math.hypot(p.x - site.position.x, p.z - site.position.z) < 2.2 + radius;
         // A left-behind chassis or a neighboring displaced prop can still occupy
@@ -706,6 +714,10 @@ async function start(): Promise<void> {
           deferredPropSites.add(site.id);
           continue;
         }
+        reserved ??= new Set(criticalTiles().map(tile => tile.id));
+        const needed = tilesIn(around(site.position, fixedPropFootprint(site))).filter(tile => !reserved!.has(tile.id));
+        if (reserved.size + needed.length > tileBudget) continue;
+        for (const tile of needed) reserved.add(tile.id);
         deferredPropSites.delete(site.id);
         const body = physics.createImpactProp(site.definition, site.position, site.yaw);
         try { interactiveProps.push({ ...site, body, visual: scene.addProp(site.definition) }); }
@@ -1188,38 +1200,86 @@ async function start(): Promise<void> {
     ];
     const wildlifeReady = (p: {x:number;z:number},radius:number)=>streaming.isReady(tilesIn(around(p,radius)));
     const residentGroundReady = (p: {x:number;z:number})=>streaming.isReady(tilesIn(around(p,.3)));
-    const criticalTiles = (radius: number) => {
+    const collisionFootprints = () => {
       const position = getPlayerPose().position;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
-      const origins = [];
-      for (const actor of driven.values()) {
-        const { position: p } = drivenPose(actor);
-        // Keep the original visual/identity owner while the car is occupied
-        // or still near the camera. Ordinary distant cars reset only on eviction.
-        if (adopted.has(actor.site.id)) {
-          origins.push(...tilesIn(around(p, 3.6)));
-        } else if (actor === car || Math.hypot(p.x - position.x, p.z - position.z) < 52) {
-          origins.push(world.getTileAt({ x: actor.site.pose.position[0], z: actor.site.pose.position[2] }));
-        }
+      // The occupied/nearby player hull (and its parked identity owner) plus
+      // live police collision are non-negotiable. Police's next route node
+      // is prefetch: its controller already checks readiness before moving.
+      const essential = tilesIn(around(position, Math.max(1.1, flight.criticalFootprint(), car || aboard || taxiPose() ? 5.5 : 0)));
+      if (car && !adopted.has(car.site.id))
+        essential.push(world.getTileAt({ x: car.site.pose.position[0], z: car.site.pose.position[2] }));
+      const policeTiles = police?.protectedPoints().flatMap(({point,radius})=>tilesIn(around(point,radius))) ?? [];
+      essential.push(...policeTiles);
+      const actors: { point: { x:number; z:number }; tiles: ReturnType<typeof tilesIn>; release: () => void }[] = [];
+      for (const actor of traffic?.collisionActors() ?? []) {
+        const tiles = tilesIn(around(actor.point, traffic!.footprint));
+        if (actor.release) actors.push({ ...actor, release: actor.release, tiles });
+        else essential.push(...tiles);
       }
-      const trafficTiles = traffic?.protectedPoints().flatMap(point=>tilesIn(around(point,traffic.footprint))) ?? [];
-      const residentTiles = residents?.protectedPoints().flatMap(point=>tilesIn(around(point,RESIDENT_RADIUS))) ?? [];
-      const policeTiles=police?.protectedPoints().flatMap(({point,radius})=>tilesIn(around(point,radius)))??[];
-      return combined(trafficTiles,residentTiles,policeTiles,...interactiveProps.map(prop=>tilesIn(around(physics.getPose(prop.body).position,9))), tilesIn(around(position, Math.max(radius, flight.criticalFootprint(), car || aboard ? 5.2 : 0))), origins);
+      for (const actor of residents?.collisionActors() ?? [])
+        actors.push({ ...actor, tiles: tilesIn(around(actor.point, RESIDENT_RADIUS)) });
+      for (const [id] of adopted) {
+        const actor = driven.get(id)!;
+        if (actor === car) continue; // already covered by the player's hull
+        const point = drivenPose(actor).position;
+        actors.push({ point, tiles: tilesIn(around(point, 3.6)), release: () => releaseAdopted(id) });
+      }
+      for (const prop of interactiveProps) {
+        const point = physics.getPose(prop.body).position;
+        // Fixed props don't travel. Reserve a swept margin for a knocked prop,
+        // not a 9 m neighbourhood around every standing lamp and fence.
+        const radius = physics.isPropActive(prop.body) ? 9 : fixedPropFootprint(prop);
+        actors.push({point, tiles: tilesIn(around(point, radius)), release() {
+          const index = interactiveProps.indexOf(prop);
+          if (index >= 0) interactiveProps.splice(index, 1);
+          deferredPropSites.add(prop.id);
+          propWasActive.delete(prop.id);
+          releaseProp(prop);
+        }});
+      }
+      return { essential, actors };
     };
-    const relevance = (viewBounds = scene.getGroundViewBounds()) => {
-      const expand = (padding: number): Bounds => ({
-        min: { x: viewBounds.min.x - padding, z: viewBounds.min.z - padding },
-        max: { x: viewBounds.max.x + padding, z: viewBounds.max.z + padding } });
-      const protectedTiles = criticalTiles(1.1);
+    const criticalTiles = () => {
+      const { essential, actors } = collisionFootprints();
+      return combined(essential, ...actors.map(actor => actor.tiles));
+    };
+    const settleCollisionBudget = (view: Bounds) => {
+      const { essential, actors } = collisionFootprints();
+      const raw = combined(essential, ...actors.map(actor => actor.tiles));
+      if (raw.length <= tileBudget) return raw;
+      // Pressure is handled by the actor owners before requesting terrain;
+      // never simulate a live body on a footprint that was sliced away.
+      const center = getPlayerPose().position;
+      const distance = (p: { x: number; z: number }) => Math.hypot(p.x - center.x, p.z - center.z);
+      actors.sort((a,b) => Number(isPropInView(b.point, view)) - Number(isPropInView(a.point, view))
+        || distance(a.point) - distance(b.point));
+      const { tiles, deferred } = fitCollisionFootprints(essential, actors, tileBudget);
+      for (const actor of deferred) actor.release();
+      return tiles;
+    };
+    const expandBounds = (bounds: Bounds, padding: number): Bounds => ({
+      min: { x: bounds.min.x - padding, z: bounds.min.z - padding },
+      max: { x: bounds.max.x + padding, z: bounds.max.z + padding } });
+    const relevance = (viewBounds = scene.getGroundViewBounds(), protectedTiles = criticalTiles()) => {
+      const expand = (padding: number) => expandBounds(viewBounds, padding);
       const center = getPlayerPose().position;
       const distance = (tile: ReturnType<typeof world.getTile>) =>
         Math.hypot(tile.bounds.min.x + tile.bounds.max.x - 2 * center.x, tile.bounds.min.z + tile.bounds.max.z - 2 * center.z);
+      const routePoint = police?.nextRoutePoint();
+      const ahead = routePoint ? combined(protectedTiles, tilesIn(around(routePoint, POLICE_FOOTPRINT))) : protectedTiles;
+      const priority = ahead.length <= tileBudget ? ahead : protectedTiles;
       const visible = tilesIn(expand(2));
       if (flight.active()) visible.sort((a,b) => distance(a) - distance(b));
-      const wanted = combined(protectedTiles, visible);
+      const wanted = combined(priority, visible);
       if (flight.active()) wanted.splice(tileBudget);
-      const retained = combined(wanted,tilesIn(expand(4)));
+      const parkedOrigins = [...driven.values()].flatMap(actor => {
+        if (adopted.has(actor.site.id)) return [];
+        const p = drivenPose(actor).position;
+        return Math.hypot(p.x - center.x, p.z - center.z) < 52
+          ? [world.getTileAt({ x: actor.site.pose.position[0], z: actor.site.pose.position[2] })] : [];
+      });
+      const retained = combined(wanted, parkedOrigins, tilesIn(expand(4)));
       // Off-screen casters shade the visible ground. Admit them nearest to the
       // player first; visible and protected work keeps the tile budget for itself.
       const casters = scene.getShadowCasterBounds(viewBounds);
@@ -1253,10 +1313,7 @@ async function start(): Promise<void> {
         if (!retained.some(t=>t.id===tile.id) && retained.length < tileBudget) retained.push(tile);
         if (retained.some(t=>t.id===tile.id) && wanted.length < tileBudget && !wanted.some(t=>t.id===tile.id)) wanted.push(tile);
       }
-      // The wide desktop driving view (zoom 70) names more tiles than the
-      // 16-tile budget holds; cap by distance so far edge tiles pop in late
-      // instead of the streamer rejecting relevance and killing the scene.
-      return capTileRelevance({ protected: protectedTiles, wanted, retained }, tileBudget, center);
+      return capTileRelevance({ protected: priority, wanted, retained }, tileBudget, center);
     };
     try {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.
@@ -1961,7 +2018,7 @@ async function start(): Promise<void> {
     let atmosphere = weatherEnabled ? sampleAtmosphere() : CLEAR_ATMOSPHERE;
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
-      waitingForCollision = !streaming.isReady(criticalTiles(0.5));
+      waitingForCollision = !streaming.isReady(criticalTiles());
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
       for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap(shop));
@@ -2744,12 +2801,13 @@ async function start(): Promise<void> {
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
       }
     };
-    const fits = (value: ReturnType<typeof relevance>) =>
-      value.wanted.length <= tileBudget && value.retained.length <= tileBudget && value.protected.length <= tileBudget;
+    // Measure the raw footprint, not the capped streaming plan. Candidate
+    // lenses need only project ground bounds; do not rebuild prefetch plans.
+    const fitsView = (bounds: Bounds, protectedTiles: ReturnType<typeof tilesIn>) =>
+      combined(protectedTiles, tilesIn(expandBounds(bounds, 4))).length <= tileBudget;
     const sampleZoom = (percent: number) => {
       scene.setCameraZoom(percent);
-      const bounds = scene.getGroundViewBounds();
-      return { bounds, plan: relevance(bounds) };
+      return scene.getGroundViewBounds();
     };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
@@ -2760,11 +2818,11 @@ async function start(): Promise<void> {
       const manualZoom = cameraZoom?.percent();
       const lensZoom = cameraLens.getZoom(timing.alpha);
       const requestedZoom = cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;
-      scene.setCameraZoom(requestedZoom);
-      const wide = requestedZoom < DEFAULT_CAMERA_ZOOM
-        ? fitDebugZoom(requestedZoom, sampleZoom, sample => fits(sample.plan)) : null;
+      const before = requestedZoom < DEFAULT_CAMERA_ZOOM ? criticalTiles() : undefined;
+      const wide = before
+        ? fitDebugZoom(requestedZoom, sampleZoom, bounds => fitsView(bounds, before)) : null;
       if (wide && manualZoom !== undefined && !cameraLens.isClose()) cameraZoom?.limit(wide.percent);
-      const bounds = wide?.value.bounds ?? scene.getGroundViewBounds();
+      const bounds = wide?.value ?? sampleZoom(requestedZoom);
       flight.update(target, bounds, flightReady);
       updateProps(bounds);
       for(const id of adopted.keys()){
@@ -2795,14 +2853,15 @@ async function start(): Promise<void> {
       const eventSlot = canStageEvent && !cafeShelter?.busy();
       neighborhood?.update(eventSeconds, target, bounds, eventSlot && !breakdown?.interest());
       breakdown?.update(eventSeconds, target, bounds, eventSlot && !neighborhood?.interest());
-      let plan = relevance(bounds);
+      const protectedTiles = settleCollisionBudget(bounds);
+      let finalBounds = bounds;
       // Actor interest can change the protected set between planning and update.
-      if (wide && !fits(plan)) {
-        const adjusted = fitDebugZoom(wide.percent, sampleZoom, sample => fits(sample.plan));
+      if (wide && wide.percent < DEFAULT_CAMERA_ZOOM && !fitsView(bounds, protectedTiles)) {
+        const adjusted = fitDebugZoom(wide.percent, sampleZoom, bounds => fitsView(bounds, protectedTiles));
         if (manualZoom !== undefined && !cameraLens.isClose()) cameraZoom?.limit(adjusted.percent);
-        plan = adjusted.value.plan;
+        finalBounds = adjusted.value;
       }
-      streaming.update(plan);
+      streaming.update(relevance(finalBounds, protectedTiles));
     };
     let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({

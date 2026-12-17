@@ -292,6 +292,10 @@ export function createLocalTraffic(
     },
     warming: () => warming,
     protectedPoints: () => [...actors.values()].map(actor=>physics.getPose(actor.body).position),
+    collisionActors: () => [...actors.values()].map(actor => ({
+      point: physics.getPose(actor.body).position,
+      release: actor.taxi?.hasPassenger() ? null : () => release(actor),
+    })),
     pedestrianVehicles: () => [...actors.values()].map(actor=>({
       ...physics.getPose(actor.body).position, ...physics.getDrivingVelocity(actor.body),
       halfWidth:actor.halfWidth,halfLength:actor.halfLength,

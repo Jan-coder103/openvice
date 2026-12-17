@@ -1,5 +1,7 @@
 # Open problems
 
+F113 follow-up (R036,R045): owner visual review remains open. Software WebGL 2 checks do not establish native GPU or target-device performance. The food is decorative, with no purchase, consumption or interaction.
+
 F112 follow-up: owner visual review and physical-device frame pacing remain open. Bus stops use the existing curbside lane with a finite dwell; dedicated bays, passenger boarding and an economy are out of scope.
 
 F110 follow-up (R011,R045,R075): owner visual acceptance and physical-device frame pacing remain open. The forklifts and lifting arm are scenic, not driveable or interactive; no construction economy is added.

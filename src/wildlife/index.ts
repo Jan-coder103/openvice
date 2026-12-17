@@ -1,3 +1,4 @@
+import { CONSTRUCTION } from '../world/construction.ts';
 import { sampleIsland } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
@@ -21,7 +22,7 @@ export type WildlifeSite = CoastSite | PathSite;
 // F092: the crocodile patrols inland of the oceanfront promenade band.
 // D-138 direct integrations: cats roam freely, rats stay downtown, the
 // stingray visits rarely, and the crow flies between street lamps.
-export const WILDLIFE: readonly WildlifeSite[] = [
+const existingSites: readonly WildlifeSite[] = [
   { id: 'shore-crab', model: 'shore-crab-6889f5', a: 283.5, b: 291, setback: 5.2, scale: 3.2,
     clip: 'Walk Sideways', speed: .85, pause: 1.65, radius: .55 },
   // F111: the lifeguard patrols the waterline in front of the tower
@@ -70,7 +71,13 @@ export interface WildlifeVisual {
   dispose(): void;
 }
 export const WILDLIFE_START = { x: 286, z: sampleIsland(286).ocean - 8.5 };
-export const WILDLIFE_CAP = WILDLIFE.length;
+// F110 reuses the bounded decorative rig pool. New sites are far apart and
+// existing actors are never evicted to admit either worksite worker.
+export const WILDLIFE_CAP = existingSites.length;
+export const WILDLIFE: readonly WildlifeSite[] = [...existingSites, ...CONSTRUCTION.map(site=>({
+  id: `construction-worker-${site.id}`, model: site.worker, clip:'Walk', scale:1,
+  speed:.86, pause:5, radius:.45, path:site.path,
+}))];
 const SPAWN_RADIUS = 50;
 const EVICT_RADIUS = 70;
 const coast = (x: number, setback: number): Point => ({ x, z: sampleIsland(x).ocean - setback });
@@ -160,7 +167,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
         }
         if (actor) {
           if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10))) release(actor);
-        } else if (distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
+        } else if (actors.size<WILDLIFE_CAP && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
           const visual = attach(site);
           visual.move(home);
           actors.set(site.id,{site,visual,pose:home,previous:home,pathSeconds:0});

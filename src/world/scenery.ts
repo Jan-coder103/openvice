@@ -2,6 +2,7 @@ import { FUEL_PUMP_OFFSET } from './building-art.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
+import { CONSTRUCTION } from './construction.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
 import type { Bounds } from './island.ts';
@@ -16,7 +17,8 @@ const models = {
 } as const;
 export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e' | 'garbage-truck-a7ffbf' | 'city-bus-49fd97'
   | 'ambulance-van-29919a' | 'city-bicycle-5b67d1' | 'park-bench-dc8b62' | 'fire-hydrant-b68b17'
-  | 'bus-shelter-f786b4' | 'lifeguard-tower-183c37';
+  | 'bus-shelter-f786b4' | 'lifeguard-tower-183c37'
+  | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343';
 type Trim = 'deck';
 export interface SceneryPlacement {
   readonly id: string;
@@ -194,6 +196,7 @@ export function createSceneryPlan(seed: string) {
   props.push({ id: 'beach:lifeguard-tower', model: 'lifeguard-tower-183c37',
     position: [LIFEGUARD.center.x, .012, LIFEGUARD.center.z], scale: [1, 1, 1],
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
+  props.push(...CONSTRUCTION.flatMap(site=>site.placements));
   const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props, ...furniture]);
   // Every overlapped cell references the same placement. It survives a seam
   // as long as any one of those cells is still resident.

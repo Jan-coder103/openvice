@@ -201,6 +201,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/downtown.test.mjs | Checks downtown street contracts |
 | tests/browser/downtown.spec.mjs | Exercises downtown street traversal |
 | src/world/prison.ts | Authors detailed prison compound |
+| src/world/construction.ts | Authors two construction sites |
+| tests/construction.test.mjs | Checks worksite spatial contracts |
+| tests/browser/construction.spec.mjs | Exercises both worksite entrances |
 | src/world/farm.ts | Authors rural farm compound |
 | tests/farm.test.mjs | Checks farm fences animals |
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |

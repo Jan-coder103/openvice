@@ -1,3 +1,4 @@
+import { CONSTRUCTION, emitConstruction, insideConstructionSolid } from './construction.ts';
 import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
@@ -755,6 +756,7 @@ surfaces.push({ polygon: AIRPORT.apron, shade: 'approach', y: .024 },
 // F109 farm track, yard and chicken run join the authored surfaces.
 for (const surface of FARM.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
   ...PRISON.perimeterPath.map(polygon => ({ polygon, shade: 'dirt' as const, y: .024 })));
@@ -947,7 +949,7 @@ export function curbHeightAt(point: Point): number {
 export function isVegetationFootprintClear(bounds: Bounds): boolean {
   const { min, max } = bounds;
   const second = min.x > EAST_ISLAND.west && max.x < EAST_ISLAND.east;
-  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || intersects(bounds,FARM.bounds) || max.x >= EAST_ISLAND.downtownStart)) return false;
+  if (second && (intersects(bounds,EAST_ISLAND.prisonReserve) || intersects(bounds,FARM.bounds) || CONSTRUCTION.some(site=>intersects(bounds,site.bounds)) || max.x >= EAST_ISLAND.downtownStart)) return false;
   if (!second && (min.x <= -400 || max.x >= 400)) return false;
   // The cut shoreline and start of beach are piecewise linear at these breaks.
   for (const x of breaks(min.x, max.x)) {
@@ -1043,6 +1045,18 @@ emitFarm((a,b,c,hex,finish)=>{
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=farmDetails.get(band);
     if(list) list.push(face); else farmDetails.set(band,[face]);
+  }
+});
+const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const constructionColors = new Map<string, number[]>();
+emitConstruction((a,b,c,hex,finish)=>{
+  let color=constructionColors.get(hex);
+  if (!color) { color=linearColor(hex); constructionColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=constructionDetails.get(band);
+    if(list) list.push(face); else constructionDetails.set(band,[face]);
   }
 });
 const skylineDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
@@ -1142,7 +1156,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1421,6 +1435,16 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height} of FARM.solids) appendSolid(corners,height);
+  }
+  const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
+  if (constructionSites.length) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of constructionDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const site of constructionSites)
+      for(const {corners,height} of site.solids) appendSolid(corners,height);
   }
   if (physics && intersects(bounds,LIFEGUARD.bounds))
     for (const { corners, height } of LIFEGUARD.solids) appendSolid(corners,height);

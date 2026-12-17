@@ -1,5 +1,7 @@
 # Open problems
 
+F110 follow-up (R011,R045,R075): owner visual acceptance and physical-device frame pacing remain open. The forklifts and lifting arm are scenic, not driveable or interactive; no construction economy is added.
+
 F111 follow-up: owner visual review of the tower orientation/scale and lifeguard patrol on the Pixel 10a remains open; the browser spec could not run where Playwright browsers are not installed. The tower footprint is fully solid, so walking under the hut is not possible. No rescue gameplay.
 
 F108 follow-up: the owner’s matched two-route Pixel 10a capture is still pending. No new actor cap, visual downgrade or native-hardware performance claim. The quieter night applies on admission, not by deleting already visible traffic or visitors.

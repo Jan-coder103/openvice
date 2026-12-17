@@ -407,7 +407,9 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
           ...(footY===undefined?{}:{footY}),...(reaction ? { reaction } : {})});
       }
     },
-    protectedPoints: () => [...actors.values()].map(a=>a.position),
+    collisionActors: () => [...actors.values()].map(actor => ({
+      point: actor.position, release: () => release(actor),
+    })),
     snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body,pull,scoldSince,phoneSince})=>({
       id,scolding:scoldSince!==undefined && seconds-scoldSince<1.7,phone:phoneSince!==undefined,path:path?.id??null,solid:body!==undefined,...(!path?{driver:true,pulling:pull!==undefined}:{}),...position}))};},
     dispose(){for(const actor of actors.values()) release(actor);},

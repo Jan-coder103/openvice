@@ -4,7 +4,7 @@ import { createPropSites, wantsProp } from '../src/world/props.ts';
 import { createStreetLightSites } from '../src/world/street-lights.ts';
 import { ISLAND_PLACEMENT_GRID_SIZE, ISLAND_SPAWN, ISLAND_TILE_SIZE } from '../src/world/island.ts';
 import { createLaneGraph } from '../src/traffic/lanes.ts';
-import { capTileRelevance, createWorldContext } from '../src/world/index.ts';
+import { capTileRelevance, createWorldContext, fitCollisionFootprints } from '../src/world/index.ts';
 import { createTrafficCandidates, TRAFFIC_CAP } from '../src/traffic/traffic.ts';
 import { getResidentPaths, sampleResident, RESIDENT_CAP, RESIDENT_RADIUS } from '../src/pedestrians/index.ts';
 
@@ -113,8 +113,8 @@ test('the wide desktop driving view is capped into the budget, not rejected', ()
   // wide window shows roughly 113x50 m of ground (99x99 m AABB at a diagonal
   // heading), and prop prefetch follows that view, so raw relevance reached
   // ~25 tiles against the 16-tile budget and the streamer threw, killing the
-  // scene. The phone footprint above never exposed this. Relevance must be
-  // prioritized by distance and capped; the player tile always survives.
+  // scene. Budget complete actor footprints first, then cap optional
+  // view relevance by distance without changing the protected selection.
   const context = createWorldContext({ id: 'island', revision: 1, seed: 'island-v1', tileSize: ISLAND_TILE_SIZE });
   const dummy = id => ({ id, collider: { halfExtents: [0.3, 2, 0.3] } });
   const sites = [...createPropSites('island-v1', dummy), ...createStreetLightSites(dummy)];
@@ -135,15 +135,15 @@ test('the wide desktop driving view is capped into the budget, not rejected', ()
   for (let px = 0; px <= 1400; px += 20) for (let pz = -400; pz <= 400; pz += 20) {
     const player = { x: px, z: pz };
     const view = { min: { x: px - half, z: pz - half }, max: { x: px + half, z: pz + half } };
-    const protectedTiles = new Map();
-    for (const site of sites) {
-      if (!wantsProp(player, site.position, view)) continue;
-      for (const tile of tilesIn({ min: { x: site.position.x - 9, z: site.position.z - 9 },
-        max: { x: site.position.x + 9, z: site.position.z + 9 } })) protectedTiles.set(tile.id, tile);
-    }
     const playerTile = context.getTileAt(player);
-    protectedTiles.set(playerTile.id, playerTile);
-    const wanted = new Map([...protectedTiles.values(),
+    const candidates = sites.filter(site => wantsProp(player, site.position, view)).map(site => ({
+      tiles: tilesIn({ min: { x: site.position.x - 9, z: site.position.z - 9 },
+        max: { x: site.position.x + 9, z: site.position.z + 9 } }),
+    }));
+    const rawProtected = [...new Map([playerTile, ...candidates.flatMap(actor => actor.tiles)]
+      .map(tile => [tile.id, tile])).values()];
+    const { tiles: protectedTiles } = fitCollisionFootprints([playerTile], candidates, 16);
+    const wanted = new Map([...rawProtected,
       ...tilesIn({ min: { x: view.min.x - 2, z: view.min.z - 2 },
         max: { x: view.max.x + 2, z: view.max.z + 2 } })].map(tile => [tile.id, tile]));
     const retained = new Map([...wanted.values(),
@@ -151,10 +151,11 @@ test('the wide desktop driving view is capped into the budget, not rejected', ()
         max: { x: view.max.x + 4, z: view.max.z + 4 } })].map(tile => [tile.id, tile]));
     rawWorst = Math.max(rawWorst, retained.size);
     const capped = capTileRelevance(
-      { protected: [...protectedTiles.values()], wanted: [...wanted.values()], retained: [...retained.values()] },
+      { protected: protectedTiles, wanted: [...wanted.values()], retained: [...retained.values()] },
       16, player);
     assert.ok(capped.protected.length <= 16 && capped.wanted.length <= 16 && capped.retained.length <= 16,
       `capped relevance exceeds budget at ${px},${pz}`);
+    assert.deepEqual(capped.protected, protectedTiles);
     assert.ok(capped.wanted.some(tile => tile.id === playerTile.id),
       `player tile dropped at ${px},${pz}`);
   }

@@ -386,6 +386,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/vehicle-damage.spec.mjs | Verifies island crash damage |
 | tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
 | tests/browser/driving-camera.spec.mjs | Verifies driving camera transitions |
+| tests/browser/streaming-driving.spec.mjs | Checks driving streaming progress |
 | tests/browser/vehicle-entry.spec.mjs | Verifies in-game seat transitions |
 | tests/parking.test.mjs | Verifies clear parking footprints |
 | tests/browser/parking.spec.mjs | Verifies parked vehicle residency |

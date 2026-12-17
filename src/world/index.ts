@@ -117,15 +117,26 @@ export interface TileRelevance {
   readonly protected: readonly TileIdentity[];
 }
 
+/** Keep an actor's complete collision footprint, or defer the entire actor.
+ * The caller orders candidates by gameplay importance and owns their lifetime. */
+export function fitCollisionFootprints<T extends { readonly tiles: readonly TileIdentity[] }>(
+  essential: readonly TileIdentity[], candidates: readonly T[], maxResident: number,
+): { tiles: TileIdentity[]; deferred: T[] } {
+  const tiles = new Map(essential.map(tile => [tile.id, tile]));
+  if (tiles.size > maxResident) throw new Error('Essential collision exceeds streaming budget.');
+  const deferred: T[] = [];
+  for (const candidate of candidates) {
+    const extra = new Map(candidate.tiles.filter(tile => !tiles.has(tile.id)).map(tile => [tile.id, tile]));
+    if (tiles.size + extra.size > maxResident) deferred.push(candidate);
+    else for (const [id, tile] of extra) tiles.set(id, tile);
+  }
+  return { tiles: [...tiles.values()], deferred };
+}
+
 /**
- * Prioritize relevance into the resident budget instead of rejecting it.
- * Protected tiles win over visible ones, visible over retained-only, and
- * nearer tiles win inside each class. A wide desktop driving view can name
- * far more 40 m tiles than the budget holds (owner laptop, 2026-12-17:
- * "Relevance exceeds streaming budget" killed the scene while driving);
- * dropping the farthest tiles degrades to edge pop-in, never to a dead scene.
- * The tile containing the center always survives: at most a handful of tile
- * centers can be nearer to it than its own.
+ * Prioritize optional scenery into the resident budget.
+ * Collision protection must already fit, and is never partially accepted.
+ * Visible tiles win over retained-only; nearer tiles win inside each class.
  */
 export function capTileRelevance(relevance: TileRelevance, maxResident: number,
   center: TileCoordinates): TileRelevance {
@@ -138,7 +149,8 @@ export function capTileRelevance(relevance: TileRelevance, maxResident: number,
       .map(tile => [tile.id, tile])).values()].sort((a, b) => distance(a) - distance(b));
     return [...seed, ...rest].slice(0, maxResident);
   };
-  const protectedTiles = take([], relevance.protected);
+  const protectedTiles = [...new Map(relevance.protected.map(tile => [tile.id, tile])).values()];
+  if (protectedTiles.length > maxResident) throw new Error('Protected collision exceeds streaming budget.');
   const wanted = take(protectedTiles, relevance.wanted);
   const retained = take(wanted, relevance.retained);
   return { protected: protectedTiles, wanted, retained };
@@ -206,10 +218,8 @@ export function createTileStreamer(context: WorldContext, options: TileStreaming
   return {
     update(relevance: TileRelevance): void {
       assertActive();
-      // Validate complete input before changing residency, then truncate
-      // oversized relevance to the budget (protected first, then wanted,
-      // then retained) instead of failing the scene. Callers prioritize by
-      // distance via capTileRelevance; this is the last-resort guard.
+      // Validate before changing residency. Truncation applies only to optional
+      // work: refusing part of a protected footprint can deadlock its caller.
       const validated = {
         protected: relevance.protected.map(canonical),
         wanted: relevance.wanted.map(canonical),
@@ -218,10 +228,10 @@ export function createTileStreamer(context: WorldContext, options: TileStreaming
       const desired = new Map<string, TileIdentity>();
       const protectedNext = new Set<string>();
       for (const valid of validated.protected) {
-        if (desired.size >= maxResident && !desired.has(valid.id)) continue;
         protectedNext.add(valid.id);
         desired.set(valid.id, valid);
       }
+      if (protectedNext.size > maxResident) throw new Error('Protected collision exceeds streaming budget.');
       for (const valid of validated.wanted) {
         if (desired.size >= maxResident && !desired.has(valid.id)) continue;
         desired.set(valid.id, valid);

@@ -126,6 +126,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/island-interiors.ts | Indexes island interior doors |
 | src/world/procedural-interiors.ts | Generates deterministic indoor layouts |
 | src/world/room-boxes.ts | Builds shared interior geometry |
+| src/world/food-display.ts | Authors static food placements |
 | src/world/deliveries.ts | Authors supermarket delivery routes |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
 | src/ui/delivery.ts | Presents optional delivery objectives |
@@ -134,6 +135,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/deliveries.test.mjs | Verifies delivery lifecycle rules |
 | tests/browser/interiors.spec.mjs | Exercises real building doors |
 | tests/retail.test.mjs | Verifies retail route geometry |
+| tests/food-display.test.mjs | Verifies supported food placements |
 | tests/breakdown.test.mjs | Verifies roadside event scheduling |
 | tests/neighborhood.test.mjs | Verifies neighborhood event rules |
 | tests/browser/retail.spec.mjs | Exercises live shop routines |

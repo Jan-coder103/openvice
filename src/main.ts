@@ -1004,6 +1004,7 @@ async function start(): Promise<void> {
                 for (const box of [...fixture.boxes, ...(fixture.collision ? [fixture.collision] : [])])
                   if (box.solid) retailBodies.push(physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents }));
                 retailArt.push(scene.addFixtureBoxes(fixture.boxes));
+                if (fixture.decorations) retailArt.push(scene.addDecorations(fixture.decorations));
                 if (fixture.truck) retailArt.push(scene.addVehicle(fixture.truck.placement, fixture.truck.size));
               }
               if (data.vehicleBarrier) { vehicleBarrier = physics.createStaticTriangleMesh(data.vehicleBarrier, true); shorelineBarrierCount++; }

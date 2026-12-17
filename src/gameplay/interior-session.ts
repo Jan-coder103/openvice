@@ -40,6 +40,7 @@ export async function createInteriorSession(options: {
     walkingCamera: { fov: 40, pitchDegrees: 73, distance: room.cameraDistance ?? 19 },
     player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: options.assets, residents: Boolean(options.retail), originalMaterials: true, roomBoxes: room.boxes,
+    staticScenery: Boolean(room.decorations?.length),
   });
   const cleanups: (() => void)[] = [];
   let release = async () => { await scene.dispose(); };
@@ -69,6 +70,7 @@ export async function createInteriorSession(options: {
     for (const box of room.boxes) {
       if (box.solid) physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents });
     }
+    if (room.decorations) cleanups.push(scene.addDecorations(room.decorations).dispose);
     const player = createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, spawn);
     cleanups.push(player.dispose);
     const input = createKeyboardInput(window, document, undefined, options.suspended);

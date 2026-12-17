@@ -32,7 +32,8 @@ async function start(page, at) {
   await page.locator('#developer-menu').evaluate(menu => { menu.open = false; });
   const tick = (count, key) => page.evaluate(([n, code]) => window.shopFrames(n, code), [count, key]);
   const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
-  await tick(4);
+  // Allow the door's neighbouring collision tiles to stream in before E.
+  await tick(at.startsWith('door-') ? 10 : 4);
   return { tick, read, errors };
 }
 
@@ -104,3 +105,39 @@ for (const id of ['sunset-snacks', 'boulevard-food-truck']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('F113 food streams into only its authored retail scene and clears on exit', async ({ browser }) => {
+  test.setTimeout(100000);
+  for (const [id, model, count, interior] of [
+    ['sunline-diner', 'hamburger-060fd6', 4, true],
+    ['north-front-5', 'muffin-e3bd16', 8, true],
+    ['supermarket', 'baguette-4eb3a2', 4, true],
+    ['sunset-snacks', 'hotdog-4e86d3', 3, false],
+  ]) {
+    const page = await browser.newPage();
+    try {
+      const { tick, read, errors } = await start(page, interior ? 'door-' + id : id);
+      if (interior) {
+        expect((await read()).scenery.models[model]).toBeUndefined();
+        await tick(1, 'KeyE');
+        await expect(page.locator('.interior-location')).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+      }
+      const foodCount = async () => {
+        await tick(1);
+        const { scenery } = await read();
+        return scenery.models[model] === 'ready'
+          ? scenery.placed.filter(key => key.startsWith('food:' + id + ':')).length : 0;
+      };
+      await expect.poll(foodCount, { timeout: 10000 }).toBe(count);
+      if (interior) {
+        await tick(1, 'KeyE');
+        await expect(page.locator('.interior-location')).toHaveCount(0, { timeout: 15000 });
+        await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+        await tick(2);
+        expect((await read()).scenery.models[model]).toBeUndefined();
+      }
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }
+});

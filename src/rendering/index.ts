@@ -218,6 +218,7 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
+  addDecorations(placements: readonly SceneryPlacement[]): { dispose(): void };
   addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
   addBeachFixtures(boxes: readonly RoomBox[], umbrellas: readonly BeachUmbrella[]): { dispose(): void };
   addLineFishing(): ReturnType<typeof createLineFishing>;
@@ -913,6 +914,9 @@ export async function createMainScene(
         return wildlifeLayer.add(site);
       },
       wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
+      addDecorations(placements) {
+        return scenery?.addTile(placements, noFallbacks) ?? { dispose() {} };
+      },
       addFixtureBoxes(boxes) {
         if (disposed) throw Error('Fixture art unavailable.');
         const groups = new Map<string, FixtureBox[]>();

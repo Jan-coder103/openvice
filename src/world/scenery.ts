@@ -1,5 +1,6 @@
 import { BUS_SHELTERS, busShelterPads } from './bus-stops.ts';
 import { FUEL_PUMP_OFFSET } from './building-art.ts';
+import type { FoodModel } from './food-display.ts';
 import type { ParkingModel } from './parking.ts';
 import { DISTRICT_BUILDINGS, DOCK, PROMENADE, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
@@ -16,7 +17,7 @@ const models = {
   chair: 'striped-deck-chair-70b506', tide: 'tide-post-11a866',
   crate: 'fish-crate-3c3f7b', bench: 'wooden-bench-661da4', sign: 'street-sign-post-c621b4',
 } as const;
-export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e' | 'garbage-truck-a7ffbf' | 'city-bus-49fd97'
+export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | FoodModel | 'small-fishing-boat-4ac0e3' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e' | 'garbage-truck-a7ffbf' | 'city-bus-49fd97'
   | 'ambulance-van-29919a' | 'city-bicycle-5b67d1' | 'park-bench-dc8b62' | 'fire-hydrant-b68b17'
   | 'bus-shelter-f786b4' | 'lifeguard-tower-183c37'
   | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343';

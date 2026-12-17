@@ -1,5 +1,6 @@
 import { DOWNTOWN } from './downtown.ts';
 import { FINISH } from './surface-finish.ts';
+import { foodDisplay } from './food-display.ts';
 import { box, room } from './room-boxes.ts';
 import type { RoomBox, Interior, InteriorDoor } from './interiors.ts';
 import type { Point } from './island.ts';
@@ -202,8 +203,7 @@ function dinerBoxes(): RoomBox[] {
   }
   for(let i=0;i<4;i++){
     const z=-3.9+i*1.13;
-    b.push(box(cream,5.75,z,.36,.33,.041,false,1.155),
-      box('#d7a563',5.75,z,.20,.17,.047,false,1.196),
+    b.push(box(cream,5.75,z,.39,.39,.041,false,1.155),
       box('#df6460',6.01,z-.14,.10,.10,.19,false,1.15),
       box('#efc769',6.02,z+.14,.105,.10,.17,false,1.15),
       box(chrome,5.39,z+.17,.24,.055,.022,false,1.15));
@@ -288,5 +288,7 @@ export function getDowntownShop(id:string):Interior|undefined {
   const shop = DOWNTOWN_SHOPS.find(s=>s.id===id);
   if (!shop) return;
   return { ...shop.door, spawn:p(0,4.25),exit:p(0,5.28),
-    cameraDistance:23, boxes:shop.diner?dinerBoxes():recordBoxes() };
+    cameraDistance:23, boxes:shop.diner?dinerBoxes():recordBoxes(),
+    ...(shop.diner ? { decorations: foodDisplay(id, 'burger',
+      [-3.9, -2.77, -1.64, -.51].map((z, i) => [5.75, 1.197, z, 2.15, .16 + i * .29])) } : {}) };
 }

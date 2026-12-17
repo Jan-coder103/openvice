@@ -1,3 +1,4 @@
+import { foodDisplay } from './food-display.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
 import type { Bounds, Point } from './island.ts';
@@ -6,12 +7,18 @@ import type { SceneryPlacement } from './scenery.ts';
 type RoadsideFixture = Readonly<{
   id: string; anchor: Point; bounds: Bounds;
   boxes: readonly RoomBox[]; collision?: RoomBox;
+  decorations?: readonly SceneryPlacement[];
   truck?: { placement: SceneryPlacement; size: readonly [number, number, number] };
 }>;
 
 export const STAND: RoadsideFixture = {
   id: 'sunset-snacks', anchor: { x: 232, z: -91.5 },
   bounds: { min: { x: 227.65, z: -95.55 }, max: { x: 236.35, z: -87.85 } },
+  decorations: foodDisplay('sunset-snacks', 'hotdog', [
+    [231.53, 1.153, -91.993, 2.18, .10],
+    [232.01, 1.153, -92.006, 2.10, -.13],
+    [232.49, 1.153, -91.985, 2.20, .09],
+  ]),
   boxes: [
     box('#bab29a', 232, -91.7, 8.6, 7.5, .063, false, -.027),
     box('#e49253', 232, -93.8, 3.8, .25, 2.45, true, .036),
@@ -20,8 +27,11 @@ export const STAND: RoadsideFixture = {
     box('#f1aa54', 232, -92.24, 3.8, .27, .96, true, .036),
     box('#f8dfae', 232, -92.16, 3.98, .62, .13, false, .99),
     box('#9c4b38', 232, -92.83, 4.12, 2.49, .15, false, 2.42),
+    // Keep the striped valance just short of the tray's top-down sight line.
     ...Array.from({ length: 8 }, (_, i) =>
-      box(i % 2 ? '#f6dfac' : '#dc694c', 230.18 + i * .52, -91.40, .52, .48, .13, false, 2.30)),
+      box(i % 2 ? '#f6dfac' : '#dc694c', 230.18 + i * .52, -91.55, .52, .18, .13, false, 2.30)),
+    box('#9e452f', 232.01, -92.007, 1.55, .30, .025, false, 1.12),
+    ...[231.53, 232.01, 232.49].map(x => box('#f5e9d8', x, -92.005, .43, .24, .007, false, 1.145)),
     box('#435051', 233.02, -92.22, .39, .30, .20, false, 1.12),
     box('#dce6c6', 230.82, -92.22, .23, .18, .24, false, 1.12),
     box('#4d806a', 234.8, -90.63, .80, .08, .73, false, .31),

@@ -1,5 +1,6 @@
 import { DOWNTOWN_SHOP_DOORS, getDowntownShop } from './downtown-shops.ts';
 import { DISTRICT_BUILDINGS, surfaceAt } from './island.ts';
+import { foodDisplay } from './food-display.ts';
 import { box, room } from './room-boxes.ts';
 import { createProceduralInterior, frontDoor } from './procedural-interiors.ts';
 import type { Interior, InteriorDoor, RoomBox } from './interiors.ts';
@@ -42,9 +43,15 @@ function shelf(x: number, offset: number): readonly RoomBox[] {
   return [
     box('#5a7977', x, -1.38, .92, 3.68, 1.08, true),
     box('#e0d9bd', x, -1.38, 1.09, 3.8, .075, false, 1.08),
-    ...Array.from({ length: 10 }, (_, i) =>
+    ...Array.from({ length: offset === 0 ? 6 : 10 }, (_, i) =>
       box(dryGoods[(i + offset) % dryGoods.length]!, x + (i % 2 ? .22 : -.22),
         -2.84 + Math.floor(i / 2) * .68, .32, .51, .16 + .05 * (i % 3), false, 1.155)),
+    ...(offset === 0 ? [
+      box('#a27348', x, -.43, .97, 1.46, .06, false, 1.155),
+      ...[-.891, .891].map((dx) => box('#bc8a55', x + dx * .5, -.43, .08, 1.46, .09, false, 1.215)),
+      ...[-1.11, .26].map(z => box('#bc8a55', x, z, .84, .075, .09, false, 1.215)),
+      box('#f1d29e', x, .30, .30, .019, .085, false, 1.19),
+    ] : []),
     box('#d88760', x, .48, .9, .09, .12, false, .73),
   ];
 }
@@ -52,6 +59,8 @@ function shelf(x: number, offset: number): readonly RoomBox[] {
 const supermarket: Interior = {
   id: 'supermarket', name: 'Supermarket', entrance: entrance('supermarket', .32, 1.05),
   spawn: { x: 0, z: 4.0 }, exit: { x: 0, z: 4.75 },
+  decorations: foodDisplay('supermarket', 'baguette',
+    [-2.46, -2.26, -2.05, -1.84].map((x, i) => [x, 1.216, -.48 + (i % 2) * .11, 1.5, 1.48 + i * .053])),
   boxes: [
     ...room(17.2, 11.4, '#dedbc5', '#e7e2ca', '#579085'),
     ...Array.from({ length: 8 }, (_, i) => box('#b8c5b7', i * 2 - 7, 0, .024, 11.15, .004)),
@@ -78,10 +87,18 @@ const cafePlot = DISTRICT_BUILDINGS.find(plot => plot.id === cafeId)!;
 const cafe: Interior = {
   ...frontDoor(cafePlot, surfaceAt)!, name: 'Palm Cup Café',
   spawn: { x: 0, z: 2.8 }, exit: { x: 0, z: 3.25 },
+  decorations: foodDisplay(cafeId, 'muffin',
+    [-.15, .12, .39, .66].flatMap((x, i) => [-2.03, -1.73].map((z, j) =>
+      [x, 1.167, z, 2.05 + (i % 2) * .14, i * .64 + j * 1.1] as const))),
   boxes: [
     ...room(10, 8, '#bca082', '#f7e9d2', '#498982'),
     box('#587d74', 1.65, -1.87, 4.25, .78, 1.02, true),
     box('#a76d49', 1.65, -1.87, 4.4, .94, .08, false, 1.02),
+    // Cutaway bakery case: the back and low front lip keep the pastries visible from above.
+    box('#dfc7a6', .26, -1.88, 1.28, .75, .066, false, 1.10),
+    box('#65928a', .26, -2.21, 1.28, .07, .27, false, 1.166),
+    ...[-.35, .87].map(x => box('#8bb1a5', x, -1.88, .055, .68, .17, false, 1.166)),
+    box('#c1d9c8', .26, -1.54, 1.18, .04, .058, false, 1.166),
     box('#38434a', 2.85, -1.97, .70, .44, .36, false, 1.10),
     box('#c9c5b7', 2.84, -1.66, .53, .13, .08, false, 1.17),
     box('#f3e7d0', 2.82, -1.6, .13, .12, .13, false, 1.25),

@@ -1,3 +1,4 @@
+import type { SceneryPlacement } from './scenery.ts';
 import type { SceneBox, PhysicsPose } from '../core/index.ts';
 import { createWorldDefinition } from './index.ts';
 
@@ -10,6 +11,7 @@ export type Interior = InteriorDoor & Readonly<{
   spawn: Point;
   boxes: readonly RoomBox[];
   cameraDistance?: number;
+  decorations?: readonly SceneryPlacement[];
 }>;
 
 export const DOOR_RANGE = 1.65;

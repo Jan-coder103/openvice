@@ -1,3 +1,4 @@
+import { busStopPaint, busShelterPads } from './bus-stops.ts';
 import { CONSTRUCTION, constructionSoilColor, emitConstruction, insideConstructionSolid } from './construction.ts';
 import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
@@ -844,6 +845,12 @@ function cutPavement(subject: readonly Point[], mask: readonly Point[]): readonl
   }
   return pieces;
 }
+
+// F112 waiting pads are separate from raised sidewalks. They share the
+// existing ground collider and are never part of a bus lane.
+for (const polygon of busShelterPads) surfaces.push({polygon,shade:'approach',y:.009});
+// F112 served stops are marked without changing the roadway surface.
+for (const polygon of busStopPaint()) surfaces.push({polygon,shade:'line',y:.054});
 
 const pavementShades = new Set<Shade>(['road', 'shoulder', 'local', 'dirt', 'sidewalk',
   'quay', 'approach', 'drainFrame', 'drainSlot', 'promenade', 'promenadeEdge']);

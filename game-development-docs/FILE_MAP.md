@@ -252,6 +252,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/combat.spec.mjs | Verifies integrated pointer combat |
 | tests/residents.test.mjs | Verifies supported pedestrian routes |
 | tests/browser/residents.spec.mjs | Verifies animated resident lifecycle |
+| src/traffic/bus-service.ts | Plans finite bus stops |
+| src/world/bus-stops.ts | Places marked curbside shelters |
+| tests/bus-service.test.mjs | Checks bounded bus service |
+| tests/browser/bus-service.spec.mjs | Exercises real bus stops |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/signals.ts | Times and places signals |

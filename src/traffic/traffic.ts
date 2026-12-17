@@ -71,7 +71,7 @@ const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 /** Closed-loop lane following. Only the physics pose moves an actor along the route. */
 export function trafficCommand(lane: TrafficLane, progress: number, pose: Point, yaw: number,
   velocity: { readonly vx: number; readonly vz: number }, obstacles: readonly Obstacle[], dt: number,
-  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined; readonly speedCap?: number | undefined }) {
+  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined; readonly speedCap?: number | undefined; readonly frontClearance?: number | undefined }) {
   const center = sampleLane(lane,progress);
   const ahead = sampleLane(lane,progress+(policy?.slow ? 2 : 4));
   const nx = ahead.x-pose.x, nz = ahead.z-pose.z;
@@ -86,7 +86,7 @@ export function trafficCommand(lane: TrafficLane, progress: number, pose: Point,
     const x = obstacle.x-pose.x, z = obstacle.z-pose.z;
     const longitudinal = x*center.dx+z*center.dz, lateral = Math.abs(x*center.dz-z*center.dx);
     if (lateral > 1.12+obstacle.halfWidth || longitudinal < 0 || longitudinal > 20) continue;
-    const gap = longitudinal-obstacle.halfLength-3.5;
+    const gap = longitudinal-obstacle.halfLength-(policy?.frontClearance??3.5);
     emergency ||= gap < .2;
     speed = Math.min(speed,Math.sqrt(12*Math.max(0,gap)));
   }

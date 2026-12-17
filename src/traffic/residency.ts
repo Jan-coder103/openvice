@@ -1,3 +1,4 @@
+import { BUS_VARIANT, canAdmitServiceBus, createBusService, planBusStops } from './bus-service.ts';
 import { downtownPreview, downtownReviewSignal } from '../world/downtown.ts';
 import { routineFor, trafficRoutineOffset } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
@@ -28,6 +29,7 @@ let lanes: ReturnType<typeof createLaneGraph> | undefined;
 let candidates: ReturnType<typeof createTrafficCandidates> | undefined;
 let intersectionPlans: ReadonlyMap<string,TrafficPlan> | undefined;
 let taxiPlans: readonly TrafficPlan[] | undefined;
+let busRoutes: ReturnType<typeof planBusStops> | undefined;
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
 export function getSignalInspection(region: true | 'downtown' = true) {
@@ -60,6 +62,17 @@ export function getTaxiInspection() {
     player: { x: x + 7 * dz, z: z - 7 * dx } };
 }
 
+/** Ordinary lane following from the real street to a real shelter. */
+export function getBusInspection(region: 'boulevard'|'downtown') {
+  const routes=busRoutes ??= planBusStops(plansForIsland());
+  const stop=routes.get(region==='downtown'?'downtown-north:west':'boulevard:west:1')!;
+  const lane=lanes!.lanes.find(l=>l.id===stop.lane)!;
+  const progress=stop.progress-(region==='downtown'?45:23);
+  const {x,z,dx,dz}=sampleLane(lane,progress);
+  const target=sampleLane(lane,stop.progress);
+  return { player:{x:stop.x+target.dx*2.15,z:stop.z+target.dz*2.15},candidate:{lane,progress,x,z,dx,dz,variant:BUS_VARIANT} };
+}
+
 /** F051: a reachable, ordinary local car and sidewalk start on the authored island. */
 export function getTakeoverInspection() {
   plansForIsland();
@@ -79,21 +92,23 @@ export function createLocalTraffic(
   takeoverInspection = false,
   signalsEnabled = false,
   signalInspection: boolean | 'downtown' = false,
+  busInspection: 'boulevard'|'downtown'|null = null,
 ) {
   candidates ??= createTrafficCandidates((lanes ??= createLaneGraph()).lanes);
   const select = candidates, plans = plansForIsland();
+  const routes = busRoutes ??= planBusStops(plans);
   const signals = signalsEnabled ? createSignalControl() : null;
   const heads = signals ? createSignalHeads(lanes!,plans) : [];
   const control = createJunctionControl(a => signals?.allows(a.gate.id,a.movement ?? 'main') ?? true);
   const turns = [...plans.values()].filter(plan=>plan.turn);
   const taxiInspection = taxiMode === 'inspection';
-  let initial = signalInspection ? [...getSignalInspection(signalInspection).candidates] : takeoverInspection ? [getTakeoverInspection().candidate]
+  let initial = busInspection ? [getBusInspection(busInspection).candidate] : signalInspection ? [...getSignalInspection(signalInspection).candidates] : takeoverInspection ? [getTakeoverInspection().candidate]
     : taxiInspection ? [getTaxiInspection().candidate]
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
     const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
       plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110);
-    return plan && site.variant!==0 ? {...site,lane:plan.lane} : site;
+    return plan && site.variant!==0 && site.variant!==BUS_VARIANT ? {...site,lane:plan.lane} : site;
   }
   const planFor = (site:TrafficCandidate) => plans.get(site.lane.id);
   type Actor = {
@@ -102,6 +117,7 @@ export function createLocalTraffic(
     taxi?: ReturnType<typeof createTaxiRide>;
     rider?: ReturnType<typeof scene.addResident>;
     routedPlan?: TrafficPlan;
+    bus?: ReturnType<typeof createBusService>;
     before: Point; progress: number; serial:number; gate?: JunctionGate | undefined; exitOpen?: boolean | undefined;
     honkBlocked?: boolean;
     impactCooldownSteps?: number;
@@ -126,8 +142,9 @@ export function createLocalTraffic(
       const visual = scene.addVehicle({ id, model:car.model, position:[x,HEIGHT,z], yaw, scale:[SCALE,SCALE,SCALE],
         bounds:{min:{x:x-FOOTPRINT,z:z-FOOTPRINT},max:{x:x+FOOTPRINT,z:z+FOOTPRINT}} },size,taxi ? 'taxi' : undefined);
       const rider = car.id === 'bicycle' ? scene.addResident(`${id}:rider`) : undefined;
+      const route=site.variant===BUS_VARIANT?routes.get(site.lane.id):undefined;
       const actor: Actor = {id,site,body,visual,halfWidth,halfHeight,halfLength,...(taxi ? { taxi } : {}),
-        ...(rider ? { rider } : {}),before:site,progress:site.progress,serial};
+        ...(rider ? { rider } : {}),...(route?{bus:createBusService(route)}:{}),before:site,progress:site.progress,serial};
       actors.set(id,actor);
       if (taxi) taxiActor = actor;
     } catch (error) { taxi?.dispose(); physics.removeBody(body); throw error; }
@@ -233,7 +250,7 @@ export function createLocalTraffic(
         const pose = physics.getPose(actor.body), rendered = physics.getPose(actor.body,alpha);
         if (!actor.taxi?.hasPassenger() && isTrafficDistant(pose.position,rendered.position,player,view,actor.site.lane.length-actor.progress < 4)) release(actor);
       }
-      if (inspection || taxiInspection || takeoverInspection || signalInspection) {
+      if (inspection || taxiInspection || takeoverInspection || signalInspection || busInspection) {
         warming=initial;
         for(const site of initial) if(ready(site)&&clear(site,blockers,takeoverInspection,signalInspection==='downtown')) { spawn(site); initial=initial.filter(p=>p!==site); }
         warming=initial;
@@ -245,12 +262,18 @@ export function createLocalTraffic(
       if (actors.size >= limit) { warming = []; return; }
       // Never use a stale warm request after the view turns or the player moves.
       // Keep at most two neighborhoods warm; the collision budget stays bounded.
+      const serviceCandidate = (point:TrafficCandidate) =>
+        canAdmitServiceBus(routes.get(point.lane.id),point.lane,point.progress,player);
+      const hasServiceBus = [...actors.values()].some(actor=>{
+        const state=actor.bus?.snapshot().phase;
+        return state==='cruise'||state==='approach'||state==='dwell';
+      });
       if (phase !== previousPhase || time >= nextPlan || !previousCenter || Math.hypot(previousCenter.x-player.x,previousCenter.z-player.z)>4) {
         nextPlan = time+.16;
         previousPhase = phase;
         previousCenter = {...player};
         warming = select(player,view,Math.min(2,limit-actors.size),site=>clear(site,blockers),
-          phase ? site=>trafficRoutineOffset(phase,site) : undefined);
+          site=>(phase ? trafficRoutineOffset(phase,site) : 0) - (!hasServiceBus&&serviceCandidate(site)?18:0));
       }
       if (time < nextSpawn) return;
       const site = warming.find(p=>ready(p) && clear(p,blockers) && Math.hypot(p.x-player.x,p.z-player.z)>=34 &&
@@ -260,7 +283,9 @@ export function createLocalTraffic(
       // to happen to produce a minivan nearby or increasing the cap.
       const offeredTaxi = taxiMode === 'normal' && !taxiActor ? { ...site, variant: 0 } : null;
       if (actors.size >= preferred && (!offeredTaxi || !clear(offeredTaxi,blockers))) return;
-      const planned = offeredTaxi && clear(offeredTaxi,blockers) ? offeredTaxi : withTurn(site);
+      const offeredBus = !hasServiceBus && serviceCandidate(site) ? {...site,variant:BUS_VARIANT} : null;
+      const planned = offeredTaxi && clear(offeredTaxi,blockers) ? offeredTaxi
+        : offeredBus && clear(offeredBus,blockers) ? offeredBus : withTurn(site);
       spawn(clear(planned,blockers)?planned:site);
       warming = warming.filter(p=>p!==site);
       nextSpawn = time+.55;
@@ -324,9 +349,10 @@ export function createLocalTraffic(
         const slow=plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
         const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
         const taxiStop=actor.taxi?.stop() ?? undefined;
-        const stop=gateStop === undefined ? taxiStop
-          : taxiStop === undefined ? gateStop : Math.min(taxiStop,gateStop);
         const velocity = physics.getDrivingVelocity(actor.body);
+        const busStop=actor.bus?.step(actor.progress,pose.position,Math.hypot(velocity.vx,velocity.vz),dt);
+        const nearestStop=Math.min(gateStop??Infinity,taxiStop??Infinity,busStop??Infinity);
+        const stop=Number.isFinite(nearestStop)?nearestStop:undefined;
         // Honk only when this car wants to drive (no junction/signal/taxi
         // stop), is effectively standing, and the player blocks its lane.
         // Queued cars behind traffic, props or police stay silent.
@@ -338,7 +364,7 @@ export function createLocalTraffic(
         const variant = actor.site.variant;
         const speedCap = variant === 6 ? 4 : variant >= 3 ? 7 : undefined;
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
-          yawOf(pose),velocity,obstacles,dt,{stop,slow,...(speedCap ? {speedCap} : {})}));
+          yawOf(pose),velocity,obstacles,dt,{stop,slow,...(speedCap ? {speedCap} : {}), ...(actor.bus?{frontClearance:actor.halfLength+.75}:{})}));
       }
     },
     afterStep() {
@@ -451,7 +477,7 @@ export function createLocalTraffic(
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), signals:signals?.snapshot() ?? [], live:[...actors.values()].map(actor=>({
         id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress, variant:actor.site.variant, vehicle:TRAFFIC_VEHICLES[actor.site.variant]!.id,
         turn:actorPlan(actor)?.turn, gate:actor.gate?.id, exitOpen:actor.exitOpen,
-        signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(),
+        signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(), ...(actor.bus ? {bus:actor.bus.snapshot()} : {}),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };
     },

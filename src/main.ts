@@ -113,6 +113,7 @@ import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
+import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
 import { createParkingPlan, LAND_CARS } from './world/parking';
@@ -978,8 +979,12 @@ async function start(): Promise<void> {
         const meshSpan = performanceTrace?.span();
         const carSites = parking?.inTile(tile.bounds) ?? [];
         const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
+        let phaseSpan = meshSpan ? performanceTrace?.span() : undefined;
         const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true, nightPads,
-          !inspection || query.get('foundations') !== 'original');
+          !inspection || query.get('foundations') !== 'original', meshSpan ? (phase: TileMeshPhase) => {
+            if (phaseSpan) performanceTrace?.event(`chunk-mesh-${phase}`, tile.id, phaseSpan);
+            phaseSpan = performanceTrace?.span();
+          } : undefined);
         if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled

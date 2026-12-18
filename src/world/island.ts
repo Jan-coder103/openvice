@@ -673,8 +673,10 @@ function intersect(a: Point,b: Point,axis: Axis,limit: number): Point {
   const value=lerp(a[other],b[other],(limit-a[axis])/(b[axis]-a[axis]));
   return axis==='x'?p(limit,value):p(value,limit);
 }
-function clip(input: readonly Point[],b: Bounds): Point[] {
-  let poly=[...input];
+function clip(input: readonly Point[],b: Bounds): readonly Point[] {
+  let poly = input;
+  // Do not allocate four intermediate polygons for pieces wholly inside a tile.
+  if (input.every(v => v.x >= b.min.x && v.x <= b.max.x && v.z >= b.min.z && v.z <= b.max.z)) return input;
   for (const [axis,n,sign] of edges(b)) {
     const next: Point[]=[];
     for (let i=0;i<poly.length;i++) {
@@ -1284,8 +1286,19 @@ for (const [ground, patches] of foundationCuts) {
 }
 foundationCuts.clear();
 
-function clipTriangle(input: readonly Vertex[], bounds: Bounds): Vertex[] {
-  let poly = [...input];
+function clipTriangle(input: readonly Vertex[], bounds: Bounds): readonly Vertex[] {
+  // A face on a boundary still belongs to the original clipper. Strict
+  // outside tests discard only faces entirely beyond the same clip plane.
+  let anyOutside = 0, allOutside = 15;
+  for (const [x,,z] of input) {
+    const flags = Number(x < bounds.min.x) | (Number(x > bounds.max.x) << 1)
+      | (Number(z < bounds.min.z) << 2) | (Number(z > bounds.max.z) << 3);
+    anyOutside |= flags;
+    allOutside &= flags;
+  }
+  if (!anyOutside) return input;
+  if (allOutside) return [];
+  let poly = input;
   for (const [axis, limit, sign] of edges(bounds)) {
     const index = axis === 'x' ? 0 : 2;
     const next: Vertex[] = [];
@@ -1311,9 +1324,12 @@ function visibleTriangle(a: Vertex, b: Vertex, c: Vertex): boolean {
   return Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) > 1e-7;
 }
 
+export type TileMeshPhase = 'ground' | 'structures' | 'foundations' | 'parking' | 'pack';
+
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'overview-detail' = 'tile',
-  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = [], foundations = true): IslandMesh {
+  replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = [], foundations = true,
+  phaseEnded?: (phase: TileMeshPhase) => void): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const finish: number[] = [];
@@ -1330,9 +1346,10 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   const fallbacks = new Map<string, { positions: number[]; colors: number[]; finish?: number[] }>();
   const vertexIds=new Map<string,number>();
   const vertex=(v: Point,y: number) => {
-    const xyz=[v.x,y,v.z].map(n=>Math.round(n*1e5)/1e5), key=xyz.join(',');
+    const x = Math.round(v.x * 1e5), h = Math.round(y * 1e5), z = Math.round(v.z * 1e5);
+    const key = `${x},${h},${z}`;
     let id=vertexIds.get(key);
-    if(id===undefined){id=vertices.length/3; vertexIds.set(key,id); vertices.push(...xyz);}
+    if(id===undefined){id=vertices.length/3; vertexIds.set(key,id); vertices.push(x/1e5,h/1e5,z/1e5);}
     return id;
   };
   for (const feature of mode === 'overview' ? media : featuresIn(bounds)) {
@@ -1396,18 +1413,21 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     const [u,v]=segment, a0=vertex(u,-0.35), b0=vertex(v,-0.35), a1=vertex(u,1.25), b1=vertex(v,1.25);
     indices.push(a0,b0,a1,b0,b1,a1);
   }
+  phaseEnded?.('ground');
+  const detailTarget = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
   const appendDetails = (triangles: readonly BuildingTriangle[], clipOverview = false): void => {
     for (const { verts, color, slot, vertexColor, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
-      let target: { positions: number[]; colors: number[]; finish?: number[] } = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
-      if (physics && slot?.startsWith('skyline-upper:') && poly.length>=3) {
+      if (poly.length < 3) continue;
+      let target: { positions: number[]; colors: number[]; finish?: number[] } = detailTarget;
+      if (physics && slot?.startsWith('skyline-upper:')) {
         const id=slot.slice('skyline-upper:'.length);
         const part=skylineUpper.get(id)??{positions:[],colors:[],finish:[]};
         skylineUpper.set(id,part);
         target=part;
       }
       else if (physics && slot === 'fuel-station:roof') target = fuelCanopy;
-      else if (poly.length >= 3 && slot && replace?.has(slot)) {
+      else if (slot && replace?.has(slot)) {
         const existing = fallbacks.get(slot);
         if (existing) target = existing;
         else { target = { positions: [], colors: [], finish: [] }; fallbacks.set(slot, target); }
@@ -1533,6 +1553,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     appendDetails(building.triangles);
     if (physics) for (const { corners,height } of building.solids) appendSolid(corners,height);
   }
+  phaseEnded?.('structures');
   if (physics && foundations) {
     const patches = new Set<ContactPatch>();
     const tufts = new Set<ContactTuft>();
@@ -1551,10 +1572,12 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         }
       }
     }
+    const pads = tufts.size ? [...parking, ...parkingPads].map(site => rangeOf(site.pad)) : [];
     for (const tuft of tufts)
-      if (![...parking, ...parkingPads].some(site => hasPlanarOverlap(tuft.range, rangeOf(site.pad))))
+      if (!pads.some(pad => hasPlanarOverlap(tuft.range, pad)))
         appendDetails(tuft.triangles);
   }
+  phaseEnded?.('foundations');
   const parkedColliders: NonNullable<IslandMesh['parkedColliders']>[number][] = [];
   // Render the same fallback with optional independently owned physics.
   // Vehicle art is asynchronous, so reserve a visible shell until the GLB arrives.
@@ -1584,7 +1607,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if (splitParking) parkedColliders.push({ id: site.id, shape: { vertices: new Float32Array(fallbackPositions),
       indices: Uint32Array.from({ length: fallbackPositions.length / 3 }, (_, i) => i) } });
   }
-  return { positions:new Float32Array(positions), colors:new Float32Array(rgb),
+  phaseEnded?.('parking');
+  const mesh: IslandMesh = { positions:new Float32Array(positions), colors:new Float32Array(rgb),
     ...(physics ? { finish: new Float32Array(finish) } : {}),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
@@ -1598,6 +1622,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     ...(parkedColliders.length ? { parkedColliders } : {}),
     ...(vehicleIndices.length ? {vehicleBarrier:{vertices:new Float32Array(vehicleVertices),indices:new Uint32Array(vehicleIndices)}} : {}),
     collider:indices.length?{vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}:null };
+  phaseEnded?.('pack');
+  return mesh;
 }
 
 /** Tile-independent ground outlines for a small north-up map; omit paint and deck seams. */

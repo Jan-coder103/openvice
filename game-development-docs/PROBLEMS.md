@@ -1,5 +1,7 @@
 # Open problems
 
+P-007 tile mesh timing follow-up (2026-12-18; F011/F097; R005,R019,R042): the owner laptop recorded 68 ms within one downtown mesh build and separate material-build stalls. Clipping and allocation costs were reduced without changing geometry or asynchronous lifecycle. The new phase timings will help attribute remaining spikes; laptop frame pacing and the cost of synchronous activation remain unverified. First-use material work is a separate task.
+
 F022 follow-up (D-143; issue #48): adaptive quality no longer changes presets during play. A manual change may still rebuild materials when resuming; unrelated stutter and target-device frame pacing are not addressed by this change.
 
 P-007 streaming stall follow-up: the previous relevance cap dropped tiles that physics still required. The fix preserves complete collision footprints within the existing budget before filling the camera view. Browser evidence is software-rendered; confirm the original route on the owner laptop, including fixed 160% zoom.

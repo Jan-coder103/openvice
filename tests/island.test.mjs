@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_PLACEMENT_GRID_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
+import { BRIDGES, HARBOR, DOCK, DOCK_SPAWN, TOWN, ISLAND_BOUNDS, ISLAND_SECTIONS, ISLAND_PLACEMENT_GRID_SIZE, ISLAND_TILE_SIZE, JUNCTIONS, DISTRICT_BUILDINGS, buildIslandMesh, getTrafficLanePaths, sampleIsland, sampleLocalRoads, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 
@@ -395,4 +395,15 @@ test('F093 sidewalks rise one 14 cm curb above the carriageway and drop at cross
     if (Math.abs(mesh.positions[i] - (.032 + CURB_HEIGHT)) < 1e-6) raised++;
   }
   assert.ok(raised > 0, 'sidewalk top renders at curb height');
+});
+
+test('tile mesh profiling follows five build phases without changing terrain or collision', () => {
+  const size = ISLAND_TILE_SIZE;
+  const bounds = { min: { x: 28 * size, z: -6 * size }, max: { x: 29 * size, z: -5 * size } };
+  const expected = buildIslandMesh(bounds);
+  const phases = [];
+  const measured = buildIslandMesh(bounds, 'tile', undefined, [], false, [], true, phase => phases.push(phase));
+  assert.deepEqual(phases, ['ground', 'structures', 'foundations', 'parking', 'pack']);
+  assert.ok(expected.positions.length && expected.collider?.indices.length);
+  assert.deepEqual(measured, expected);
 });

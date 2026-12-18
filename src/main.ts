@@ -591,6 +591,7 @@ async function start(): Promise<void> {
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
       // Allowed without inspection so the benchmark can compare both states of one build.
+      originalMaterialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original'),
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',

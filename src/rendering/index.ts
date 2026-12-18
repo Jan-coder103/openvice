@@ -31,7 +31,8 @@ import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
-import { createPropVisual } from './props.ts';
+import { createPropVisual, createStreetLampArt } from './props.ts';
+import { createMaterialWarmup } from './material-warmup.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
 import type { FixtureBox, RoomBox } from '../world/interiors.ts';
@@ -276,6 +277,7 @@ export async function createMainScene(
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
     readonly originalStaticBatches?: boolean;
+    readonly originalMaterialPreparation?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     readonly overview?: IslandSurface;
@@ -321,7 +323,13 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
-  const vegetation = options.vegetationAssets && !options.roomBoxes ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace) : undefined;
+  const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.fastRainReflections
+    && !options.originalMaterialPreparation
+    ? createMaterialWarmup(root => renderer.compileAsync(root, camera, scene), options.trace) : undefined;
+  const streetLampArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
+    ? createStreetLampArt(options.vegetationAssets, materialWarmup?.prepare) : undefined;
+  const vegetation = options.vegetationAssets && !options.roomBoxes
+    ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace, materialWarmup?.prepare) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
@@ -666,50 +674,52 @@ export async function createMainScene(
     disposed = true;
     observer?.disconnect();
     window.removeEventListener('resize', resize);
-    disposeCollisions();
-    disposeHitboxes();
-    wildlifeLayer?.dispose();
-    residentLayer?.dispose();
-    vegetation?.dispose();
-    for (const handle of vehicleHandles) handle.dispose();
-    scenery?.dispose();
-    vehicleDamage.dispose();
-    combatArt?.dispose();
-    policeArt?.dispose();
-    deliveryMarker?.dispose();
-    signalArt?.dispose();
-    airfield?.dispose();
-    for (const handle of ambientHandles.values()) handle.dispose();
-    ambientHandles.clear();
-    ambient?.dispose();
-    for (const mesh of fallbackMeshes) mesh.geometry.dispose();
-    fallbackMeshes.clear();
-    for (const mesh of fuelCanopyMeshes.keys()) mesh.geometry.dispose();
-    fuelCanopyMeshes.clear();
-    for (const group of skylineUpperMeshes.values()) for(const mesh of group)mesh.geometry.dispose();
-    skylineUpperMeshes.clear();
-    hiddenSkylineUpper.clear();
-    translucentCanopy.dispose();
-    rain?.dispose();
-    rainReflections?.dispose();
-    atmosphere?.dispose();
-    nightLights?.dispose();
-    scene.clear();
-    for (const mesh of terrain.keys()) mesh.geometry.dispose();
-    terrain.clear();
-    overviewMesh?.geometry.dispose();
-    renderer.shadowMap.enabled = false;
-    shadows?.dispose();
-    surfaceMaterial.dispose();
-    finishes?.dispose();
-    for (const batch of landmarkBatches.values()) batch.dispose();
-    obstacleGeometry.dispose();
-    obstacleMaterial.dispose();
-    roomBatch?.dispose();
-    for (const material of roomMaterials.values()) material.dispose();
-    playerGeometry?.dispose();
-    playerMaterial.dispose();
     disposal = (async () => {
+      if (materialWarmup) await materialWarmup.stop();
+      disposeCollisions();
+      disposeHitboxes();
+      wildlifeLayer?.dispose();
+      residentLayer?.dispose();
+      vegetation?.dispose();
+      for (const handle of vehicleHandles) handle.dispose();
+      streetLampArt?.dispose();
+      scenery?.dispose();
+      vehicleDamage.dispose();
+      combatArt?.dispose();
+      policeArt?.dispose();
+      deliveryMarker?.dispose();
+      signalArt?.dispose();
+      airfield?.dispose();
+      for (const handle of ambientHandles.values()) handle.dispose();
+      ambientHandles.clear();
+      ambient?.dispose();
+      for (const mesh of fallbackMeshes) mesh.geometry.dispose();
+      fallbackMeshes.clear();
+      for (const mesh of fuelCanopyMeshes.keys()) mesh.geometry.dispose();
+      fuelCanopyMeshes.clear();
+      for (const group of skylineUpperMeshes.values()) for(const mesh of group)mesh.geometry.dispose();
+      skylineUpperMeshes.clear();
+      hiddenSkylineUpper.clear();
+      translucentCanopy.dispose();
+      rain?.dispose();
+      rainReflections?.dispose();
+      atmosphere?.dispose();
+      nightLights?.dispose();
+      scene.clear();
+      for (const mesh of terrain.keys()) mesh.geometry.dispose();
+      terrain.clear();
+      overviewMesh?.geometry.dispose();
+      renderer.shadowMap.enabled = false;
+      shadows?.dispose();
+      surfaceMaterial.dispose();
+      finishes?.dispose();
+      for (const batch of landmarkBatches.values()) batch.dispose();
+      obstacleGeometry.dispose();
+      obstacleMaterial.dispose();
+      roomBatch?.dispose();
+      for (const material of roomMaterials.values()) material.dispose();
+      playerGeometry?.dispose();
+      playerMaterial.dispose();
       try {
         if (initialized) await renderer.dispose();
         else {
@@ -983,7 +993,7 @@ export async function createMainScene(
       residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
-        const visual = createPropVisual(scene, options.vegetationAssets, definition);
+        const visual = createPropVisual(scene, options.vegetationAssets, definition, streetLampArt);
         const handle = { ...visual, dispose() {
           vehicleHandles.delete(handle);
           visual.dispose();

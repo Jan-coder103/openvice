@@ -44,6 +44,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/promenade.spec.mjs | Exercises harbor promenade visit |
 | tests/street-lights.test.mjs | Verifies street light placement |
 | src/rendering/props.ts | Renders rigid prop poses |
+| src/rendering/material-warmup.ts | Queues targeted material preparation |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
@@ -403,6 +404,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
+| tests/material-warmup.test.mjs | Checks targeted preparation lifecycle |
+| tests/props-rendering.test.mjs | Checks shared lamp ownership |
 | tests/scenery.test.mjs | Verifies scenery fallback ownership |
 | tests/surface-finish.test.mjs | Verifies finish sampling seams |
 | tests/day-night.test.mjs | Verifies phased lighting timing |
@@ -428,6 +431,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/debug-chunks.spec.mjs | Verifies read-only chunk controls |
 | tests/browser/scenery-batches.spec.mjs | Compares matched scenery rendering |
 | tests/browser/performance-trace.spec.mjs | Verifies live performance recording |
+| tests/browser/material-preparation.spec.mjs | Verifies streamed material preparation |
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/profiling.spec.mjs | Verifies browser benchmark exports |

@@ -134,3 +134,28 @@ test('tree collision has a visible trunk fallback before loading and after an as
     assert.equal(scene.children.length, 0);
   } finally { layer.dispose(); }
 });
+
+test('palm preparation keeps the trunk visible and never installs into an evicted tile', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
+  const scene = new Group();
+  let resolvePreparation, target;
+  const layer = createVegetationLayer(scene, registry, undefined, (id, object) => {
+    assert.equal(id, palm);
+    target = object;
+    return new Promise(resolve => { resolvePreparation = resolve; });
+  });
+  const first = layer.addTile('first', [planting(0, 0)]);
+  await until(() => resolvePreparation);
+  assert.equal(scene.children[0].children.length, 1);
+  assert.match(scene.children[0].children[0].userData.traceSubjectId, /^vegetation-fallback/);
+  assert.equal(target.parent, null);
+  first.dispose();
+  layer.addTile('second', [planting(45, 50)]);
+  resolvePreparation();
+  await until(() => layer.snapshot().models[palm] === 'ready');
+  assert.equal(scene.children.length, 1);
+  assert.equal(scene.children[0].children[0].geometry, target.children[0].geometry);
+  assert.equal(scene.children[0].children[0].material, target.children[0].material);
+  layer.dispose();
+  assert.deepEqual(layer.snapshot(), emptyVegetationSnapshot);
+});

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from 'three/webgpu';
 import { buildFinishPixels, createSurfaceFinishes, FINISH_ATTRIBUTE, FINISH_SIZE, finishSample, modelFinish } from '../src/rendering/surface-texture.ts';
+import { createRainPuddles } from '../src/rendering/rain-puddles.ts';
+import { createRainSky } from '../src/rendering/rain-sky.ts';
 import { buildIslandMesh } from '../src/world/island.ts';
 import { createSceneryPlan } from '../src/world/scenery.ts';
 import { FINISH, wallFinish } from '../src/world/surface-finish.ts';
@@ -92,4 +94,15 @@ test('only approved facade and deck faces get the shared generated finish', () =
   assert.deepEqual(system.upgradedModels(),[ranch]);
   material.dispose(); geometry.dispose(); system.dispose();
   assert.deepEqual(system.upgradedModels(),[]);
+});
+
+test('F073 the wet mask is available to SSR without overriding the ordinary terrain output', () => {
+  const finishes = createSurfaceFinishes(undefined, undefined, true, undefined, undefined, true,
+    createRainPuddles(), createRainSky());
+  try {
+    assert.ok(finishes.reflectionMask?.isNode);
+    assert.ok(finishes.terrainMaterial.outputNode?.isNode);
+    assert.equal(finishes.terrainMaterial.mrtNode, null,
+      'a mask-only MRT would replace the color output on Three’s normal framebuffer');
+  } finally { finishes.dispose(); }
 });

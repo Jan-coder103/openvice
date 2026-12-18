@@ -1,6 +1,6 @@
 import { Matrix4, NearestFilter, RenderPipeline, UnsignedByteType } from 'three/webgpu';
-import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
-import { float, getViewPosition, mrt, normalView, output, packNormalToRGB, pass, sample, screenUV, smoothstep, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
+import type { Camera, Material, Node, Scene, WebGPURenderer } from 'three/webgpu';
+import { Fn, float, getViewPosition, mrt, normalView, output, packNormalToRGB, pass, sample, screenUV, smoothstep, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import type { RainSky } from './rain-sky.ts';
 
@@ -10,9 +10,14 @@ export const FAST_RAIN_SSR = {
 
 /** Pack scene normals and the rain mask in a single byte attachment.
  * No velocity attachment, temporal history or recurrent denoiser. */
-export function createRainReflections(renderer: WebGPURenderer, world: Scene, camera: Camera, sky: RainSky) {
+export function createRainReflections(renderer: WebGPURenderer, world: Scene, camera: Camera, sky: RainSky,
+  terrainMaterial: Material, terrainMask: Node<'float'>) {
   const beauty = pass(world, camera, { samples: 0 });
-  beauty.setMRT(mrt({ output, rainMask: vec4(packNormalToRGB(normalView), 0) }));
+  // Only the beauty pass owns the auxiliary attachment. A material MRT
+  // would replace the color output on Three's ordinary framebuffer target.
+  // Non-terrain objects still write normals and occlude the wet mask.
+  const wet = Fn(builder => builder.material === terrainMaterial ? terrainMask : float(0))();
+  beauty.setMRT(mrt({ output, rainMask: vec4(packNormalToRGB(normalView), wet) }));
   const mask = beauty.getTextureNode('rainMask');
   const texture = beauty.getTexture('rainMask');
   texture.type = UnsignedByteType;

@@ -85,6 +85,7 @@ test('F075 authors, exports, imports and plays a custom island without changing 
   if(process.env.OPENVICE_EDITOR_SHOTS)await editor.screenshot({path:process.env.OPENVICE_EDITOR_SHOTS+'/editor.png'});
   await tool('Test map');
   await expect(page.getByRole('region',{name:'Custom map sandbox'})).toBeVisible({timeout:20000});
+  await expect(page.locator('#custom-map-diagnostics')).toHaveAttribute('data-preparation','worker');
   const stats=()=>page.locator('#custom-map-diagnostics').evaluate(out=>JSON.parse(out.textContent));
   await advance(6);
   const start=await stats();
@@ -110,6 +111,7 @@ test('F075 authors, exports, imports and plays a custom island without changing 
   await tool('Main menu');
   await tool('Play custom map');
   await expect(page.getByRole('region',{name:'Custom map sandbox'})).toBeVisible({timeout:20000});
+  await expect(page.locator('#custom-map-diagnostics')).toHaveAttribute('data-preparation','cache');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button',{name:'Start game',exact:true})).toBeVisible();
   await tool('Start game');

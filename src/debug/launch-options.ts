@@ -48,6 +48,7 @@ export function launchGroups(places: LaunchPlaces) {
   return [
     { label: 'Profiling and diagnostics', fields: [
       { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the resolution comparison keeps one view fixed.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving') },
+      { key: 'tile-prep', label: 'Tile preparation reference', description: 'Build original-world tiles synchronously for a comparison; the default uses a background worker.', choices: labels('sync:Synchronous reference') },
       toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
       { key: 'smoke', label: 'Backend startup probe', description: 'Runs an additional small GPU render/readback check after startup. Does not select the gameplay backend.', choices: labels('auto:Automatic selection|webgl2:WebGL 2') },

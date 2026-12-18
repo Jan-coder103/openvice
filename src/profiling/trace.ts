@@ -4,7 +4,7 @@ import { summarizeMilliseconds } from './index.ts';
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
 export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 'shadow-fit' | 'render-submission'
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'shader-pipeline-submit';
-export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
+export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
 type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
@@ -234,7 +234,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
-      'chunk-mesh-* events split mesh generation; they are already included in chunk-mesh and streaming.',
+      'chunk-mesh-* events split synchronous mesh generation. chunk-prepare is elapsed preparation wait (including delivery), not main-thread CPU time.',
           'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',
           'Actor animation covers player pose and rendered resident/wildlife batches. Shader pipeline submission measures first-use WebGL program/pipeline calls, not exact driver compilation.',
           'Material builds time synchronous Three.js CPU node construction, not GPU work or driver compilation; they overlap render submission.',

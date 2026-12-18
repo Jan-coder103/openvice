@@ -14,24 +14,22 @@ import { LAND_CARS } from '../world/parking.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { clearGround, heightOnLand, surface } from './map.ts';
 import type { IslandDraft } from './map.ts';
-import { buildRoadNetwork } from './roads.ts';
-import { buildCustomTerrain, customPlants, propBox, propContains, propFootprintClear, PROP_SIZES } from './terrain.ts';
+import { propBox, propContains, propFootprintClear, PROP_SIZES } from './terrain.ts';
+import type { CustomPreparation } from '../world/map-preparation-kernel.ts';
 import { createCustomTraffic, CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 
 const dt=PHYSICS_STEP_SECONDS;
 const yawOf=(pose:PhysicsPose)=>2*Math.atan2(pose.rotation.y,pose.rotation.w);
-type Options={ host:HTMLElement; assets:AssetRegistry; map:IslandDraft; forceWebGL:boolean; inspect:boolean; touch:boolean; quality:QualityTier;
+type Options={ host:HTMLElement; assets:AssetRegistry; map:IslandDraft; prepared:{data:CustomPreparation; source:'worker'|'cache'|'fallback'}; forceWebGL:boolean; inspect:boolean; touch:boolean; quality:QualityTier;
   exit():void; onError(error:unknown):void };
 
-export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch,quality,exit,onError}:Options){
+export async function playCustomIsland({host,assets,map,prepared,forceWebGL,inspect,touch,quality,exit,onError}:Options){
   const point=map.spawn;
   if(!point||!clearGround(map,point)||map.props.some(p=>propContains(p,point,.55)))
     throw Error('This map needs a clear dry start point. Set one in the editor.');
   const floor=heightOnLand(map,point)!;
   const spawn={...point,y:floor+PLAYER_HALF_EXTENTS.y+.04};
-  const roads=buildRoadNetwork(map);
-  const terrain=buildCustomTerrain(map,roads);
-  const plants=customPlants(map,roads);
+  const {roads,mesh:terrain,plants}=prepared.data;
   const scene=await createMainScene(host,{forceWebGL,onError,player:{position:spawn,halfExtents:PLAYER_HALF_EXTENTS},
     vegetationAssets:assets,staticScenery:true});
   const physics=createPhysicsSimulation(dt);
@@ -88,6 +86,7 @@ export async function playCustomIsland({host,assets,map,forceWebGL,inspect,touch
     const hint=document.createElement('output');hint.setAttribute('role','status');
     const back=document.createElement('button');back.type='button';back.textContent='Leave custom map';back.addEventListener('click',exit);
     const diagnostics=document.createElement('output');diagnostics.id='custom-map-diagnostics';diagnostics.hidden=true;
+    diagnostics.dataset.preparation = prepared.source;
     hud.append(label,hint,back);
     if(inspect)hud.append(diagnostics);
     host.append(hud);

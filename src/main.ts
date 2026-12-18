@@ -26,6 +26,9 @@ import { parkedRoutineIsHidden, retailRoutineGap, routineFor } from './gameplay/
 import type { LightPhase } from './rendering/day-night.ts';
 import type { Point } from './world/island.ts';
 import { createMapModes } from './editor/modes.ts';
+import { createMapPreparation } from './world/map-preparation.ts';
+import type { TileRequest } from './world/map-preparation-kernel.ts';
+import { createLoadingSplash } from './ui/loading-splash.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createResolutionBenchmark, RESOLUTION_MODE } from './profiling/resolution.ts';
@@ -505,8 +508,11 @@ async function start(): Promise<void> {
     runtime?.setAudio?.(settings);
     pauseMenu?.sync(settings);
   };
+  const mapPreparation = createMapPreparation();
+  const startupSplash = menuEnabled && !inspection ? createLoadingSplash(host) : undefined;
+  const usePreparedTiles = !benchmarkLike && query.get('tile-prep') !== 'sync';
   const mapModes = menuEnabled ? createMapModes({
-    host,storage,assets:()=>assets,quality:()=>qualityTier,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
+    host,storage,assets:()=>assets,quality:()=>qualityTier,mapPreparation,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
     title(message) {
       titleShown=true;
       pauseMenu?.showTitle();
@@ -629,6 +635,7 @@ async function start(): Promise<void> {
       return { ...interior, runtime: { resetInput: interior.resetInput, setQuality: interior.setQuality } satisfies Runtime };
     }
     const resumePlace = !returnPoint ? progress.place : null;
+    if (startupSplash?.visible()) startupSplash.show('Preparing graphics and physics…');
     const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
     let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
@@ -1025,20 +1032,20 @@ async function start(): Promise<void> {
     // F097/D-137: 40 m tiles keep the resident world area of the former
     // 64-tile 20 m budget, so residency caps at 16 with one load per update.
     const tileBudget = 16;
-    const streaming = createTileStreamer(world, { maxResident: tileBudget,
-      maxConcurrentLoads: 1, workPerUpdate: 1,
-      onError: failScene,
-      load: tile => {
-        const meshSpan = performanceTrace?.span();
-        const carSites = parking?.inTile(tile.bounds) ?? [];
-        const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
-        let phaseSpan = meshSpan ? performanceTrace?.span() : undefined;
-        const data = buildIslandMesh(tile.bounds, 'tile', scenery?.changes, carSites, true, nightPads,
-          !inspection || query.get('foundations') !== 'original', meshSpan ? (phase: TileMeshPhase) => {
-            if (phaseSpan) performanceTrace?.event(`chunk-mesh-${phase}`, tile.id, phaseSpan);
-            phaseSpan = performanceTrace?.span();
-          } : undefined);
-        if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
+    const foundations = !inspection || query.get('foundations') !== 'original';
+    const tileRequest = (tile: ReturnType<typeof world.getTile>) => {
+      const carSites = parking?.inTile(tile.bounds) ?? [];
+      const nightPads = overnightSites.filter(site => overlapsRetail(site.bounds,tile.bounds));
+      const request: TileRequest = { kind: 'tile', bounds: tile.bounds, replace: scenery?.changes,
+        parking: carSites, parkingPads: nightPads, foundations };
+      // The app owns one immutable scenery plan. Exact per-scene parking
+      // inputs and preview flags distinguish otherwise identical tile IDs.
+      const key = JSON.stringify([tile.id, foundations, carSites.map(s => s.id), nightPads.map(s => s.id)]);
+      return { key, request, carSites, nightPads };
+    };
+    const prepareTile = (tile: ReturnType<typeof world.getTile>, signal: AbortSignal) => {
+      const { key, request, carSites, nightPads } = tileRequest(tile);
+      const ready = (data: ReturnType<typeof buildIslandMesh>) => {
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled
           ? plannedPlants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2)
@@ -1142,10 +1149,30 @@ async function start(): Promise<void> {
               if (unloadSpan) performanceTrace?.event('chunk-unload', tile.id, unloadSpan);
             } };
           },
-          dispose() { /* Detached mesh data is collected after tile release. */ },
+          dispose() { /* CPU data is owned by the bounded map cache or the result. */ },
         };
-      },
-    });
+      };
+      if (usePreparedTiles) {
+        const cached = mapPreparation.cachedTile(key);
+        if (cached) return ready(cached);
+        const waiting = performanceTrace?.span();
+        return mapPreparation.prepare(key, request, signal).then(result => {
+          if (waiting) performanceTrace?.event('chunk-prepare', tile.id, waiting);
+          return ready(result.data);
+        });
+      }
+      const meshSpan = performanceTrace?.span();
+      let phaseSpan = meshSpan ? performanceTrace?.span() : undefined;
+      const data = buildIslandMesh(request.bounds, 'tile', request.replace, carSites, true, nightPads, foundations,
+        meshSpan ? (phase: TileMeshPhase) => {
+          if (phaseSpan) performanceTrace?.event(`chunk-mesh-${phase}`, tile.id, phaseSpan);
+          phaseSpan = performanceTrace?.span();
+        } : undefined);
+      if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
+      return ready(data);
+    };
+    const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 1, workPerUpdate: 1,
+      onError: failScene, load: prepareTile });
     const breakdown = breakdownEnabled ? createRoadsideBreakdown(
       breakdownInspection ? [BREAKDOWN_INSPECTION_SITE] : BREAKDOWN_SITES, {
         ready: site => streaming.isReady([world.getTileAt(site.position)]),
@@ -1382,10 +1409,16 @@ async function start(): Promise<void> {
       // Startup completes visible/essential terrain before enabling simulation or keyboard input.
       const prepareInitialTerrain = async () => {
         let initial = relevance();
+        const report = () => {
+          if (startupSplash?.visible())
+            startupSplash.tiles(initial.wanted.filter(tile => streaming.isReady([tile])).length, initial.wanted.length);
+        };
+        report();
         while (!streaming.isReady(initial.wanted)) {
           streaming.update(initial);
           await streaming.waitForLoads();
           initial = relevance();
+          report();
         }
       };
       await prepareInitialTerrain();
@@ -2607,7 +2640,7 @@ async function start(): Promise<void> {
     const publish = (): void => {
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
         parked: [...parked.values()].map(vehicle => vehicle.snapshot()).sort((a,b) => a.id.localeCompare(b.id)),
-        streaming: { ...streaming.getSnapshot(), waitingForCollision },
+        streaming: { ...streaming.getSnapshot(), waitingForCollision, preparation: mapPreparation.snapshot() },
         world: { ...world.getSnapshot(), playerTile: world.getSnapshot().disposed ? null : playerTile },
         interactiveProps: physics.getSnapshot().disposed ? [] : interactiveProps.map(prop=>({id:prop.id,active:physics.isPropActive(prop.body),pose:physics.getPose(prop.body),art:prop.visual.state()})),
         audio: audio?.snapshot() ?? null,
@@ -2895,6 +2928,8 @@ async function start(): Promise<void> {
       scene.setCameraZoom(percent);
       return scene.getGroundViewBounds();
     };
+    let previousPrefetchTarget: { x: number; z: number } | undefined;
+    let nextPrefetchAt = 0;
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
@@ -2947,7 +2982,27 @@ async function start(): Promise<void> {
         if (manualZoom !== undefined && !cameraLens.isClose()) cameraZoom?.limit(adjusted.percent);
         finalBounds = adjusted.value;
       }
-      streaming.update(relevance(finalBounds, protectedTiles));
+      const requested = relevance(finalBounds, protectedTiles);
+      streaming.update(requested);
+      const previous = previousPrefetchTarget;
+      previousPrefetchTarget = {x:target.x,z:target.z};
+      if (usePreparedTiles && previous) {
+        const dx = target.x - previous.x, dz = target.z - previous.z, delta = Math.hypot(dx,dz);
+        const now = performance.now();
+        if (delta > .025 && now >= nextPrefetchAt && mapPreparation.canPrefetch() && streaming.isReady(requested.wanted)) {
+          nextPrefetchAt = now + 150;
+          const x = dx / delta * 24, z = dz / delta * 24;
+          const wanted = new Set(requested.retained.map(tile => tile.id));
+          const candidates = tilesIn({min:{x:finalBounds.min.x+x,z:finalBounds.min.z+z},
+            max:{x:finalBounds.max.x+x,z:finalBounds.max.z+z}}).filter(tile => !wanted.has(tile.id));
+          candidates.sort((a,b) => Math.hypot(a.bounds.min.x+20-target.x-x,a.bounds.min.z+20-target.z-z)
+            - Math.hypot(b.bounds.min.x+20-target.x-x,b.bounds.min.z+20-target.z-z));
+          for (const tile of candidates) {
+            const {key,request} = tileRequest(tile);
+            if (mapPreparation.prefetch(key, request)) break;
+          }
+        }
+      }
     };
     let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({
@@ -3112,6 +3167,7 @@ async function start(): Promise<void> {
     if (!ready || hidden || destroyed || changingWorld || restarting || running || mapModes?.active()) return;
     const token = ++transition;
     view.showSceneState('starting');
+    startupSplash?.show('Preparing the island…');
     try {
       const session = await lifecycle.start();
       if (session && token === transition && !hidden && !destroyed) {
@@ -3129,9 +3185,10 @@ async function start(): Promise<void> {
         driveBenchmark?.cancel('The benchmark scene could not load. Reload to try again.');
         console.error('Openvice scene failed:', error);
       }
-    }
+    } finally { if (token === transition) startupSplash?.hide(); }
   }
   async function stopScene(persist = true, preserveDrive = false): Promise<void> {
+    startupSplash?.hide();
     if (!preserveDrive) { driveBenchmark?.dispose(); driveBenchmark = undefined; }
     const token = ++transition;
     if (running && persist && !changingWorld) {
@@ -3183,6 +3240,7 @@ async function start(): Promise<void> {
   import.meta.hot?.dispose(() => {
     driveBenchmark?.dispose(); driveBenchmark = undefined;
     destroyed = true;
+    startupSplash?.dispose(); mapPreparation.dispose();
     unbind();
     fade.remove();
     launchMenu?.dispose();
@@ -3198,6 +3256,7 @@ async function start(): Promise<void> {
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));
   });
   try {
+    startupSplash?.show('Reading game assets…');
     assets = await loadAssetRegistry();
     props = createPropRegistry(assets);
     host.dataset.propDefinitions = String(props.definitions.length);
@@ -3220,6 +3279,7 @@ async function start(): Promise<void> {
       }
     }
   } catch (error: unknown) {
+    startupSplash?.hide();
     if (!destroyed) { view.showFailure(); view.showSceneState('failed'); }
     console.error('Openvice startup failed:', error);
   }

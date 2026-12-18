@@ -1,14 +1,17 @@
 import type { QualityTier } from '../quality/index.ts';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createEditHistory, createIslandDraft, loadIsland } from './map.ts';
+import type { MapPreparation } from '../world/map-preparation.ts';
+import { createLoadingSplash } from '../ui/loading-splash.ts';
 import type { IslandDraft, MapStorage } from './map.ts';
 
 type Options={host:HTMLElement; assets():AssetRegistry; storage():MapStorage|null; inspect:boolean; touch:boolean;
-  forceWebGL:boolean; quality():QualityTier; title(message?:string):void};
+  forceWebGL:boolean; mapPreparation:MapPreparation; quality():QualityTier; title(message?:string):void};
 
 export function createMapModes(options:Options) {
   const history=createEditHistory();
   let current:'editor'|'play'|null=null, version=0, draft:IslandDraft|undefined;
+  let loadingAbort:AbortController|undefined;
   let editor:{dispose():void}|undefined, play:{dispose():Promise<void>}|undefined;
   const originalChrome = options.host.ownerDocument.querySelectorAll<HTMLElement>('#game-notice, #developer-menu');
   function mark(active:boolean) {
@@ -17,6 +20,7 @@ export function createMapModes(options:Options) {
   function safeStorage(){try{return options.storage();}catch {return null;}}
   async function close(){
     version++;current=null;mark(false);
+    loadingAbort?.abort();loadingAbort=undefined;
     editor?.dispose();editor=undefined;
     const active=play;play=undefined;
     if(active)await active.dispose();
@@ -44,13 +48,17 @@ export function createMapModes(options:Options) {
   }
   async function start(map:IslandDraft,fromEditor:boolean){
     const pending=close(), token=version;current='play';mark(true);
-    const loading=document.createElement('p');loading.className='custom-map-hud';loading.setAttribute('role','status');
-    loading.textContent='Starting custom map…';options.host.append(loading);
+    const controller = new AbortController();
+    loadingAbort = controller;
+    const loading = createLoadingSplash(options.host);
+    loading.show('Preparing custom island terrain…');
     try{
       await pending;
-      const {playCustomIsland}=await import('./play.ts');
+      const [{playCustomIsland}, prepared] = await Promise.all([import('./play.ts'),
+        options.mapPreparation.prepare('custom:' + JSON.stringify(map), {kind:'custom',map}, controller.signal)]);
       if(token!==version)return;
-      const session=await playCustomIsland({host:options.host,assets:options.assets(),map,forceWebGL:options.forceWebGL,
+      loading.show('Installing terrain and collision…');
+      const session=await playCustomIsland({host:options.host,assets:options.assets(),map,prepared,forceWebGL:options.forceWebGL,
         inspect:options.inspect,touch:options.touch,quality:options.quality(),exit:()=>{if(fromEditor)void edit();else void goTitle();},
         onError:error=>{if(token===version)void close().then(()=>options.title(String(error)));}});
       if(token===version)play=session;
@@ -61,7 +69,10 @@ export function createMapModes(options:Options) {
         if(fromEditor)await edit(message);
         else{await close();options.title(message);}
       }
-    }finally{loading.remove();}
+    }finally{
+      if (loadingAbort === controller) loadingAbort = undefined;
+      loading.dispose();
+    }
   }
   async function saved(){
     try{

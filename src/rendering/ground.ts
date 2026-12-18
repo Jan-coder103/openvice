@@ -1,7 +1,7 @@
 import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
-  Fn, If, cameraPosition, dot, floor, fract, mix, positionWorld, sin, smoothstep, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dot, floor, fract, mix, positionWorld, renderGroup, sin, smoothstep, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import { FINISH } from '../world/surface-finish.ts';
@@ -114,9 +114,9 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
 }
 
 export function createGroundLayer(authoredIslands = false) {
-  const largeAmt = uniform(GROUND_DETAIL.high.large);
-  const fineAmt = uniform(GROUND_DETAIL.high.fine);
-  const wet = uniform(0);
+  const largeAmt = uniform(GROUND_DETAIL.high.large).setGroup(renderGroup);
+  const fineAmt = uniform(GROUND_DETAIL.high.fine).setGroup(renderGroup);
+  const wet = uniform(0).setGroup(renderGroup);
 
   const hashNode = (cell: Node<'vec2'>, seed: number) =>
     fract(sin(dot(cell.add(seed), vec2(127.1, 311.7))).mul(43758.5453));

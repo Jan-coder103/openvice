@@ -28,6 +28,7 @@ import type { Point } from './world/island.ts';
 import { createMapModes } from './editor/modes.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
+import { createResolutionBenchmark, RESOLUTION_MODE } from './profiling/resolution.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
@@ -108,7 +109,7 @@ import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './d
 import { createDebugOverlay } from './debug/index';
 import { createChunkOverview } from './debug/chunks';
 import './debug/chunks.css';
-import { createProfilingView } from './profiling/index';
+import { createProfilingView, routeMovement, BENCHMARK_ROUTE_STEPS } from './profiling/index';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
@@ -146,6 +147,11 @@ async function start(): Promise<void> {
   if (!status || !host) throw new Error('Missing application mount.');
   const view = createStartupView(status);
   const query = new URLSearchParams(location.search);
+  const resolutionMode = query.get('profile') === RESOLUTION_MODE;
+  if (resolutionMode) {
+    // The pair is an isolated diagnostic, not a combination of preview flags.
+    for (const key of [...query.keys()]) if (key !== 'profile' && key !== 'backend') query.delete(key);
+  }
   const developerMenu = document.querySelector<HTMLDetailsElement>('#developer-menu');
   if (developerMenu && (query.get('inspect') === '1' || query.has('smoke'))) developerMenu.open = true;
   let hidden = false;
@@ -153,7 +159,8 @@ async function start(): Promise<void> {
   let ready = false;
   let transition = 0;
   const tileSize = ISLAND_TILE_SIZE;
-  const benchmarkLike = query.get('profile') === 'benchmark';
+  const routeBenchmark = query.get('profile') === 'benchmark';
+  const benchmarkLike = routeBenchmark || resolutionMode;
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
@@ -338,6 +345,7 @@ async function start(): Promise<void> {
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
+  if (resolutionMode) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
@@ -378,7 +386,8 @@ async function start(): Promise<void> {
   const weatherEnabled = !overview && !benchmarkLike &&
     (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
   const cafeShelterEnabled = includeScenery && weatherEnabled && (!weatherInspection || cafeShelterInspection);
-  const dayNightClock = chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
+  const dayNightClock = resolutionMode ? chooseDayNight(new URLSearchParams('time=day'), true, false)
+    : chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
   const allowInteriors = !overview && !benchmarkLike &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
   const retailEnabled = includeScenery && !benchmarkLike &&
@@ -423,7 +432,7 @@ async function start(): Promise<void> {
   const qualityKey = inspection ? QUALITY_SETTINGS_KEY + '.inspection' : QUALITY_SETTINGS_KEY;
   const useQualityStorage = !overview && !benchmarkLike && profileMode !== '1';
   const requestedQuality = parseQualityTier(query.get('quality'));
-  let qualityTier = overview ? DEFAULT_QUALITY : requestedQuality ??
+  let qualityTier = resolutionMode ? 'high' as const : overview ? DEFAULT_QUALITY : requestedQuality ??
     (useQualityStorage ? readGraphicsQuality(storage, qualityKey) : DEFAULT_QUALITY);
   const saveKey = inspection ? SAVE_KEY + '.inspection' : SAVE_KEY;
   const audioKey = inspection ? AUDIO_SETTINGS_KEY + '.inspection' : AUDIO_SETTINGS_KEY;
@@ -636,7 +645,7 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
-    if (!overview && !benchmarkLike) {
+    if (!overview && (!benchmarkLike || resolutionMode)) {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable, undefined, scene.gpuTimingDiagnostics);
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
@@ -1450,7 +1459,7 @@ async function start(): Promise<void> {
     if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
     const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, tileSize, minimapImage) : null;
     if (chunks) debug.addPanelContent(chunks.element);
-    const performancePanel = performanceTrace ? createPerformancePanel(host.ownerDocument, performanceTrace) : undefined;
+    const performancePanel = performanceTrace && !resolutionMode ? createPerformancePanel(host.ownerDocument, performanceTrace) : undefined;
     if (performancePanel) debug.addPanelContent(performancePanel.panel);
     const vehicleHint = document.createElement('p');
     vehicleHint.id = 'vehicle-hint';
@@ -2076,7 +2085,7 @@ async function start(): Promise<void> {
         if (next.thunder && !atmosphere.thunder) audio?.playThunder(next.thunder);
         atmosphere = next;
       }
-      const base = profiler?.getMovement() ?? input.getSnapshot();
+      const base = resolutionMode ? routeMovement(BENCHMARK_ROUTE_STEPS) : profiler?.getMovement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
       const walkingHeading = !seated() ? cameraHeading.getYaw() : 0;
@@ -2518,7 +2527,12 @@ async function start(): Promise<void> {
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
 
-    const profiler = profileMode === '1' || benchmarkLike
+    const resolutionBenchmark = resolutionMode && performanceTrace
+      ? createResolutionBenchmark(host, performanceTrace, scene.setBenchmarkRenderScale, () => {
+        const rect = host.getBoundingClientRect();
+        return { width: Math.round(rect.width), height: Math.round(rect.height), dpr: window.devicePixelRatio || 1 };
+      }, host.querySelector('canvas')!) : null;
+    const profiler = profileMode === '1' || routeBenchmark
       ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark',
         requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
         getMeasurements: () => {
@@ -2906,6 +2920,8 @@ async function start(): Promise<void> {
       cancelFrame: id => cancelAnimationFrame(id),
       render: time => {
         if (paused) { clock.reset(); previousFrame = undefined; performanceTrace?.gap(); return; }
+        if (debug.active()) resolutionBenchmark?.cancel('Close diagnostics and reload without the overlay.');
+        resolutionBenchmark?.tick(time);
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
         visibleTrace?.beginFrame(time, qualityTier);
@@ -2976,6 +2992,7 @@ async function start(): Promise<void> {
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
         profiler?.dispose();
+        resolutionBenchmark?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();
         performanceTrace?.stop();

@@ -88,3 +88,17 @@ test('F013 overview still offers a way back to normal play through Developer too
   await panel.getByRole('button',{name:'Normal game'}).click();
   await expect(panel.getByRole('textbox',{name:'Launch link'})).not.toHaveValue(/\?/);
 });
+
+test('F013 quick launch opens the stationary render resolution benchmark', async ({page}) => {
+  await page.goto('/?backend=webgl2');
+  await ready(page);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog',{name:'Paused'}).getByRole('button',{name:'Test modes'}).click();
+  const panel = menu(page);
+  await panel.getByRole('button',{name:'Render resolution comparison'}).click();
+  await panel.getByRole('button',{name:'Launch',exact:true}).click();
+  await expect(page).toHaveURL(/[?&]profile=resolution/);
+  await ready(page);
+  await expect(page.getByRole('region',{name:'Render resolution benchmark'})).toBeVisible();
+  expect(await page.locator('#profiling-status').getAttribute('data-phase')).not.toBe('cancelled');
+});

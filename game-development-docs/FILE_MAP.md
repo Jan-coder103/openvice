@@ -282,6 +282,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/zoom.ts | Controls optional camera zoom |
 | src/debug/zoom.css | Styles camera zoom controls |
 | src/debug/performance.ts | Presents performance recording controls |
+| src/profiling/resolution.ts | Compares stationary render resolutions |
 | src/profiling/trace.ts | Records bounded performance timelines |
 | src/rendering/gpu-timing.ts | Samples supported GPU passes |
 | src/rendering/render-timing.ts | Measures render submission scopes |
@@ -432,6 +433,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
 | tests/debug-zoom.test.mjs | Verifies bounded zoom fallback |
 | tests/debug-chunks.test.mjs | Verifies chunk map projection |
+| tests/resolution-benchmark.test.mjs | Checks sparse comparison statistics |
 | tests/performance-trace.test.mjs | Verifies bounded trace recording |
 | tests/render-timing.test.mjs | Verifies scoped render timing |
 | tests/browser/debug-zoom.spec.mjs | Verifies playable zoom calibration |

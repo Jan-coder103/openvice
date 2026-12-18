@@ -93,6 +93,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
 | tests/browser/local-save.spec.mjs | Exercises resume and reset |
 | tests/browser/vehicle-jobs.spec.mjs | Plays two vehicle contracts |
+| src/ui/launch-menu.ts | Builds diagnostic launch dialog |
+| src/ui/launch-menu.css | Styles diagnostic launch dialog |
+| src/debug/launch-options.ts | Catalogs startup query options |
+| tests/launch-options.test.mjs | Guards startup catalog coverage |
+| tests/browser/launch-menu.spec.mjs | Checks diagnostic launcher flows |
 | src/ui/pause-menu.ts | Presents pause and settings |
 | src/ui/pause-menu.css | Styles pause title screens |
 | src/ui/wallet.ts | Displays balance and payouts |

@@ -1,0 +1,47 @@
+.launch-menu {
+  width: min(46rem, calc(100vw - 1rem));
+  max-height: min(90dvh, 52rem);
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+}
+.launch-menu[open] { display: flex; flex-direction: column; }
+.launch-menu > header,
+.launch-menu__scroll,
+.launch-menu__footer { padding: .8rem clamp(.8rem, 3vw, 1.4rem); }
+.launch-menu h2 { margin: 0; }
+.launch-menu h3 { margin: .25rem 0 .55rem; font-size: .99rem; color: #b7ddd5; }
+.launch-menu p { margin: .35rem 0; color: #c4d9d3; font-size: .88rem; }
+.launch-menu__scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid #416665; }
+.launch-menu__filter { display: grid; gap: .25rem; font-size: .9rem; }
+.launch-menu__filter input,
+.launch-menu__footer input,
+.launch-menu__row input {
+  box-sizing: border-box;
+  width: 100%; padding: .45rem .6rem; color: inherit; background: #152f37;
+  border: 1px solid #6c9895; border-radius: .35rem; font: inherit;
+}
+.launch-menu__shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .38rem; margin-bottom: .95rem; }
+.launch-menu__shortcuts button { text-align: left; }
+.launch-menu__shortcuts small { display: block; margin-top: .18rem; color: #c4d9d3; }
+.launch-menu__group { border: 1px solid #416665; border-radius: .35rem; margin-bottom: .35rem; }
+.launch-menu__group summary { cursor: pointer; padding: .55rem .65rem; }
+.launch-menu__group[open] summary { background: #1b3c44; }
+.launch-menu__row { display: grid; gap: .25rem; padding: .55rem .65rem; border-top: 1px solid #345658; }
+.launch-menu__row[hidden], .launch-menu__group[hidden] { display: none; }
+.launch-menu__row label { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+.launch-menu__row code { color: #a4d8c8; font-size: .8em; }
+.launch-menu__row select { min-width: 0; width: 100%; }
+.launch-menu__row small { color: #c4d9d3; }
+.launch-menu__footer { padding-bottom: max(.8rem, env(safe-area-inset-bottom)); }
+.launch-menu__footer input { font: .8rem monospace; }
+.launch-menu__buttons { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .45rem; flex-wrap: wrap; }
+.launch-menu button.launch-menu__primary { background: #a9dec8; color: #10232b; font-weight: 700; }
+.launch-menu .launch-menu__warning { color: #ffce9d; }
+.launch-menu__warning:empty, .launch-menu__status:empty { display: none; }
+@media (max-width: 500px) { .launch-menu__shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.launch-menu__shortcuts[hidden] { display: none; }
+@media (max-width: 500px) {
+  .launch-menu__shortcuts button { padding: .38rem .48rem; font-size: .88rem; }
+  .launch-menu__shortcuts small { font-size: .74rem; line-height: 1.25; }
+}

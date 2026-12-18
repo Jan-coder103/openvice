@@ -208,6 +208,7 @@ export interface MainScene {
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
   readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
+  setBenchmarkRenderScale(scale: 1 | .75): void;
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number, surfaceWater: SurfaceWaterSample): void;
@@ -650,13 +651,14 @@ export async function createMainScene(
   let width = 0;
   let height = 0;
   let pixelRatio = 1;
+  let benchmarkRenderScale: 1 | .75 = 1;
   let qualityTier: QualityTier = 'high';
   const resize = (): void => {
     if (disposed) return;
     const rect = host.getBoundingClientRect();
     const nextWidth = Math.max(1, Math.round(rect.width));
     const nextHeight = Math.max(1, Math.round(rect.height));
-    const ratio = (window.devicePixelRatio || 1) * QUALITY_SETTINGS[qualityTier].pixelScale;
+    const ratio = (window.devicePixelRatio || 1) * QUALITY_SETTINGS[qualityTier].pixelScale * benchmarkRenderScale;
     if (width === nextWidth && height === nextHeight && pixelRatio === ratio) return;
     width = nextWidth;
     height = nextHeight;
@@ -892,6 +894,7 @@ export async function createMainScene(
         : backend === 'webgl2'
           ? { available: false, reason: 'not-checked' as const, adapter: null, features: [], timestampQuery: false }
           : gpuTiming.diagnostics,
+      setBenchmarkRenderScale(scale) { benchmarkRenderScale = scale; resize(); },
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,

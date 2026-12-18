@@ -63,6 +63,7 @@ Open **Test modes** from Pause, the title screen or **Developer tools**. Search 
 
 - **Record performance (30 s)** works during normal play with F3 closed; reopen F3 and **Export performance trace**. Use `?debug=1&trace=1` to capture startup. Reports stay local.
 - `?profile=1` opens manual profiling. `?profile=benchmark` runs the fixed four-leg route; add `&backend=webgl2` for the forced fallback. The route is not representative of the full live game.
+- **Test modes → Render resolution comparison** (or `?profile=resolution`) runs 100% and 75% twice at the same Downtown camera, with High and shadows on. Keep the tab focused and its size fixed for roughly 36 seconds, then download the combined JSON. This diagnoses pixel-dependent cost; it does not change player graphics settings.
 - For stutters, record normal play without inspection or benchmark modes. Compare **p95/p99 and frames over 33.3 ms** at matched viewport, quality and scene conditions. CPU submission can include driver waits and nested spans overlap. WebGL 2 can report whole-render GPU timing; supported hardware WebGPU can report individual pass timing. Missing measurements are unavailable, not zero.
 - **High**, **Balanced** and **Low** are fixed presets. The game remembers your selection. Balanced disables optional detail and sun shadows; Low also uses a 75% render scale. Pin quality, for example `?quality=high`, when comparing. The current hardware baseline is recorded under D-118 in [progress](game-development-docs/PROGRESS.md).
 

@@ -92,3 +92,37 @@ test('foreground loss cancels a warm-up without exporting partial evidence', asy
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'cancelled');
   await expect(page.getByRole('button', { name: 'Download benchmark JSON' })).toBeHidden();
 });
+
+test('resolution comparison exports matched 100% and 75% runs', async ({ page }, testInfo) => {
+  test.setTimeout(110_000);
+  const forced = process.env.OPENVICE_RESOLUTION_WEBGPU !== '1';
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto('/?profile=resolution&quality=low&shadows=original&inspect=1' + (forced ? '&backend=webgl2' : ''));
+  await requireGraphics(page, testInfo, forced);
+  await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'complete', { timeout: 75_000 });
+  const result = await downloadReport(page, testInfo, 'resolution-benchmark');
+  expect(result.format).toBe('openvice-resolution-benchmark-v1');
+  expect(result.scene).toBe('downtown-crossing');
+  expect(result.backend).toBe(forced ? 'webgl2' : 'webgpu');
+  expect(result.quality).toBe('high');
+  expect(result.shadowsEnabled).toBe(true);
+  expect(result.runs.map(r => r.scale)).toEqual([1, .75, .75, 1]);
+  const [full, reduced] = result.scales;
+  expect(full.drawingBuffer.width).toBeGreaterThan(0);
+  expect(reduced.drawingBuffer.width).toBe(Math.floor(.75 * full.drawingBuffer.width));
+  expect(reduced.drawingBuffer.height).toBe(Math.floor(.75 * full.drawingBuffer.height));
+  for (const run of result.runs) {
+    expect(run.intervalsMs.samples).toBeGreaterThan(0);
+    expect(run.cpuSubmissionMs.samples).toBeGreaterThan(0);
+    expect(run.shadows.framesWithShadowPass).toBeGreaterThan(0);
+    if (forced) expect(run.gpuMainMs).toBeNull();
+  }
+});
+
+test('resolution comparison cancels after a viewport resize', async ({ page }, testInfo) => {
+  await page.goto('/?profile=resolution&backend=webgl2');
+  await requireGraphics(page, testInfo, true);
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'cancelled');
+  await expect(page.getByRole('button', { name: 'Download benchmark JSON' })).toBeHidden();
+});

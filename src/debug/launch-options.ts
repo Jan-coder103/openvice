@@ -47,7 +47,7 @@ export function launchGroups(places: LaunchPlaces) {
   ];
   return [
     { label: 'Profiling and diagnostics', fields: [
-      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the resolution comparison keeps one view fixed.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution') },
+      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the resolution comparison keeps one view fixed.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving') },
       toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
       { key: 'smoke', label: 'Backend startup probe', description: 'Runs an additional small GPU render/readback check after startup. Does not select the gameplay backend.', choices: labels('auto:Automatic selection|webgl2:WebGL 2') },
@@ -114,12 +114,13 @@ export const QUICK_LAUNCHES = [
   { label: 'Fixed benchmark', description: 'Run the same route every time.', values: { profile: 'benchmark' } },
   { label: 'WebGL 2 benchmark', description: 'Run the fixed route on the fallback backend.', values: { profile: 'benchmark', backend: 'webgl2' } },
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
+  { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
   { label: 'Island overview', description: 'Open the north-up rendered map.', values: { overview: '1' } },
 ] as const;
 
 export function launchWarnings(p: URLSearchParams): string[] {
   const messages = [];
-  if (p.get('profile') === 'resolution') {
+  if (p.get('profile') === 'resolution' || p.get('profile') === 'resolution-drive') {
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
       ? ['The resolution comparison uses its fixed Downtown scene and ignores other test settings.'] : [];
   }

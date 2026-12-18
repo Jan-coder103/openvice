@@ -1,5 +1,6 @@
-import { InspectorBase } from 'three/webgpu';
+import { InspectorBase, NoBlending } from 'three/webgpu';
 import type { Camera, Material, Object3D, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
+import type { MainDrawCounts, MainDrawGroup } from '../profiling/drive-detail.ts';
 import type { CpuKind, MaterialPass, PerformanceTrace } from '../profiling/trace.ts';
 
 type RecordElapsed = (kind: CpuKind, elapsed: number) => void;
@@ -37,15 +38,19 @@ function hook<T extends object, K extends keyof T>(target: T, key: K, replacemen
 // renders. Output/auxiliary passes and the renderer's outer setup stay in the
 // total, not in main-pass submission. Nothing is patched outside this call.
 export function measureRender(renderer: WebGPURenderer, world: Scene, trace: PerformanceTrace,
-  webgl: boolean, submit: () => void) {
+  webgl: boolean, submit: () => void, terrainMaterial?: Material, fallbackMaterial?: Material) {
   const previous = renderer.inspector;
   // Three's backend exposes these methods at runtime, but omits them from its types.
-  type PipelineBackend = { createProgram(...args: unknown[]): unknown; createRenderPipeline(...args: unknown[]): unknown };
+  type DrawObject = { object: Object3D & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean; isBatchedMesh?: boolean }; material: Material };
+  type PipelineBackend = { createProgram(...args: unknown[]): unknown; createRenderPipeline(...args: unknown[]): unknown;
+    draw(renderObject: DrawObject, info?: unknown): unknown };
   const backend = renderer.backend as unknown as Partial<PipelineBackend>;
   const restorations: (() => void)[] = [];
   const passes = createPassAccounting(trace.cpuElapsed);
   const passStack: { pass: MaterialPass; drawStart: number; nestedDraws: number }[] = [];
   const previousBuilder = renderer.debug.onNodeBuilderCreated;
+  const draw = backend.draw;
+  const submittedMain: MainDrawCounts | undefined = draw && trace.driveDetailActive() ? {} : undefined;
   // The pinned runtime exposes these fields, but its declarations omit them.
   type RuntimeBuilder = { material: Material; objectSpecific: boolean; build(): unknown };
   type RuntimeRenderObject = { object: Object3D; initialCacheKey: number };
@@ -82,6 +87,26 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   };
   try {
     renderer.inspector = new TimingInspector();
+    if (submittedMain && draw) {
+      const stats = renderer.info.render;
+      restorations.push(hook(backend, 'draw', function (this: typeof backend, renderObject: DrawObject, info?: unknown) {
+        if (passStack.at(-1)?.pass !== 'main') return draw.call(this, renderObject, info);
+        const beforeDraws = stats.drawCalls, beforeTriangles = stats.triangles;
+        const result = draw.call(this, renderObject, info);
+        const draws = stats.drawCalls - beforeDraws;
+        if (draws <= 0) return result;
+        const { object, material } = renderObject;
+        const group: MainDrawGroup = material === terrainMaterial || material === fallbackMaterial ? 'surfaceShader'
+          : material.transparent && material.blending !== NoBlending ? 'blended'
+          : material.alphaTest > 0 ? 'cutout'
+          : object.isSkinnedMesh ? 'skinned'
+          : object.isInstancedMesh || object.isBatchedMesh ? 'instanced' : 'otherOpaque';
+        const counts = submittedMain[group] ??= { draws: 0, triangles: 0 };
+        counts.draws += draws;
+        counts.triangles += stats.triangles - beforeTriangles;
+        return result;
+      }));
+    }
     restorations.push(hook(renderer.debug, 'onNodeBuilderCreated', function (this: WebGPURenderer['debug'], node, renderObject) {
       previousBuilder?.call(this, node, renderObject);
       const builder = node as unknown as RuntimeBuilder;
@@ -122,6 +147,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
       }));
     }
     submit();
+    if (submittedMain) trace.setSubmittedMain(submittedMain);
   } finally {
     for (const restore of restorations.reverse()) restore();
     renderer.inspector = previous;

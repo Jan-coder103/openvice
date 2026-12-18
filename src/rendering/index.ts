@@ -874,7 +874,7 @@ export async function createMainScene(
               adapter: null, features: [], timestampQuery: false,
             }), trace.generation());
           else gpuTiming.render(scene, view, () => sink);
-        });
+        }, finishes?.terrainMaterial, surfaceMaterial);
         trace.cpu('render-submission', submissionStart);
       } else {
         glTiming?.idle();

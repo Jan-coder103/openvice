@@ -102,6 +102,7 @@ test('resolution comparison exports matched 100% and 75% runs', async ({ page },
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'complete', { timeout: 75_000 });
   const result = await downloadReport(page, testInfo, 'resolution-benchmark');
   expect(result.format).toBe('openvice-resolution-benchmark-v1');
+  expect(result.driveDetail).toBeUndefined();
   expect(result.scene).toBe('downtown-crossing');
   expect(result.backend).toBe(forced ? 'webgl2' : 'webgpu');
   expect(result.quality).toBe('high');
@@ -143,6 +144,15 @@ test('driving resolution comparison runs the same streamed route at both scales'
   const result = await downloadReport(page, testInfo, 'driving-resolution-benchmark');
   expect(result.format).toBe('openvice-resolution-drive-v1');
   expect(result.backend).toBe(forced ? 'webgl2' : 'webgpu');
+  expect(result.driveDetail.map(s => s.scale)).toEqual([1, .75]);
+  for (const scale of result.driveDetail) {
+    expect(scale.sections.map(section => section.lastStep)).toEqual([60,120,180,240,300,360,420,480]);
+    expect(scale.sections.every(section => section.frames > 0 && section.countedMainFrames > 0)).toBe(true);
+    expect(scale.sections.some(section => section.fullyAccountedMainFrames > 0)).toBe(true);
+    expect(scale.sections.some(section => section.submittedMain.surfaceShader.triangles.max > 0)).toBe(true);
+    expect(scale.longestCallbackIntervals[0].frame).toBeGreaterThanOrEqual(0);
+    expect(scale.longestCallbackIntervals[0].submittedMain).not.toBeNull();
+  }
   expect(result.runs.map(r => r.scale)).toEqual([1, .75, .75, 1]);
   expect(result.scales.map(s => s.drawingBuffer)).toEqual([viewport, {width: viewport.width * .75, height: viewport.height * .75}]);
   for (const run of result.runs) {

@@ -1,3 +1,4 @@
+import type { MainDrawCounts } from './drive-detail.ts';
 import type { TileMeshPhase } from '../world/island.ts';
 import { summarizeMilliseconds } from './index.ts';
 
@@ -31,6 +32,8 @@ type TraceFrame = {
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
   passDrawCalls?: Partial<Record<'main' | 'shadow', number>>;
+  driveStep?: number;
+  submittedMain?: MainDrawCounts;
   /** Fixed simulation steps executed for this frame; null when not sampled. */
   fixedSteps: number | null;
   /** Simulation debt left in the accumulator after this frame, in milliseconds. */
@@ -81,6 +84,7 @@ export function frameSummary(intervals: readonly number[]) {
 
 export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailable: boolean, now = () => performance.now(),
   gpuDiagnostics: GpuTimingDiagnostics | null = null) {
+  let recordingLimit: number = TRACE_LIMITS.milliseconds;
   let recording = false, started = 0, finished = 0, generation = 0, dropped = 0;
   let frames: TraceFrame[] = [], events: TraceEvent[] = [], current: TraceFrame | undefined;
   const builtObjects = new Map<number, Set<number>>();
@@ -103,7 +107,8 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     hasFrame: () => current !== undefined,
     started: () => generation > 0,
     generation: () => generation,
-    start() {
+    start(limitMs: number = TRACE_LIMITS.milliseconds) {
+      recordingLimit = limitMs;
       generation++;
       builtObjects.clear();
       frames = []; events = []; dropped = 0; settings = null; started = now(); finished = started;
@@ -137,7 +142,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       const last = frames.at(-1);
       const interval = previousCallback === undefined ? null : time - previousCallback;
       if (last && interval !== null && safe(interval)) last.nextFrameMs = ms(interval);
-      if (at - started >= TRACE_LIMITS.milliseconds || frames.length >= TRACE_LIMITS.frames) { stop(); return; }
+      if (at - started >= recordingLimit || frames.length >= TRACE_LIMITS.frames) { stop(); return; }
       previousCallback = time;
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
         collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
@@ -152,6 +157,9 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       current.stepBacklogMs = ms(backlogMs);
       current.stepCapHit = capHit;
     },
+    captureDriveStep(step: number) { if (current) current.driveStep = step; },
+    driveDetailActive: () => current?.driveStep !== undefined,
+    setSubmittedMain(counts: MainDrawCounts) { if (current?.driveStep !== undefined) current.submittedMain = counts; },
     /** Count one outermost first-use program/pipeline call in the current frame. */
     pipelineCall() { if (current) current.pipelineCalls++; },
     shadowRefresh(request: ShadowRefreshRequest) { if (current) current.shadowRefreshRequest = request; },

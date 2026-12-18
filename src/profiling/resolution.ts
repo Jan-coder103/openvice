@@ -1,11 +1,12 @@
 import { summarizeMilliseconds } from './index.ts';
+import { buildDriveDetail } from './drive-detail.ts';
 import type { PerformanceTrace } from './trace.ts';
 import { DRIVE_STEPS, DRIVE_TARGET_MPS, driveLaneError } from './resolution-route.ts';
 
 export const RESOLUTION_MODE = 'resolution';
 const order = [1, .75, .75, 1] as const;
 type Scale = typeof order[number];
-const warmupMs = 2500, sampleMs = 6000, drainMs = 500;
+const warmupMs = 2500, sampleMs = 6000, drainMs = 500, driveLimitMs = 45_000;
 type Sample = Pick<ReturnType<PerformanceTrace['report']>, 'backend' | 'frames' | 'events' | 'gpuTiming' | 'elapsedMs' | 'shadowRefreshes'>;
 type RoutePoint = { x: number; z: number; speed: number };
 type Route = { steps: number; maxLaneError: number; tiles: Set<string>; checkpoints: RoutePoint[] };
@@ -61,7 +62,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   let phase: 'loading' | 'warmup' | 'recording' | 'settling' | 'complete' | 'cancelled' = 'warmup';
   const runs: Array<{
     scale: Scale; drawingBuffer: { width: number; height: number }; backend: Sample['backend'];
-    elapsedMs: number; timing: Sample['gpuTiming']; shadows: Sample['shadowRefreshes']; frames: Sample['frames'];
+    elapsedMs: number; timing: Sample['gpuTiming']; shadows: Sample['shadowRefreshes']; frames: Sample['frames']; events: Sample['events'];
     route?: { steps: number; maxLaneError: number; tiles: string[]; checkpoints: RoutePoint[]; chunkActivations: number; collisionWaitFrames: number };
   }> = [];
   let route: Route | undefined;
@@ -106,13 +107,14 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
     });
     report = { format: restartDrive ? 'openvice-resolution-drive-v1' : 'openvice-resolution-benchmark-v1',
       scene: restartDrive ? 'downtown-eastbound-boulevard' : 'downtown-crossing',
-      ...(restartDrive ? { routeFixedSteps: DRIVE_STEPS, targetMps: DRIVE_TARGET_MPS } : {}), quality: 'high',
+      ...(restartDrive ? { routeFixedSteps: DRIVE_STEPS, targetMps: DRIVE_TARGET_MPS, driveDetail: buildDriveDetail(runs) } : {}), quality: 'high',
       shadowsEnabled: true, viewport: initial, backend: runs[0]!.backend, userAgent: win.navigator.userAgent,
-      scales, runs: runs.map(({ frames, ...run }) => ({ ...run, ...resolutionMetrics(frames) })),
+      scales, runs: runs.map(({ frames, events: _events, ...run }) => ({ ...run, ...resolutionMetrics(frames) })),
       notes: [restartDrive ? 'Same car and eastbound lane with live traffic and residents disabled; each run starts a fresh scene. Tile streaming stays active.'
         : 'Same stationary view, with live traffic and residents disabled.', 'The order is 100%, 75%, 75%, 100%.',
         'GPU timestamps are sparse. Missing measurements are unavailable, not zero. CPU submission is not GPU time.',
-        'Intervals of at least 25 ms are reported without assuming the display refresh rate.'] };
+        'Intervals of at least 25 ms are reported without assuming the display refresh rate.',
+        ...(restartDrive ? ['Drive sections use simulation steps, not elapsed wall time. Submitted groups are counts, not GPU durations. Events in selected frames show overlap, not causation.'] : [])] };
     const mode = runs[0]!.backend === 'webgpu' ? 'GPU main' : 'GPU whole render';
     results.textContent = scales.map(s => {
       const gpu = s.gpuMainMs ?? s.gpuWholeRenderMs;
@@ -135,7 +137,8 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
       phase = 'warmup';
       show(`Warming up ${label()}…`);
     },
-    driving: () => phase === 'recording' && route !== undefined && route.steps < DRIVE_STEPS,
+    traceDriveStep: () => route?.steps,
+    driving: () => phase === 'recording' && trace.active() && route !== undefined && route.steps < DRIVE_STEPS,
     routeStep(point: RoutePoint, tile: string, entry: RoutePoint) {
       if (phase !== 'recording' || !route || route.steps >= DRIVE_STEPS) return;
       if (route.steps === 0) route.checkpoints.push(entry);
@@ -154,10 +157,10 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
       if (phase === 'warmup' && time - since >= warmupMs) {
         buffer = { width: canvas.width, height: canvas.height };
         if (restartDrive) route = { steps: 0, maxLaneError: 0, tiles: new Set(), checkpoints: [] };
-        trace.start(); phase = 'recording'; since = time;
+        trace.start(restartDrive ? driveLimitMs : undefined); phase = 'recording'; since = time;
         show(`Measuring ${label()}…`);
       } else if (phase === 'recording' && route && !trace.active()) {
-        cancel(`Run ${index + 1} stopped at ${route.steps} of ${DRIVE_STEPS} steps (30-second sampling limit).`); return;
+        cancel(`Run ${index + 1} stopped at ${route.steps} of ${DRIVE_STEPS} steps (${driveLimitMs / 1000}-second sampling limit).`); return;
       } else if (phase === 'recording' && (route ? route.steps >= DRIVE_STEPS : time - since >= sampleMs)) {
         trace.stop(); phase = 'settling'; since = time;
       } else if (phase === 'settling' && time - since >= drainMs) {
@@ -183,7 +186,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
           cancel('The car did not match the fixed route. Reload to try again.'); return;
         }
         runs.push({ scale: order[index]!, drawingBuffer: buffer, backend: sample.backend, elapsedMs: sample.elapsedMs,
-          timing: sample.gpuTiming, shadows: sample.shadowRefreshes, frames: sample.frames, ...(routeReport ? {route: routeReport} : {}) });
+          timing: sample.gpuTiming, shadows: sample.shadowRefreshes, frames: sample.frames, events: sample.events, ...(routeReport ? {route: routeReport} : {}) });
         if (++index === order.length) { complete(); return; }
         if (restartDrive) {
           phase = 'loading';

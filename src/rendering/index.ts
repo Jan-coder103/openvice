@@ -10,7 +10,7 @@ import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
 import { createGpuTiming } from './gpu-timing.ts';
-import type { PerformanceTrace, RenderCounters } from '../profiling/trace.ts';
+import type { GpuTimingDiagnostics, PerformanceTrace, RenderCounters } from '../profiling/trace.ts';
 import { createAtmosphereLayer } from './atmosphere.ts';
 import { createRainLayer } from './rain.ts';
 import { createNightLights } from './night-lights.ts';
@@ -207,6 +207,7 @@ export interface MainScene {
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
+  readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number, surfaceWater: SurfaceWaterSample): void;
@@ -866,7 +867,10 @@ export async function createMainScene(
         measureRender(renderer, scene, trace, backend === 'webgl2', () => {
           const sink = trace.gpuSink();
           if (glTiming && sink) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
-            () => renderer.render(scene, view), trace.setGpuAvailable, trace.generation());
+            () => renderer.render(scene, view), available => trace.setGpuDiagnostics({
+              available, reason: available ? 'available' : 'timer-extension-missing-or-context-lost',
+              adapter: null, features: [], timestampQuery: false,
+            }), trace.generation());
           else gpuTiming.render(scene, view, () => sink);
         });
         trace.cpu('render-submission', submissionStart);
@@ -883,6 +887,11 @@ export async function createMainScene(
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
       gpuTimingAvailable: gpuTiming.available && !rainReflections,
+      gpuTimingDiagnostics: rainReflections && gpuTiming.available
+        ? { ...gpuTiming.diagnostics, available: false, reason: 'rain-reflections' as const }
+        : backend === 'webgl2'
+          ? { available: false, reason: 'not-checked' as const, adapter: null, features: [], timestampQuery: false }
+          : gpuTiming.diagnostics,
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,

@@ -637,7 +637,7 @@ async function start(): Promise<void> {
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
     if (!overview && !benchmarkLike) {
-      performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable);
+      performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable, undefined, scene.gpuTimingDiagnostics);
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }

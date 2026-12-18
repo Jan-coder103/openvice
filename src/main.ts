@@ -514,6 +514,39 @@ async function start(): Promise<void> {
     if(mode==='editor')await mapModes.edit();
     else await mapModes.saved();
   }
+  const launchHost = host;
+  let launchOwnsPause = false;
+  let launchMenu: ReturnType<typeof import('./ui/launch-menu.ts').createLaunchMenu> | undefined;
+  let launchLoading = false;
+  function openTestModes() {
+    if (launchMenu) { launchMenu.open(); return; }
+    if (launchLoading || destroyed) return;
+    launchLoading = true;
+    void import('./ui/launch-menu.ts').then(({ createLaunchMenu }) => {
+      if (destroyed) return;
+      launchMenu = createLaunchMenu(launchHost, () => ({
+        east: Object.keys(eastPreview), downtown: Object.keys(downtownPreview), construction: Object.keys(constructionPreview),
+        buildings: DISTRICT_BUILDINGS, doors: ISLAND_INTERIOR_DOORS, retail: ROADSIDE_FIXTURES, ambient: FIXED_AMBIENT_SITES,
+        cars: (parking ?? createParkingPlan(worldDefinition.seed)).sites,
+      }), open => {
+        if (open) launchOwnsPause = running && !paused;
+        if (!launchOwnsPause) return;
+        paused = open;
+        runtime?.resetInput();
+        runtime?.setPaused?.(open);
+        if (!open) launchOwnsPause = false;
+      });
+      launchMenu.open();
+    }).catch(error => {
+      console.warn('Could not open test modes:', error);
+      window.alert('Could not open Test modes. Reload the page and try again.');
+    }).finally(() => { launchLoading = false; });
+  }
+  const toolsLauncher = document.createElement('button');
+  toolsLauncher.type = 'button';
+  toolsLauncher.textContent = 'Test modes';
+  toolsLauncher.addEventListener('click', openTestModes);
+  developerMenu?.querySelector('.scene-controls')?.append(toolsLauncher);
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
     version: gameVersion, settings: audioSettings, quality: qualityTier, resetEnabled: saveEnabled,
     onQuality(next) {
@@ -533,6 +566,8 @@ async function start(): Promise<void> {
       void stopScene();
     },
     onStart() { pauseMenu?.showTitleNotice(); void startScene(); },
+    onTestModes: openTestModes,
+    testModesOpen: () => launchMenu?.isOpen() ?? false,
     onEditMap() { void openMapMode('editor'); },
     onCustomMap() { void openMapMode('play'); },
     onSettings: setAudioSettings,
@@ -3095,6 +3130,8 @@ async function start(): Promise<void> {
     destroyed = true;
     unbind();
     fade.remove();
+    launchMenu?.dispose();
+    toolsLauncher.remove();
     pauseMenu?.dispose();
     touchPause?.dispose();
     touchFullscreen?.dispose();

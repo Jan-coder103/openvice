@@ -15,6 +15,8 @@ interface PauseMenuOptions {
   onExit(): void;
   onStart(): void;
   onEditMap?(): void;
+  onTestModes?(): void;
+  testModesOpen?(): boolean;
   onCustomMap?(): void;
   onQuality(tier: QualityTier): void;
   onSettings(settings: PauseSettings): void;
@@ -85,6 +87,8 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     options.onExit();
   });
   const settingsButton = button('Settings', () => screenTo('settings'));
+  const testModes = options.onTestModes ? button('Test modes', options.onTestModes) : null;
+  const titleTestModes = options.onTestModes ? button('Test modes', options.onTestModes) : null;
   const start = button('Start game', options.onStart);
   start.title = 'Play the original island';
   const custom = options.onCustomMap ? button('Play custom map', options.onCustomMap) : null;
@@ -190,7 +194,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     options.onPause(true);
   }
   const keydown = (event: KeyboardEvent): void => {
-    if (disposed || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (disposed || options.testModesOpen?.() || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
     if (!modal.open && (!titleScreen.hidden || options.blocked())) return;
     event.preventDefault();
     if (event.repeat) return;
@@ -200,12 +204,14 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   sync(current);
   actions.append(resume, exit, settingsButton);
+  if (testModes) actions.append(testModes);
   settings.append(qualityLabelElement, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);
   if (custom) titleScreen.append(custom);
   if (editor) titleScreen.append(editor);
+  if (titleTestModes) titleScreen.append(titleTestModes);
   titleScreen.append(titleNotice);
   screenTo('pause');
   host.append(modal, titleScreen);

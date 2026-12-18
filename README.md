@@ -57,6 +57,8 @@ Set **Settings → Pages → Build and deployment → Source → GitHub Actions*
 
 ## Diagnostics and benchmarking (F012/F013)
 
+Open **Test modes** from Pause, the title screen or **Developer tools**. Search and combine the current URL options, pick a quick start, and copy or launch the resulting link. Use **Normal game** to clear test options. Existing URLs still work.
+
 **F3** or **Developer tools → Diagnostics (F3)** shows FPS, render counters, tiles, actors and physics timing; on touch use `?debug=1`. Toggle world colliders and actor hitboxes independently. The optional camera calibration controls start at **100%** in five-point steps; wide views stay within the streaming budget. The chunk overview has a **Fit island** view that does not change loading.
 
 - **Record performance (30 s)** works during normal play with F3 closed; reopen F3 and **Export performance trace**. Use `?debug=1&trace=1` to capture startup. Reports stay local.

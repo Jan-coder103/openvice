@@ -373,7 +373,7 @@ export async function createMainScene(
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles() : undefined;
   rainSky = puddles ? createRainSky() : undefined;
   if (sample) rainSky?.setLight(sample);
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, reflectionInputs, rainSky);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -744,9 +744,9 @@ export async function createMainScene(
     const backend = renderer.backend instanceof WebGPUBackend ? 'webgpu'
       : renderer.backend instanceof WebGLBackend ? 'webgl2' : undefined;
     if (!backend) throw new Error('Unexpected main scene backend.');
-    if (backend === 'webgpu' && options.fastRainReflections && puddles && rainSky) {
+    if (backend === 'webgpu' && options.fastRainReflections && rainSky && finishes?.reflectionMask) {
       const { createRainReflections } = await import('./rain-reflections.ts');
-      rainReflections = createRainReflections(renderer, scene, camera, rainSky);
+      rainReflections = createRainReflections(renderer, scene, camera, rainSky, finishes.terrainMaterial, finishes.reflectionMask);
     }
     const reflectionsActive = () => rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');

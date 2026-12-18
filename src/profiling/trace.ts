@@ -6,7 +6,21 @@ export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number };
+type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; queueDoneMs?: number | null };
+export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
+  | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
+  | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';
+/** Why GPU timing is available or not, recorded with every trace report. */
+export type GpuTimingDiagnostics = {
+  available: boolean;
+  reason: GpuTimingReason;
+  adapter: {
+    vendor: string | null; architecture: string | null; device: string | null;
+    description: string | null; isFallbackAdapter: boolean | null;
+  } | null;
+  features: string[];
+  timestampQuery: boolean | null;
+};
 /** Renderer-tracked live resource counts, sampled at the end of a captured frame. */
 export type RenderCounters = {
   programs: number; geometries: number; textures: number; attributes: number;
@@ -65,7 +79,8 @@ export function frameSummary(intervals: readonly number[]) {
     over33_3ms: intervals.filter(time => time > 1_000 / 30).length };
 }
 
-export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailable: boolean, now = () => performance.now()) {
+export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailable: boolean, now = () => performance.now(),
+  gpuDiagnostics: GpuTimingDiagnostics | null = null) {
   let recording = false, started = 0, finished = 0, generation = 0, dropped = 0;
   let frames: TraceFrame[] = [], events: TraceEvent[] = [], current: TraceFrame | undefined;
   const builtObjects = new Map<number, Set<number>>();
@@ -177,6 +192,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       if (current) cpuElapsed(kind, Math.max(0, now() - start));
     },
     setGpuAvailable(value: boolean) { gpuAvailable = value; },
+    setGpuDiagnostics(value: GpuTimingDiagnostics) { gpuDiagnostics = value; gpuAvailable = value.available; },
     collisionWait(blocked: boolean) {
       if (!current) return;
       current.collisionWait ||= blocked;
@@ -208,9 +224,13 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           noTimedRequest: shadowFrames.filter(frame => frame.shadowRefreshRequest === null).length,
         },
         gpuTiming: { status: frames.some(frame => frame.gpuMs !== null) ? 'sampled' : gpuAvailable ? 'no-valid-samples' : 'unavailable',
+          reason: gpuDiagnostics?.reason ?? (gpuAvailable ? 'available' : 'unknown'),
+          adapter: gpuDiagnostics?.adapter ?? null,
+          features: gpuDiagnostics?.features ?? [],
+          timestampQuery: gpuDiagnostics?.timestampQuery ?? null,
           scope: backend === 'webgl2'
             ? 'Sparse WebGL 2 whole-render elapsed queries (renderMs), including nested passes. Not CPU time.'
-            : 'Sparse WebGPU render-pass timestamps (mainMs and shadowPassMs), not CPU submission.' },
+            : 'Sparse WebGPU render-pass timestamps (mainMs and shadowPassMs), not CPU submission. queueDoneMs is the wall-clock wait from submit end until the GPU queue drained, including queue backlog.' },
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',

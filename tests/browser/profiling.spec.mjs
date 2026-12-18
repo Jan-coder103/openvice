@@ -168,3 +168,51 @@ test('driving resolution comparison runs the same streamed route at both scales'
   }
   expect(errors).toEqual([]);
 });
+
+test('NPC stress test launches from Test modes and exports four matched crowds', async ({page}, testInfo) => {
+  test.setTimeout(155_000);
+  await page.setViewportSize({width: 640, height: 480});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?backend=webgl2');
+  await requireGraphics(page, testInfo, true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', {name:'Paused'}).getByRole('button', {name:'Test modes'}).click();
+  const menu = page.getByRole('dialog', {name:'Test modes'});
+  await menu.getByRole('button', {name:/^NPC stress test/}).click();
+  await menu.getByRole('searchbox', {name:'Find an option'}).fill('graphics backend');
+  await menu.getByLabel('Graphics backend', {exact:true}).selectOption('webgl2');
+  await menu.getByRole('button', {name:'Launch',exact:true}).click();
+  await expect(page).toHaveURL(/profile=npc-stress/);
+  const status = page.locator('#profiling-status');
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 110_000});
+  expect(await status.textContent()).toContain('Comparison complete');
+  const report = await downloadReport(page, testInfo, 'npc-stress');
+  expect(report.format).toBe('openvice-npc-stress-v1');
+  expect(report.backend).toBe('webgl2');
+  expect(report.quality).toBe('high');
+  expect(report.shadowsEnabled).toBe(true);
+  expect(report.runs.map(run => run.npcs)).toEqual([10, 20, 50, 10]);
+  for (const run of report.runs) {
+    expect(run.frames).toBeGreaterThan(2);
+    expect(run.fps).toBeGreaterThan(0);
+    expect(run.intervalsMs.p99).toBeGreaterThanOrEqual(run.intervalsMs.p95);
+    expect(run.cpuActorAnimationMs.samples).toBeGreaterThan(0);
+  }
+  expect(report.runs[1].submittedTriangles.median).toBeGreaterThan(report.runs[0].submittedTriangles.median);
+  expect(report.runs[2].submittedTriangles.median).toBeGreaterThan(report.runs[1].submittedTriangles.median);
+  expect(report.runs[3].submittedTriangles.median).toEqual(report.runs[0].submittedTriangles.median);
+  expect(Number.isFinite(report.baseline10RepeatDeltaMs)).toBe(true);
+  expect(errors).toEqual([]);
+  await page.getByRole('link', {name:'Normal game'}).click();
+  await expect(page.locator('#scene-profiling')).toHaveCount(0);
+});
+
+test('NPC stress test cancels on resize without exporting partial evidence', async ({page}, testInfo) => {
+  await page.goto('/?profile=npc-stress&backend=webgl2');
+  await requireGraphics(page, testInfo, true);
+  await expect(page.getByRole('region', {name:'NPC stress test'})).toBeVisible();
+  await page.setViewportSize({width: 640, height: 720});
+  await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase','cancelled');
+  await expect(page.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
+});

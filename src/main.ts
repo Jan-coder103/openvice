@@ -29,6 +29,7 @@ import { createMapModes } from './editor/modes.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createResolutionBenchmark, RESOLUTION_MODE } from './profiling/resolution.ts';
+import { resolutionDriveControls, RESOLUTION_DRIVE_MODE } from './profiling/resolution-route.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
@@ -147,7 +148,8 @@ async function start(): Promise<void> {
   if (!status || !host) throw new Error('Missing application mount.');
   const view = createStartupView(status);
   const query = new URLSearchParams(location.search);
-  const resolutionMode = query.get('profile') === RESOLUTION_MODE;
+  const resolutionDrive = query.get('profile') === RESOLUTION_DRIVE_MODE;
+  const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   if (resolutionMode) {
     // The pair is an isolated diagnostic, not a combination of preview flags.
     for (const key of [...query.keys()]) if (key !== 'profile' && key !== 'backend') query.delete(key);
@@ -176,7 +178,7 @@ async function start(): Promise<void> {
   const fuelPreviewZ = FUEL_BAY.z - (previewFuelApproach ? 4.8 : 0);
   const eastInspection = inspectionStart !== null && Object.hasOwn(eastPreview, inspectionStart);
   const eastDriveInspection = inspectionStart === 'east-drive';
-  const downtownDriveInspection = inspectionStart === 'downtown-drive';
+  const downtownDriveInspection = resolutionDrive || inspectionStart === 'downtown-drive';
   const downtownInspection = inspectionStart !== null && Object.hasOwn(downtownPreview,inspectionStart);
   const downtownOverview = inspectionStart === 'downtown' && query.get('overview') === '1';
   const inspectionBridge = BRIDGES.find(bridge => bridge.id === inspectionStart);
@@ -345,7 +347,7 @@ async function start(): Promise<void> {
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
-  if (resolutionMode) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
+  if (resolutionMode && !resolutionDrive) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
@@ -603,6 +605,11 @@ async function start(): Promise<void> {
   fade.className = 'world-fade';
   fade.setAttribute('aria-hidden', 'true');
   host.append(fade);
+  let driveBenchmark: ReturnType<typeof createResolutionBenchmark> | undefined;
+  async function restartDriveBenchmark() {
+    await stopScene(false, true);
+    if (driveBenchmark && !driveBenchmark.cancelled()) await startScene();
+  }
   const lifecycle = createSessionLifecycle(async () => {
     const progress = playthrough, returnPoint = arrival;
     const { garage, paints } = progress;
@@ -1986,7 +1993,12 @@ async function start(): Promise<void> {
         const car = startDriving(site);
         const preview = query.get('fuel-start');
         car.fuel = eastDriveInspection || downtownDriveInspection || parkingDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
-        physics.setDrivingActive(car.body,false);
+        physics.setDrivingActive(car.body,resolutionDrive);
+        if (resolutionDrive) {
+          owner.occupy('driver', VEHICLE_DRIVER);
+          mounted = { site, vehicle: owner, pose: mountedPose(car) };
+          player.dispose();
+        }
         parked.set(id,owner);
         residentParking.set(id,site);
         adopted.set(id,{art,unlockStep:0});
@@ -2101,6 +2113,7 @@ async function start(): Promise<void> {
       const steer = -axes.horizontal;
       const car = mounted ? driven.get(mounted.site.id) : undefined;
       let fuelOrigin: PhysicsPose['position'] | undefined;
+      let routeEntry: { x:number; z:number; speed:number } | undefined;
       const walkingFrom = !seated() ? player.getPose().position : null;
       if (flight.active()) {
         const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
@@ -2133,8 +2146,12 @@ async function start(): Promise<void> {
           if (supports.length || p.y>.035) physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
         }
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
-        const throttle = locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
-        const brake = locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
+        const speed = resolutionDrive ? Math.hypot(actual.vx, actual.vz) : 0;
+        const pilot = resolutionDrive && driveBenchmark?.driving()
+          ? resolutionDriveControls(p.x, p.z, yawOf(pose), speed) : undefined;
+        if (pilot) routeEntry = { x: p.x, z: p.z, speed };
+        const throttle = resolutionDrive ? pilot?.throttle ?? 0 : locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
+        const brake = resolutionDrive ? pilot?.brake ?? 0 : locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
         // F093: entering switches this car to the per-wheel model, seeded
         // from the body's actual motion so nothing jumps. NPC traffic,
         // police and parked cars never enter this branch.
@@ -2153,7 +2170,7 @@ async function start(): Promise<void> {
         car.wheels.yaw = yawOf(pose);
         const motion = stepWheelVehicle(car.wheels, {
           throttle, brake,
-          steer: locked ? 0 : steer,
+          steer: resolutionDrive ? pilot?.steer ?? 0 : locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, pose.position, (x, z) => {
           const point = { x, y: 0, z };
           const surface = drivingSurface(point);
@@ -2207,6 +2224,12 @@ async function start(): Promise<void> {
       physics.step();
       if (physicsStart !== undefined) performanceTrace?.cpu('physics', physicsStart);
       const stepped = physics.getStepCount();
+      if (car && routeEntry) {
+        const { position: p } = drivenPose(car);
+        const v = physics.getDrivingVelocity(car.body);
+        driveBenchmark?.routeStep({ x: p.x, z: p.z, speed: Math.hypot(v.vx, v.vz) },
+          world.getTileAt(p).id, routeEntry);
+      }
       if (car && fuelOrigin && car.fuel > 0) {
         const end = drivenPose(car).position;
         car.fuel = consumeFuel(car.fuel, Math.hypot(end.x - fuelOrigin.x, end.z - fuelOrigin.z));
@@ -2527,11 +2550,22 @@ async function start(): Promise<void> {
     });
     let timing = { steps: 0, alpha: 0, backlogSeconds: 0 };
 
-    const resolutionBenchmark = resolutionMode && performanceTrace
-      ? createResolutionBenchmark(host, performanceTrace, scene.setBenchmarkRenderScale, () => {
-        const rect = host.getBoundingClientRect();
-        return { width: Math.round(rect.width), height: Math.round(rect.height), dpr: window.devicePixelRatio || 1 };
-      }, host.querySelector('canvas')!) : null;
+    const benchmarkView = () => {
+      const rect = host.getBoundingClientRect();
+      return { width: Math.round(rect.width), height: Math.round(rect.height), dpr: window.devicePixelRatio || 1 };
+    };
+    let resolutionBenchmark: ReturnType<typeof createResolutionBenchmark> | null = null;
+    if (resolutionMode && performanceTrace) {
+      const canvas = host.querySelector('canvas')!;
+      if (resolutionDrive && driveBenchmark) {
+        driveBenchmark.attach(performanceTrace, scene.setBenchmarkRenderScale, canvas);
+        resolutionBenchmark = driveBenchmark;
+      } else {
+        resolutionBenchmark = createResolutionBenchmark(host, performanceTrace, scene.setBenchmarkRenderScale,
+          benchmarkView, canvas, resolutionDrive ? () => { void restartDriveBenchmark(); } : undefined);
+        if (resolutionDrive) driveBenchmark = resolutionBenchmark;
+      }
+    }
     const profiler = profileMode === '1' || routeBenchmark
       ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark',
         requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
@@ -2715,6 +2749,7 @@ async function start(): Promise<void> {
         else if (label === 'Interact' && message.includes('WASD · Swim')) hint = 'Swim toward the beach to walk ashore';
         else hint = '';
       }
+      if (resolutionDrive) hint = '';
       if (vehicleHint.textContent !== hint) {
         vehicleHint.textContent = hint;
         vehicleHint.hidden = !hint;
@@ -2992,7 +3027,7 @@ async function start(): Promise<void> {
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
         profiler?.dispose();
-        resolutionBenchmark?.dispose();
+        if (!resolutionDrive) resolutionBenchmark?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();
         performanceTrace?.stop();
@@ -3091,11 +3126,13 @@ async function start(): Promise<void> {
     } catch (error: unknown) {
       if (token === transition && !destroyed) {
         view.showSceneState('failed');
+        driveBenchmark?.cancel('The benchmark scene could not load. Reload to try again.');
         console.error('Openvice scene failed:', error);
       }
     }
   }
-  async function stopScene(persist = true): Promise<void> {
+  async function stopScene(persist = true, preserveDrive = false): Promise<void> {
+    if (!preserveDrive) { driveBenchmark?.dispose(); driveBenchmark = undefined; }
     const token = ++transition;
     if (running && persist && !changingWorld) {
       runtime?.capturePlace?.();
@@ -3144,6 +3181,7 @@ async function start(): Promise<void> {
   window.addEventListener('pagehide', pageHide);
   window.addEventListener('pageshow', pageShow);
   import.meta.hot?.dispose(() => {
+    driveBenchmark?.dispose(); driveBenchmark = undefined;
     destroyed = true;
     unbind();
     fade.remove();

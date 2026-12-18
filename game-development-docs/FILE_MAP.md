@@ -282,7 +282,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/zoom.ts | Controls optional camera zoom |
 | src/debug/zoom.css | Styles camera zoom controls |
 | src/debug/performance.ts | Presents performance recording controls |
-| src/profiling/resolution.ts | Compares stationary render resolutions |
+| src/profiling/resolution.ts | Compares paired render resolutions |
+| src/profiling/resolution-route.ts | Defines automated Downtown driving |
 | src/profiling/trace.ts | Records bounded performance timelines |
 | src/rendering/gpu-timing.ts | Samples supported GPU passes |
 | src/rendering/render-timing.ts | Measures render submission scopes |

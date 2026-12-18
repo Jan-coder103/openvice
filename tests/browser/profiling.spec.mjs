@@ -126,3 +126,35 @@ test('resolution comparison cancels after a viewport resize', async ({ page }, t
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase', 'cancelled');
   await expect(page.getByRole('button', { name: 'Download benchmark JSON' })).toBeHidden();
 });
+
+test('driving resolution comparison runs the same streamed route at both scales', async ({page}, testInfo) => {
+  test.setTimeout(240_000);
+  const forced = process.env.OPENVICE_RESOLUTION_WEBGPU !== '1';
+  const viewport = forced ? {width: 400, height: 300} : {width: 640, height: 480};
+  await page.setViewportSize(viewport);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?profile=resolution-drive' + (forced ? '&backend=webgl2' : ''));
+  await requireGraphics(page, testInfo, forced);
+  await expect(page.getByRole('region', {name:'Driving resolution benchmark'})).toBeVisible();
+  const status = page.locator('#profiling-status');
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 200_000});
+  expect(await status.textContent()).toContain('Comparison complete');
+  const result = await downloadReport(page, testInfo, 'driving-resolution-benchmark');
+  expect(result.format).toBe('openvice-resolution-drive-v1');
+  expect(result.backend).toBe(forced ? 'webgl2' : 'webgpu');
+  expect(result.runs.map(r => r.scale)).toEqual([1, .75, .75, 1]);
+  expect(result.scales.map(s => s.drawingBuffer)).toEqual([viewport, {width: viewport.width * .75, height: viewport.height * .75}]);
+  for (const run of result.runs) {
+    expect(run.route.steps).toBe(480);
+    expect(run.route.tiles.length).toBeGreaterThanOrEqual(3);
+    expect(run.route.chunkActivations).toBeGreaterThan(0);
+    const [start, ...checkpoints] = run.route.checkpoints;
+    expect(checkpoints.at(-1).x - start.x).toBeGreaterThan(80);
+    expect(checkpoints).toHaveLength(8);
+    expect(run.route.maxLaneError).toBeLessThan(2.5);
+    expect(run.cpuSubmissionMs.samples).toBeGreaterThan(0);
+    expect(run.shadows.framesWithShadowPass).toBeGreaterThan(0);
+  }
+  expect(errors).toEqual([]);
+});

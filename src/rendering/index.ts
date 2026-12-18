@@ -1,3 +1,4 @@
+import { ActorVisibilityPipeline } from './actor-visibility.ts';
 import { PUBLIC_PARKING } from '../world/public-parking.ts';
 import { skylineUpperOccludes } from '../world/skyline.ts';
 import type { Bounds } from '../world/island.ts';
@@ -277,6 +278,7 @@ export async function createMainScene(
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
     readonly originalStaticBatches?: boolean;
+    readonly originalActorVisibility?: boolean;
     readonly originalMaterialPreparation?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
@@ -303,6 +305,11 @@ export async function createMainScene(
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
+  // The experimental wet reflection path uses the gameplay camera for auxiliary passes.
+  const actorVisibility = !options.overview && !options.fastRainReflections && !options.originalActorVisibility
+    && options.vegetationAssets && (options.player || options.residents || options.wildlife)
+    ? new ActorVisibilityPipeline(camera) : undefined;
+  if (actorVisibility) renderer.drawingPipeline = actorVisibility;
   let cameraYaw = 0;
   const follow = (target: PhysicsPose['position'], yaw = cameraYaw): void => {
     const focus = options.roomBoxes
@@ -314,9 +321,9 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(options.player?.position ?? cameraPlacement.target);
-  const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets) : undefined;
+  const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets,actorVisibility?.register) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
-    ? createResidentLayer(scene,options.vegetationAssets) : undefined;
+    ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register) : undefined;
   const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;

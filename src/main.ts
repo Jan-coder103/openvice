@@ -593,6 +593,7 @@ async function start(): Promise<void> {
       // Allowed without inspection so the benchmark can compare both states of one build.
       originalMaterialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original'),
       originalStaticBatches: query.get('scenery-batches') === 'original',
+      originalActorVisibility: query.get('actor-visibility') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),

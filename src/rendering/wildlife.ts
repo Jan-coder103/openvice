@@ -31,7 +31,7 @@ function disposeSource(root: Object3D): void {
 }
 
 /** Lazy, session-owned caches. Each local animal owns its independent rig and mixer. */
-export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
+export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void) {
   const abort = new AbortController();
   const sources = new Map<string,Cache>();
   const actors = new Map<WildlifeSite['id'],Actor>();
@@ -82,6 +82,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry) {
     const mixer = new AnimationMixer(root);
     actor.rig = {root,mixer,idle:source.idle ? mixer.clipAction(source.idle) : undefined,walk:mixer.clipAction(source.walk)};
     actor.pivot.add(root);
+    registerBounds?.(root, source.root);
     if (actor.pose) move(actor,actor.pose);
   }
   async function load(site: WildlifeSite, cache: Cache): Promise<void> {

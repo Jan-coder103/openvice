@@ -48,6 +48,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
+| src/rendering/actor-visibility.ts | Culls offscreen animated skins |
 | src/rendering/atmosphere.ts | Shades fog and flashes |
 | src/rendering/water.ts | Shades animated island water |
 | src/rendering/ground.ts | Shades procedural ground texture |
@@ -403,6 +404,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
+| tests/actor-visibility.test.mjs | Verifies conservative skin bounds |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/material-warmup.test.mjs | Checks targeted preparation lifecycle |
 | tests/props-rendering.test.mjs | Checks shared lamp ownership |

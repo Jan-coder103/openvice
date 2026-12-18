@@ -17,7 +17,7 @@ const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 
 const RESIDENT_MODEL = 'suburban-resident-a9db9c';
 const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 
-export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
+export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
   type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
@@ -139,6 +139,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry) {
         mesh.castShadow=true;mesh.receiveShadow=true;
       }});
     actor.root.add(rig);
+    registerBounds?.(rig, source.root);
     actor.rig=rig;
     actor.mixer=new AnimationMixer(rig);
     actor.transferBones={};

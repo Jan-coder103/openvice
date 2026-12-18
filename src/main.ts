@@ -2977,6 +2977,10 @@ async function start(): Promise<void> {
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
+        if (resolutionDrive && visibleTrace) {
+          const step = resolutionBenchmark?.traceDriveStep();
+          if (step !== undefined) visibleTrace.captureDriveStep(step);
+        }
         visibleTrace?.fixedSteps(timing.steps, timing.backlogSeconds * 1000,
           timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;

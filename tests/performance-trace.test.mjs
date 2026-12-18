@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canTimeHardwareAdapter } from '../src/rendering/gpu-timing.ts';
+import { canTimeHardwareAdapter, gpuTimingDiagnostics } from '../src/rendering/gpu-timing.ts';
 import { createPerformanceTrace, frameSummary, TRACE_LIMITS } from '../src/profiling/trace.ts';
 
 test('detailed trace correlates CPU, elapsed model events, GPU, and next presentation interval without summing them', () => {
@@ -63,13 +63,48 @@ test('trace bounds retention and recording duration and excludes pause and stale
 });
 
 
-test('GPU timers fail closed on software and unclassified adapters', () => {
+test('GPU timers fail closed on fallback and software adapters, not on masked vendors', () => {
   assert.equal(canTimeHardwareAdapter(undefined), false);
-  assert.equal(canTimeHardwareAdapter({ isFallbackAdapter: false }), false);
+  // Firefox masks the vendor on real hardware; that alone must not block timing.
+  assert.equal(canTimeHardwareAdapter({ isFallbackAdapter: false }), true);
+  assert.equal(canTimeHardwareAdapter({ vendor: '', architecture: '', isFallbackAdapter: false }), true);
   assert.equal(canTimeHardwareAdapter({ vendor: 'intel' }), false);
   assert.equal(canTimeHardwareAdapter({ vendor: 'google', architecture: 'swiftshader', isFallbackAdapter: true }), false);
   assert.equal(canTimeHardwareAdapter({ vendor: 'amd', architecture: 'llvmpipe', isFallbackAdapter: false }), false);
   assert.equal(canTimeHardwareAdapter({ vendor: 'intel', architecture: 'gen-9', isFallbackAdapter: false }), true);
+});
+
+test('GPU timing diagnostics name the exact gate that failed', () => {
+  const masked = { vendor: '', architecture: '', isFallbackAdapter: false };
+  assert.deepEqual(gpuTimingDiagnostics(masked, true, true, ['timestamp-query', 'bgra8unorm-storage']), {
+    available: true, reason: 'available',
+    adapter: { vendor: null, architecture: null, device: null, description: null, isFallbackAdapter: false },
+    features: ['bgra8unorm-storage', 'timestamp-query'], timestampQuery: true,
+  });
+  assert.equal(gpuTimingDiagnostics(undefined, true, true).reason, 'adapter-info-missing');
+  assert.equal(gpuTimingDiagnostics({ isFallbackAdapter: true }, true, true).reason, 'fallback-adapter');
+  assert.equal(gpuTimingDiagnostics({ vendor: 'google', architecture: 'swiftshader', isFallbackAdapter: false }, true, true).reason, 'software-adapter');
+  assert.equal(gpuTimingDiagnostics(masked, false, true).reason, 'timestamp-query-missing');
+  assert.equal(gpuTimingDiagnostics(masked, true, false).reason, 'timestamp-api-missing');
+  assert.equal(gpuTimingDiagnostics(masked, true, true, [], false).reason, 'not-webgpu');
+});
+
+test('trace report carries GPU timing diagnostics and queue completion samples', () => {
+  const diagnostics = gpuTimingDiagnostics({ vendor: 'intel', architecture: 'gen-9', isFallbackAdapter: false },
+    true, true, ['timestamp-query']);
+  const trace = createPerformanceTrace('webgpu', true, () => 0, diagnostics);
+  trace.start();
+  trace.beginFrame(0, 'high');
+  trace.gpuSink()({ mainMs: 4, shadowPassMs: 1.5, queueDoneMs: 9.25 });
+  trace.endFrame(100, 5);
+  trace.stop();
+  const report = trace.report();
+  assert.equal(report.gpuTiming.status, 'sampled');
+  assert.equal(report.gpuTiming.reason, 'available');
+  assert.equal(report.gpuTiming.adapter.vendor, 'intel');
+  assert.deepEqual(report.gpuTiming.features, ['timestamp-query']);
+  assert.equal(report.gpuTiming.timestampQuery, true);
+  assert.equal(report.frames[0].gpuMs.queueDoneMs, 9.25);
 });
 
 test('material builds link to the current frame and distinguish repeated keys from repeated live objects', () => {

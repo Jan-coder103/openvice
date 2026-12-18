@@ -4,7 +4,7 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, diffuseColor, materialColor, mix, mrt, normalView, packNormalToRGB, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { FINISH } from '../world/surface-finish.ts';
 import { FOUNDATION_DIRT, FOUNDATION_GRASS } from '../world/foundation-verges.ts';
 import type { TerrainLight } from './terrain-light.ts';
@@ -121,7 +121,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   if (shadows) shadows.receive(terrainMaterial);
   // The shadow pass borrows a caster's colorNode alpha, so custom shading
   // belongs in the output hook it never reads.
-  const wetness = weather ? uniform(0) : undefined;
+  const wetness = weather ? uniform(0).setGroup(renderGroup) : undefined;
   const wet = wetness?.mul(kind.greaterThan(.5).and(kind.lessThan(1.5)).select(1, 0));
   const dryColor = diffuseColor.rgb.mul(shade);
   // A cool darkening and a faint aggregate sheen: no reflection pass,
@@ -144,7 +144,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const outdoorColor = puddles && coverage ? puddles.shade(grounded, coverage) : grounded;
   if (fastReflections && reflectionMask)
     terrainMaterial.mrtNode = mrt({ rainMask: vec4(packNormalToRGB(normalView), reflectionMask) });
-  const night = uniform(0);
+  const night = uniform(0).setGroup(renderGroup);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const gradedBase = grade ? outdoorColor.mul(grade) : outdoorColor;
   const graded = water ? water.shade(gradedBase) : gradedBase;

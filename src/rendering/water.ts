@@ -1,6 +1,6 @@
 import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { Fn, If, attribute, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { Fn, If, attribute, mix, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import type { DayNightSample } from './day-night.ts';
 import { WATER_ATTRIBUTE } from './terrain-light.ts';
@@ -30,14 +30,15 @@ export function waterDepthFactor(depth: number): number {
 }
 
 export function createWaterLayer(authoredIslands = false) {
-  const time = uniform(0);
-  const detail = uniform(WATER_DETAIL.high);
-  const glitter = uniform(.2);
-  const glitterTint = uniform(new Color(1, .9, .7));
-  const rain = uniform(0);
-  const motion = uniform(1);
-  const coastSea = uniform(new Color());
-  const coastLight = uniform(1);
+  // All tiles see the same waves and coast color in a given render.
+  const time = uniform(0).setGroup(renderGroup);
+  const detail = uniform(WATER_DETAIL.high).setGroup(renderGroup);
+  const glitter = uniform(.2).setGroup(renderGroup);
+  const glitterTint = uniform(new Color(1, .9, .7)).setGroup(renderGroup);
+  const rain = uniform(0).setGroup(renderGroup);
+  const motion = uniform(1).setGroup(renderGroup);
+  const coastSea = uniform(new Color()).setGroup(renderGroup);
+  const coastLight = uniform(1).setGroup(renderGroup);
 
   const depth = attribute(WATER_ATTRIBUTE, 'float');
   const isWater = depth.greaterThan(.01).select(1, 0);

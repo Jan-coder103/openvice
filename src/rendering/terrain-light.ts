@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { attribute, float, uniform, varying } from 'three/tsl';
+import { attribute, float, renderGroup, uniform, varying } from 'three/tsl';
 import type { DayNightSample } from './day-night.ts';
 import type { SunShadow } from './shadows.ts';
 
@@ -27,8 +27,11 @@ export function terrainFacing(positions: Float32Array) {
 }
 
 export function createTerrainLight(shadows?: SunShadow) {
-  const direction = uniform(new Vector3()), fill = uniform(new Vector3()), beam = uniform(new Vector3());
-  const waterBlend = uniform(1);
+  // The sun/terrain state varies by render, never by tile.
+  const direction = uniform(new Vector3()).setGroup(renderGroup);
+  const fill = uniform(new Vector3()).setGroup(renderGroup);
+  const beam = uniform(new Vector3()).setGroup(renderGroup);
+  const waterBlend = uniform(1).setGroup(renderGroup);
   // Dot product stays in the vertex stage. Only shadow visibility needs per-pixel lookup.
   const exposure = varying(attribute(FACE_ATTRIBUTE, 'vec3').dot(direction).clamp(0, 1));
   const strength = attribute(WATER_ATTRIBUTE, 'float').greaterThan(.01).select(waterBlend, 1);

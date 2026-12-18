@@ -49,7 +49,8 @@ export type MaterialBuild = {
   objectName: string | null; subjectId: string | null; materialId: number; materialType: string;
   materialName: string | null; materialVersion: number; objectSpecific: boolean | null; failed: boolean;
 };
-type TraceEvent = { kind: EventKind; id: string; startMs: number; durationMs: number | null } | ({
+type TimedEventKind = EventKind | 'material-prepare';
+type TraceEvent = { kind: TimedEventKind; id: string; startMs: number; durationMs: number | null } | ({
   kind: 'material-build'; id: string; startMs: number; durationMs: number; frameIndex: number;
   occurrence: 'first-in-capture' | 'same-object' | 'different-object';
 } & MaterialBuild);
@@ -97,7 +98,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     captureSettings(value: NonNullable<typeof settings>) { settings ??= value; },
     gap() { previousCallback = undefined; waiting = false; previousCounters = null; },
     span(): Span | undefined { return recording ? { start: now(), generation } : undefined; },
-    event(kind: EventKind, id: string, span?: Span) {
+    event(kind: TimedEventKind, id: string, span?: Span) {
       if (!recording || (span && span.generation !== generation)) return;
       if (events.length === TRACE_LIMITS.events) { dropped++; return; }
       const end = now(), start = span?.start ?? end;
@@ -221,6 +222,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
           'Missing timings are not measured zero.',
+          'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',
           'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.'] };

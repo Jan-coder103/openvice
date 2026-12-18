@@ -83,6 +83,12 @@ test('startup trace records actual chunk activation and model fetch, decode and 
     'vegetation-download', 'vegetation-decode', 'vegetation-install']) {
     expect(report.events.some(event => event.kind === kind && event.durationMs >= 0), kind).toBe(true);
   }
+  const mesh = report.events.find(event => event.kind === 'chunk-mesh');
+  const stages = report.events.filter(event => event.id === mesh.id && event.kind.startsWith('chunk-mesh-')
+    && event.startMs >= mesh.startMs && event.startMs + event.durationMs <= mesh.startMs + mesh.durationMs + .002);
+  expect(stages.map(event => event.kind)).toEqual([
+    'chunk-mesh-ground', 'chunk-mesh-structures', 'chunk-mesh-foundations', 'chunk-mesh-parking', 'chunk-mesh-pack',
+  ]);
   expect(report.events.find(event => event.kind === 'chunk-activate').startMs)
     .toBeLessThan(report.frames[0].startMs);
 });

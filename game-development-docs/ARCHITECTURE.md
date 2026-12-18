@@ -189,6 +189,8 @@ The exterior streams 40 m tiles (D-137), with a 16-tile resident cap and one loa
 
 Stop cancels updates, aborts loads, waits for detached preparations and disposes resources before freeing the adapters. Diagnostics report counts, flags and collision waits; they do not prove frame-rate or pop-in acceptance. Node and browser fixtures cover foreign tiles, failures, delayed loads, seams, bounded repeated travel and teardown.
 
+Island mesh generation keeps ordered clipping at tile boundaries but rejects faces wholly outside one clip plane and does not copy wholly inside polygons. Collider vertices retain their original rounding and insertion order. The same prepared result installs terrain art and collision together, with no delay queue, worker, preload or retained mesh cache. Opt-in traces break `chunk-mesh` into ground/barriers, structures, foundations, parking and typed-array packing; these timings are nested, not additional streaming time.
+
 ## Implemented diagnostics and profiling (F012/F013)
 
 Main composes the optional diagnostics/profiling views around the existing scene loop. The debug overlay owns its listener and controls. Rendering owns disposable world-collider and actor wireframes; enabling or releasing them does not mutate Rapier physics, streaming relevance or the frame clock. The overlay samples visible metrics only. The render adapter exposes plain counters, not engine handles.

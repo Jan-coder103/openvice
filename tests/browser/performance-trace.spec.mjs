@@ -71,7 +71,7 @@ test('F3 records real frame intervals and subsystem CPU times while the menu is 
 test('startup trace records actual chunk activation and model fetch, decode and install', async ({ page }) => {
   const built = page.waitForResponse(response => response.ok() && response.url().includes('/models/buildings/') && response.url().endsWith('.glb'));
   const grown = page.waitForResponse(response => response.ok() && response.url().includes('/models/vegetation/') && response.url().endsWith('.glb'));
-  await openGame(page, 'backend=webgl2&inspect=1&start=quay&trace=1&quality=balanced');
+  await openGame(page, 'backend=webgl2&inspect=1&start=quay&trace=1&quality=balanced&tile-prep=sync');
   await Promise.all([built, grown]);
   await expect.poll(() => page.locator('#scene-diagnostics').evaluate(element => {
     const data = JSON.parse(element.textContent);

@@ -26,6 +26,7 @@ On touch devices, the left stick moves or steers; right-side buttons handle spri
 - **IN:** enter buildings using **E** at the door, then use **E** at the green exit mat. Jobs and wanted responses can block room entry and workshop service.
 - **H / RWY:** helipads and runway. **C / F:** café and roadside food. The north side has the marina and fishing boat.
 - Wanted stars fade when you stay out of sight. The blue ring marks the incident or last sighting. Police search on foot and in a cruiser; walls block sight.
+- The loading screen shows real preparation work. Exterior terrain is prepared in a background worker; a small in-memory cache can reuse data when revisiting a tile or reopening an unchanged custom island. Live exterior residency stays capped at 16 tiles.
 - Normal play auto-saves cash, completed jobs, a stored vehicle and the last safe on-foot location. Current jobs, checked-out cars and ambient actors are not saved. Saves are local to the browser profile and site origin. Inspection and benchmarks do not write the normal save.
 
 ### Custom map editor

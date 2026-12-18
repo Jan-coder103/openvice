@@ -11,7 +11,7 @@ for (const fixedZoom of [false, true]) {
       const pending = new Map();
       window.requestAnimationFrame = cb => { pending.set(++id, cb); return id; };
       window.cancelAnimationFrame = key => pending.delete(key);
-      window.driveFrames = count => {
+      window.driveFrames = async count => {
         const samples = [];
         for (let frame = 0; frame < count; frame++) {
           // A slow frame allows up to eight 60 Hz simulation steps.
@@ -24,6 +24,10 @@ for (const fixedZoom of [false, true]) {
           samples.push({ steps: s.physics.steps, zoom: s.camera.zoomPercent, peak: s.streaming.peakResident,
             tile: s.world.playerTile.id, waiting: s.streaming.waitingForCollision,
             speed: car ? Math.hypot(car.vx, car.vz) : 0 });
+          // Frames use a synthetic clock, but worker replies are real browser
+          // tasks. Give pending deliveries the event-loop turn a real frame has.
+          if (s.streaming.pendingLoads || s.streaming.preparation.busy)
+            await new Promise(resolve => setTimeout(resolve, 0));
         }
         return samples;
       };
@@ -68,6 +72,8 @@ for (const fixedZoom of [false, true]) {
     // motor audio continue. Brief backpressure must clear when the load lands.
     for (let i = 16; i < samples.length; i++)
       expect(samples[i].steps, `simulation stalled at frame ${i} in ${samples[i].tile}`).toBeGreaterThan(samples[i-16].steps);
+    const preparation = await page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent).streaming.preparation);
+    expect(preparation.workerBuilds).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 }

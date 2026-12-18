@@ -190,6 +190,13 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
 | tests/police.test.mjs | Verifies police response rules |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |
+| src/world/map-preparation.ts | Schedules cached map preparation |
+| src/world/map-preparation.worker.ts | Builds transferable map payloads |
+| src/world/map-preparation-kernel.ts | Shares pure map builders |
+| src/world/map-preparation-buffers.ts | Finds unique transferable buffers |
+| src/ui/loading-splash.ts | Shows genuine startup progress |
+| tests/map-preparation.test.mjs | Checks worker cache behavior |
+| tests/browser/map-preparation.spec.mjs | Exercises splash and reuse |
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
 | src/world/east-island.ts | Authors second island layout |

@@ -296,6 +296,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/vehicle-stress.test.mjs | Guards fleet composition spacing |
 | tests/npc-stress.test.mjs | Guards deterministic crowd placement |
 | src/profiling/resolution.ts | Compares paired render resolutions |
+| src/profiling/rain-comparison.ts | Exports matched rain traces |
 | src/profiling/drive-detail.ts | Summarizes route render diagnostics |
 | src/profiling/resolution-route.ts | Defines automated Downtown driving |
 | src/profiling/trace.ts | Records bounded performance timelines |
@@ -309,12 +310,15 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Batches streamed static scenery |
 | src/rendering/rain.ts | Renders bounded camera streaks |
+| src/rendering/rain-cover.ts | Rasterizes local static shelter |
 | src/rendering/rain-puddles.ts | Shades localized surface rainwater |
 | src/rendering/rain-reflections.ts | Composes optional puddle reflections |
 | src/rendering/rain-sky.ts | Shades procedural sky reflections |
 | tests/rain-sky.test.mjs | Checks reflected daylight palette |
 | tests/browser/rain-reflections.spec.mjs | Checks reflection weather transitions |
 | tests/rain-puddles.test.mjs | Checks gutter shader inputs |
+| tests/rain-cover.test.mjs | Checks projected shelter heights |
+| tests/browser/rain-comparison.spec.mjs | Checks combined rain export |
 | src/rendering/surface-texture.ts | Owns procedural material textures |
 | src/rendering/shadow-plan.ts | Plans sun shadow windows |
 | src/rendering/day-night.ts | Samples authored lighting phases |

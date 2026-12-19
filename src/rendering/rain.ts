@@ -4,7 +4,7 @@ import type { PhysicsPose } from '../core/index.ts';
 import type { QualityTier } from '../quality/index.ts';
 
 const CAPACITY = { high: 360, balanced: 240, low: 128 } as const;
-const RANGE = 52, HEIGHT = 24;
+const NEAR_CAPACITY = { high: 180, balanced: 120, low: 72 } as const;
 const wrap = (value: number, period: number) => ((value % period) + period) % period;
 
 /** One camera-local streak buffer, reused across showers and quality changes. */
@@ -28,21 +28,30 @@ export function createRainLayer(scene: Scene) {
   let count = 0;
   let disposed = false;
   return {
-    update(point: PhysicsPose['position'], seconds: number, strength: number, tier: QualityTier) {
+    update(point: PhysicsPose['position'], seconds: number, strength: number, tier: QualityTier,
+      heightAt?: (x:number,z:number)=>number) {
       if (disposed) return;
-      count = strength > .01 ? Math.ceil(CAPACITY[tier] * (.45 + strength * .55)) : 0;
-      rain.visible = count > 0;
-      geometry.setDrawRange(0, count * 2);
-      if (!count) return;
-      material.opacity = strength * .62;
-      for (let i = 0; i < count; i++) {
-        const s = 3 * i, v = 6 * i;
-        const x = point.x + wrap(seeds[s]! * RANGE + seconds * 2.8 - point.x, RANGE) - RANGE / 2;
-        const y = Math.max(0, point.y - 3) + wrap(seeds[s+1]! * HEIGHT - seconds * 15, HEIGHT);
-        const z = point.z + wrap(seeds[s+2]! * RANGE - seconds * 1.3 - point.z, RANGE) - RANGE / 2;
-        positions[v] = x; positions[v+1] = y; positions[v+2] = z;
+      const revised = heightAt !== undefined;
+      const range = revised ? 34 : 52, height = revised ? 18 : 24;
+      const target = strength > .01 ? Math.ceil((revised ? NEAR_CAPACITY : CAPACITY)[tier] * (.45 + strength * .55)) : 0;
+      count = 0;
+      if (!target) { rain.visible = false; geometry.setDrawRange(0, 0); return; }
+      material.opacity = strength * (revised ? .47 : .62);
+      for (let i = 0; i < target; i++) {
+        const s = 3 * i;
+        const x = point.x + wrap(seeds[s]! * range + seconds * 2.8 - point.x, range) - range / 2;
+        const y = Math.max(0, point.y - 3) + wrap(seeds[s+1]! * height - seconds * 15, height);
+        const z = point.z + wrap(seeds[s+2]! * range - seconds * 1.3 - point.z, range) - range / 2;
+        const roof = heightAt?.(x,z) ?? 0;
+        if (revised && y + 1.45 <= roof) continue;
+        const v=6*count++;
+        const clip=Math.max(0, (roof-y)/1.45);
+        positions[v] = x - .24*clip; positions[v+1] = revised ? Math.max(y,roof) : y; positions[v+2] = z + .13*clip;
         positions[v+3] = x - .24; positions[v+4] = y + 1.45; positions[v+5] = z + .13;
       }
+      rain.visible = count > 0;
+      geometry.setDrawRange(0,count*2);
+      if (!count) return;
       buffer.clearUpdateRanges();
       buffer.addUpdateRange(0, count * 6);
       buffer.needsUpdate = true;

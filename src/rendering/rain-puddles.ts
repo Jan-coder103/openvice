@@ -23,13 +23,14 @@ export function gutterVertices(positions: Float32Array): Float32Array {
 }
 
 /** One branch in the existing terrain pass; dry and distant pixels skip water math. */
-export function createRainPuddles() {
+export function createRainPuddles(exposure?: Node<'float'>) {
   const opacity = uniform(0).setGroup(renderGroup);
   const seed = uniform(0).setGroup(renderGroup);
   const focus = uniform(new Vector2()).setGroup(renderGroup);
   const radius = uniform(PUDDLE_RADIUS.high).setGroup(renderGroup);
   const time = uniform(0).setGroup(renderGroup);
   const motion = uniform(1).setGroup(renderGroup);
+  const impact = uniform(0).setGroup(renderGroup);
   const gutterOffset = varying(attribute(GUTTER_ATTRIBUTE, 'float'));
   const hash = (p: Node<'vec2'>) => fract(dot(p, vec2(127.1, 311.7)).sin().mul(43758.5453));
   return {
@@ -61,7 +62,7 @@ export function createRainPuddles() {
           const broken = p.x.mul(.49).add(gutterOffset.mul(.71)).sin().mul(.25).add(.75);
           const runoff = channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
           const local = smoothstep(radius.sub(6), radius, distance).oneMinus().mul(opacity);
-          result.assign(vec3(pool, runoff, local));
+          result.assign(vec3(pool, runoff, exposure ? local.mul(exposure) : local));
         });
         return result;
       })();
@@ -70,15 +71,35 @@ export function createRainPuddles() {
       const pool = coverage.x.mul(coverage.z), runoff = coverage.y.mul(coverage.z);
       const flow = positionWorld.x.mul(4.5).sub(time.mul(5)).sin().mul(.31).add(.69);
       const sheen = runoff.mul(flow).mul(motion).mul(.055);
-      return color.mul(pool.mul(.70).add(runoff.mul(.52)).oneMinus().max(.52))
+      const base = color.mul(pool.mul(.70).add(runoff.mul(.52)).oneMinus().max(.52))
         .add(vec3(.095,.135,.153).mul(pool.mul(.51).add(runoff.mul(.24)).add(sheen)));
+      return Fn(() => {
+        const result = base.toVar();
+        const p = positionWorld.xz;
+        const distance=p.sub(focus).length();
+        If(impact.greaterThan(.01).and(coverage.z.greaterThan(.01)).and(distance.lessThan(18)), () => {
+          // Each small patch schedules its own impacts. No coupling to streaks.
+          const grid=p.div(.63), cell=floor(grid);
+          const phase=fract(time.mul(1.7).add(hash(cell.add(seed))));
+          const center=vec2(hash(cell.add(71)),hash(cell.add(31))).mul(.4).add(.3);
+          const d=fract(grid).sub(center).length();
+          const ring=smoothstep(.018,.056,d.sub(phase.mul(.38)).abs()).oneMinus().mul(phase.oneMinus());
+          const glint=smoothstep(.027,.085,d).oneMinus().mul(smoothstep(.04,.20,phase).oneMinus());
+          const water=coverage.x.max(coverage.y);
+          const spark=ring.mul(water).mul(.29).add(glint.mul(water.oneMinus()).mul(.21));
+          result.addAssign(vec3(.48,.62,.68).mul(spark).mul(coverage.z).mul(impact)
+            .mul(smoothstep(12,18,distance).oneMinus()));
+        });
+        return result;
+      })();
     },
     reflectionMask(coverage: Node<'vec3'>) {
       return coverage.x.max(coverage.y.mul(.54)).mul(coverage.z);
     },
     visible: () => opacity.value > 0,
     update(water: SurfaceWaterSample, position: { x: number; z: number }, seconds: number,
-      tier: QualityTier, reducedMotion: boolean): void {
+      tier: QualityTier, reducedMotion: boolean, rainImpact = 0): void {
+      impact.value = reducedMotion ? 0 : rainImpact;
       opacity.value = water.opacity;
       if (water.opacity === 0) return;
       seed.value = water.seed;

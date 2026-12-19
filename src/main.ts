@@ -1,3 +1,4 @@
+import { createRainComparison, RAIN_COMPARISON_MODE } from './profiling/rain-comparison.ts';
 import { BUS_STOPS } from './world/bus-stops.ts';
 import { WATERFRONT } from './world/downtown-waterfront.ts';
 import { DOWNTOWN_SHOPS } from './world/downtown-shops.ts';
@@ -157,11 +158,12 @@ async function start(): Promise<void> {
   const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   const npcStressMode = query.get('profile') === NPC_STRESS_MODE;
   const vehicleStressMode = query.get('profile') === VEHICLE_STRESS_MODE;
-  const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode;
+  const rainComparisonMode = query.get('profile') === RAIN_COMPARISON_MODE;
+  const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode || rainComparisonMode;
   if (fixedDiagnostic) {
     // These are isolated diagnostics, not combinations of preview flags.
     for (const key of [...query.keys()]) {
-      if (key !== 'profile' && key !== 'backend' && !(npcStressMode && key === 'npc-geometry')) query.delete(key);
+      if (key !== 'profile' && key !== 'backend' && !(npcStressMode && key === 'npc-geometry') && !(rainComparisonMode && key === 'reflections')) query.delete(key);
     }
   }
   const developerMenu = document.querySelector<HTMLDetailsElement>('#developer-menu');
@@ -357,6 +359,7 @@ async function start(): Promise<void> {
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
+  if (rainComparisonMode) playerSpawn = { x: FUEL_BAY.x + 2.4, z: FUEL_BAY.z, y: ISLAND_SPAWN.y };
   if (resolutionMode && !resolutionDrive) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   if (npcStressMode) playerSpawn = { ...NPC_STRESS_CENTER, y: ISLAND_SPAWN.y };
   if (vehicleStressMode) playerSpawn = { ...VEHICLE_STRESS_CENTER, y: ISLAND_SPAWN.y };
@@ -399,8 +402,8 @@ async function start(): Promise<void> {
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('wildlife') === '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
       (inspectionStart !== null && Object.hasOwn(constructionPreview,inspectionStart)));
-  const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
-  const weatherEnabled = !overview && !benchmarkLike &&
+  const weatherInspection = rainComparisonMode || query.get('inspect') === '1', weatherPreset = rainComparisonMode ? 'rain' : query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
+  const weatherEnabled = rainComparisonMode || !overview && !benchmarkLike &&
     (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
   const cafeShelterEnabled = includeScenery && weatherEnabled && (!weatherInspection || cafeShelterInspection);
   const dayNightClock = fixedDiagnostic ? chooseDayNight(new URLSearchParams('time=day'), true, false)
@@ -674,6 +677,7 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
+    scene.setRainStyle(query.get('rain-style') !== 'original');
     if (!overview && (!benchmarkLike || fixedDiagnostic)) {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable, undefined, scene.gpuTimingDiagnostics);
       // Opt-in from startup to include the first terrain and model requests.
@@ -2611,7 +2615,12 @@ async function start(): Promise<void> {
           audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
           const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
           audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
-          if (weatherEnabled) audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null, .30 * weather.precipitation);
+          if (weatherEnabled) {
+            const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
+            audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,
+              (covered ? .105 : .30) * weather.precipitation);
+            audio.setShelteredRain(covered ? weather.precipitation : 0);
+          }
         }
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
@@ -2651,6 +2660,14 @@ async function start(): Promise<void> {
       const tiles = streaming.getSnapshot();
       return tiles.active > 0 && tiles.pendingLoads === 0 && tiles.requested === 0 && tiles.loading === 0;
     };
+    const rainComparison = rainComparisonMode && performanceTrace
+      ? createRainComparison(host, performanceTrace, host.querySelector('canvas')!, benchmarkTerrainReady,
+        style=>scene.setRainStyle(style==='revised'), ()=>{
+          const state=scene.getSnapshot();
+          return { camera:state.camera, precipitation:weather.precipitation, streaks:state.rainStreaks,
+            puddles:state.rainPuddles, reflections:state.rainReflections ?? 'off', sheltered:scene.rainShelterAt(getPlayerPose().position) };
+        })
+      : undefined;
     const actorStress = performanceTrace && (npcStressMode || vehicleCamera)
       ? npcStressMode ? createNpcStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
         scene.addResident, scene.residentArt, benchmarkTerrainReady, npcCameraDistance)
@@ -2941,8 +2958,13 @@ async function start(): Promise<void> {
       }
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
-      if (weatherEnabled) scene.updateWeather(weather, atmosphere, pose.position, progress.outdoorSeconds,
-        outdoorSurfaceWater(weatherInspection, weatherPreset, progress.outdoorSeconds));
+      if (weatherEnabled) {
+        const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
+        const rainSeconds = rainComparison?.seconds() ?? progress.outdoorSeconds;
+        scene.updateWeather(weather, atmosphere, pose.position, rainSeconds,
+          outdoorSurfaceWater(weatherInspection, weatherPreset, rainSeconds));
+        if (rainStart !== undefined) performanceTrace?.cpu('rain-effects',rainStart);
+      }
       if (retailCast) {
         const distance = (shop: RetailSite) => Math.hypot(shop.anchor.x - pose.position.x, shop.anchor.z - pose.position.z);
         // A pair of adjacent vendors should both look open. Keep the budget
@@ -3088,6 +3110,8 @@ async function start(): Promise<void> {
         if (debug.active()) actorStress?.cancel('Close diagnostics and reload without the overlay.');
         resolutionBenchmark?.tick(time);
         actorStress?.tick(time);
+        if (debug.active()) rainComparison?.cancel('Close diagnostics and reload without the overlay.');
+        rainComparison?.tick(time);
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
         visibleTrace?.beginFrame(time, qualityTier);
@@ -3164,6 +3188,7 @@ async function start(): Promise<void> {
         profiler?.dispose();
         if (!resolutionDrive) resolutionBenchmark?.dispose();
         actorStress?.dispose();
+        rainComparison?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();
         performanceTrace?.stop();

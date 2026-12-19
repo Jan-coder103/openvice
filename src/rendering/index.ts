@@ -45,6 +45,7 @@ import { sampleDayNight } from './day-night.ts';
 import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
 import { createWaterLayer } from './water.ts';
+import { createRainCover } from './rain-cover.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -217,6 +218,8 @@ export interface MainScene {
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
+  setRainStyle(revised: boolean): void;
+  rainShelterAt(point: PhysicsPose['position']): boolean;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
   setQualityTier(tier: QualityTier): void;
@@ -375,10 +378,13 @@ export async function createMainScene(
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
   let rainReflections: RainReflections | undefined;
   const reflectionInputs = options.fastRainReflections === true && !options.forceWebGL;
-  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles() : undefined;
+  const rainCover = options.outdoorWeather && !options.overview ? createRainCover() : undefined;
+  const rainExposure = rainCover?.exposure();
+  let revisedRain = true;
+  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure) : undefined;
   rainSky = puddles ? createRainSky() : undefined;
   if (sample) rainSky?.setLight(sample);
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -715,6 +721,7 @@ export async function createMainScene(
       hiddenSkylineUpper.clear();
       translucentCanopy.dispose();
       rain?.dispose();
+      rainCover?.dispose();
       rainReflections?.dispose();
       atmosphere?.dispose();
       nightLights?.dispose();
@@ -903,13 +910,16 @@ export async function createMainScene(
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures, attributes: renderer.info.memory.attributes,
           uniformBuffers: renderer.info.memory.uniformBuffers, gpuBytes: renderer.info.memory.total } }),
+      setRainStyle(revised) { revisedRain = revised; },
+      rainShelterAt(point) { return revisedRain && (rainCover?.heightAt(point.x,point.z) ?? 0) > point.y + .4; },
       updateWeather(weather, conditions, focus, seconds, surfaceWater) {
         if (disposed) return;
         precipitation = weather.precipitation;
+        rainCover?.update(focus, revisedRain && (weather.precipitation > .01 || weather.asphaltWetness > .01 || surfaceWater.opacity > 0));
         finishes?.setWetness(weather.asphaltWetness);
-        puddles?.update(surfaceWater, focus, seconds, qualityTier, reducedMotion?.matches ?? false);
+        puddles?.update(surfaceWater, focus, seconds, qualityTier, reducedMotion?.matches ?? false, revisedRain ? weather.precipitation : 0);
         rainSky?.setFog(conditions.fog);
-        rain?.update(focus, seconds, weather.precipitation, qualityTier);
+        rain?.update(focus, seconds, weather.precipitation, qualityTier, revisedRain ? rainCover?.heightAt : undefined);
         atmosphere?.update(conditions, focus, qualityTier, sample?.nightFactor ?? 0, reducedMotion?.matches ?? false);
       },
       updateDayNight(milliseconds) {
@@ -1125,6 +1135,10 @@ export async function createMainScene(
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
         mesh.userData.traceSubjectId = `terrain:${tileId}`;
+        if (rainCover) rainCover.add(tileId, [data.positions,
+          ...(data.fuelCanopy ? [data.fuelCanopy.positions] : []),
+          ...(data.skylineUpper ?? []).map(part=>part.positions),
+          ...(data.fallbacks ?? []).filter(part=>!part.id.startsWith('parked:')).map(part=>part.positions)]);
         shadows?.invalidate();
         // Authored walls, roofs and rails live in the tile mesh and shade their own ground.
         mesh.castShadow = true;
@@ -1183,6 +1197,7 @@ export async function createMainScene(
         return { hideFallback(id) { const piece = pieces.get(id); if (piece) piece.visible = false; }, dispose() {
           if (removed) return;
           removed = true;
+          rainCover?.remove(tileId);
           const line = collisionLayer?.tiles.get(mesh);
           line?.removeFromParent();
           line?.geometry.dispose();
@@ -1243,6 +1258,7 @@ export async function createMainScene(
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
+        rainStyle: revisedRain ? 'revised' : 'original',
         ...(options.fastRainReflections ? { rainReflections: disposed || !rainReflections ? 'fallback' : reflectionsActive() ? 'active' : 'idle' } : {}),
         ...(puddles && !disposed ? { rainPuddles: puddles.snapshot() } : {}),
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),

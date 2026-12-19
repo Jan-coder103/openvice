@@ -4,7 +4,7 @@ import { summarizeMilliseconds } from './index.ts';
 
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
 export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 'shadow-fit' | 'render-submission'
-  | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'shader-pipeline-submit';
+  | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
 type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; queueDoneMs?: number | null };

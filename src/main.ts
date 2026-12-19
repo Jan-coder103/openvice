@@ -124,7 +124,7 @@ import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
 import { createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
-import { createVehicleInstance } from './vehicles/index';
+import { createVehicleInstance, explosionPlayerDamage } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
 import { initialDrivingState } from './vehicles/driving';
 import { createWheelVehicle, resetWheelVehicle, stepWheelVehicle } from './vehicles/wheel-physics';
@@ -2419,6 +2419,35 @@ async function start(): Promise<void> {
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
+      // F114: smoking resident vehicles explode after 20 s of smoking.
+      for (const [id, vehicle] of parked) {
+        if (vehicle.stepDamage(PHYSICS_STEP_SECONDS) !== 'exploded') continue;
+        const site = residentParking.get(id);
+        const actor = driven.get(id);
+        const pose = actor ? drivenPose(actor).position
+          : site ? { x: site.pose.position[0], z: site.pose.position[2] } : null;
+        if (!pose) continue;
+        const playerPose = getPlayerPose().position;
+        const distance = Math.hypot(pose.x - playerPose.x, pose.z - playerPose.z);
+        audio?.playExplosion(distance);
+        const blast = explosionPlayerDamage(distance);
+        if (blast > 0 && health) {
+          const lost = health.damage(blast);
+          if (lost > 0) { audio?.playPlayerHurt(lost); healthView?.update(health.snapshot()); }
+        }
+        residents?.reportCrash(pose);
+        // Chain reaction: neighbours take a heavy hit and may start
+        // smoking, which starts their own 20 s countdown.
+        for (const [otherId, other] of parked) {
+          if (otherId === id || other.getDamage().exploded) continue;
+          const otherSite = residentParking.get(otherId);
+          const otherActor = driven.get(otherId);
+          const otherPose = otherActor ? drivenPose(otherActor).position
+            : otherSite ? { x: otherSite.pose.position[0], z: otherSite.pose.position[2] } : null;
+          if (otherPose && Math.hypot(otherPose.x - pose.x, otherPose.z - pose.z) <= 7)
+            other.applyImpact(14);
+        }
+      }
       const attempt=vehicleJobs?.active();
       if (attempt?.vehicle !== null && attempt?.vehicle !== undefined) {
         const car=driven.get(attempt.job.siteId);

@@ -163,3 +163,15 @@ test('F096 media categories multiply master and update active shots without chan
   assert.equal(session.getChannelVolumes().shots, 1, 'caller cannot mutate session settings');
   session.dispose();
 });
+
+test('F114 explosion clip choice is random-seedable and distance gated', async () => {
+  const { chooseExplosionClip, explosionGain, EXPLOSION_CLIPS } = await import('../src/audio/index.ts');
+  assert.deepEqual([...EXPLOSION_CLIPS], ['explosion', 'explosion2']);
+  assert.equal(chooseExplosionClip(() => 0), 'explosion');
+  assert.equal(chooseExplosionClip(() => .49), 'explosion');
+  assert.equal(chooseExplosionClip(() => .5), 'explosion2');
+  assert.equal(chooseExplosionClip(() => .99), 'explosion2');
+  assert.equal(explosionGain(0), 1);
+  assert.ok(explosionGain(45) > 0 && explosionGain(45) < 1);
+  assert.equal(explosionGain(90), 0);
+});

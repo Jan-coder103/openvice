@@ -24,6 +24,7 @@ export function createVehicleDamageLayer(parent: Object3D) {
   const scarMaterial = new MeshBasicMaterial({ color: '#302b28' });
   const smokeMaterial = new MeshBasicMaterial({ color: '#6e7370', transparent: true, opacity: .58, depthWrite: false });
   const disabledMaterial = new MeshBasicMaterial({ color: '#303734', transparent: true, opacity: .72, depthWrite: false });
+  const fireMaterial = new MeshBasicMaterial({ color: '#e8762a', transparent: true, opacity: .8, depthWrite: false });
   type Entry = { group: Group; scars: InstancedMesh; smoke: InstancedMesh };
   const entries = new Map<string, Entry>();
   const matrix = new Matrix4(), position = new Vector3(), scale = new Vector3(), rotation = new Quaternion();
@@ -55,9 +56,10 @@ export function createVehicleDamageLayer(parent: Object3D) {
         }
         entry.scars.instanceMatrix.needsUpdate = true;
         entry.scars.computeBoundingSphere();
-        entry.smoke.visible = v.damage.smoking;
-        entry.smoke.material = v.damage.disabled ? disabledMaterial : smokeMaterial;
-        if (!v.damage.smoking) continue;
+        entry.smoke.visible = v.damage.smoking || v.damage.exploded;
+        entry.smoke.material = v.damage.exploded ? fireMaterial
+          : v.damage.disabled ? disabledMaterial : smokeMaterial;
+        if (!entry.smoke.visible) continue;
         rotation.identity();
         for (let i = 0; i < 6; i++) {
           const age = (seconds * .7 + i / 6) % 1;
@@ -80,7 +82,7 @@ export function createVehicleDamageLayer(parent: Object3D) {
       for (const entry of entries.values()) remove(entry);
       entries.clear(); root.removeFromParent();
       scarGeometry.dispose(); smokeGeometry.dispose();
-      scarMaterial.dispose(); smokeMaterial.dispose(); disabledMaterial.dispose();
+      scarMaterial.dispose(); smokeMaterial.dispose(); disabledMaterial.dispose(); fireMaterial.dispose();
     },
   };
 }

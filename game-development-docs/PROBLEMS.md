@@ -1,5 +1,7 @@
 # Open problems
 
+F056 resident submission follow-up (R016,R059): repeat the Civic Square NPC benchmark on the owner laptop with the original and combined paths in the same build. Submitted draw counts establish the workload reduction but not native frame-time gains. Gameplay density is unchanged.
+
 F114 follow-up (D-145; R020,R053): owner listening check open for reload clip timing against the 1.8 s reload, both explosion recordings and the procedural bullet tick; play check open for the 20 s smoking countdown, blast damage and chain reactions. Traffic cars have no damage model and do not explode; water does not stop the countdown. Part of P-013.
 
 P-007 tile mesh timing follow-up (2026-12-18; F011/F097; R005,R019,R042): the owner laptop recorded 68 ms within one downtown mesh build and separate material-build stalls. Clipping and allocation costs were reduced without changing geometry or asynchronous lifecycle. The new phase timings will help attribute remaining spikes; laptop frame pacing and the cost of synchronous activation remain unverified. First-use material work is a separate task.

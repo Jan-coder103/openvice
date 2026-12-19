@@ -19,10 +19,11 @@ export function npcStressPose(index: number, seconds: number): ResidentPose {
 
 export function createNpcStressBenchmark(host: HTMLElement, trace: PerformanceTrace, canvas: HTMLCanvasElement,
   readView: () => { width: number; height: number; dpr: number },
-  add: (id: string) => ResidentVisual, art: () => { state: string; rigs: number; fallbacks: number },
+  add: (id: string) => ResidentVisual, art: () => { state: string; rigs: number; fallbacks: number; geometry: 'combined' | 'original' | null },
   worldReady: () => boolean, cameraDistance: number) {
   return createActorStressBenchmark(host, trace, canvas, readView, worldReady, {
     title: 'NPC stress test', key: 'npcs', noun: 'NPCs', scene: 'downtown-civic-square', slug: 'npc-stress',
+    residentGeometry: () => art().geometry,
     instructions: 'Civic Square · 10 → 20 → 50 → 10 walking NPCs.',
     camera: { target: NPC_STRESS_CENTER, distance: cameraDistance },
     workloadNote: 'Uses normal resident models, independent animation mixers and the real exterior renderer, with deterministic motion. No resident AI, NPC collision, traffic or normal save.',

@@ -77,6 +77,7 @@ export function launchGroups(places: LaunchPlaces) {
       reference('coast', 'Coast and terrain reference', 'Uses the older coast treatment.', true),
       reference('scenery', 'Scenery reference', 'Disables the added scenery set and dependent live systems.', true),
       reference('scenery-batches', 'Scenery batching reference', 'Disables the static scenery grouping for comparison.'),
+      reference('npc-geometry', 'NPC mesh reference', 'Keeps the five original resident meshes for a same-build comparison.'),
       reference('actor-visibility', 'Actor visibility reference', 'Submits animated skins as before, even when outside the view.'),
       reference('material-preparation', 'Material preparation reference', 'Disables targeted palm and lamp material preparation.', true),
       reference('foundations', 'Foundation reference', 'Disables the building-to-ground visual treatment.', true),
@@ -117,6 +118,7 @@ export const QUICK_LAUNCHES = [
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
   { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
   { label: 'NPC stress test', description: 'Compare 10, 20, 50 and 10 animated pedestrians in the same Downtown plaza.', values: { profile: 'npc-stress' } },
+  { label: 'Original NPC meshes (stress test)', description: 'Run the same crowd with five resident meshes instead of one.', values: { profile: 'npc-stress', 'npc-geometry': 'original' } },
   { label: 'Vehicle stress test', description: 'Compare 10, 20, 50 and 10 moving vehicles, including buses and vans.', values: { profile: 'vehicle-stress' } },
   { label: 'Island overview', description: 'Open the north-up rendered map.', values: { overview: '1' } },
 ] as const;
@@ -132,7 +134,7 @@ export function launchWarnings(p: URLSearchParams): string[] {
       ? ['The vehicle stress test uses a fixed airstrip scene and ignores other test settings.'] : [];
   }
   if (p.get('profile') === 'npc-stress') {
-    return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
+    return [...p.keys()].some(key => key !== 'profile' && key !== 'backend' && key !== 'npc-geometry')
       ? ['The NPC stress test uses a fixed plaza scene and ignores other test settings.'] : [];
   }
   if (p.get('overview') === '1' && (p.has('profile') || p.has('trace'))) messages.push('Overview takes priority over profiling and recording.');

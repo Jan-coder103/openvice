@@ -259,6 +259,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/wildlife/index.ts | Advances local shoreline patrols |
 | src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
 | src/rendering/resident-reaction.ts | Samples shared fall poses |
+| src/rendering/resident-geometry.ts | Combines compatible resident skins |
 | src/rendering/residents.ts | Owns independent animated rigs |
 | tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
 | tests/browser/street-reactions.spec.mjs | Exercises sidewalk street reactions |
@@ -424,6 +425,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/minimap.test.mjs | Verifies northward map projection |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
+| tests/resident-geometry.test.mjs | Checks merged skin fidelity |
 | tests/actor-visibility.test.mjs | Verifies conservative skin bounds |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/material-warmup.test.mjs | Checks targeted preparation lifecycle |

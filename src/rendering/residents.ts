@@ -3,6 +3,7 @@ import type { AnimationClip, Bone, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
 import type { ResidentMotion, ResidentPose, ResidentStreetPose, ResidentVisual } from '../pedestrians/index';
 
+import { combineResidentGeometry } from './resident-geometry.ts';
 import { reactionCapsuleLift, sampleResidentReaction } from './resident-reaction.ts';
 import type { ReactionArtPose, ResidentReaction } from './resident-reaction.ts';
 import { getTransferArtPose } from './transfer-art.ts';
@@ -17,9 +18,9 @@ const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 
 const RESIDENT_MODEL = 'suburban-resident-a9db9c';
 const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 
-export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void) {
+export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, originalGeometry = false) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
-    copy:(root:Object3D)=>Object3D; scale:number; bottom:number};
+    copy:(root:Object3D)=>Object3D; scale:number; bottom:number; geometry: 'combined' | 'original'};
   type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
     phone?: Mesh; bubble?: Sprite; lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
@@ -367,7 +368,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       if(Object.values(clips).some(clip=>!clip||clip.duration<=0))throw Error('Resident gait unavailable.');
       const box=new Box3().setFromObject(root), size=box.getSize(new Vector3());
       if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid resident bounds.');
-      art={root,copy:clone,clips,scale:1.75/size.y,bottom:box.min.y};
+      const combined = !originalGeometry && combineResidentGeometry(root, gltf.animations);
+      art={root,copy:clone,clips,scale:1.75/size.y,bottom:box.min.y,geometry:combined ? 'combined' : 'original'};
       for(const actor of residents.values())install(actor,art);
       state='ready';
     }catch{
@@ -406,7 +408,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
         detach(actor);
       }};
     },
-    snapshot:()=>({state,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
+    snapshot:()=>({state,geometry: art?.geometry ?? null,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
       fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
     dispose(){
       phoneArt?.geometry.dispose(); phoneArt?.material.dispose();

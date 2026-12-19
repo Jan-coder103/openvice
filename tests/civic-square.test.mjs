@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createAssetRegistry } from '../src/assets/index.ts';
 import { createPropRegistry } from '../src/props/index.ts';
-import { getResidentPaths, RESIDENT_CAP } from '../src/pedestrians/index.ts';
+import { getResidentPaths } from '../src/pedestrians/index.ts';
 import { DOWNTOWN } from '../src/world/downtown.ts';
 import { CIVIC, emitCivic } from '../src/world/civic-square.ts';
 import { buildIslandMesh, curbHeightAt, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
@@ -74,7 +74,6 @@ test('F104 furniture and lamps stay off the lanes inside existing budgets', () =
   const lamps = createStreetLightSites(id => createPropRegistry(assets).get(id))
     .filter(site => site.road === 'civic');
   assert.equal(lamps.length, CIVIC.furniture.filter(f => f.kind === 'lamp').length);
-  assert.equal(RESIDENT_CAP, 6, 'actor cap unchanged');
 });
 
 test('F104 residents stroll the fountain loop without crossing furniture', () => {

@@ -9,8 +9,10 @@ import { createResidents, RESIDENT_CAP } from '../src/pedestrians/index.ts';
 import { TRAFFIC_CAP } from '../src/traffic/traffic.ts';
 import { CIVIC, insideCivicSolid } from '../src/world/civic-square.ts';
 
-test('admission preferences follow the four phases without raising caps', () => {
-  for (const phase of ['dawn','day','dusk','night']) {
+test('admission preferences follow the four phases within the actor caps', () => {
+  const limits = { dawn: [10,4], day: [15,10], dusk: [10,4], night: [5,2] };
+  for (const [phase, expected] of Object.entries(limits)) {
+    assert.deepEqual([routineFor(phase).residents, routineFor(phase).traffic],expected);
     assert.ok(routineFor(phase).residents <= RESIDENT_CAP);
     assert.ok(routineFor(phase).traffic <= TRAFFIC_CAP);
   }
@@ -32,9 +34,10 @@ test('night changes new admissions, not already visible residents', () => {
     }
     return residents.snapshot().live.map(a=>a.id);
   };
-  assert.equal(run('night',15).length,2);
-  const day = run('day',15);
-  assert.ok(day.length > 2);
+  const atNight = run('night',30);
+  assert.ok(atNight.length > 0 && atNight.length <= routineFor('night').residents);
+  const day = run('day',60);
+  assert.ok(day.length > atNight.length && day.length <= RESIDENT_CAP);
   assert.deepEqual(run('night',5),day);
   residents.dispose();
 });

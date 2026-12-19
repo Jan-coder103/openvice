@@ -8,10 +8,10 @@ import type { Bounds, Point } from '../world/island.ts';
 import type { TrafficCandidate } from '../traffic/traffic.ts';
 
 const schedule = {
-  dawn:  { residents: 4, traffic: 4, retailGap: 14, parked: 0 },
-  day:   { residents: 6, traffic: 6, retailGap: 0, parked: 0 },
-  dusk:  { residents: 4, traffic: 4, retailGap: 19, parked: 0 },
-  night: { residents: 2, traffic: 2, retailGap: 48, parked: 3 },
+  dawn:  { residents: 10, traffic: 4, retailGap: 14, parked: 0 },
+  day:   { residents: 15, traffic: 10, retailGap: 0, parked: 0 },
+  dusk:  { residents: 10, traffic: 4, retailGap: 19, parked: 0 },
+  night: { residents: 5, traffic: 2, retailGap: 48, parked: 3 },
 } as const;
 
 export const routineFor = (phase: LightPhase) => schedule[phase];

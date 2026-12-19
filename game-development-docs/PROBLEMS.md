@@ -1,5 +1,7 @@
 # Open problems
 
+F056 Downtown first-use materials (R016,R059; 2026-12-19): the owner's two Firefox WebGPU play traces independently captured 80–83 ms of synchronous main-pass node construction for the rat. The targeted warm-up needs native laptop confirmation. A second unnamed MeshBasicMaterial build (~52–53 ms) and two long callback gaps in the driving run remain unassigned; this change does not address them or the sustained GPU main-pass cost.
+
 F056 resident submission follow-up (R016,R059): repeat the Civic Square NPC benchmark on the owner laptop with the original and combined paths in the same build. Submitted draw counts establish the workload reduction but not native frame-time gains. Gameplay density is unchanged.
 
 F114 follow-up (D-145; R020,R053): owner listening check open for reload clip timing against the 1.8 s reload, both explosion recordings and the procedural bullet tick; play check open for the 20 s smoking countdown, blast damage and chain reactions. Traffic cars have no damage model and do not explode; water does not stop the countdown. Part of P-013.

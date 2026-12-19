@@ -1,13 +1,30 @@
 import { AnimationMixer, Box3, Group } from 'three/webgpu';
 import type { AnimationAction, AnimationClip, Mesh, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
+import { RAT_MODEL_ID } from '../wildlife/index.ts';
+import type { PrepareMaterial } from './material-warmup.ts';
 import type { WildlifePose, WildlifeSite, WildlifeVisual } from '../wildlife/index';
 
 type State = 'loading' | 'ready' | 'unavailable';
 type Source = { root: Object3D; idle: AnimationClip | undefined; walk: AnimationClip; bottom: number; clone: (source: Object3D)=>Object3D };
 type Rig = { root: Object3D; mixer: AnimationMixer; idle: AnimationAction | undefined; walk: AnimationAction; moving?: boolean; time?: number };
 type Actor = { site: WildlifeSite; pivot: Group; pose?: WildlifePose; rig?: Rig };
-type Cache = { state: State; source?: Source };
+type Cache = { state: State; source?: Source; pending?: Promise<void> };
+// Both authored rats use the same asset and Walk clip. No other wildlife
+// changes cache ownership or becomes an eager load.
+const sourceKey = (site: WildlifeSite) => site.model===RAT_MODEL_ID ? `${site.model}:${site.clip}` : site.id;
+
+function configureMeshes(root: Object3D, model: string, subject?: string): void {
+  root.traverse(object=>{
+    const mesh = object as SkinnedMesh;
+    if (mesh.isSkinnedMesh) mesh.frustumCulled = false;
+    if (mesh.isMesh) {
+      mesh.userData.traceAssetId = model;
+      if (subject) mesh.userData.traceSubjectId = subject;
+      mesh.castShadow = mesh.receiveShadow = true;
+    }
+  });
+}
 
 function disposeSkeletons(root: Object3D): void {
   const skeletons = new Set<SkinnedMesh['skeleton']>();
@@ -31,9 +48,11 @@ function disposeSource(root: Object3D): void {
 }
 
 /** Lazy, session-owned caches. Each local animal owns its independent rig and mixer. */
-export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void) {
+export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void,
+  prepareMaterial?: PrepareMaterial) {
   const abort = new AbortController();
   const sources = new Map<string,Cache>();
+  const siteSources = new Map<string,Cache>();
   const actors = new Map<WildlifeSite['id'],Actor>();
   function move(actor: Actor, pose: WildlifePose): void {
     actor.pose = pose;
@@ -70,15 +89,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
     const root = source.clone(source.root);
     root.scale.multiplyScalar(actor.site.scale);
     root.position.y -= source.bottom*actor.site.scale;
-    root.traverse(object=>{
-      const mesh = object as SkinnedMesh;
-      if (mesh.isSkinnedMesh) mesh.frustumCulled = false;
-      if (mesh.isMesh) {
-        mesh.userData.traceAssetId = actor.site.model;
-        mesh.userData.traceSubjectId = actor.site.id;
-        mesh.castShadow = mesh.receiveShadow = true;
-      }
-    });
+    configureMeshes(root, actor.site.model, actor.site.id);
     const mixer = new AnimationMixer(root);
     actor.rig = {root,mixer,idle:source.idle ? mixer.clipAction(source.idle) : undefined,walk:mixer.clipAction(source.walk)};
     actor.pivot.add(root);
@@ -103,32 +114,45 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
       const walk = gltf.animations.find(clip=>clip.name===site.clip && clip.duration>0);
       const bottom = new Box3().setFromObject(root).min.y;
       if (!walk || !Number.isFinite(bottom)) throw Error('Wildlife rig or clips unavailable.');
+      if (site.model===RAT_MODEL_ID && prepareMaterial) {
+        // Match the live rig's skinning and shadow flags without adding the
+        // source to the scene or drawing it. Live clones share its materials.
+        configureMeshes(root, site.model);
+        await prepareMaterial(site.model, root);
+        if (abort.signal.aborted) { disposeSource(root); return; }
+      }
       cache.source = {root,idle,walk,bottom,clone};
-      const current = actors.get(site.id);
-      if (current) install(current, cache.source);
+      for (const actor of actors.values())
+        if (sourceKey(actor.site)===sourceKey(site)) install(actor, cache.source);
       cache.state = 'ready';
     } catch {
-      const actor = actors.get(site.id);
-      if (actor) detach(actor);
+      for (const actor of actors.values())
+        if (sourceKey(actor.site)===sourceKey(site)) detach(actor);
       delete cache.source;
       if (root) disposeSource(root);
       if (!abort.signal.aborted) cache.state = 'unavailable';
     }
   }
+  function ensureSource(site: WildlifeSite): Cache {
+    const key = sourceKey(site), existing = sources.get(key);
+    if (existing) return existing;
+    const pending: Cache = {state:'loading'};
+    sources.set(key,pending);
+    pending.pending = load(site,pending);
+    return pending;
+  }
   return {
+    prepare: prepareMaterial ? (site: WildlifeSite) =>
+      site.model===RAT_MODEL_ID && !abort.signal.aborted ? ensureSource(site).pending : undefined : undefined,
     add(site: WildlifeSite): WildlifeVisual {
       if (abort.signal.aborted || actors.has(site.id)) throw Error('Wildlife layer not available.');
       const pivot = new Group();
       parent.add(pivot);
       const actor: Actor = {site,pivot};
       actors.set(site.id,actor);
-      const cache = sources.get(site.id);
-      if (cache?.source) install(actor, cache.source);
-      else if (!cache) {
-        const pending: Cache = {state:'loading'};
-        sources.set(site.id,pending);
-        void load(site,pending);
-      }
+      const cache = ensureSource(site);
+      siteSources.set(site.id,cache);
+      if (cache.source) install(actor, cache.source);
       return {move:pose=>move(actor,pose),dispose(){
         if (actors.get(site.id)!==actor) return;
         actors.delete(site.id);
@@ -137,7 +161,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
       }};
     },
     snapshot() {
-      return {models:Object.fromEntries([...sources.entries()].map(([id,{state}])=>[id,state])),
+      return {models:Object.fromEntries([...siteSources.entries()].map(([id,{state}])=>[id,state])),
         rigs:[...actors.values()].flatMap(({site,rig})=>{
           if (!rig) return [];
           const active = !rig.moving && rig.idle ? rig.idle : rig.walk;
@@ -154,6 +178,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
       actors.clear();
       for (const {source} of sources.values()) if (source) disposeSource(source.root);
       sources.clear();
+      siteSources.clear();
     },
   };
 }

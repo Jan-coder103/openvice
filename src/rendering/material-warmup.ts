@@ -3,7 +3,7 @@ import type { ModelTracer } from '../profiling/trace.ts';
 
 export type PrepareMaterial = (asset: string, root: Object3D) => Promise<void>;
 
-/** At most the two scene-owned templates. No screen draws or level-wide precompile. */
+/** Only targeted scene-owned templates. No screen draws or level-wide precompile. */
 export function createMaterialWarmup(compile: (root: Object3D) => Promise<void>,
   trace?: () => ModelTracer | undefined) {
   let stopped = false;

@@ -221,6 +221,7 @@ export interface MainScene {
   addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
+  prepareWildlife?: (site: WildlifeSite) => Promise<void> | undefined;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addDecorations(placements: readonly SceneryPlacement[]): { dispose(): void };
   addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
@@ -324,7 +325,6 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(options.player?.position ?? cameraPlacement.target);
-  const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets,actorVisibility?.register) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register,options.originalResidentGeometry) : undefined;
   const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
@@ -336,6 +336,8 @@ export async function createMainScene(
   const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.fastRainReflections
     && !options.originalMaterialPreparation
     ? createMaterialWarmup(root => renderer.compileAsync(root, camera, scene), options.trace) : undefined;
+  const wildlifeLayer = options.wildlife && options.vegetationAssets
+    ? createWildlifeLayer(scene, options.vegetationAssets, actorVisibility?.register, materialWarmup?.prepare) : undefined;
   const streetLampArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
     ? createStreetLampArt(options.vegetationAssets, materialWarmup?.prepare) : undefined;
   const vegetation = options.vegetationAssets && !options.roomBoxes
@@ -939,6 +941,7 @@ export async function createMainScene(
         shadows?.invalidate(true);
         resize();
       },
+      ...(wildlifeLayer?.prepare ? { prepareWildlife: wildlifeLayer.prepare } : {}),
       addWildlife(site) {
         if (!wildlifeLayer || disposed) throw Error('Wildlife layer unavailable.');
         return wildlifeLayer.add(site);

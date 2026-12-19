@@ -85,3 +85,72 @@ test('one failed shared lamp load preserves all lamp proxies and stop releases t
     expect(errors).toEqual([]);
   } finally { release(); }
 });
+
+async function inspectRats(context, original) {
+  const page = await context.newPage();
+  const errors = [];
+  let downloads = 0;
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (request.url().endsWith('/rat-base.glb')) downloads++; });
+  try {
+    await page.setViewportSize({ width: 800, height: 580 });
+    const backend = process.env.OPENVICE_RAT_WEBGPU ? '' : '&backend=webgl2';
+    await page.goto('/?inspect=1&start=civic-square&wildlife=1&quality=high&time=day&trace=1'
+      + backend + (original ? '&material-preparation=original' : ''));
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running', { timeout: 35_000 });
+    const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
+    await expect.poll(async () => {
+      const scene = await read();
+      return scene.frames >= 18 && scene.wildlife.art.rigs.some(rig=>rig.id==='rat-square' && rig.time>0);
+    }, { timeout: 25_000 }).toBe(true);
+    const scene = await read();
+    expect(scene.backend).toBe(process.env.OPENVICE_RAT_WEBGPU ? 'webgpu' : 'webgl2');
+    await page.keyboard.press('F3');
+    await page.getByRole('button', { name: 'Stop performance recording' }).click();
+    const exported = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export performance trace' }).click();
+    const report = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
+    expect(errors).toEqual([]);
+    return { downloads, scene, report };
+  } finally { await page.close(); }
+}
+
+test('Downtown rat prepares its skinned material before the first visible main pass', async ({ context }) => {
+  test.setTimeout(140_000);
+  const original = await inspectRats(context, true);
+  const prepared = await inspectRats(context, false);
+  const ratEvents = (result, kind) => result.report.events.filter(e => e.id==='rat-base' && e.kind===kind);
+  const mainBuilds = result => ratEvents(result, 'material-build').filter(e => e.pass==='main');
+  expect(mainBuilds(original).some(e=>e.subjectId==='rat-square' && !e.failed)).toBe(true);
+  const warm = ratEvents(prepared,'material-prepare');
+  expect(warm).toHaveLength(1);
+  expect(mainBuilds(original)).toHaveLength(1);
+  expect(mainBuilds(prepared)).toEqual([]);
+  expect(prepared.downloads).toBe(1);
+  expect(prepared.scene.wildlife.art.rigs.map(({id,clip})=>[id,clip]))
+    .toEqual(original.scene.wildlife.art.rigs.map(({id,clip})=>[id,clip]));
+  expect(prepared.scene.physics.bodies).toBe(original.scene.physics.bodies);
+});
+
+test('a late optional rat download does not block the Downtown scene from starting', async ({ page }) => {
+  let release, requested = false;
+  const gate = new Promise(resolve=>{ release=resolve; });
+  await page.route('**/rat-base.glb', async route=>{
+    requested = true;
+    await gate;
+    await route.continue();
+  });
+  const errors = [];
+  page.on('pageerror', error=>errors.push(error.message));
+  try {
+    await page.setViewportSize({ width:800,height:580 });
+    await page.goto('/?inspect=1&start=civic-square&wildlife=1&quality=high&time=day&backend=webgl2');
+    await expect.poll(()=>requested).toBe(true);
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:25_000});
+    const read = () => page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
+    await expect.poll(async ()=>(await read()).wildlife.art.models['rat-square']).toBe('loading');
+    release();
+    await expect.poll(async ()=>(await read()).wildlife.art.models['rat-square'],{timeout:20_000}).toBe('ready');
+    expect(errors).toEqual([]);
+  } finally { release(); }
+});

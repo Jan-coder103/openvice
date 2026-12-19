@@ -160,7 +160,9 @@ async function start(): Promise<void> {
   const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode;
   if (fixedDiagnostic) {
     // These are isolated diagnostics, not combinations of preview flags.
-    for (const key of [...query.keys()]) if (key !== 'profile' && key !== 'backend') query.delete(key);
+    for (const key of [...query.keys()]) {
+      if (key !== 'profile' && key !== 'backend' && !(npcStressMode && key === 'npc-geometry')) query.delete(key);
+    }
   }
   const developerMenu = document.querySelector<HTMLDetailsElement>('#developer-menu');
   if (developerMenu && (query.get('inspect') === '1' || query.has('smoke'))) developerMenu.open = true;
@@ -664,6 +666,7 @@ async function start(): Promise<void> {
       originalMaterialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original'),
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalActorVisibility: query.get('actor-visibility') === 'original',
+      originalResidentGeometry: query.get('npc-geometry') === 'original',
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),

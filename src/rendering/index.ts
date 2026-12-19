@@ -277,6 +277,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
+    readonly originalResidentGeometry?: boolean;
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
     readonly originalStaticBatches?: boolean;
@@ -325,7 +326,7 @@ export async function createMainScene(
   follow(options.player?.position ?? cameraPlacement.target);
   const wildlifeLayer = options.wildlife && options.vegetationAssets ? createWildlifeLayer(scene,options.vegetationAssets,actorVisibility?.register) : undefined;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
-    ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register) : undefined;
+    ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register,options.originalResidentGeometry) : undefined;
   const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
@@ -1009,7 +1010,7 @@ export async function createMainScene(
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id,false,uniform);
       },
-      residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',rigs:0,fallbacks:0},
+      residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',geometry:null,rigs:0,fallbacks:0},
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
         const visual = createPropVisual(scene, options.vegetationAssets, definition, streetLampArt);

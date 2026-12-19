@@ -15,6 +15,7 @@ type Stage = {
 type Workload = {
   title: string; key: 'npcs' | 'vehicles'; noun: string; scene: string; slug: string;
   instructions: string; workloadNote: string;
+  residentGeometry?: () => 'combined' | 'original' | null;
   camera: { target: { x: number; z: number }; distance: number; yaw?: number; pitchDegrees?: number; fov?: number };
   prepare(count: number): Stage;
 };
@@ -146,6 +147,7 @@ export function createActorStressBenchmark(host: HTMLElement, trace: Performance
         const mean = (a: number, b: number) => (a + b) / 2;
         const baseline = mean(runs[0]!.intervalsMs!.mean, runs[3]!.intervalsMs!.mean);
         report = { format: `openvice-${workload.slug}-v1`, scene: workload.scene, backend: sample.backend,
+          ...(workload.residentGeometry ? { residentGeometry: workload.residentGeometry() } : {}),
           quality: 'high', shadowsEnabled: sample.initialRenderSettings?.shadows ?? null,
           viewport: initial, drawingBuffer: buffer, camera: workload.camera,
           warmupMs: WARMUP_MS, sampleMs: SAMPLE_MS, userAgent: win.navigator.userAgent,

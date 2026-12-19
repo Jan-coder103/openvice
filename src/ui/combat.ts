@@ -59,7 +59,11 @@ export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot)
     arm.dataset.arm = axis;
     reticle.append(arm);
   }
-  host.append(wheel, reticle);
+  const ammo = d.createElement('div');
+  ammo.className = 'combat-ammo';
+  ammo.hidden = true;
+  ammo.setAttribute('aria-live', 'polite');
+  host.append(wheel, reticle, ammo);
 
   let selection: CombatSlot = 'hands';
   let hovered: CombatSlot | null = null;
@@ -170,6 +174,11 @@ export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot)
       reticle.style.top = `${clientY}px`;
       reticle.classList.toggle('is-aiming', aiming);
     },
-    dispose() { wheel.remove(); reticle.remove(); },
+    setAmmo(text: string | null) {
+      const hidden = text === null;
+      if (ammo.hidden !== hidden) ammo.hidden = hidden;
+      if (!hidden && ammo.textContent !== text) ammo.textContent = text;
+    },
+    dispose() { wheel.remove(); reticle.remove(); ammo.remove(); },
   };
 }

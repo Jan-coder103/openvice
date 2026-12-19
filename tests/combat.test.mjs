@@ -59,3 +59,35 @@ test('F052 Rapier shot stops at the first blocker; only the exposed scenery prop
   assert.equal(active.prop,true);assert.equal(physics.isPropActive(prop),true);
   physics.dispose();
 });
+
+test('F114 pistol magazine auto-reloads after the last round and blocks fire',()=>{
+  const combat=createCombatSession(); combat.select('pistol');
+  for(let shot=0;shot<12;shot++){
+    assert.equal(combat.fire(from,ahead,false,miss),true);
+    for(let n=0;n<12;n++)combat.step(1/60,miss);
+  }
+  assert.equal(combat.snapshot().ammo,0);
+  assert.equal(combat.snapshot().reloading,true);
+  assert.deepEqual(combat.drainEvents(),['reload-started']);
+  assert.equal(combat.fire(from,ahead,false,miss),false);
+  for(let n=0;n<120;n++)combat.step(1/60,miss);
+  assert.equal(combat.snapshot().ammo,12);
+  assert.equal(combat.snapshot().reloading,false);
+  assert.deepEqual(combat.drainEvents(),['reload-finished']);
+});
+
+test('F114 manual reload tops up, full magazine and slot switch cancel it',()=>{
+  const combat=createCombatSession(); combat.select('pistol');
+  assert.equal(combat.reload(),false);
+  combat.fire(from,ahead,false,miss);
+  assert.equal(combat.reload(),true);
+  assert.equal(combat.reload(),false);
+  combat.select('hands');
+  assert.equal(combat.snapshot().reloading,false);
+  combat.select('pistol');
+  for(let n=0;n<180;n++)combat.step(1/60,miss);
+  assert.equal(combat.snapshot().ammo,11);
+  assert.equal(combat.reload(),true);
+  for(let n=0;n<120;n++)combat.step(1/60,miss);
+  assert.equal(combat.snapshot().ammo,12);
+});

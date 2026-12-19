@@ -51,6 +51,7 @@ const TRAFFIC_ENGINE_RANGE = 45;
 /** Runtime cues for the owner-reviewed audio catalog. Paths mirror public/audio/manifest.json. */
 export const AUDIO_CLIPS = {
   gunShot: '/audio/effects/combat/gun_shot.wav',
+  gunReload: '/audio/effects/combat/gun_reload.mp3',
   bulletImpact: '/audio/effects/impacts/bullet_impact.flac',
   carDoorOpening: '/audio/effects/vehicles/car_door_opening.wav',
   carDoorClosing: '/audio/effects/vehicles/car_door_closing.wav',
@@ -192,7 +193,7 @@ export function createAudioSession(options: {
   }
 
   function mediaVolume(clip: AudioClip, gain: number): number {
-    const category = clip === 'gunShot' ? channelVolumes.shots
+    const category = clip === 'gunShot' || clip === 'gunReload' ? channelVolumes.shots
       : clip === 'engineStartup' ? channelVolumes.engines : 1;
     return muted ? 0 : clamp(volume * gain * category);
   }

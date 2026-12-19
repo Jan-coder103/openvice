@@ -1492,7 +1492,7 @@ async function start(): Promise<void> {
     const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
-    if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs);
+    if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs,combat.reload);
     const combatCast: Parameters<NonNullable<typeof combat>['step']>[1] = (from,to,knock) =>
       physics.traceCombat(from,to,seated() ? undefined : player.physicsBody(),knock);
     const resolveAim = (point: {x:number;z:number}):number|null => {
@@ -2351,6 +2351,8 @@ async function start(): Promise<void> {
       }
       if (combat && combatInput) {
         combat.step(PHYSICS_STEP_SECONDS,combatCast);
+        for (const event of combat.drainEvents())
+          if (event === 'reload-started') audio?.play('gunReload', .5);
         if(walkingFrom && canUseCombat()){
           const aim=resolveAim(player.getPose().position);
           if(aim!==null)playerYaw=aim;
@@ -2880,6 +2882,11 @@ async function start(): Promise<void> {
       const seconds = animationTime(timing.alpha);
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
+      if (combat && combatView) {
+        const snap = combat.snapshot();
+        combatView.setAmmo(snap.slot === 'pistol'
+          ? (snap.reloading ? 'Reloading…' : `${snap.ammo} / ${snap.magazineSize}`) : null);
+      }
       const direction=resolveAim(pose.position)??playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
       if (weatherEnabled) scene.updateWeather(weather, atmosphere, pose.position, progress.outdoorSeconds,

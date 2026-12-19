@@ -4,6 +4,10 @@ export type GroundPoint = Pick<CombatPoint,'x'|'z'>;
 export type SegmentHit = { readonly point:CombatPoint; readonly prop:boolean; readonly resident?: Readonly<{ id:number }> };
 export type CombatCast = (from:CombatPoint,to:CombatPoint,knock:boolean)=>SegmentHit|null;
 export const AIM_PACE = .57;
+/** F114 pistol magazine and reload tuning; reserve ammunition is unlimited. */
+export const PISTOL_MAGAZINE_SIZE = 12;
+export const PISTOL_RELOAD_SECONDS = 1.8;
+export type CombatEvent = 'reload-started' | 'reload-finished';
 export const CROSSHAIR_SPREAD = Object.freeze({ hip:.13, aim:.038 });
 const RANGE = 36;
 const THROW_RANGE = 15;
@@ -23,16 +27,24 @@ type Ball = { from:CombatPoint; to:CombatPoint; point:CombatPoint; elapsed:numbe
 
 export function createCombatSession(){
   let selected:CombatSlot='hands', time=0, serial=0, launches=0, impacts=0;
+  let ammo=PISTOL_MAGAZINE_SIZE, reloadEndsAt:number|null=null;
+  const events:CombatEvent[]=[];
+  const startReload=()=>{ if(selected!=='pistol'||reloadEndsAt!==null||ammo>=PISTOL_MAGAZINE_SIZE)return false;
+    reloadEndsAt=time+PISTOL_RELOAD_SECONDS;events.push('reload-started');return true; };
   const readyAt={pistol:0,snowball:0};
   let last: { slot:'pistol'|'snowball'; aimed:boolean; heading:number; offset:number; point:CombatPoint;
     end:CombatPoint; blocked:boolean; prop:boolean; npc?:boolean } | null=null;
   const shotLines:Trace[]=[], puffs:Puff[]=[], balls:Ball[]=[];
   const keep=<T>(list:T[],value:T)=>{ if(list.length===MAX_VISIBLE)list.shift();list.push(value); };
   return {
-    select(slot:CombatSlot){selected=slot;},
+    select(slot:CombatSlot){ if(slot!==selected)reloadEndsAt=null; selected=slot; },
+    /** Manual reload (R key); auto-reload starts after the last round. */
+    reload:startReload,
+    drainEvents(){return events.splice(0);},
     slot:()=>selected,
     fire(player:CombatPoint, pointer:GroundPoint, aimed:boolean, cast:CombatCast) {
-      if(selected==='hands' || time<readyAt[selected])return false;
+      if(selected==='hands' || time<readyAt[selected] || reloadEndsAt!==null)return false;
+      if(selected==='pistol' && ammo===0){startReload();return false;}
       const heading=pointerHeading(player,pointer);
       if(heading===null)return false;
       if(selected==='pistol'){
@@ -46,7 +58,7 @@ export function createCombatSession(){
         keep(shotLines,{from,to:end,expires:time+.11,prop:hit?.prop??false,blocked:hit!==null});
         if(hit)keep(puffs,{point:end,expires:time+.18,snow:false});
         last={slot:selected,aimed,heading,offset,point:from,end,blocked:hit!==null,prop:hit?.prop??false,npc:hit?.resident!==undefined};
-        readyAt.pistol=time+.19;
+        readyAt.pistol=time+.19; ammo-=1; if(ammo===0)startReload();
       }else{
         const distance=Math.min(THROW_RANGE,Math.hypot(pointer.x-player.x,pointer.z-player.z));
         const from={x:player.x+Math.sin(heading)*.35,y:player.y+.48,z:player.z+Math.cos(heading)*.35};
@@ -60,6 +72,7 @@ export function createCombatSession(){
     },
     step(dt:number,cast:CombatCast){
       time+=dt;
+      if(reloadEndsAt!==null && time>=reloadEndsAt){reloadEndsAt=null;ammo=PISTOL_MAGAZINE_SIZE;events.push('reload-finished');}
       while(shotLines[0]&&shotLines[0].expires<=time)shotLines.shift();
       for(let i=puffs.length-1;i>=0;i--)if(puffs[i]!.expires<=time)puffs.splice(i,1);
       for(let i=balls.length-1;i>=0;i--){
@@ -76,7 +89,8 @@ export function createCombatSession(){
     },
     visuals(){return { traces:shotLines, balls:balls.map(ball=>ball.point), puffs,
       time };},
-    snapshot(){return {slot:selected,launches,snowImpacts:impacts,liveSnowballs:balls.length,last};},
+    snapshot(){return {slot:selected,launches,snowImpacts:impacts,liveSnowballs:balls.length,last,
+      ammo,magazineSize:PISTOL_MAGAZINE_SIZE,reloading:reloadEndsAt!==null};},
     dispose(){shotLines.length=0;balls.length=0;puffs.length=0;},
   };
 }

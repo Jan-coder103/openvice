@@ -106,3 +106,11 @@
   touch-action: manipulation;
 }
 .touch-game .combat-wheel-option { min-width: 44px; min-height: 44px; }
+.combat-ammo {
+  position: absolute; right: max(.8rem, env(safe-area-inset-right));
+  bottom: max(.8rem, env(safe-area-inset-bottom)); z-index: 5;
+  padding: .3rem .55rem; border-radius: .4rem; background: #0c2026cc;
+  color: #e6f4f0; font: 650 .95rem/1.2 system-ui, sans-serif;
+  pointer-events: none; user-select: none;
+}
+.combat-ammo[hidden] { display: none; }

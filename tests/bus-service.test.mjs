@@ -6,7 +6,7 @@ import {createSceneryPlan} from '../src/world/scenery.ts';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
 import {createJunctionPlans} from '../src/traffic/junctions.ts';
 import {BUS_DWELL_SECONDS,canAdmitServiceBus,createBusService,planBusStops} from '../src/traffic/bus-service.ts';
-import {trafficCommand} from '../src/traffic/traffic.ts';
+import {trafficCommand,TRAFFIC_CAP} from '../src/traffic/traffic.ts';
 
 const plans=createJunctionPlans(createLaneGraph()),routes=planBusStops(plans);
 
@@ -116,7 +116,8 @@ test('F112 normal offscreen admission puts a real bus on a served route without 
       sim.step();
       director.afterStep();
       const state=director.snapshot();
-      assert.ok(state.live.length<=6);
+      assert.equal(state.limit,TRAFFIC_CAP);
+      assert.ok(state.live.length<=TRAFFIC_CAP);
       const bus=state.live.find(v=>v.bus?.id===BUS_STOPS[0].id);
       if(!observed&&bus) {
         observed=bus.id;

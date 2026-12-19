@@ -14,19 +14,11 @@ test('ordinary play defaults to 40 m streaming tiles on the 20 m placement grid'
   assert.equal(ISLAND_PLACEMENT_GRID_SIZE, 20);
 });
 
-test('the 40 m resident budget covers the protected relevance footprint', () => {
-  // Regression: the streamer rejects relevance above its budget, which
-  // failed a 60 m tilebench run on the owner phone with "Scene
-  // unavailable". The adopted 40 m default budget of 16 must cover the
-  // protected footprint (interactive props within 60 m of the player,
-  // padded by 9 m in main relevance) everywhere ordinary play goes.
+test('dense 40 m streaming keeps complete collision footprints within 16 tiles', () => {
+  const size = ISLAND_TILE_SIZE, budget = 16;
+  const context = createWorldContext({ id: 'island', revision: 1, seed: 'island-v1', tileSize: size });
   const dummy = id => ({ id, collider: { halfExtents: [0.3, 2, 0.3] } });
   const sites = [...createPropSites('island-v1', dummy), ...createStreetLightSites(dummy)];
-  // Traffic and residents add
-  // protected tiles (traffic footprint 5.5 m, resident radius) on top of the
-  // props. Model a full house: up to TRAFFIC_CAP nearest eligible spawn
-  // candidates (34-80 m ring) and RESIDENT_CAP nearest resident path points
-  // (13-65 m ring, distinct paths) at every route position.
   const selectTraffic = createTrafficCandidates(createLaneGraph().lanes);
   const residentPoints = getResidentPaths().map(path => {
     const points = [];
@@ -35,78 +27,81 @@ test('the 40 m resident budget covers the protected relevance footprint', () => 
     }
     return points;
   });
-  for (const size of [ISLAND_TILE_SIZE]) {
-    const tilesIn = bounds => {
-      const tiles = new Set();
-      for (let x = Math.floor(bounds.min.x / size); x * size < bounds.max.x; x++)
-        for (let z = Math.floor(bounds.min.z / size); z * size < bounds.max.z; z++)
-          tiles.add(`${x},${z}`);
-      return tiles;
-    };
-    let maxProtected = 0;
-    let maxWanted = 0;
-    let maxRetained = 0;
-    // Route positions plus dense ordinary-play spots (downtown civic
-    // square, harbor, east rural road) so the adopted 40 m default budget
-    // is checked where traffic, residents and props pile up, not only on
-    // the sprint route.
-    const positions = [];
-    for (let step = 0; step <= 600; step += 5)
-      positions.push({ x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z });
-    positions.push({ x: 1184, z: -145 }, { x: 1184, z: -88 },
-      { x: 313.5, z: -220 }, { x: 686, z: -197 }, { x: 260, z: 40 });
+  const tilesIn = bounds => {
+    const tiles = [];
+    for (let x = Math.floor(bounds.min.x / size); x * size < bounds.max.x; x++)
+      for (let z = Math.floor(bounds.min.z / size); z * size < bounds.max.z; z++)
+        tiles.push(context.getTile({ x, z }));
+    return tiles;
+  };
+  const ids = tiles => new Set(tiles.map(tile => tile.id));
+  const footprint = (point, radius) => ({ point, tiles: tilesIn({
+    min: { x: point.x - radius, z: point.z - radius },
+    max: { x: point.x + radius, z: point.z + radius },
+  }) });
+  // Saturate each route position with nearby prop, traffic and resident
+  // candidates. The raw union is deliberately not the runtime request;
+  // it exercises budget pressure before whole actors are deferred.
+  const positions = [];
+  for (let step = 0; step <= 600; step += 5)
+    positions.push({ x: ISLAND_SPAWN.x + step * 0.13, z: ISLAND_SPAWN.z });
+  positions.push({ x: 1184, z: -145 }, { x: 1184, z: -88 },
+    { x: 313.5, z: -220 }, { x: 686, z: -197 }, { x: 260, z: 40 });
+  let sawDeferral = false;
+  try {
     for (const player of positions) {
-      // Phone-landscape ground footprint of the walking camera.
       const view = { min: { x: player.x - 35.6, z: player.z - 25.1 },
         max: { x: player.x + 35.6, z: player.z + 8.8 } };
-      const protectedTiles = new Set();
-      for (const site of sites) {
-        if (!wantsProp(player, site.position, view)) continue;
-        for (const tile of tilesIn({ min: { x: site.position.x - 9, z: site.position.z - 9 },
-          max: { x: site.position.x + 9, z: site.position.z + 9 } })) protectedTiles.add(tile);
-      }
-      protectedTiles.add(`${Math.floor(player.x / size)},${Math.floor(player.z / size)}`);
-      for (const car of selectTraffic(player, view, TRAFFIC_CAP, () => true)) {
-        for (const tile of tilesIn({ min: { x: car.x - 5.5, z: car.z - 5.5 },
-          max: { x: car.x + 5.5, z: car.z + 5.5 } })) protectedTiles.add(tile);
-      }
+      const expanded = padding => tilesIn({
+        min: { x: view.min.x - padding, z: view.min.z - padding },
+        max: { x: view.max.x + padding, z: view.max.z + padding },
+      });
+      const distance = point => Math.hypot(point.x - player.x, point.z - player.z);
+      const inView = p => p.x >= view.min.x && p.x <= view.max.x && p.z >= view.min.z && p.z <= view.max.z;
+      const playerTile = context.getTileAt(player);
+      const candidates = [
+        ...sites.filter(site => wantsProp(player, site.position, view)).map(site => footprint(site.position, 9)),
+        ...selectTraffic(player, view, TRAFFIC_CAP, () => true).map(car => footprint(car, 5.5)),
+      ];
       const residents = [];
       for (const points of residentPoints) {
         let best = null;
         for (const point of points) {
-          const d = Math.hypot(point.x - player.x, point.z - player.z);
+          const d = distance(point);
           if (d >= 13 && d <= 65 && (!best || d < best.d)) best = { point, d };
         }
         if (best) residents.push(best);
       }
       residents.sort((a, b) => a.d - b.d);
-      for (const { point } of residents.slice(0, RESIDENT_CAP)) {
-        for (const tile of tilesIn({
-          min: { x: point.x - RESIDENT_RADIUS, z: point.z - RESIDENT_RADIUS },
-          max: { x: point.x + RESIDENT_RADIUS, z: point.z + RESIDENT_RADIUS },
-        })) protectedTiles.add(tile);
-      }
-      const wanted = new Set([...protectedTiles, ...tilesIn({
-        min: { x: view.min.x - 2, z: view.min.z - 2 },
-        max: { x: view.max.x + 2, z: view.max.z + 2 },
-      })]);
-      const retained = new Set([...wanted, ...tilesIn({
-        min: { x: view.min.x - 4, z: view.min.z - 4 },
-        max: { x: view.max.x + 4, z: view.max.z + 4 },
-      })]);
-      maxProtected = Math.max(maxProtected, protectedTiles.size);
-      maxWanted = Math.max(maxWanted, wanted.size);
-      maxRetained = Math.max(maxRetained, retained.size);
-    }
-    assert.ok(maxProtected <= 16,
-      `${size} m protected ${maxProtected} exceeds budget ${16}`);
-    assert.ok(maxWanted <= 16,
-      `${size} m wanted ${maxWanted} exceeds budget ${16}`);
-    assert.ok(maxRetained <= 16,
-      `${size} m retained ${maxRetained} exceeds budget ${16}`);
-  }
-});
+      candidates.push(...residents.slice(0, RESIDENT_CAP).map(({ point }) => footprint(point, RESIDENT_RADIUS)));
+      candidates.sort((a,b) => Number(inView(b.point)) - Number(inView(a.point))
+        || distance(a.point) - distance(b.point));
 
+      const { tiles: protectedTiles, deferred } = fitCollisionFootprints([playerTile], candidates, budget);
+      const deferredSet = new Set(deferred);
+      const accepted = candidates.filter(actor => !deferredSet.has(actor));
+      const protectedIds = ids(protectedTiles);
+      assert.deepEqual(protectedIds, ids([playerTile, ...accepted.flatMap(actor => actor.tiles)]));
+      for (const actor of deferred)
+        assert.ok(ids([...protectedTiles, ...actor.tiles]).size > budget, 'defer only overflowing footprints');
+      if (ids([playerTile, ...candidates.flatMap(actor => actor.tiles)]).size > budget) {
+        assert.ok(deferred.length > 0, 'raw overflow must defer at least one whole footprint');
+        sawDeferral = true;
+      }
+
+      const capped = capTileRelevance({
+        protected: protectedTiles, wanted: expanded(2), retained: expanded(4),
+      }, budget, player);
+      const wantedIds = ids(capped.wanted), retainedIds = ids(capped.retained);
+      assert.ok(capped.protected.length <= budget && capped.wanted.length <= budget && capped.retained.length <= budget);
+      assert.deepEqual(capped.protected, protectedTiles);
+      assert.ok(protectedIds.has(playerTile.id));
+      for (const id of protectedIds) assert.ok(wantedIds.has(id));
+      for (const id of wantedIds) assert.ok(retainedIds.has(id));
+    }
+    assert.ok(sawDeferral, 'dense route must exercise an overflowing raw footprint');
+  } finally { context.dispose(); }
+});
 
 test('the wide desktop driving view is capped into the budget, not rejected', () => {
   // Regression (owner laptop, 2026-12-17): desktop fast-driving zoom 70 on a

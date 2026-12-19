@@ -32,6 +32,7 @@ import { createLoadingSplash } from './ui/loading-splash.ts';
 import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createNpcStressBenchmark, NPC_STRESS_CENTER, NPC_STRESS_MODE } from './profiling/npc-stress.ts';
+import { createVehicleStressBenchmark, vehicleStressCamera, VEHICLE_STRESS_CENTER, VEHICLE_STRESS_MODE } from './profiling/vehicle-stress.ts';
 import { createResolutionBenchmark, RESOLUTION_MODE } from './profiling/resolution.ts';
 import { resolutionDriveControls, RESOLUTION_DRIVE_MODE } from './profiling/resolution-route.ts';
 import { createPerformancePanel } from './debug/performance.ts';
@@ -155,7 +156,8 @@ async function start(): Promise<void> {
   const resolutionDrive = query.get('profile') === RESOLUTION_DRIVE_MODE;
   const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   const npcStressMode = query.get('profile') === NPC_STRESS_MODE;
-  const fixedDiagnostic = resolutionMode || npcStressMode;
+  const vehicleStressMode = query.get('profile') === VEHICLE_STRESS_MODE;
+  const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode;
   if (fixedDiagnostic) {
     // These are isolated diagnostics, not combinations of preview flags.
     for (const key of [...query.keys()]) if (key !== 'profile' && key !== 'backend') query.delete(key);
@@ -355,7 +357,9 @@ async function start(): Promise<void> {
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
   if (resolutionMode && !resolutionDrive) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   if (npcStressMode) playerSpawn = { ...NPC_STRESS_CENTER, y: ISLAND_SPAWN.y };
+  if (vehicleStressMode) playerSpawn = { ...VEHICLE_STRESS_CENTER, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
+  const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
     ? Math.max(DEFAULT_WALKING_CAMERA.distance, 31 * host.clientHeight / Math.max(1, host.clientWidth)) : 0;
   const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
@@ -646,7 +650,8 @@ async function start(): Promise<void> {
     let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
-      ...(npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
+      ...(vehicleCamera ? { walkingCamera: vehicleCamera }
+        : npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
       trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
@@ -662,7 +667,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
-      ...(flightEnabled ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
+      ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
@@ -675,6 +680,7 @@ async function start(): Promise<void> {
     const calibratedCamera = menuEnabled && (!inspection || query.get('camera') === 'calibrated');
     const cameraLens = createCameraLens(touchLayout, calibratedCamera);
     scene.setCameraZoom(cameraLens.getZoom());
+    if (vehicleCamera) scene.setCameraTarget(playerSpawn, vehicleCamera.yaw);
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
     type DriveSite = Pick<ParkingSite,'id'|'definition'|'pose'|'scale'>;
@@ -2606,12 +2612,16 @@ async function start(): Promise<void> {
         if (resolutionDrive) driveBenchmark = resolutionBenchmark;
       }
     }
-    const npcStress = npcStressMode && performanceTrace ? createNpcStressBenchmark(host, performanceTrace,
-      host.querySelector('canvas')!, benchmarkView, scene.addResident, scene.residentArt,
-      () => {
-        const tiles = streaming.getSnapshot();
-        return tiles.active > 0 && tiles.pendingLoads === 0 && tiles.requested === 0 && tiles.loading === 0;
-      }, npcCameraDistance) : undefined;
+    const benchmarkTerrainReady = () => {
+      const tiles = streaming.getSnapshot();
+      return tiles.active > 0 && tiles.pendingLoads === 0 && tiles.requested === 0 && tiles.loading === 0;
+    };
+    const actorStress = performanceTrace && (npcStressMode || vehicleCamera)
+      ? npcStressMode ? createNpcStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
+        scene.addResident, scene.residentArt, benchmarkTerrainReady, npcCameraDistance)
+        : createVehicleStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
+          scene, benchmarkTerrainReady, vehicleCamera!)
+      : undefined;
     const profiler = profileMode === '1' || routeBenchmark
       ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark',
         requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
@@ -2854,10 +2864,10 @@ async function start(): Promise<void> {
           halfExtents:BOAT_HALF, pose:physics.getPose(craft.body,timing.alpha) });
         scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? [], police?.hitboxes(timing.alpha)??[]));
       }
-      const actorStart = (residents || wildlife || npcStress) && performanceTrace?.hasFrame() ? performance.now() : undefined;
+      const actorStart = (residents || wildlife || actorStress) && performanceTrace?.hasFrame() ? performance.now() : undefined;
       residents?.render(timing.alpha);
       wildlife?.render(timing.alpha);
-      npcStress?.render(time);
+      actorStress?.render(time);
       if (actorStart !== undefined) performanceTrace?.cpu('actor-animation', actorStart);
       for(const prop of interactiveProps) {
         const pose = physics.getPose(prop.body,timing.alpha);
@@ -2900,7 +2910,7 @@ async function start(): Promise<void> {
         playerFishingArt??=scene.addLineFishing();
         playerFishingArt.update(lineFishing);
       } else if(playerFishingArt) { playerFishingArt.dispose();playerFishingArt=undefined; }
-      scene.renderFrame(pose, !seated(), {
+      scene.renderFrame(pose, !seated() && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
         motion: playerMotion, yaw: lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
@@ -2948,7 +2958,8 @@ async function start(): Promise<void> {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
       const target = getPlayerPose(timing.alpha).position;
-      scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : target, cameraHeading.getYaw(timing.alpha));
+      scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : vehicleCamera ? initialSpawn : target,
+        vehicleCamera?.yaw ?? cameraHeading.getYaw(timing.alpha));
       updateBoats();
       const manualZoom = cameraZoom?.percent();
       const lensZoom = cameraLens.getZoom(timing.alpha);
@@ -3025,9 +3036,9 @@ async function start(): Promise<void> {
       render: time => {
         if (paused) { clock.reset(); previousFrame = undefined; performanceTrace?.gap(); return; }
         if (debug.active()) resolutionBenchmark?.cancel('Close diagnostics and reload without the overlay.');
-        if (debug.active()) npcStress?.cancel('Close diagnostics and reload without the overlay.');
+        if (debug.active()) actorStress?.cancel('Close diagnostics and reload without the overlay.');
         resolutionBenchmark?.tick(time);
-        npcStress?.tick(time);
+        actorStress?.tick(time);
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
         visibleTrace?.beginFrame(time, qualityTier);
@@ -3103,7 +3114,7 @@ async function start(): Promise<void> {
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
         profiler?.dispose();
         if (!resolutionDrive) resolutionBenchmark?.dispose();
-        npcStress?.dispose();
+        actorStress?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();
         performanceTrace?.stop();

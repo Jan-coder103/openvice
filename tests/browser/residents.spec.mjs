@@ -35,7 +35,8 @@ for(const missing of [false,true]) test(`F038/F039 sidewalk residents ${missing?
  for(let i=0;i<320;i++){
   await advance();
   state=await read();
-  expect(state.residents.live.length).toBeLessThanOrEqual(6);
+  expect(state.residents.cap).toBe(15);
+  expect(state.residents.live.length).toBeLessThanOrEqual(state.residents.cap);
   for(const resident of state.residents.live){
    const tile=`${Math.floor(resident.x/20)},${Math.floor(resident.z/20)}`;
    const first=seen.get(resident.id);

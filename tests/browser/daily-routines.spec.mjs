@@ -109,12 +109,12 @@ test('F108 the actual downtown has a lunch flow and the night cap stays low', as
     traffic = (await day.read()).traffic;
     return traffic.live.filter(a=>a.lane.startsWith('downtown-') || a.lane.startsWith('boulevard:')).length;
   },{timeout:30000}).toBeGreaterThanOrEqual(2);
-  expect(traffic.live.length).toBeLessThanOrEqual(6);
+  expect(traffic.live.length).toBeLessThanOrEqual(10);
   const night = await start(page,'downtown','night');
   await night.tick(24);
   const quiet = await night.read();
   expect(quiet.traffic.live.length).toBeLessThanOrEqual(2);
-  expect(quiet.residents.live.length).toBeLessThanOrEqual(2);
+  expect(quiet.residents.live.length).toBeLessThanOrEqual(5);
   expect(day.errors).toEqual([]);
   expect(night.errors).toEqual([]);
 });

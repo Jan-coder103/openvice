@@ -3,7 +3,7 @@ import type { LightPhase } from '../rendering/day-night.ts';
 import { samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
-export const RESIDENT_CAP = 6;
+export const RESIDENT_CAP = 15;
 export type ResidentMotion = 'idle' | 'walk' | 'run';
 export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
 export const DRIVER_PULL_SECONDS = .26;

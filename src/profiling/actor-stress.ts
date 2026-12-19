@@ -1,0 +1,176 @@
+import { summarizeMilliseconds } from './index.ts';
+import { resolutionMetrics } from './resolution.ts';
+import type { PerformanceTrace } from './trace.ts';
+
+export const ACTOR_STRESS_ORDER = [10, 20, 50, 10] as const;
+const WARMUP_MS = 3000, SAMPLE_MS = 8000, DRAIN_MS = 500, READY_LIMIT_MS = 30_000;
+
+type ReadView = () => { width: number; height: number; dpr: number };
+type Stage = {
+  readiness(): 'ready' | 'pending' | 'unavailable';
+  render(seconds: number): void;
+  dispose(): void;
+  fleet?: Record<string, number>;
+};
+type Workload = {
+  title: string; key: 'npcs' | 'vehicles'; noun: string; scene: string; slug: string;
+  instructions: string; workloadNote: string;
+  camera: { target: { x: number; z: number }; distance: number; yaw?: number; pitchDegrees?: number; fov?: number };
+  prepare(count: number): Stage;
+};
+type Run = ReturnType<typeof summarizeRun>;
+
+function summarizeRun(count: number, fleet: Stage['fleet'], intervals: readonly number[], trace: ReturnType<PerformanceTrace['report']>) {
+  const ms = summarizeMilliseconds(intervals);
+  const metrics = resolutionMetrics(trace.frames);
+  return { count, ...(fleet ? { fleet } : {}), ...metrics,
+    fps: ms && ms.mean > 0 ? Math.round(100_000 / ms.mean) / 100 : null,
+    intervalsMs: ms,
+    intervalsAtLeast25MsPct: intervals.length ? Math.round(1000 * intervals.filter(dt => dt >= 25).length / intervals.length) / 10 : null,
+    cpuActorAnimationMs: summarizeMilliseconds(trace.frames.flatMap(frame => frame.cpuMs['actor-animation'] ?? [])),
+    cpuSceneMatricesMs: summarizeMilliseconds(trace.frames.flatMap(frame => frame.cpuMs['scene-matrices'] ?? [])),
+    submittedDrawCalls: summarizeMilliseconds(trace.frames.flatMap(frame => frame.drawCalls ?? [])),
+    submittedTriangles: summarizeMilliseconds(trace.frames.flatMap(frame => frame.triangles ?? [])),
+    gpuTiming: trace.gpuTiming, shadows: trace.shadowRefreshes,
+  };
+}
+
+export function createActorStressBenchmark(host: HTMLElement, trace: PerformanceTrace, canvas: HTMLCanvasElement,
+  readView: ReadView, worldReady: () => boolean, workload: Workload) {
+  const page = host.ownerDocument, win = page.defaultView!;
+  const panel = page.createElement('section');
+  panel.id = 'scene-profiling';
+  panel.setAttribute('aria-label', workload.title);
+  const title = page.createElement('h2');
+  title.textContent = workload.title;
+  const instructions = page.createElement('p');
+  instructions.textContent = workload.instructions + ' Keep this tab focused and its size fixed.';
+  const status = page.createElement('p');
+  status.id = 'profiling-status';
+  status.role = 'status';
+  const result = page.createElement('output');
+  result.id = 'profiling-result';
+  result.style.whiteSpace = 'pre-line';
+  const stop = page.createElement('button');
+  stop.textContent = 'Cancel benchmark';
+  const download = page.createElement('button');
+  download.textContent = 'Download benchmark JSON';
+  download.hidden = true;
+  const exit = page.createElement('a');
+  exit.textContent = 'Normal game';
+  exit.href = win.location.pathname;
+  panel.append(title, instructions, status, result, stop, download, ' ', exit);
+  host.after(panel);
+
+  const initial = readView(), runs: Run[] = [];
+  let stage: Stage | undefined;
+  let phase: 'preparing' | 'warmup' | 'recording' | 'settling' | 'complete' | 'cancelled' = 'preparing';
+  let index = 0, since: number | undefined, animationStart: number | undefined, previous: number | undefined;
+  let intervals: number[] = [];
+  let buffer: { width: number; height: number } | undefined;
+  let report: object | undefined;
+  const show = (message: string) => { status.dataset.phase = phase; status.textContent = message; };
+  const count = () => ACTOR_STRESS_ORDER[index]!;
+  const label = () => `${count()} ${workload.noun} · run ${index + 1} of ${ACTOR_STRESS_ORDER.length}`;
+  function release() { stage?.dispose(); stage = undefined; }
+  function prepare() {
+    release();
+    stage = workload.prepare(count());
+    phase = 'preparing'; since = undefined; animationStart = undefined;
+    show(`Preparing ${label()}…`);
+  }
+  function cancel(reason: string) {
+    if (phase === 'cancelled' || phase === 'complete') return;
+    trace.stop(); release();
+    phase = 'cancelled'; show(reason); stop.hidden = true;
+    observer.disconnect();
+  }
+  function checkView() {
+    const current = readView();
+    if (current.width !== initial.width || current.height !== initial.height || current.dpr !== initial.dpr
+      || (buffer && (canvas.width !== buffer.width || canvas.height !== buffer.height))) {
+      cancel('Viewport or pixel ratio changed. Reload at a fixed size.');
+    }
+  }
+  const observer = new ResizeObserver(checkView);
+  const blur = () => cancel('Window lost focus. Reload with the game in the foreground.');
+  const visibility = () => { if (page.hidden) blur(); };
+  observer.observe(host);
+  win.addEventListener('blur', blur);
+  page.addEventListener('visibilitychange', visibility);
+  stop.addEventListener('click', () => cancel('Benchmark cancelled. Reload to try again.'));
+  download.addEventListener('click', () => {
+    if (!report) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    const anchor = page.createElement('a');
+    anchor.href = url; anchor.download = `openvice-${workload.slug}.json`; anchor.click();
+    win.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  prepare();
+  visibility();
+
+  return {
+    cancel,
+    tick(time: number) {
+      if (phase === 'complete' || phase === 'cancelled') return;
+      if (page.hidden) { blur(); return; }
+      checkView();
+      if (!stage) return;
+      since ??= time;
+      const elapsed = time - since;
+      if (phase === 'preparing') {
+        const ready = stage.readiness();
+        if (ready === 'unavailable' || elapsed >= READY_LIMIT_MS) {
+          cancel(`Could not prepare all ${workload.noun}. No comparison was recorded.`); return;
+        }
+        if (ready === 'ready' && worldReady()) {
+          phase = 'warmup'; since = time; animationStart = time; show(`Warming up ${label()}…`);
+        }
+      } else if (phase === 'warmup' && elapsed >= WARMUP_MS) {
+        buffer ??= { width: canvas.width, height: canvas.height };
+        trace.start(); phase = 'recording'; since = time; previous = time; intervals = [];
+        show(`Measuring ${label()}…`);
+      } else if (phase === 'recording') {
+        const interval = time - previous!;
+        if (interval > 0) intervals.push(interval);
+        previous = time;
+        if (elapsed >= SAMPLE_MS) { trace.stop(); phase = 'settling'; since = time; }
+      } else if (phase === 'settling' && elapsed >= DRAIN_MS) {
+        if (intervals.length < 2) { cancel('Too few frames were captured. Reload to try again.'); return; }
+        const sample = trace.report();
+        const run = summarizeRun(count(), stage.fleet, intervals, sample);
+        runs.push(run);
+        result.textContent = runs.map((r, i) => `${r.count} ${workload.noun}${i === 3 ? ' (repeat)' : ''} · ${r.fps ?? 'n/a'} FPS · p95 ${r.intervalsMs?.p95 ?? 'n/a'} ms`).join('\n');
+        if (++index < ACTOR_STRESS_ORDER.length) { prepare(); return; }
+        phase = 'complete'; observer.disconnect(); release();
+        const mean = (a: number, b: number) => (a + b) / 2;
+        const baseline = mean(runs[0]!.intervalsMs!.mean, runs[3]!.intervalsMs!.mean);
+        report = { format: `openvice-${workload.slug}-v1`, scene: workload.scene, backend: sample.backend,
+          quality: 'high', shadowsEnabled: sample.initialRenderSettings?.shadows ?? null,
+          viewport: initial, drawingBuffer: buffer, camera: workload.camera,
+          warmupMs: WARMUP_MS, sampleMs: SAMPLE_MS, userAgent: win.navigator.userAgent,
+          runs: runs.map(({ count, cpuActorAnimationMs, ...rest }) => ({ [workload.key]: count,
+            [workload.key === 'vehicles' ? 'cpuVehicleTransformsMs' : 'cpuActorAnimationMs']: cpuActorAnimationMs,
+            ...rest })),
+          baseline10MeanFrameMs: baseline,
+          baseline10RepeatDeltaMs: runs[3]!.intervalsMs!.mean - runs[0]!.intervalsMs!.mean,
+          deltaFromBaselineMs: [runs[1]!, runs[2]!].map(r => ({ [workload.key]: r.count, meanFrameMs: r.intervalsMs!.mean - baseline })),
+          notes: [workload.workloadNote,
+            'FPS is based on animation-frame callback intervals, not a count of presented frames.',
+            'CPU submission and sparse GPU timestamp samples measure different things. Unavailable GPU samples are not zero.'] };
+        show(`Comparison complete · ${sample.backend}`);
+        stop.hidden = true; download.hidden = false;
+      }
+    },
+    render(time: number) {
+      if (animationStart === undefined) return;
+      stage?.render((time - animationStart) / 1000);
+    },
+    dispose() {
+      trace.stop(); release(); observer.disconnect();
+      win.removeEventListener('blur', blur);
+      page.removeEventListener('visibilitychange', visibility);
+      panel.remove();
+    },
+  };
+}

@@ -47,7 +47,7 @@ export function launchGroups(places: LaunchPlaces) {
   ];
   return [
     { label: 'Profiling and diagnostics', fields: [
-      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the NPC stress test compares four scripted crowd sizes.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|npc-stress:NPC stress test') },
+      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test') },
       { key: 'tile-prep', label: 'Tile preparation reference', description: 'Build original-world tiles synchronously for a comparison; the default uses a background worker.', choices: labels('sync:Synchronous reference') },
       toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
@@ -117,6 +117,7 @@ export const QUICK_LAUNCHES = [
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
   { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
   { label: 'NPC stress test', description: 'Compare 10, 20, 50 and 10 animated pedestrians in the same Downtown plaza.', values: { profile: 'npc-stress' } },
+  { label: 'Vehicle stress test', description: 'Compare 10, 20, 50 and 10 moving vehicles, including buses and vans.', values: { profile: 'vehicle-stress' } },
   { label: 'Island overview', description: 'Open the north-up rendered map.', values: { overview: '1' } },
 ] as const;
 
@@ -125,6 +126,10 @@ export function launchWarnings(p: URLSearchParams): string[] {
   if (p.get('profile') === 'resolution' || p.get('profile') === 'resolution-drive') {
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
       ? ['The resolution comparison uses its fixed Downtown scene and ignores other test settings.'] : [];
+  }
+  if (p.get('profile') === 'vehicle-stress') {
+    return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
+      ? ['The vehicle stress test uses a fixed airstrip scene and ignores other test settings.'] : [];
   }
   if (p.get('profile') === 'npc-stress') {
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')

@@ -12,7 +12,7 @@ import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
 import { createSirenVoice, sirenGain } from './siren.ts';
-import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
+import { createImpactGate, impactStrength, playBulletImpact, playImpact } from './impacts.ts';
 import type { ImpactEvent } from './impacts.ts';
 import { createTireLevelTracker, createTireVoice } from './tires.ts';
 import type { TireInput, TireLevels, TireVoice } from './tires.ts';
@@ -51,7 +51,9 @@ const TRAFFIC_ENGINE_RANGE = 45;
 /** Runtime cues for the owner-reviewed audio catalog. Paths mirror public/audio/manifest.json. */
 export const AUDIO_CLIPS = {
   gunShot: '/audio/effects/combat/gun_shot.wav',
-  bulletImpact: '/audio/effects/impacts/bullet_impact.flac',
+  gunReload: '/audio/effects/combat/gun_reload.mp3',
+  explosion: '/audio/effects/impacts/explosion.wav',
+  explosion2: '/audio/effects/impacts/explosion2.wav',
   carDoorOpening: '/audio/effects/vehicles/car_door_opening.wav',
   carDoorClosing: '/audio/effects/vehicles/car_door_closing.wav',
   engineStartup: '/audio/effects/vehicles/engine_startup.wav',
@@ -63,6 +65,18 @@ export const AUDIO_CLIPS = {
 } as const;
 
 export type AudioClip = keyof typeof AUDIO_CLIPS;
+
+/** F114: both explosion recordings, chosen at random per explosion. */
+export const EXPLOSION_CLIPS = ['explosion', 'explosion2'] as const;
+export function chooseExplosionClip(random: () => number): typeof EXPLOSION_CLIPS[number] {
+  const roll = random();
+  return EXPLOSION_CLIPS[Number.isFinite(roll) && roll >= .5 ? 1 : 0]!;
+}
+/** Explosion audibility: full near, silent beyond 90 m. */
+export function explosionGain(distance: number): number {
+  if (!Number.isFinite(distance) || distance >= 90) return 0;
+  return Math.pow(1 - Math.max(0, distance) / 90, 1.3);
+}
 
 type AudioVoice = Pick<HTMLAudioElement,
   'volume' | 'loop' | 'currentTime' | 'preload' | 'play' | 'pause' | 'load' | 'removeAttribute'
@@ -110,6 +124,8 @@ export interface AudioSession {
   /** Begin playback after a trusted keyboard or pointer gesture. */
   unlock(): void;
   play(clip: AudioClip, gain?: number): void;
+  /** F114: random explosion recording, distance-attenuated. */
+  playExplosion(distance: number): void;
   playThunder(strength: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
@@ -134,6 +150,8 @@ export interface AudioSession {
   updateSiren(source: { readonly distance: number; readonly pan: number } | null): void;
   /** Play a strength/material crash or prop-knockdown sound. */
   playImpact(event: ImpactEvent): void;
+  /** F114 procedural bullet-impact tick at the hit point. */
+  playBulletImpact(event: { readonly distance: number; readonly pan: number }): void;
   /** Advance driven-vehicle tire squeal and road/wind rush; null stops it. */
   updateTires(input: TireInput | null, dt: number): void;
   /** Advance the boat/aircraft engine voice; null stops it. */
@@ -192,7 +210,8 @@ export function createAudioSession(options: {
   }
 
   function mediaVolume(clip: AudioClip, gain: number): number {
-    const category = clip === 'gunShot' ? channelVolumes.shots
+    const category = clip === 'gunShot' || clip === 'gunReload'
+      || clip === 'explosion' || clip === 'explosion2' ? channelVolumes.shots
       : clip === 'engineStartup' ? channelVolumes.engines : 1;
     return muted ? 0 : clamp(volume * gain * category);
   }
@@ -483,6 +502,11 @@ export function createAudioSession(options: {
       if (oneShots.size >= MAX_ONE_SHOTS) return;
       start(clip, false, gain);
     },
+    playExplosion(distance) {
+      const gain = explosionGain(distance);
+      if (gain <= 0 || oneShots.size >= MAX_ONE_SHOTS) return;
+      start(chooseExplosionClip(options.random ?? Math.random), false, gain);
+    },
     playThunder(strength) {
       if (!Number.isFinite(strength) || strength <= 0 || !unlocked || muted || paused || thunderVoice) return;
       if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
@@ -593,6 +617,12 @@ export function createAudioSession(options: {
       if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
       if (!impactGate.accept(engineContext.currentTime, impactStrength(event.speed))) return;
       if (playImpact(engineContext, engineMaster, event,
+        { noise: engineNoise, random: options.random })) impactCount += 1;
+    },
+    playBulletImpact(event) {
+      if (disposed || !unlocked || muted || paused) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (playBulletImpact(engineContext, channelBus('shots'), event,
         { noise: engineNoise, random: options.random })) impactCount += 1;
     },
     updateTires(input, dt) {

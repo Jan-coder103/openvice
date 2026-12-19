@@ -60,7 +60,7 @@ test('F055 one-shots overlap, respect master settings and release on end or disp
   const { session, voices } = audioFixture();
   session.unlock();
   session.play('gunShot', .5);
-  session.play('bulletImpact', .8);
+  session.play('gunReload', .8);
   assert.equal(voices.length, 2);
   assert.equal(voices[0].loop, false);
   session.setVolume(.2);
@@ -104,7 +104,7 @@ test('F055 voice counts stay bounded', () => {
   const { session, voices } = audioFixture();
   session.unlock();
   for (let i = 0; i < 10; i++) session.setLoop(`loop-${i}`, 'night', .1);
-  for (let i = 0; i < 20; i++) session.play('bulletImpact');
+  for (let i = 0; i < 20; i++) session.play('gunReload');
   assert.equal(session.snapshot().activeLoops, 8);
   assert.equal(session.snapshot().activeOneShots, 12);
   assert.equal(voices.length, 20);
@@ -116,7 +116,10 @@ test('F055 runtime cues resolve to reviewed assets and skip the multi-impact cli
   const manifest = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
   const registered = new Set(manifest.assets.map(asset => `/${asset.path}`));
   for (const path of Object.values(AUDIO_CLIPS)) assert.ok(registered.has(path), path);
-  assert.equal(Object.values(AUDIO_CLIPS).includes('/audio/effects/impacts/bullet_impacts.wav'), false);
+  assert.equal(Object.values(AUDIO_CLIPS).some(path => path.includes('bullet_impact')), false);
+  assert.equal(AUDIO_CLIPS.gunReload, '/audio/effects/combat/gun_reload.mp3');
+  assert.equal(AUDIO_CLIPS.explosion, '/audio/effects/impacts/explosion.wav');
+  assert.equal(AUDIO_CLIPS.explosion2, '/audio/effects/impacts/explosion2.wav');
   assert.equal(AUDIO_CLIPS.rain, '/audio/ambience/weather/raining_background.mp3');
 });
 
@@ -148,7 +151,7 @@ test('F096 media categories multiply master and update active shots without chan
   session.unlock();
   session.play('gunShot', .8);
   session.play('engineStartup', .8);
-  session.play('bulletImpact', .8);
+  session.play('carDoorOpening', .8);
   assert.deepEqual(voices.map(v => v.volume), [.24, .12, .4]);
   session.setChannelVolumes({ footsteps: 0, engines: 0, siren: 0, shots: 0 });
   assert.deepEqual(voices.map(v => v.volume), [0, 0, .4]);
@@ -162,4 +165,16 @@ test('F096 media categories multiply master and update active shots without chan
   const levels = session.getChannelVolumes(); levels.shots = 0;
   assert.equal(session.getChannelVolumes().shots, 1, 'caller cannot mutate session settings');
   session.dispose();
+});
+
+test('F114 explosion clip choice is random-seedable and distance gated', async () => {
+  const { chooseExplosionClip, explosionGain, EXPLOSION_CLIPS } = await import('../src/audio/index.ts');
+  assert.deepEqual([...EXPLOSION_CLIPS], ['explosion', 'explosion2']);
+  assert.equal(chooseExplosionClip(() => 0), 'explosion');
+  assert.equal(chooseExplosionClip(() => .49), 'explosion');
+  assert.equal(chooseExplosionClip(() => .5), 'explosion2');
+  assert.equal(chooseExplosionClip(() => .99), 'explosion2');
+  assert.equal(explosionGain(0), 1);
+  assert.ok(explosionGain(45) > 0 && explosionGain(45) < 1);
+  assert.equal(explosionGain(90), 0);
 });

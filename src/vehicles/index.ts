@@ -1,6 +1,6 @@
-import { applyVehicleImpact, vehicleDamageAt, UNDAMAGED_VEHICLE } from './damage.ts';
+import { applyVehicleImpact, vehicleDamageAt, UNDAMAGED_VEHICLE, DAMAGE_TUNING } from './damage.ts';
 import type { VehicleDamage } from './damage';
-export { applyVehicleImpact, UNDAMAGED_VEHICLE, DAMAGE_TUNING } from './damage.ts';
+export { applyVehicleImpact, UNDAMAGED_VEHICLE, DAMAGE_TUNING, explosionPlayerDamage } from './damage.ts';
 export type { VehicleDamage } from './damage';
 
 /** Shared vehicle data and ownership. No engine handles or driving logic. */
@@ -41,15 +41,32 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
   const occupants = new Map<string, string>();
   let released = false;
   let damage = vehicleDamageAt(integrity);
+  let smokingSeconds = 0;
   return {
     applyImpact(impactSpeed: number): void {
       if (released) throw new Error('Vehicle released.');
-      damage = applyVehicleImpact(damage, impactSpeed);
+      if (!damage.exploded) damage = applyVehicleImpact(damage, impactSpeed);
     },
     repair() {
       if (released) throw new Error('Vehicle released.');
       damage = UNDAMAGED_VEHICLE;
+      smokingSeconds = 0;
     },
+    /**
+     * F114: once smoking, the vehicle explodes after 20 s of smoking.
+     * Repair (integrity back above the smoke threshold) cancels the
+     * countdown; further impacts do not restart it. Returns 'exploded'
+     * exactly once, on the step the countdown expires.
+     */
+    stepDamage(dt: number): 'exploded' | null {
+      if (released || damage.exploded || !Number.isFinite(dt) || dt <= 0) return null;
+      if (!damage.smoking) { smokingSeconds = 0; return null; }
+      smokingSeconds += dt;
+      if (smokingSeconds < DAMAGE_TUNING.explosionDelaySeconds) return null;
+      damage = vehicleDamageAt(0, true);
+      return 'exploded';
+    },
+    smokingSeconds: () => smokingSeconds,
     getDamage: (): VehicleDamage => damage,
     occupy(seat: string, actor: string): boolean {
       if (released || !actor || !seatIds.has(seat) || occupants.has(seat) || [...occupants.values()].includes(actor)) return false;

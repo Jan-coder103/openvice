@@ -23,7 +23,7 @@ test('F030 collision damage is monotonic, bounded, and ignores small sustained p
   health = applyVehicleImpact(health, 12);
   assert(health.smoking && !health.disabled);
   const destroyed = applyVehicleImpact(health, 30);
-  assert.deepEqual(destroyed, { integrity: 0, accelerationScale: 0, smoking: true, disabled: true });
+  assert.deepEqual(destroyed, { integrity: 0, accelerationScale: 0, smoking: true, disabled: true, exploded: false });
   assert.equal(applyVehicleImpact(destroyed, 25), destroyed);
   assert(Object.isFrozen(health));
   for (const invalid of [-1, NaN, Infinity]) assert.throws(() => applyVehicleImpact(health, invalid));
@@ -139,4 +139,35 @@ test('F030 real parked trimesh contact identifies the struck car at the damaging
     assert(impact.speed > 3);
     assert(impact.bodies.includes(hull));
   } finally { physics.dispose(); }
+});
+
+test('F114 smoking vehicle explodes after exactly 20 s, once, repair cancels', async () => {
+  const { explosionPlayerDamage } = await import('../src/vehicles/index.ts');
+  const definition = { id: 'car', model: 'car-model', medium: 'land', size: [2, 2, 4], seats: [{ id: 'driver', role: 'driver' }] };
+  const vehicle = createVehicleInstance('car:boom', definition, { position: [0, 0, 0], yaw: 0 });
+  vehicle.applyImpact(13); vehicle.applyImpact(13);
+  assert.equal(vehicle.getDamage().smoking, true);
+  for (let n = 0; n < 19 * 60; n++) assert.equal(vehicle.stepDamage(1 / 60), null);
+  vehicle.applyImpact(5); // further hits do not restart the countdown
+  let explodedAt = null;
+  for (let n = 0; n < 2 * 60 && !explodedAt; n++)
+    if (vehicle.stepDamage(1 / 60) === 'exploded') explodedAt = n;
+  assert.ok(explodedAt !== null && explodedAt <= 62);
+  assert.deepEqual(vehicle.getDamage(),
+    { integrity: 0, accelerationScale: 0, smoking: false, disabled: true, exploded: true });
+  assert.equal(vehicle.stepDamage(60), null);
+  vehicle.applyImpact(20);
+  assert.equal(vehicle.getDamage().exploded, true);
+
+  const saved = createVehicleInstance('car:saved', definition, { position: [0, 0, 0], yaw: 0 });
+  saved.applyImpact(13); saved.applyImpact(13);
+  for (let n = 0; n < 10 * 60; n++) saved.stepDamage(1 / 60);
+  saved.repair();
+  for (let n = 0; n < 30 * 60; n++) assert.equal(saved.stepDamage(1 / 60), null);
+  assert.equal(saved.getDamage().integrity, 1);
+
+  assert.equal(explosionPlayerDamage(0), 65);
+  assert.ok(explosionPlayerDamage(4.5) > 0 && explosionPlayerDamage(4.5) < 65);
+  assert.equal(explosionPlayerDamage(9), 0);
+  assert.equal(explosionPlayerDamage(30), 0);
 });

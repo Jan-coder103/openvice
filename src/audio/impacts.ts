@@ -190,3 +190,18 @@ export function playImpact(
   cleanup.stop(at + decay * 1.25 + .03);
   return true;
 }
+
+/**
+ * F114 procedural bullet impact: a short dull tick where the shot lands.
+ * Replaces the recorded bullet-impact files, which the owner removed;
+ * distance falloff reuses the crash-impact curve.
+ */
+export function playBulletImpact(
+  context: EngineAudioContext,
+  destination: EngineAudioNode,
+  event: { readonly distance: number; readonly pan: number },
+  options: { readonly noise?: NoiseBufferHolder; readonly random?: (() => number) | undefined } = {},
+): boolean {
+  return playImpact(context, destination,
+    { speed: 5.2, material: 'structure', distance: event.distance, pan: event.pan }, options);
+}

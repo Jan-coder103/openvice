@@ -10,7 +10,8 @@ interface CombatInputView {
 }
 
 export function createCombatInput(canvas:HTMLCanvasElement, view:CombatInputView,
-  canUse:()=>boolean, select:(slot:CombatSlot)=>void, resetMovement:()=>void) {
+  canUse:()=>boolean, select:(slot:CombatSlot)=>void, resetMovement:()=>void,
+  reload:()=>void=()=>{}) {
   let slot:CombatSlot='hands', pointer:ClientPoint|null=null, wheel=false, fromKeyboard=false, aiming=false;
   let queued:{point:ClientPoint;aiming:boolean}|null=null;
   let priorVisible=false, priorAim=false, priorPointer:ClientPoint|null=null;
@@ -48,6 +49,8 @@ export function createCombatInput(canvas:HTMLCanvasElement, view:CombatInputView
   }
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape' && wheel){e.preventDefault();e.stopPropagation();shut();return;}
+    if(e.code==='KeyR'&&!e.repeat&&!wheel&&!blocked(e.target)&&canUse()&&slot==='pistol'){
+      e.preventDefault();reload();return;}
     if(e.code!=='KeyQ'||e.repeat||wheel||blocked(e.target)||!canUse())return;
     e.preventDefault();e.stopPropagation();
     openWheel(true);

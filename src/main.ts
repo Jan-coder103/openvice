@@ -397,7 +397,7 @@ async function start(): Promise<void> {
   const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
+    (query.get('inspect') !== '1' || query.get('wildlife') === '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
       (inspectionStart !== null && Object.hasOwn(constructionPreview,inspectionStart)));
   const weatherInspection = query.get('inspect') === '1', weatherPreset = query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
   const weatherEnabled = !overview && !benchmarkLike &&
@@ -749,7 +749,7 @@ async function start(): Promise<void> {
         };
       },
     }) : null;
-    const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife) : null;
+    const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife, scene.prepareWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
@@ -2691,6 +2691,15 @@ async function start(): Promise<void> {
       }
     }
     applyQuality(qualityTier);
+    const nearbyRat = wildlife?.prepareNearby(getPlayerPose().position);
+    if (nearbyRat && startupSplash?.visible()) {
+      // An optional model may finish after startup on a slow connection.
+      startupSplash.show('Preparing nearby wildlife…');
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([nearbyRat, new Promise<void>(resolve => { timeout = setTimeout(resolve, 1500); })]);
+      } finally { clearTimeout(timeout); }
+    }
     const boatSnapshot = (craft?: Boat | null) => craft ? {
       ...craft.vehicle.snapshot(), pose:boatPose(craft),
       ...physics.getDrivingVelocity(craft.body), dockable:docked(craft),

@@ -79,7 +79,7 @@ export function launchGroups(places: LaunchPlaces) {
       reference('scenery-batches', 'Scenery batching reference', 'Disables the static scenery grouping for comparison.'),
       reference('npc-geometry', 'NPC mesh reference', 'Keeps the five original resident meshes for a same-build comparison.'),
       reference('actor-visibility', 'Actor visibility reference', 'Submits animated skins as before, even when outside the view.'),
-      reference('material-preparation', 'Material preparation reference', 'Disables targeted palm and lamp material preparation.', true),
+      reference('material-preparation', 'Material preparation reference', 'Disables targeted palm, lamp and Downtown rat material preparation.', true),
       reference('foundations', 'Foundation reference', 'Disables the building-to-ground visual treatment.', true),
     ] },
     { label: 'Gameplay in inspection', fields: [
@@ -88,6 +88,7 @@ export function launchGroups(places: LaunchPlaces) {
       toggle('police', 'Police response', 'Enables the wanted and police systems in a preview.', true),
       toggle('interiors', 'Building interiors', 'Allows enterable doors in inspection without choosing a door start.', true),
       toggle('retail', 'Retail activity', 'Enables customers, vendors and roadside food stalls in inspection.', true),
+      toggle('wildlife', 'Wildlife', 'Enables local wildlife and its usual admission rules in inspection.', true),
       toggle('street-life', 'Ambient street life', 'Enables authored scenes such as the harbor musician and boulevard market.', true),
       { key: 'street-reaction', label: 'Pedestrian scripted reaction', description: 'Triggers a phone-report or vehicle-dodge preview after a short delay.', choices: [
         choice('phone', 'Phone report', { start: 'pedestrian-reactions' }), choice('dodge', 'Dodge a vehicle', { start: 'pedestrian-reactions' }),

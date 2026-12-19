@@ -22,6 +22,7 @@ export type WildlifeSite = CoastSite | PathSite;
 // F092: the crocodile patrols inland of the oceanfront promenade band.
 // D-138 direct integrations: cats roam freely, rats stay downtown, the
 // stingray visits rarely, and the crow flies between street lamps.
+export const RAT_MODEL_ID = 'rat-base';
 const existingSites: readonly WildlifeSite[] = [
   { id: 'shore-crab', model: 'shore-crab-6889f5', a: 283.5, b: 291, setback: 5.2, scale: 3.2,
     clip: 'Walk Sideways', speed: .85, pause: 1.65, radius: .55 },
@@ -35,9 +36,9 @@ const existingSites: readonly WildlifeSite[] = [
     pause: 3, radius: .4, path: [{ x: 14, z: -14 }, { x: 26, z: -18 }, { x: 30, z: -6 }, { x: 18, z: 2 }] },
   { id: 'cat-harbor', model: 'cat-option-b-base', clip: 'Walk', scale: 1.1, speed: 1, pause: 3.5,
     radius: .4, path: [{ x: 292, z: -202 }, { x: 300, z: -196 }, { x: 306, z: -202 }, { x: 298, z: -208 }] },
-  { id: 'rat-square', model: 'rat-base', clip: 'Walk', scale: .32, speed: 1.6, pause: 1.2,
+  { id: 'rat-square', model: RAT_MODEL_ID, clip: 'Walk', scale: .32, speed: 1.6, pause: 1.2,
     radius: .35, path: [{ x: 1174, z: -132 }, { x: 1194, z: -132 }, { x: 1194, z: -158 }, { x: 1174, z: -158 }] },
-  { id: 'rat-park', model: 'rat-base', clip: 'Walk', scale: .32, speed: 1.4, pause: 1.6,
+  { id: 'rat-park', model: RAT_MODEL_ID, clip: 'Walk', scale: .32, speed: 1.4, pause: 1.6,
     radius: .35, path: [{ x: 1178, z: -80 }, { x: 1190, z: -80 }, { x: 1190, z: -95 }, { x: 1178, z: -95 }] },
   { id: 'stingray', model: 'stingray-base', clip: 'Swim', scale: 1.2, speed: 1.3, pause: 2,
     radius: 1, duty: { period: 180, active: 35 },
@@ -144,19 +145,32 @@ export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePos
 
 /** No bodies, pathfinding or interaction: nearby, tile-gated decorative actors. */
 export type WildlifeConditions = Readonly<{ phase?: string; raining?: boolean }>;
-export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual) {
+export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
+  prepare?: (site: WildlifeSite) => Promise<void> | undefined) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
   let released = 0;
   const catalog = WILDLIFE.map(site => ({site,home:sampleWildlife(site,0)}));
+  const rats = catalog.filter(({site})=>site.model===RAT_MODEL_ID);
+  // Begin preparation well before the normal 50 m admission radius. This
+  // does not change tile relevance, the population cap or any patrol state.
+  let ratPreparation: Promise<void> | undefined;
+  function prepareNearby(player: Point) {
+    if (!ratPreparation && prepare && rats.some(({home})=>distance(player,home)<90)) {
+      ratPreparation = prepare(rats[0]!.site);
+    }
+    return ratPreparation;
+  }
   function release(actor: Actor) {
     actors.delete(actor.site.id);
     actor.visual.dispose();
     released++;
   }
   return {
+    prepareNearby,
     update(player: Point,view: Bounds,ready: (p: Point,radius: number)=>boolean,
       conditions?: WildlifeConditions) {
+      void prepareNearby(player);
       for (const {site,home} of catalog) {
         const actor = actors.get(site.id);
         // F111/F090 rhythm: daylight duty ends at night and in rain.

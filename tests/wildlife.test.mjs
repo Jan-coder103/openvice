@@ -94,3 +94,23 @@ test('D-138 workshop mechanic walks the forecourt and pauses',()=>{
   assert.ok(states.some(p=>p.moving) && states.some(p=>!p.moving));
   assert.ok(states.every(p=>Math.hypot(p.x-227,p.z-12)<6));
 });
+
+test('rat preparation starts once before any wildlife admission and does not request terrain', async () => {
+  const calls = [], attached = [];
+  const prepared = Promise.resolve();
+  const fleet = createWildlife(site=>{
+    attached.push(site.id);
+    return {move(){},dispose(){}};
+  }, site => { calls.push(site.model); return prepared; });
+  assert.equal(fleet.prepareNearby(WILDLIFE_START),undefined);
+  assert.deepEqual(calls,[]);
+  // Within 90 m of a Downtown rat but beyond the 50 m admission radius.
+  const approach = {x:1105,z:-132};
+  const bounds = {min:{x:1090,z:-148},max:{x:1120,z:-116}};
+  fleet.update(approach,bounds,()=>false);
+  assert.deepEqual(calls,['rat-base']);
+  assert.equal(fleet.prepareNearby({x:1184,z:-90}),prepared);
+  assert.deepEqual(attached,[]);
+  await prepared;
+  fleet.dispose();
+});

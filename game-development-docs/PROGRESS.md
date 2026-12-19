@@ -1,5 +1,7 @@
 # Current progress
 
+- F129 roadmap entry (D-144; R078; 2026-12-19): plan a Downtown dusk prototype for baked static shadows and indirect light with nearby dynamic shadows. Recorded before story/release without changing the order of existing items. Documentation only; no runtime or asset changes. Implementation requires separate approval.
+
 - F013 mixed vehicle stress test (R016,R023,R059,R061; 2026-12-18): Test modes runs 10/20/50/10 real moving vehicle models in five scripted lanes on the existing airstrip. Every ten vehicles repeat the same six-model proportions, with types interleaved within the grid. The report includes the fleet mix, FPS, frame-time percentiles, CPU transform time, and available GPU timing. It shares the pedestrian benchmark controller; no live traffic AI, wheel physics, collision or save data is involved. Typecheck, build, 553 Node tests and Chromium software renderer checks passed. Next: capture a hardware baseline before comparing vehicle optimizations.
 
 - F013 NPC stress test (R016,R023,R059,R061; 2026-12-18): Test modes runs 10/20/50/10 scripted walkers in Civic Square with real resident rigs, fixed High daylight and shadows, and no resident AI, NPC collision, traffic or saves. The HUD shows FPS and p95; JSON adds p99, CPU/GPU timing, submitted geometry and drift between the two 10-NPC runs. Typecheck, build, 550 Node tests, the Chromium WebGL 2 menu/export and resize cases, and a software Chromium WebGPU export passed. Next: capture a hardware baseline before comparing models or animation.

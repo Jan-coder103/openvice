@@ -12,7 +12,7 @@ import { createEngineVoice } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
 import { createSirenVoice, sirenGain } from './siren.ts';
-import { createImpactGate, impactStrength, playImpact } from './impacts.ts';
+import { createImpactGate, impactStrength, playBulletImpact, playImpact } from './impacts.ts';
 import type { ImpactEvent } from './impacts.ts';
 import { createTireLevelTracker, createTireVoice } from './tires.ts';
 import type { TireInput, TireLevels, TireVoice } from './tires.ts';
@@ -54,7 +54,6 @@ export const AUDIO_CLIPS = {
   gunReload: '/audio/effects/combat/gun_reload.mp3',
   explosion: '/audio/effects/impacts/explosion.wav',
   explosion2: '/audio/effects/impacts/explosion2.wav',
-  bulletImpact: '/audio/effects/impacts/bullet_impact.flac',
   carDoorOpening: '/audio/effects/vehicles/car_door_opening.wav',
   carDoorClosing: '/audio/effects/vehicles/car_door_closing.wav',
   engineStartup: '/audio/effects/vehicles/engine_startup.wav',
@@ -151,6 +150,8 @@ export interface AudioSession {
   updateSiren(source: { readonly distance: number; readonly pan: number } | null): void;
   /** Play a strength/material crash or prop-knockdown sound. */
   playImpact(event: ImpactEvent): void;
+  /** F114 procedural bullet-impact tick at the hit point. */
+  playBulletImpact(event: { readonly distance: number; readonly pan: number }): void;
   /** Advance driven-vehicle tire squeal and road/wind rush; null stops it. */
   updateTires(input: TireInput | null, dt: number): void;
   /** Advance the boat/aircraft engine voice; null stops it. */
@@ -616,6 +617,12 @@ export function createAudioSession(options: {
       if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
       if (!impactGate.accept(engineContext.currentTime, impactStrength(event.speed))) return;
       if (playImpact(engineContext, engineMaster, event,
+        { noise: engineNoise, random: options.random })) impactCount += 1;
+    },
+    playBulletImpact(event) {
+      if (disposed || !unlocked || muted || paused) return;
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (playBulletImpact(engineContext, channelBus('shots'), event,
         { noise: engineNoise, random: options.random })) impactCount += 1;
     },
     updateTires(input, dt) {

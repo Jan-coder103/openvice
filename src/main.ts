@@ -2364,7 +2364,8 @@ async function start(): Promise<void> {
               playerYaw=pointerHeading(position,ground)??playerYaw;
               if (combat.slot() === 'pistol') {
                 audio?.play('gunShot', .58);
-                if (combat.snapshot().last?.blocked) audio?.play('bulletImpact', .42);
+                const lastShot = combat.snapshot().last;
+                if (lastShot?.blocked) audio?.playBulletImpact(spatialAudio(lastShot.end));
               }
               if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
             }

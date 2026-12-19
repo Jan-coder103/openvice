@@ -132,7 +132,7 @@ export function createGroundLayer(authoredIslands = false) {
 
   return {
     /** Apply to the dry/wet terrain color, before the day/night grade. */
-    shade(color: Node<'vec3'>, kind: Node<'float'>, aggregate: Node<'float'>) {
+    shade(color: Node<'vec3'>, kind: Node<'float'>, aggregate: Node<'float'>, rainExposure?: Node<'float'>) {
       const p = positionWorld.xz;
       const patch = noiseNode(p.div(7.5), 11);
       const large = noiseNode(p.div(16), 3);
@@ -176,7 +176,8 @@ export function createGroundLayer(authoredIslands = false) {
       const fineMul = fine.mul(.7).add(grain.mul(.3)).mul(fineStrength).mul(fade).add(1);
       const wetDarken = grass.mul(.12).add(sand.mul(.22)).add(dirt.mul(.18))
         .add(concrete.mul(.08));
-      const wetMul = wet.mul(wetDarken).mul(-1).add(1);
+      const wetStrength = rainExposure ? wet.mul(rainExposure) : wet;
+      const wetMul = wetStrength.mul(wetDarken).mul(-1).add(1);
       const original = color.mul(largeTint).mul(fineMul).mul(wetMul);
       if (!authoredIslands) return original;
       return Fn(() => {

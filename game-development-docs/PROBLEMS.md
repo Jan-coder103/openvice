@@ -1,5 +1,7 @@
 # Open problems
 
+F073 rain layers: metre-resolution cover comes from static streamed terrain meshes and authored fallback pieces, not dynamic vehicles, all GLB overhangs or every narrow canopy. The optics are procedural; SSR remains opt-in. The fixed-view comparison excludes audio, startup weather transition, movement and AI; confirm shelter mix and frame timing on owner hardware.
+
 F056 Downtown first-use materials (R016,R059; 2026-12-19): the owner's two Firefox WebGPU play traces independently captured 80–83 ms of synchronous main-pass node construction for the rat. The targeted warm-up needs native laptop confirmation. A second unnamed MeshBasicMaterial build (~52–53 ms) and two long callback gaps in the driving run remain unassigned; this change does not address them or the sustained GPU main-pass cost.
 
 F056 resident submission follow-up (R016,R059): repeat the Civic Square NPC benchmark on the owner laptop with the original and combined paths in the same build. Submitted draw counts establish the workload reduction but not native frame-time gains. Gameplay density is unchanged.

@@ -322,3 +322,21 @@ test('F076 braking at a held speed settles instead of hunting between gears', ()
   assert.equal(lateShifts, 0);
   assert.ok(state.rpm < ENGINE_PROFILES.pickup.redlineRpm);
 });
+
+test('sheltered rain starts one filtered noise loop after unlock and fades when the player leaves',()=>{
+  const {session,context}=engineFixture();
+  session.setShelteredRain(1);
+  assert.equal(context.sources.length,0);
+  session.unlock();
+  session.setShelteredRain(1);
+  session.setShelteredRain(.5);
+  assert.equal(context.sources.length,1);
+  assert.equal(context.sources[0].loop,true);
+  assert.equal(context.filters[0].type,'bandpass');
+  assert.equal(context.gains[1].gain.value,.11);
+  session.setShelteredRain(0);
+  assert.equal(context.gains[1].gain.value,0);
+  context.sources[0].onended();
+  assert.ok(context.sources[0].disconnected);
+  session.dispose();
+});

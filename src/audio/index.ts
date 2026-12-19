@@ -8,7 +8,7 @@ import {
 } from './engine-model.ts';
 import type { EngineInput, EngineState } from './engine-model.ts';
 import { createThunderVoice } from './thunder.ts';
-import { createEngineVoice } from './engine-voice.ts';
+import { createEngineVoice, createNoiseBuffer } from './engine-voice.ts';
 import { createFootstepPhaseTracker, createFootstepSynth } from './footsteps.ts';
 import { createBlockedHonkTracker, playHonk } from './honk.ts';
 import { createSirenVoice, sirenGain } from './siren.ts';
@@ -129,6 +129,7 @@ export interface AudioSession {
   playThunder(strength: number): void;
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
+  setShelteredRain(strength: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's engine voice; idles until stopped. */
@@ -221,6 +222,7 @@ export function createAudioSession(options: {
   let disposed = false;
 
   // F076 procedural engine voices, owned by this session like the clips.
+  let roofRain: { level: EngineGain; stop(fade?:boolean):void } | undefined;
   let engineContext: EngineAudioContext | null = null;
   let engineMaster: EngineGain | null = null;
   let engineFailed = false;
@@ -514,6 +516,31 @@ export function createAudioSession(options: {
       thunderVoice = createThunderVoice(engineContext, engineMaster, strength, engineNoise, () => { thunderVoice = null; });
       if (thunderVoice) thunderCount++;
     },
+    setShelteredRain(strength) {
+      if (disposed || !Number.isFinite(strength)) return;
+      const level = clamp(strength);
+      if (level <= .01) { roofRain?.stop(true); roofRain=undefined; return; }
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (!roofRain) {
+        const context=engineContext;
+        const source=context.createBufferSource(), tone=context.createBiquadFilter(), gain=context.createGain();
+        source.buffer=engineNoise.buffer ??= createNoiseBuffer(context);
+        source.loop=true;
+        tone.type='bandpass'; tone.frequency.value=290; tone.Q.value=.8;
+        gain.gain.value=0;
+        source.connect(tone); tone.connect(gain); gain.connect(engineMaster);
+        source.start();
+        const disconnect=()=>{ source.disconnect(); tone.disconnect(); gain.disconnect(); };
+        roofRain={level:gain,stop(fade){
+          if (fade) {
+            gain.gain.setTargetAtTime(0,context.currentTime,.075);
+            source.onended=disconnect;
+            source.stop(context.currentTime+.35);
+          } else { source.stop(); disconnect(); }
+        }};
+      }
+      roofRain.level.gain.setTargetAtTime(level*.22,engineContext.currentTime,.11);
+    },
     setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
@@ -781,6 +808,7 @@ export function createAudioSession(options: {
       craftInput = null;
       playerFeedbackTracker.reset();
       thunderVoice?.stop();
+      roofRain?.stop(); roofRain=undefined;
       for (const bus of channelBuses.values()) bus.disconnect();
       channelBuses.clear();
       engineMaster?.disconnect();

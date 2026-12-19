@@ -90,7 +90,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 }
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
-  puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky) {
+  puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky, rainExposure?: Node<'float'>) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -122,7 +122,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // The shadow pass borrows a caster's colorNode alpha, so custom shading
   // belongs in the output hook it never reads.
   const wetness = weather ? uniform(0).setGroup(renderGroup) : undefined;
-  const wet = wetness?.mul(kind.greaterThan(.5).and(kind.lessThan(1.5)).select(1, 0));
+  const wetStrength = wetness && rainExposure ? wetness.mul(rainExposure) : wetness;
+  const wet = wetStrength?.mul(kind.greaterThan(.5).and(kind.lessThan(1.5)).select(1, 0));
   const dryColor = diffuseColor.rgb.mul(shade);
   // A cool darkening and a faint aggregate sheen: no reflection pass,
   // no new texture, and no effect on wood, plaster or painted markings.
@@ -133,7 +134,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // F094: procedural ground variation under the day/night grade, so night,
   // rain darkening and fog treat it like the flat color it replaces.
   const ground = createGroundLayer(authoredIslands);
-  const groundColor = ground.shade(color, kind, detail.r.sub(.5));
+  const groundColor = ground.shade(color, kind, detail.r.sub(.5), rainExposure);
   const contact = contactGrass.select(surface.sub(FOUNDATION_GRASS),
     contactDirt.select(surface.sub(FOUNDATION_DIRT), 0));
   const soil = new Color(0x755941);

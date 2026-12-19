@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 
-async function requireGraphics(page, testInfo, forcedWebGL2 = false) {
+async function requireGraphics(page, testInfo, forcedWebGL2 = false, startupTimeout = 5_000) {
   const status = page.locator('#scene-status');
-  await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
+  await expect(status).toHaveAttribute('data-state', /^(running|failed)$/, {timeout: startupTimeout});
   if (await status.getAttribute('data-state') === 'failed') {
     const capability = await page.evaluate(async force => {
       const canvas = document.createElement('canvas');
@@ -213,6 +213,56 @@ test('NPC stress test cancels on resize without exporting partial evidence', asy
   await requireGraphics(page, testInfo, true);
   await expect(page.getByRole('region', {name:'NPC stress test'})).toBeVisible();
   await page.setViewportSize({width: 640, height: 720});
+  await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase','cancelled');
+  await expect(page.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
+});
+
+test('Vehicle stress test launches from Test modes and exports the mixed moving fleet', async ({page}, testInfo) => {
+  test.setTimeout(185_000);
+  await page.setViewportSize({width: 640, height: 480});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?backend=webgl2');
+  await requireGraphics(page, testInfo, true, 30_000);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', {name:'Paused'}).getByRole('button', {name:'Test modes'}).click();
+  const menu = page.getByRole('dialog', {name:'Test modes'});
+  await menu.getByRole('button', {name:/^Vehicle stress test/}).click();
+  await menu.getByRole('searchbox', {name:'Find an option'}).fill('graphics backend');
+  await menu.getByLabel('Graphics backend', {exact:true}).selectOption('webgl2');
+  await menu.getByRole('button', {name:'Launch',exact:true}).click();
+  await expect(page).toHaveURL(/profile=vehicle-stress/);
+  const status = page.locator('#profiling-status');
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 110_000});
+  expect(await status.textContent()).toContain('Comparison complete');
+  const report = await downloadReport(page, testInfo, 'vehicle-stress');
+  expect(report.format).toBe('openvice-vehicle-stress-v1');
+  expect(report.backend).toBe('webgl2');
+  expect(report.quality).toBe('high');
+  expect(report.shadowsEnabled).toBe(true);
+  expect(report.runs.map(run => run.vehicles)).toEqual([10, 20, 50, 10]);
+  for (const run of report.runs) {
+    const group = run.vehicles / 10;
+    expect(run.fleet).toEqual({ minivan: 3 * group, pickup: 2 * group, 'delivery-van': 2 * group,
+      'city-bus': group, 'garbage-truck': group, ambulance: group });
+    expect(run.fps).toBeGreaterThan(0);
+    expect(run.cpuVehicleTransformsMs.samples).toBeGreaterThan(0);
+    expect(run.intervalsMs.p99).toBeGreaterThanOrEqual(run.intervalsMs.p95);
+  }
+  const triangles = report.runs.map(run => run.submittedTriangles.median);
+  expect(triangles[1]).toBeGreaterThan(triangles[0]);
+  expect(triangles[2]).toBeGreaterThan(triangles[1]);
+  expect(triangles[3]).toEqual(triangles[0]);
+  expect((triangles[2] - triangles[0]) / (triangles[1] - triangles[0])).toBeCloseTo(4, 1);
+  expect(errors).toEqual([]);
+});
+
+test('Vehicle stress test cancels on focus loss without exporting partial evidence', async ({page}, testInfo) => {
+  test.setTimeout(55_000);
+  await page.goto('/?profile=vehicle-stress&backend=webgl2');
+  await requireGraphics(page, testInfo, true, 30_000);
+  await expect(page.getByRole('region', {name:'Vehicle stress test'})).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase','cancelled');
   await expect(page.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
 });

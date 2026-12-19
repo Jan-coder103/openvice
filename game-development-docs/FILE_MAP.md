@@ -289,7 +289,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/debug/zoom.ts | Controls optional camera zoom |
 | src/debug/zoom.css | Styles camera zoom controls |
 | src/debug/performance.ts | Presents performance recording controls |
+| src/profiling/actor-stress.ts | Runs staged actor benchmarks |
 | src/profiling/npc-stress.ts | Benchmarks animated pedestrian crowds |
+| src/profiling/vehicle-stress.ts | Benchmarks mixed vehicle fleets |
+| tests/vehicle-stress.test.mjs | Guards fleet composition spacing |
 | tests/npc-stress.test.mjs | Guards deterministic crowd placement |
 | src/profiling/resolution.ts | Compares paired render resolutions |
 | src/profiling/drive-detail.ts | Summarizes route render diagnostics |

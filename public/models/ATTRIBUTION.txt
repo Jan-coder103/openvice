@@ -365,6 +365,14 @@ models/characters/suburban-resident-a9db9c.glb
 Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
 
+models/characters/suburban-resident-a9db9c-lod2.glb
+Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0; geometry simplified for OpenVice (level 2).
+https://creativecommons.org/licenses/by/4.0/
+
+models/characters/suburban-resident-a9db9c-lod3.glb
+Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0; geometry simplified for OpenVice (level 3).
+https://creativecommons.org/licenses/by/4.0/
+
 models/vegetation/sycamore-fig-tree-f57765.glb
 Sycamore Fig Tree by Polyfork (https://polyfork.dev/asset/sycamore-fig-tree-f57765), CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/

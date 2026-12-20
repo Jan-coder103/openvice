@@ -26,15 +26,15 @@ test('F050 falls to a ground pose, then rises continuously through a brace', () 
 });
 
 test('F050 real resident rig bends and recovers without accumulating or changing the player', async () => {
-  const bytes = await readFile(new URL('../public/models/characters/suburban-resident-a9db9c.glb', import.meta.url));
   const originalFetch=globalThis.fetch;
-  globalThis.fetch=async()=>new Response(new Uint8Array(bytes));
-  const scene=new Group(), layer=createResidentLayer(scene,{getModelUrl:()=> 'resident.glb'});
+  globalThis.fetch=async id=>new Response(await readFile(new URL(`../public/models/characters/${id}.glb`,import.meta.url)));
+  const scene=new Group(), layer=createResidentLayer(scene,{getModelUrl: id=>id});
   try {
     const player=layer.add('player',true), npc=layer.add('resident:1');
     const pose={x:3,z:-2,yaw:Math.PI*.5,motion:'idle',seconds:0};
-    for(let i=0;i<200 && npc.state()==='loading';i++) await setTimeout(5);
+    for(let i=0;i<200 && (npc.state()==='loading' || player.state()==='loading');i++) await setTimeout(5);
     assert.equal(npc.state(),'ready');
+    assert.equal(player.state(),'ready');
     player.move(pose);
     npc.move(pose);
     const [playerGroup,npcGroup]=scene.children;

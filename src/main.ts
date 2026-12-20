@@ -157,6 +157,7 @@ async function start(): Promise<void> {
   const resolutionDrive = query.get('profile') === RESOLUTION_DRIVE_MODE;
   const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   const npcStressMode = query.get('profile') === NPC_STRESS_MODE;
+  const npcStressDetail = query.get('npc-geometry') === 'far' ? 'far' : 'near';
   const vehicleStressMode = query.get('profile') === VEHICLE_STRESS_MODE;
   const rainComparisonMode = query.get('profile') === RAIN_COMPARISON_MODE;
   const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode || rainComparisonMode;
@@ -669,7 +670,7 @@ async function start(): Promise<void> {
       originalMaterialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original'),
       originalStaticBatches: query.get('scenery-batches') === 'original',
       originalActorVisibility: query.get('actor-visibility') === 'original',
-      originalResidentGeometry: query.get('npc-geometry') === 'original',
+      ...(npcStressMode ? { fixedNpcDetail:npcStressDetail } : {}),
       originalShadows: query.get('shadows') === 'original',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
@@ -2670,7 +2671,7 @@ async function start(): Promise<void> {
       : undefined;
     const actorStress = performanceTrace && (npcStressMode || vehicleCamera)
       ? npcStressMode ? createNpcStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
-        scene.addResident, scene.residentArt, benchmarkTerrainReady, npcCameraDistance)
+        scene.addResident, scene.residentArt, benchmarkTerrainReady, npcCameraDistance, npcStressDetail)
         : createVehicleStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
           scene, benchmarkTerrainReady, vehicleCamera!)
       : undefined;

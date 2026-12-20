@@ -27,17 +27,17 @@ test('F048 applies the pose to real resident bones without drift or NPC changes'
   const { setTimeout } = await import('node:timers/promises');
   const { Group } = await import('three/webgpu');
   const { createResidentLayer } = await import('../src/rendering/residents.ts');
-  const bytes = await readFile(new URL('../public/models/characters/suburban-resident-a9db9c.glb', import.meta.url));
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(new Uint8Array(bytes));
+  globalThis.fetch = async id => new Response(await readFile(new URL(`../public/models/characters/${id}.glb`, import.meta.url)));
   const scene = new Group();
-  const layer = createResidentLayer(scene, {getModelUrl: () => 'resident.glb'});
+  const layer = createResidentLayer(scene, {getModelUrl: id=>id});
   try {
     const player=layer.add('player',true);
     const npc=layer.add('npc');
     const pose={x:0,z:0,yaw:0,motion:'idle',seconds:0};
-    for(let i=0;i<200 && player.state()==='loading';i++) await setTimeout(5);
+    for(let i=0;i<200 && (player.state()==='loading' || npc.state()==='loading');i++) await setTimeout(5);
     assert.equal(player.state(),'ready');
+    assert.equal(npc.state(),'ready');
     player.move(pose);
     npc.move(pose);
     const [playerGroup,npcGroup]=scene.children;
@@ -66,17 +66,17 @@ test('prone swimming alternates the real rig arms over one crawl cycle and clear
   const { setTimeout } = await import('node:timers/promises');
   const { Group, Vector3 } = await import('three/webgpu');
   const { createResidentLayer } = await import('../src/rendering/residents.ts');
-  const bytes = await readFile(new URL('../public/models/characters/suburban-resident-a9db9c.glb', import.meta.url));
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(new Uint8Array(bytes));
+  globalThis.fetch = async id => new Response(await readFile(new URL(`../public/models/characters/${id}.glb`, import.meta.url)));
   const scene = new Group();
-  const layer = createResidentLayer(scene, {getModelUrl: () => 'resident.glb'});
+  const layer = createResidentLayer(scene, {getModelUrl: id=>id});
   try {
     const player=layer.add('player',true);
     const npc=layer.add('npc');
     const land={x:0,z:0,yaw:0,motion:'idle',seconds:0,footY:.25};
-    for(let i=0;i<200 && player.state()==='loading';i++) await setTimeout(5);
+    for(let i=0;i<200 && (player.state()==='loading' || npc.state()==='loading');i++) await setTimeout(5);
     assert.equal(player.state(),'ready');
+    assert.equal(npc.state(),'ready');
     const group=scene.children[0];
     const hand=(side)=>group.getObjectByName(side+'Hand').getWorldPosition(new Vector3());
     const leftArm=group.getObjectByName('LeftArm');

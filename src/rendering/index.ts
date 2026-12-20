@@ -31,6 +31,7 @@ import { createAirfieldMarkings } from './airfield.ts';
 import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
+import type { NpcDetail } from './resident-detail.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
 import { createPropVisual, createStreetLampArt } from './props.ts';
 import { createMaterialWarmup } from './material-warmup.ts';
@@ -281,7 +282,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
-    readonly originalResidentGeometry?: boolean;
+    readonly fixedNpcDetail?: NpcDetail;
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
     readonly originalStaticBatches?: boolean;
@@ -329,7 +330,8 @@ export async function createMainScene(
   };
   follow(options.player?.position ?? cameraPlacement.target);
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
-    ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register,options.originalResidentGeometry) : undefined;
+    ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register,
+      { focus:()=>cameraPlacement.target, ...(options.fixedNpcDetail ? {fixedNpcDetail:options.fixedNpcDetail} : {}) }) : undefined;
   const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
@@ -1023,7 +1025,7 @@ export async function createMainScene(
         if(!options.residents||!residentLayer||disposed)throw Error('Resident art unavailable.');
         return residentLayer.add(id,false,uniform);
       },
-      residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',geometry:null,rigs:0,fallbacks:0},
+      residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',near:0,far:0,rigs:0,fallbacks:0},
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
         const visual = createPropVisual(scene, options.vegetationAssets, definition, streetLampArt);

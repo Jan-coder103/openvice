@@ -1962,6 +1962,50 @@
       }
     },
     {
+      "id": "suburban-resident-a9db9c-lod2",
+      "path": "models/characters/suburban-resident-a9db9c-lod2.glb",
+      "category": "characters",
+      "originalPath": "new models/characters/suburban-resident-a9db9c.glb",
+      "bytes": 514444,
+      "sha256": "e62f2dfc660f13b3a22f91b3e44eea592f4c5a39ea5569962167621d8ebeecdc",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/suburban-resident-a9db9c",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0; geometry simplified for OpenVice (level 2).",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": true,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-20",
+        "decision": "D-146",
+        "evidencePath": "asset-licenses/README.md",
+        "sha256": "e62f2dfc660f13b3a22f91b3e44eea592f4c5a39ea5569962167621d8ebeecdc"
+      }
+    },
+    {
+      "id": "suburban-resident-a9db9c-lod3",
+      "path": "models/characters/suburban-resident-a9db9c-lod3.glb",
+      "category": "characters",
+      "originalPath": "new models/characters/suburban-resident-a9db9c.glb",
+      "bytes": 483428,
+      "sha256": "fd3e559b5a5cffc23a07fd005713526ff52e3ca530fd7d3eda21a1793e2087c1",
+      "creator": "Polyfork",
+      "source": "https://polyfork.dev/asset/suburban-resident-a9db9c",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Suburban Resident by Polyfork (https://polyfork.dev/asset/suburban-resident-a9db9c), CC BY 4.0; geometry simplified for OpenVice (level 3).",
+      "licenseEvidence": "embedded-metadata-and-provider-policy",
+      "modified": true,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-20",
+        "decision": "D-146",
+        "evidencePath": "asset-licenses/README.md",
+        "sha256": "fd3e559b5a5cffc23a07fd005713526ff52e3ca530fd7d3eda21a1793e2087c1"
+      }
+    },
+    {
       "id": "sycamore-fig-tree-f57765",
       "path": "models/vegetation/sycamore-fig-tree-f57765.glb",
       "category": "vegetation",

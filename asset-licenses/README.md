@@ -35,3 +35,13 @@ D-088 records the owner's request to catalog 17 audio files and confirmation tha
 D-089 records the later owner-authorized lossless 20% duration trim of `raining_background.wav`. Its original and trimmed WAV hashes, durations and sizes remain in the [intake evidence](2026-12-10-freesound-audio.md). D-125 records the four owner-supplied MP3 replacements, including that trimmed rain track, without changing the batch CC0 basis.
 
 The [Freesound audio intake](2026-12-10-freesound-audio.md) contains the per-file record. The audio manifest is separate from the model registry because no runtime audio-loading interface is introduced by this catalog task.
+
+### Standard resident detail variants (D-146)
+
+The owner selected two comparison exports derived from Polyfork's
+[Suburban Resident](https://polyfork.dev/asset/suburban-resident-a9db9c). They
+retain its CC BY 4.0 attribution and license. The variants simplify indexed
+geometry with the existing Three.js Meshopt simplifier, preserving the original
+bone bindings, keyframes and material. The unchanged original remains public
+and is the player's model. The manifest binds both modified files to their own
+SHA-256 hashes.

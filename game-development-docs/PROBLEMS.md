@@ -1,6 +1,6 @@
 # Open problems
 
-F013 driving upscaling (D-147): native hardware still needs a matched export and visual review of road markings, fences and foliage in motion. Pass timestamps can be unavailable; software-browser route validation is not owner-device performance evidence.
+F013 driving upscaling (D-147): the owner laptop measured 14.3 ms native, 9.4 ms plain 75%, and 13.8 ms 75% FSR 1 for median GPU world plus post-processing, excluding shadows. The new 50% modes still need a native capture and visual review of road markings, fences and foliage in motion. Pass timestamps can be unavailable; software-browser route validation is not owner-device performance evidence.
 
 F056 follow-up (D-146): the resident detail levels only reduce geometry and vertex work. Check whether switching is visible while moving in live play, and run the paired Level 2/Level 3 test on target hardware before increasing populations or claiming more FPS.
 

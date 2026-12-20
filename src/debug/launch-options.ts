@@ -119,7 +119,7 @@ export const QUICK_LAUNCHES = [
   { label: 'WebGL 2 benchmark', description: 'Run the fixed route on the fallback backend.', values: { profile: 'benchmark', backend: 'webgl2' } },
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
   { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
-  { label: 'Driving upscaling comparison', description: 'Compare native, 75% normal and 75% FSR 1 on the same Downtown drive. Requires WebGPU.', values: { profile: 'upscaling-drive' } },
+  { label: 'Driving upscaling comparison', description: 'Compare native, 75% and 50%, with and without FSR 1 at reduced scales. Requires WebGPU.', values: { profile: 'upscaling-drive' } },
   { label: 'NPC stress test', description: 'Run 10, 20, 50 and 10 Level 2 pedestrians at the same Downtown plaza.', values: { profile: 'npc-stress' } },
   { label: 'Distant NPCs (stress test)', description: 'Run the same crowd and camera with Level 3 geometry.', values: { profile: 'npc-stress', 'npc-geometry': 'far' } },
   { label: 'Vehicle stress test', description: 'Compare 10, 20, 50 and 10 moving vehicles, including buses and vans.', values: { profile: 'vehicle-stress' } },

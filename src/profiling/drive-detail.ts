@@ -32,7 +32,7 @@ export function buildDriveDetail(runs: readonly DriveRun[]) {
     }]) };
   });
   const variants: {scale: number; fsr?: boolean}[] = runs.some(r => r.fsr)
-    ? [{scale: 1, fsr: false}, {scale: .75, fsr: false}, {scale: .75, fsr: true}]
+    ? [...new Map(runs.map(r => [`${r.scale}:${!!r.fsr}`, {scale: r.scale, fsr: !!r.fsr}])).values()]
     : [{scale: 1}, {scale: .75}];
   return variants.map(({scale, fsr}) => {
     const match = (r: {scale: number; fsr?: boolean}) => r.scale === scale && !!r.fsr === !!fsr;

@@ -1,12 +1,13 @@
 import { Color, Vector3 } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { Fn, If, attribute, cameraPosition, float, mix, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, attribute, cameraPosition, float, mix, positionLocal, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import type { DayNightSample } from './day-night.ts';
 import { WATER_ATTRIBUTE } from './terrain-light.ts';
+import { DEEP_SEA, SEA_REFLECTION_FLOOR, SEA_REFLECTION_ROUGH_LOD, seaSkyTint } from './coastal-sky.ts';
 import type { CoastalSky } from './coastal-sky.ts';
 import { createOceanDetail } from './ocean-detail.ts';
-import { islandCoastNodes } from './island-coasts.ts';
+import { COAST_ATTRIBUTE, islandCoastNodes } from './island-coasts.ts';
 
 /**
  * F091: visual waves, reflection and surf in the existing terrain pass.
@@ -42,60 +43,78 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
   const lightDirection = uniform(new Vector3(0, 1, 0)).setGroup(renderGroup);
   const foamMap = sky ? createOceanDetail() : undefined;
 
-  // The actual water mesh stays at the gameplay water level. Its apparent
-  // surface slopes are the analytic derivatives of three traveling swells.
-  // Wavelengths (metres) and directions differ to avoid a repeating grid.
-  const ocean = (distance: Node<'float'>, sheltered: Node<'float'>, shelfEnd: Node<'float'>) => {
-    const landward = smoothstep(0, 10, distance).oneMinus().toVar();
-    const far = smoothstep(shelfEnd.sub(8), shelfEnd.sub(.9), distance).toVar();
-    const wind = sheltered.mul(-.70).add(1).mul(far.oneMinus());
+  // Keep the visual optics independent of collision and flotation. One
+  // coast-space phase drives both the breaker and the wet run-up on the sand.
+  const ocean = (distance: Node<'float'>, sheltered: Node<'float'>, shelfEnd: Node<'float'>,
+    surfaceColor: Node<'vec3'>, onSand: Node<'bool'>) => {
+    const d = distance.toVar();
     const x = positionWorld.x, z = positionWorld.z;
-    const a = x.mul(.43).add(z.mul(.75)).sub(t.mul(1.74)).toVar();
-    const b = x.mul(-.88).add(z.mul(.56)).sub(t.mul(1.93)).toVar();
-    const c = x.mul(2.18).sub(z.mul(2.86)).sub(t.mul(3.30)).toVar();
-    const grain = texture(foamMap!, vec2(x.mul(.085).add(t.mul(.012)), z.mul(.115).add(t.mul(.037))))
-      .level(float(.75)).rgb.toVar();
-    const swash = distance.mul(1.33).add(a.sin().mul(.93)).add(b.sin().mul(.44))
-      .add(grain.r.sub(.5).mul(1.27)).add(t.mul(1.46)).toVar();
-    const qa = a.cos().mul(.14), qb = b.cos().mul(.09);
-    const qc = c.cos().mul(.016).mul(detail);
-    const slopeX = qa.mul(.43).sub(qb.mul(.88)).add(qc.mul(2.18));
-    const slopeZ = qa.mul(.75).add(qb.mul(.56)).sub(qc.mul(2.86));
-    const normal = vec3(slopeX.negate().mul(wind), 1, slopeZ.negate().mul(wind)).normalize().toVar();
+    const far = smoothstep(shelfEnd.sub(8), shelfEnd.sub(.9), d).toVar();
+    const wind = sheltered.mul(-.74).add(1).mul(far.oneMinus()).toVar();
+    const a = x.mul(.67).add(z.mul(.91)).sub(t.mul(1.82)).toVar();
+    const b = x.mul(-1.27).add(z.mul(.60)).sub(t.mul(2.42)).toVar();
+    const c = x.mul(4.31).sub(z.mul(3.41)).sub(t.mul(4.86)).toVar();
+    const drift = x.mul(.26).add(z.mul(.12)).sin()
+      .add(x.mul(.115).sub(z.mul(.081)).sin().mul(1.24)).toVar();
+    // Two scales from one tiny repeatable texture. The stretched broad
+    // sample breaks up wave groups; the finer sample makes foam bubbles.
+    const broad = texture(foamMap!, vec2(x.mul(.067).add(t.mul(.010)), z.mul(.10).add(t.mul(.032))))
+      .level(float(1)).rgb.toVar();
+    const fine = texture(foamMap!, vec2(x.mul(.18).add(z.mul(.048)), z.mul(.28).sub(t.mul(.034))))
+      .level(float(.46)).rgb.toVar();
+    const swell = d.mul(.88).add(t.mul(1.82)).add(drift.mul(.78)).add(broad.r.sub(.5).mul(1.1)).toVar();
+    const breaker = swell.sin().toVar();
+    const runup = d.add(1.35).add(swell.cos().mul(.95))
+      .add(drift.mul(.19)).add(broad.r.sub(.5).mul(.52)).toVar();
+    const film = smoothstep(0, .35, runup).mul(smoothstep(-3.1, -1.6, d)).mul(wind).toVar();
+    const wetTrail = smoothstep(-3.2, -.06, d).mul(wind).toVar();
+
+    // Offshore chop is sharper than the main swell, but reflections sample
+    // the broader slope and use a rough mip to avoid recognizable repeats.
+    const qa = a.cos().mul(.074), qb = b.cos().mul(.058), qc = c.cos().mul(.018).mul(detail);
+    const normal = vec3(qa.mul(-.67).add(qb.mul(1.27)).sub(qc.mul(4.31)).mul(wind),
+      1, qa.mul(-.91).sub(qb.mul(.60)).add(qc.mul(3.41)).mul(wind)).normalize().toVar();
     const view = cameraPosition.sub(positionWorld).normalize().toVar();
     const ray = view.negate().reflect(normal).toVar();
-    const cosine = mix(view.dot(normal), view.y, far).clamp(0, 1);
-    const grazing = cosine.oneMinus();
-    const fresnel = grazing.pow(5).mul(.98).add(.02);
-    // Warm bottom color fades through pale turquoise to deeper blue-green.
-    // Cloud reflection has a small artistic floor for the overhead camera.
-    const bottom = mix(vec3(.012, .114, .148), vec3(.083, .32, .254), landward);
-    const translucence = a.sin().mul(.18).add(b.sin().mul(.11)).add(grain.b.sub(.5).mul(.17)).mul(wind).add(1);
-    const broadNormal = mix(vec3(0, 1, 0), normal, .38).normalize();
+    const wetGloss = onSand.select(film.mul(.37).add(.06), float(.42));
+    const broadNormal = mix(vec3(0, 1, 0), normal, wetGloss).normalize();
     const blurredRay = view.negate().reflect(broadNormal).toVar();
-    const skyLight = sky!.reflection(vec3(blurredRay.x, blurredRay.y.abs(), blurredRay.z), far.mul(.4).add(2.4));
-    const reflected = mix(bottom.mul(translucence).mul(coastLight),
-      skyLight, fresnel.mul(.84).add(.105).mul(rain.mul(-.35).add(1)));
+    const skyLight = seaSkyTint(sky!.reflection(vec3(blurredRay.x, blurredRay.y.abs(), blurredRay.z),
+      onSand.select(2.75, far.mul(1.0).add(SEA_REFLECTION_ROUGH_LOD - 1))));
+    const fresnel = view.dot(normal).clamp(0, 1).oneMinus().pow(5).mul(.89)
+      .add(SEA_REFLECTION_FLOOR + .0196).mul(rain.mul(-.35).add(1));
+    // Fake depth transmission. Sand is visible through the shore water,
+    // with grain warped by the surface slope, and disappears rapidly offshore.
+    const transmission = smoothstep(.02, 8.5, d).oneMinus().toVar();
+    const sandBed = vec3(.32, .276, .197).mul(fine.r.sub(.5).mul(.14).add(.92))
+      .mul(a.sin().mul(.064).add(1));
+    const midWater = mix(vec3(...DEEP_SEA), vec3(.057, .121, .132), smoothstep(5, 10.5, d).oneMinus());
+    const waveShade = a.sin().mul(.14).add(b.sin().mul(.12)).add(fine.r.sub(.5).mul(.18))
+      .mul(wind).add(1);
+    const waterColor = mix(midWater.mul(waveShade), sandBed, transmission.pow(1.55)).mul(coastLight);
+    const reflected = mix(waterColor, skyLight, fresnel.add(transmission.mul(.095)));
     const sunlight = ray.dot(lightDirection).max(0);
-    const glint = sunlight.pow(36).mul(glitter).mul(.80).mul(far.oneMinus());
-    // Break the shoreward crest into irregular patches. The broader veil
-    // behind it leaves froth for a moment instead of painting a fixed line.
-    const noise = b.sin().mul(.33).add(c.sin().mul(.12)).add(a.sin().mul(.27)).add(grain.r.sub(.5).mul(1.2));
-    const crest = swash.cos();
-    const breakLine = smoothstep(.66, .99, crest)
-      .mul(smoothstep(-.45, .55, noise.add(landward.mul(.18))))
-      .mul(grain.b.mul(.50).add(.42));
-    const veil = smoothstep(-.18, .92, swash.sub(.55).cos())
-      .mul(smoothstep(-.27, .73, noise)).mul(grain.g).mul(.54);
-    const surf = breakLine.add(veil).mul(smoothstep(.04, .44, distance))
-      .mul(smoothstep(1.7, 9.5, distance).oneMinus()).mul(wind.pow(3));
-    const offshore = smoothstep(.84, .99, a.sin().mul(.66).add(b.sin().mul(.34)))
-      .mul(smoothstep(.16, .91, c.sin())).mul(landward.oneMinus()).mul(wind).mul(.23);
-    const wash = smoothstep(.01, .62, distance)
-      .mul(smoothstep(.22, 1.50, distance).oneMinus())
-      .mul(smoothstep(.11, .83, grain.r.add(crest.mul(.24)))).mul(wind.pow(3)).mul(.45);
-    return mix(reflected.add(glitterTint.mul(glint)), vec3(.72, .84, .80).mul(coastLight),
-      surf.add(offshore).add(wash).mul(detail.mul(.62).add(.38)).clamp(0, .86));
+    const glint = sunlight.pow(74).mul(glitter).mul(wind).mul(fine.b.mul(.6).add(.32));
+    const moistSand = surfaceColor.mul(vec3(.60, .64, .70));
+    const damp = mix(surfaceColor, moistSand, wetTrail.mul(.88));
+    const glaze = mix(damp.mul(.87), skyLight, fresnel.mul(1.7).add(.19));
+    const base = onSand.select(mix(damp, glaze, film), reflected.add(glitterTint.mul(glint)));
+
+    // The breaker is a short-lived area, not a fully white line. Broken
+    // cellular foam drifts behind it and reaches the thin run-up on the sand.
+    const outer = smoothstep(3.3, 10.0, d).oneMinus();
+    const crest = smoothstep(.38, .98, breaker.add(broad.r.sub(.5).mul(.72)));
+    const after = smoothstep(-.40, .78, swell.sub(.74).sin())
+      .mul(smoothstep(.15, .81, broad.b)).mul(.70);
+    const patches = smoothstep(.30, .71, broad.r.mul(.46).add(fine.b.mul(.86)));
+    const lacing = smoothstep(.10, .63, fine.g.mul(.58).add(patches.mul(.56)))
+      .mul(smoothstep(.22, .72, broad.r.mul(.68).add(broad.b.mul(.49))));
+    const waterFoam = crest.mul(.78).add(after).mul(outer).mul(lacing).mul(wind);
+    const swashFoam = film.mul(smoothstep(.25, .79, fine.b.add(broad.g.mul(.23))))
+      .mul(smoothstep(.10, .72, runup).oneMinus().mul(.70).add(.27));
+    const foam = onSand.select(swashFoam, waterFoam).mul(.84)
+      .mul(detail.mul(.46).add(.54)).clamp(0, .90);
+    return mix(base, vec3(.65, .71, .72).mul(coastLight), foam);
   };
 
   const depth = attribute(WATER_ATTRIBUTE, 'float');
@@ -123,8 +142,21 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
   const deepTint = vec3(-.05, -.02, .05);
 
   return {
+    /** Close the visible ~13 cm step between the water shelf and beach.
+     * Only the shoreline vertices are raised; gameplay uses original data
+     * and deeper water retains the ordinary flat surface. */
+    surfacePosition() {
+      if (!sky || !authoredIslands) return undefined;
+      const coast = attribute(COAST_ATTRIBUTE, 'vec4');
+      const north = coast.x.greaterThan(coast.y);
+      const distance = coast.x.max(coast.y);
+      const canLip = depth.greaterThan(.01).and(north.select(coast.z, coast.w).greaterThan(1))
+        .and(revised.greaterThan(.5)).and(detail.greaterThan(.01));
+      const lip = smoothstep(.04, 1, distance.abs()).oneMinus().mul(canLip.select(.141, 0));
+      return positionLocal.add(vec3(0, lip, 0));
+    },
     /** Apply after the day/night grade, before atmosphere fog. */
-    shade(color: Node<'vec3'>) {
+    shade(color: Node<'vec3'>, sand?: Node<'bool'>) {
       const tinted = color.add(mix(shallowTint, deepTint, deep));
       const lit = tinted.mul(chop.mul(.10).mul(detail).add(stipple.mul(.05)).add(1))
         .add(vec3(.55, .62, .60).mul(foam).mul(.35))
@@ -165,14 +197,24 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
               result.assign(lit);
             });
           };
-          if (sky) {
-            If(revised.greaterThan(.5).and(detail.greaterThan(.01)), () => {
-              // Submerged harbor cuts can be landward of the natural coast.
-              const cut = shore.waterward.lessThan(0);
-              result.assign(ocean(cut.select(float(12), shore.waterward.max(0)), shore.harbor.max(cut.select(.85, 0)), shore.shelfEnd));
-            }).Else(legacy);
-          } else legacy();
+          if (sky) If(revised.lessThan(.5).or(detail.lessThanEqual(.01)), legacy);
+          else legacy();
         });
+        if (sky) {
+          If(revised.greaterThan(.5).and(detail.greaterThan(.01)), () => {
+            const shore = islandCoastNodes();
+            const waveWater = depth.greaterThan(.01);
+            // Restrict wash to genuine beach sand near the mapped shore;
+            // it cannot cross a path, quay deck, wall or inland sand prop.
+            const waveSand = sand?.and(shore.beachWidth.greaterThan(1))
+              .and(shore.waterward.greaterThan(-3.25)).and(shore.waterward.lessThanEqual(0));
+            If(waveSand ? waveWater.or(waveSand) : waveWater, () => {
+              const cut = waveWater.and(shore.waterward.lessThan(0));
+              result.assign(ocean(cut.select(float(12), shore.waterward), shore.harbor.max(cut.select(.85, 0)),
+                shore.shelfEnd, color, waveWater.not()));
+            });
+          });
+        }
         return result;
       })();
     },

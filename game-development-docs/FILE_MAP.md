@@ -54,6 +54,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/coastal-sky.ts | Samples shared coastal sky |
 | src/rendering/ocean-detail.ts | Generates tiled foam detail |
 | src/rendering/assets/coastal-sky.jpg | Supplies directional cloud panorama |
+| asset-licenses/2026-12-20-coastal-sky.md | Records owner panorama permission |
 | src/rendering/ground.ts | Shades procedural ground texture |
 | src/world/foundation-verges.ts | Generates soft foundation verges |
 | tests/foundation-verges.test.mjs | Checks verges and seams |

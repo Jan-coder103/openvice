@@ -1,6 +1,6 @@
 # Open problems
 
-F091/F073 (D-151): owner hardware and visual acceptance of the revised ocean and default High WebGPU puddle SSR are open. Run **Test modes → Ocean comparison** on the laptop/Pixel with an unchanged window size, and test actual rain separately: the dry ocean flight does not measure puddle SSR. Compare frame pacing and sampled GPU times where supported; software-browser rates are not device estimates. The supplied sky image still needs its redistribution provenance recorded before public publication.
+F091/F073 (D-151): the owner approved the visual revision; native frame timing of the revised ocean and default High WebGPU puddle SSR remains open. Run **Test modes → Ocean comparison** on the laptop/Pixel with an unchanged window size, and test actual rain separately: the dry ocean flight does not measure puddle SSR. Compare frame pacing and sampled GPU times where supported; software-browser rates are not device estimates.
 
 ## F013: Downtown FSR 1 baseline (D-147)
 

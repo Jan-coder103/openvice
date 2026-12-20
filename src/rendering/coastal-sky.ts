@@ -3,6 +3,11 @@ import type { Node } from 'three/webgpu';
 import { equirectUV, float, mix, positionWorldDirection, renderGroup, texture, uniform, vec3 } from 'three/tsl';
 import type { DayNightSample } from './day-night.ts';
 
+export const DEEP_SEA = [.018, .043, .070] as const;
+export const SEA_REFLECTION_FLOOR = .040;
+export const SEA_REFLECTION_ROUGH_LOD = 4;
+export const seaSkyTint = (sky: Node<'vec3'>) => mix(sky, vec3(sky.dot(vec3(.213, .715, .072))), .52);
+
 const skyUrl = new URL('./assets/coastal-sky.jpg', import.meta.url).href;
 
 /** Shared directional sky, not a mirrored plane or a recurring environment render. */
@@ -19,9 +24,9 @@ export async function loadCoastalSky() {
   const sampleSky = (direction: Node<'vec3'>, lod: number | Node<'float'>) =>
     shade(texture(panorama, equirectUV(direction)).level(typeof lod === 'number' ? float(lod) : lod).rgb);
   const openWater = (view: Node<'vec3'>) => {
-    const sky = sampleSky(vec3(view.x.negate(), view.y.abs(), view.z.negate()), 2.8);
-    const fresnel = view.y.clamp(0, 1).oneMinus().pow(5).mul(.84).add(.122);
-    return mix(vec3(.012, .114, .148).mul(seaLight), sky, fresnel.mul(haze.mul(-.35).add(1)));
+    const sky = seaSkyTint(sampleSky(vec3(view.x.negate(), view.y.abs(), view.z.negate()), SEA_REFLECTION_ROUGH_LOD));
+    const fresnel = view.y.clamp(0, 1).oneMinus().pow(5).mul(.89).add(SEA_REFLECTION_FLOOR + .0196);
+    return mix(vec3(...DEEP_SEA).mul(seaLight), sky, fresnel.mul(haze.mul(-.35).add(1)));
   };
   return {
     panorama,

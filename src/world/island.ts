@@ -16,7 +16,6 @@ import { emitPrison, insidePrisonSolid, PRISON } from './prison.ts';
 import { emitFarm, FARM, insideFarmSolid } from './farm.ts';
 import { LIFEGUARD, insideLifeguardSolid } from './lifeguard.ts';
 import { emitMotel, insideMotelSolid, MOTEL } from './motel.ts';
-import { emitHospital, HOSPITAL, insideHospitalSolid } from './hospital.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -372,12 +371,16 @@ function cubic(a: Point, b: Point, c: Point, d: Point, count = 14): Point[] {
   });
 }
 
-/** A continuous stroke sampled from one centerline, then clipped by the common tile builder. */
-function localRibbon(points: readonly Point[], halfWidth: number, y: number, shade: Shade = 'local'): void {
+/** A continuous stroke sampled from one centerline, then clipped by the common tile builder.
+ * The half width may vary along the stroke so junction mouths can flare
+ * into a corner radius instead of ending in a blunt wedge. */
+function localRibbon(points: readonly Point[], halfWidth: number | ((point: Point) => number),
+  y: number, shade: Shade = 'local'): void {
   const corners = points.map((center, i) => {
     const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
     const length = Math.hypot(front.x - back.x, front.z - back.z);
-    const dx = (front.z - back.z) * halfWidth / length, dz = (back.x - front.x) * halfWidth / length;
+    const width = typeof halfWidth === 'number' ? halfWidth : halfWidth(center);
+    const dx = (front.z - back.z) * width / length, dz = (back.x - front.x) * width / length;
     return [p(center.x + dx, center.z + dz), p(center.x - dx, center.z - dz)] as const;
   });
   for (let i = 1; i < corners.length; i++) {
@@ -390,9 +393,18 @@ function linkPath(from: StreetEnd, to: StreetEnd, bend: number): readonly Point[
   return cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
     p(d.x - bend * .45, lerp(a.z, d.z, .68)), d);
 }
+/** Extra half width near a path end, so the sidewalk wraps the corner
+ * into the through street instead of leaving a grass wedge. */
+const endFlare = (path: readonly Point[], extra: number) => (point: Point) => {
+  const near = Math.min(
+    Math.hypot(point.x - path[0]!.x, point.z - path[0]!.z),
+    Math.hypot(point.x - path.at(-1)!.x, point.z - path.at(-1)!.z));
+  return extra * Math.exp(-((near / 4.5) ** 2));
+};
 function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
   const path = linkPath(from, to, bend);
-  localRibbon(path, 2.45 + SIDEWALK_WIDTH, .020, 'sidewalk');
+  const flare = endFlare(path, 1.35);
+  localRibbon(path, point => 2.45 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
   localRibbon(path, 2.45, .029);
 }
 const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
@@ -474,10 +486,26 @@ function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
 }
 for (const junction of crossings) {
   const path = crossingPath(junction);
-  localRibbon(path, 3.05 + SIDEWALK_WIDTH, .020, 'sidewalk');
-  // Join underneath the boulevard shoulders so the connector does not
-  // paint a lighter ribbon across the main carriageway.
+  const flare = endFlare(path, 1.35);
+  localRibbon(path, point => 3.05 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
   localRibbon(path, 3.05, .029);
+  // Junction apron: the boulevard shoulder band (y .032) and its edge
+  // line used to paint straight across the crossing mouth, so the side
+  // street looked cut off from the carriageway. An apron in boulevard
+  // asphalt above the shoulder reconnects the mouth, flaring wider at
+  // the carriageway edge to round the corner into the sidewalk.
+  const centerZ = spine(junction.x);
+  const apron: Point[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.5));
+    for (let n = i === 1 ? 0 : 1; n <= steps; n++) {
+      const point = p(lerp(a.x, b.x, n / steps), lerp(a.z, b.z, n / steps));
+      if (Math.abs(point.z - centerZ) <= 11.5) apron.push(point);
+    }
+  }
+  localRibbon(apron, point => 3.05 + 1.2 * Math.exp(-(((Math.abs(point.z - centerZ) - 11) / 3.5) ** 2)),
+    .041, 'road');
 }
 for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
 court([-201,northRoad],p(-181,-9),-5);
@@ -503,7 +531,17 @@ for (const side of [-1, 1]) {
 
 const ruralCrossings = RURAL_ROADS.crossings.map(x => {
   const north = ruralRoadCenter(x,-1)-8, south = ruralRoadCenter(x,1)+8;
-  return {x, path:[p(x,north),p(x+1.5,eastRoadCenter(x)),p(x-1,south)]};
+  // Densify the two legs: with only the centre point authored, the
+  // ribbon cut the bend at the boulevard as one long chord.
+  const legs = [p(x,north),p(x+1.5,eastRoadCenter(x)),p(x-1,south)];
+  const path: Point[] = [];
+  for (let i = 1; i < legs.length; i++) {
+    const a = legs[i - 1]!, b = legs[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4));
+    for (let n = i === 1 ? 0 : 1; n <= steps; n++)
+      path.push(p(lerp(a.x, b.x, n / steps), lerp(a.z, b.z, n / steps)));
+  }
+  return {x, path};
 });
 for (const side of [-1,1] as const) {
   const center = (x: number) => ruralRoadCenter(x,side);
@@ -572,9 +610,18 @@ let cursor = -400;
 for (const end of [...JUNCTIONS, 400 + opening]) {
   if (cursor < end-opening) {
     strip(Math.max(-394,cursor),Math.min(394,end-opening),offset(spine,-2.4),offset(spine,2.4),'median',0.049,undefined,true);
-    for (const d of [-8.9,8.9]) strip(cursor,end-opening,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053,undefined,true);
   }
   cursor=end+opening;
+}
+// Edge lines stop further from a junction: the skewed mouth and its
+// corner apron reach past the median opening, and a line painted
+// across the mouth reads as a barrier instead of a connection.
+cursor = -400;
+for (const end of [...JUNCTIONS, 400 + opening + 5]) {
+  if (cursor < end-opening-5) {
+    for (const d of [-8.9,8.9]) strip(cursor,end-opening-5,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053,undefined,true);
+  }
+  cursor=end+opening+5;
 }
 for (let x=-396;x<396;x+=8) {
   if (isJunction(x,3)) continue;
@@ -765,9 +812,6 @@ for (const surface of FARM.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 // F116 motel lot, driveway and parking court join the authored surfaces.
 for (const surface of MOTEL.surfaces)
-  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
-// F117 hospital lot, driveway and forecourt join the authored surfaces.
-for (const surface of HOSPITAL.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
@@ -984,7 +1028,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
@@ -1076,18 +1120,6 @@ emitMotel((a,b,c,hex,finish)=>{
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=motelDetails.get(band);
     if(list) list.push(face); else motelDetails.set(band,[face]);
-  }
-});
-const hospitalDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
-const hospitalColors = new Map<string, number[]>();
-emitHospital((a,b,c,hex,finish)=>{
-  let color=hospitalColors.get(hex);
-  if (!color) { color=linearColor(hex); hospitalColors.set(hex,color); }
-  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
-  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
-  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
-    const list=hospitalDetails.get(band);
-    if(list) list.push(face); else hospitalDetails.set(band,[face]);
   }
 });
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
@@ -1206,7 +1238,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1512,14 +1544,6 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height,base} of MOTEL.solids) appendSolid(corners,height,base);
-  }
-  if (intersects(bounds,HOSPITAL.bounds)) {
-    const faces = new Set<BuildingTriangle>();
-    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
-      for(const face of hospitalDetails.get(i) ?? [])
-        if(intersects(bounds,face.range)) faces.add(face);
-    appendDetails([...faces],true);
-    if(physics) for(const {corners,height,base} of HOSPITAL.solids) appendSolid(corners,height,base);
   }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {

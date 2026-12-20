@@ -126,6 +126,18 @@ test('F015 surface queries use the same material on both sides of world tile sea
   assert.equal(surfaceAt({ x: -422, z: 116.5 }), 'asphalt');
 });
 
+test('boulevard junction mouths stay paved through the shoulder and sidewalk bands', () => {
+  // The shoulder band and raised sidewalk used to paint across every
+  // crossing mouth, cutting the side street off from the carriageway.
+  for (const x of JUNCTIONS) {
+    const { spine } = sampleIsland(x);
+    for (const d of [-11, -10, 10, 11]) {
+      assert.equal(surfaceAt({ x, z: spine + d }), 'asphalt', `mouth at ${x},${d}`);
+      assert.equal(curbHeightAt({ x, z: spine + d }), 0, `curb at ${x},${d}`);
+    }
+  }
+});
+
 test('the harbor-side sidewalk joins the quay without an offshore strip or a grass gap', () => {
   for (let x = 317; x <= 321; x += 0.125) {
     const { bay } = sampleIsland(x);

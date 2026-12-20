@@ -40,3 +40,17 @@ test('F084 insufficient funds cannot allocate the berth', () => {
   }
   assert.equal(wallet.snapshot().balance, MARINA_PRICES.rent - 1);
 });
+
+test('F115 jet ski rental charges once, cannot stack and returns without refund', async () => {
+  const { applyJetSkiAction } = await import('../src/gameplay/marina-charter.ts');
+  const wallet = createWallet(MARINA_PRICES.jetSkiRent * 2);
+  assert.deepEqual(applyJetSkiAction(false, 'rent-jet-ski', wallet.spend), { ok: true, rented: true });
+  assert.equal(wallet.snapshot().balance, MARINA_PRICES.jetSkiRent);
+  assert.deepEqual(applyJetSkiAction(true, 'rent-jet-ski', wallet.spend), { ok: false, reason: 'unavailable' });
+  const noSpend = () => { throw Error('Return must not touch the wallet'); };
+  assert.deepEqual(applyJetSkiAction(true, 'return-jet-ski', noSpend), { ok: true, rented: false });
+  assert.deepEqual(applyJetSkiAction(false, 'return-jet-ski', noSpend), { ok: false, reason: 'unavailable' });
+  const poor = createWallet(MARINA_PRICES.jetSkiRent - 1);
+  assert.deepEqual(applyJetSkiAction(false, 'rent-jet-ski', poor.spend), { ok: false, reason: 'unaffordable' });
+  assert.equal(poor.snapshot().balance, MARINA_PRICES.jetSkiRent - 1);
+});

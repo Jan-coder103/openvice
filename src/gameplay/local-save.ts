@@ -20,6 +20,7 @@ export type SavedProgress = Readonly<{
   garage: GarageCar | null;
   fishCaught?:number;
   marinaCharter?: MarinaCharter;
+  jetSkiRented?: true;
 }>;
 export type SavedAudio = AudioSettings;
 export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false, channels: DEFAULT_CHANNEL_VOLUMES });
@@ -58,10 +59,12 @@ export function decodeProgress(raw: string): SavedProgress {
   }
   const charter = value.marinaCharter;
   if (charter !== undefined && !isMarinaCharter(charter)) throw Error('Invalid marina charter.');
+  if (value.jetSkiRented !== undefined && value.jetSkiRented !== true) throw Error('Invalid jet ski rental.');
   const fishCaught=value.fishCaught;
   if(fishCaught!==undefined && !isCatchCount(fishCaught)) throw Error('Invalid catch count.');
   return {version:SAVE_VERSION, place, ...(fishCaught===undefined?{}:{fishCaught}), balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
-    vehicleDeliveries:value.vehicleDeliveries, garage, ...(charter === undefined ? {} : { marinaCharter:charter })};
+    vehicleDeliveries:value.vehicleDeliveries, garage, ...(charter === undefined ? {} : { marinaCharter:charter }),
+    ...(value.jetSkiRented === true ? { jetSkiRented:true as const } : {})};
 }
 
 /** Unknown/corrupt formats are never replaced until the user explicitly resets. */

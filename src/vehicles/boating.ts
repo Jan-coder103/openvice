@@ -8,7 +8,9 @@ export const BOAT_TUNING = Object.freeze({ massKg: 1100, thrustN: 2700, reverseN
 export const JET_SKI_TUNING = Object.freeze({ massKg: 320, thrustN: 2600, reverseN: 700,
   drag: .035, quadraticDrag: .0022, lateralDrag: .9, rudder: .16, yawDrag: 2.6,
   topSpeed: 21, reverseSpeed: 3, steerResponse: 7 });
-export type BoatingTuning = typeof BOAT_TUNING;
+export type BoatingTuning = Readonly<{ massKg: number; thrustN: number; reverseN: number;
+  drag: number; quadraticDrag: number; lateralDrag: number; rudder: number; yawDrag: number;
+  topSpeed: number; reverseSpeed: number; steerResponse: number }>;
 
 export function stepBoating(state: DrivingState, input: DrivingInput, dt: number,
   tuning: BoatingTuning = BOAT_TUNING): DrivingState {

@@ -28,3 +28,12 @@ test('F084 charter state is optional in old V1 saves and invalid values are reje
   assert.equal(decode({marinaCharter:'rented'}).marinaCharter,'rented');
   assert.throws(()=>decode({marinaCharter:'free'}),/Invalid marina charter/);
 });
+
+test('F115 jet ski rental is optional in old saves and invalid values are rejected',()=>{
+  const old = { version:1, place:null, balance:150, completedDeliveries:[], vehicleDeliveries:0, garage:null };
+  const decode = (extra={})=>decodeProgress(JSON.stringify({...old,...extra}));
+  assert.equal(decode().jetSkiRented,undefined);
+  assert.equal(decode({jetSkiRented:true}).jetSkiRented,true);
+  assert.throws(()=>decode({jetSkiRented:false}),/Invalid jet ski rental/);
+  assert.throws(()=>decode({jetSkiRented:'rented'}),/Invalid jet ski rental/);
+});

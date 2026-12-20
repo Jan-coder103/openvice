@@ -395,12 +395,12 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - Admission favour existing slot upcoming stop no cap/clearance/lane bypass, through lane; approach/dwell3.8 s/release contact progress/speed gate, missed/obstructed/displaced no latch, headway/junction departure; `bus-boulevard/downtown` production not FPS.
 
 ## Cross-cutting contracts (consolidated)
-- Caps: resident tiles 16 (40 m), traffic 6, residents 6, ambient site rigs 3, interactive props 3, police cruiser 1 + officer 1, traffic audio voices 3, night lights High 5/4/4.
+- Caps: resident tiles 16 (40 m), AI traffic hard cap 10 (day target 10), regular pedestrian admissions 15 day / 10 dawn and dusk / 5 night, ambient site rigs 3, interactive props 3, police cruiser 1 + officer 1, traffic audio voices 3, night lights High 5/4/4.
 - Quality: High shadows + night pool + ground detail both scales + SSR wet WebGPU; Balanced no shadow pass, reduced night/ground, no SSR; Low additionally 75% buffer, no night pool, flat ground. Collision/core scenery/functional signal+damage art all tiers.
 - Streaming protection order: player/occupied vehicle/police collision > whole actor footprints > wanted view tiles > decoration/litter/ambient; protection never truncated, lower actors deferred/retired instead.
 - Ownership rule everywhere: creator disposes, transfer explicit, stale async results disposed never installed, shared caches bounded + scene-owned, instance removal never frees borrowed/shared resources.
-- Save (V1, F074): cash, completion/credit IDs, stored car (+fuel/title), charter access, fishing catch, safe exterior checkpoint; never live bodies/poses/mission attempts/actors; audio + graphics preferences separate keys.
-- Playthrough vs scene: money/completion/health/theft/audio settings survive interior transfer; scene restart resets progress; pause freezes sim + outdoor clock indoors.
+- Save (V1, F074): cash, completion/credit IDs, stored car (+fuel/title), charter access, jet ski rental, motel ownership, fishing catch, safe exterior checkpoint; never live bodies/poses/mission attempts/actors; audio + graphics preferences separate keys.
+- Playthrough vs scene: money/completion/health/theft/audio settings survive interior transfer; normal restart restores saved progress and rebuilds transient scene state; explicit progress reset clears the checkpoint. Pause freezes simulation; indoors the outdoor clock stays paused.
 - Determinism: seed + stable IDs decide placement/identity; load order, frame rate, tile residency must not change authored layout, identities, or outcomes; fixed-step serials make credits unique.
 - Fallbacks: missing/broken model art → original shell/proxy/capsule, gameplay/collision unchanged; missing backend → recorded skip, never fake pass; worker failure → local prep; SSR unavailable → sky reflection.
 - Comparison switches kept working: `backend=webgl2`, `inspect=1`, `shadows=original`, `scenery=original`, `scenery-batches=original`, `actor-visibility=original`, `tile-prep=sync`, `reflections=off|fast`, `coast=original`, `foundations=original`, `police=1`, `signals=1`.
@@ -408,6 +408,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - New feature checklist: owner module, typed contract, caps/budgets, streaming protection, cleanup path, save impact, quality-tier behaviour, fallback art, inspection start, tests; record decision + requirement IDs.
 
 ## Open / proposed
-- **Open:** target hardware/resolution/budgets, thresholds, camera tuning, F041 D-071 laptop, night/shadow iGPU, F095 listening/legacy deletion, tire patches/traction, left turns, import enforcement.
+- **Open:** resolution/budget tuning, thresholds, camera tuning, night/shadow iGPU tuning, F095 listening/legacy deletion, tire patches/traction, left turns, import enforcement.
+- **Verified:** F041/F056 acceptance closed on Pixel 10a (D-118); D-071 laptop shadow results are historical, not a release gate.
 - **Proposed only:** future vehicle strategies, mission streaming protection, interiors beyond built rooms, CI beyond current.
 - Above implemented = current contract; evidence/history pre-cleanup + PROGRESS.md.

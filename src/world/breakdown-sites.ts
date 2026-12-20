@@ -29,7 +29,7 @@ export const BREAKDOWN_SITES: readonly BreakdownSite[] = [
   site('west-curve', -235, 58, -1),
   site('west-causeway', -155, 73, 1),
   site('central-west', -84, 44, 1),
-  site('central-east', 75, -9, 1),
+  site('central-east', 50, 2, 1),
   site('east-approach', 134, -36, 1),
   site('town-edge', 265, -136, -1),
   site('east-key', 336, -148, -1),

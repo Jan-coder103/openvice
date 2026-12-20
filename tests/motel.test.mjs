@@ -73,8 +73,7 @@ test('F116 ambient cast staffs the motel by day and thins out at night', () => {
   assert.ok(site);
   const day = site.sample(12, { phase: 'day' });
   assert.deepEqual(day.map(actor => actor.id).sort(), [
-    'palms-motel:cleaner', 'palms-motel:clerk',
-    'palms-motel:pool-guest', 'palms-motel:stroller',
+    'palms-motel:clerk', 'palms-motel:pool-guest', 'palms-motel:stroller',
   ]);
   for (const actor of day)
     assert.ok(!insideMotelSolid(actor.pose, .3), `${actor.id} clear of solids`);

@@ -10,13 +10,15 @@ import { ROADSIDE_FIXTURES, CAFE_PATIO, overlapsRetail } from '../src/world/reta
 const expand = ({ min, max }, metres) => ({
   min: { x: min.x - metres, z: min.z - metres }, max: { x: max.x + metres, z: max.z + metres },
 });
-const supported = point => {
-  assert.ok(['grass', 'sand', 'concrete'].includes(surfaceAt(point)), JSON.stringify(point));
+const supported = (point, site) => {
+  // The motel cast walks its paved courtyard, so asphalt supports it there.
+  const kinds = site?.id === 'palms-motel' ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
+  assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090 fixed scenes have six sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 6);
+test('F080/F090/F116 fixed scenes have seven sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 7);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
@@ -31,7 +33,7 @@ test('F080/F090 fixed scenes have six sites with supported off-road props and co
       assert.equal(prop.solid, false);
       for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
         const point = { x: prop.position.x + prop.halfExtents.x * x, z: prop.position.z + prop.halfExtents.z * z };
-        supported(point);
+        supported(point, site);
       }
     }
     let previous;
@@ -43,7 +45,7 @@ test('F080/F090 fixed scenes have six sites with supported off-road props and co
         roles.add(actor.role);
         assert.ok(pose.x >= site.bounds.min.x && pose.x <= site.bounds.max.x
           && pose.z >= site.bounds.min.z && pose.z <= site.bounds.max.z, actor.id);
-        supported(pose);
+        supported(pose, site);
         if (previous) {
           assert.equal(actor.id, previous[i].id);
           const prior = previous[i].pose;

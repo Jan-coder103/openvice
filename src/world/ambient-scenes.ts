@@ -115,8 +115,8 @@ export const FIXED_AMBIENT_SITES = [
       ];
     };
   }),
-  // F116 Palms Motel: night clerk, a pool guest, a courtyard stroller and
-  // the cleaner. Scenic only; buying and the suite live in main.ts.
+  // F116 Palms Motel: night clerk, a pool guest and a courtyard stroller.
+  // Scenic only; buying and the suite live in main.ts.
   {
     id: 'palms-motel', anchor: MOTEL.center, bounds: MOTEL.bounds, boxes: [],
     sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
@@ -126,7 +126,6 @@ export const FIXED_AMBIENT_SITES = [
         pose: { ...clerkAt, yaw: Math.atan2(.9397, -.3420), seconds, motion: 'idle', shopPose: 'serve' } };
       if (phase === 'night') return [clerk];
       const poolAt = motelPoint(-5.6, -.35);
-      const cleanerAt = motelPoint(-4.9, 4.35);
       // Rectangular courtyard loop east of the pool, in motel-local coords.
       const loop = 2 * (7.5 + 11.8), travelled = (seconds * 1.15) % loop;
       const leg = travelled < 7.5 ? [ .5 + travelled, -9.3, 1, 0 ]
@@ -142,8 +141,6 @@ export const FIXED_AMBIENT_SITES = [
           pose: { ...poolAt, yaw: Math.PI, seconds: seconds + 2, motion: 'idle' as const, ambientPose: 'picnic' as const } }]),
         { id: 'palms-motel:stroller', role: 'shopper' as const,
           pose: { ...strollerAt, yaw: Math.atan2(dirX, dirZ), seconds, motion: 'walk' as const } },
-        { id: 'palms-motel:cleaner', role: 'listener' as const,
-          pose: { ...cleanerAt, yaw: Math.atan2(.9397, -.3420), seconds: seconds + 4, motion: 'idle' as const } },
       ];
     },
   },

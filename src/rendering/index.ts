@@ -1,3 +1,4 @@
+import type { DriveUpscaling } from './drive-upscaling.ts';
 import { ActorVisibilityPipeline } from './actor-visibility.ts';
 import { PUBLIC_PARKING } from '../world/public-parking.ts';
 import { skylineUpperOccludes } from '../world/skyline.ts';
@@ -210,7 +211,8 @@ export interface MainScene {
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
   readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
-  setBenchmarkRenderScale(scale: 1 | .75): void;
+  setBenchmarkRenderScale(scale: 1 | .75, upscaling?: boolean): void;
+  benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
   updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number, surfaceWater: SurfaceWaterSample): void;
@@ -285,6 +287,7 @@ export async function createMainScene(
     readonly fixedNpcDetail?: NpcDetail;
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
+    readonly benchmarkUpscaling?: boolean;
     readonly originalStaticBatches?: boolean;
     readonly originalActorVisibility?: boolean;
     readonly originalMaterialPreparation?: boolean;
@@ -379,6 +382,8 @@ export async function createMainScene(
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
   let rainReflections: RainReflections | undefined;
+  let driveUpscaling: DriveUpscaling | undefined;
+  let upscaleDrive = false;
   const reflectionInputs = options.fastRainReflections === true && !options.forceWebGL;
   const rainCover = options.outdoorWeather && !options.overview ? createRainCover() : undefined;
   const rainExposure = rainCover?.exposure();
@@ -725,6 +730,7 @@ export async function createMainScene(
       rain?.dispose();
       rainCover?.dispose();
       rainReflections?.dispose();
+      driveUpscaling?.dispose();
       atmosphere?.dispose();
       nightLights?.dispose();
       scene.clear();
@@ -763,6 +769,10 @@ export async function createMainScene(
       const { createRainReflections } = await import('./rain-reflections.ts');
       rainReflections = createRainReflections(renderer, scene, camera, rainSky, finishes.terrainMaterial, finishes.reflectionMask);
     }
+    if (options.benchmarkUpscaling && backend === 'webgpu') {
+      const { createDriveUpscaling } = await import('./drive-upscaling.ts');
+      driveUpscaling = createDriveUpscaling(renderer, scene, camera);
+    }
     const reflectionsActive = () => rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
@@ -784,6 +794,7 @@ export async function createMainScene(
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
+    const renderDirect = () => renderer.render(scene, overviewMesh ? overviewCamera : camera);
     const renderFrame = (playerPose?: PhysicsPose, walkerVisible = true,
       gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
@@ -870,7 +881,7 @@ export async function createMainScene(
       nightLights?.update(cameraPlacement.target,gait.seconds);
       if (water && sample) water.update(sample, gait.seconds, qualityTier, precipitation,
         reducedMotion?.matches ?? false);
-      const view = overviewMesh ? overviewCamera : camera;
+      const render = upscaleDrive && driveUpscaling ? driveUpscaling.render : renderDirect;
       if (reflectionsActive()) {
         const submissionStart = trace ? performance.now() : undefined;
         rainReflections!.render();
@@ -881,16 +892,16 @@ export async function createMainScene(
         measureRender(renderer, scene, trace, backend === 'webgl2', () => {
           const sink = trace.gpuSink();
           if (glTiming && sink) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
-            () => renderer.render(scene, view), available => trace.setGpuDiagnostics({
+            render, available => trace.setGpuDiagnostics({
               available, reason: available ? 'available' : 'timer-extension-missing-or-context-lost',
               adapter: null, features: [], timestampQuery: false,
             }), trace.generation());
-          else gpuTiming.render(scene, view, () => sink);
+          else gpuTiming.render(scene, render, () => sink, options.benchmarkUpscaling);
         }, finishes?.terrainMaterial, surfaceMaterial);
         trace.cpu('render-submission', submissionStart);
       } else {
         glTiming?.idle();
-        renderer.render(scene, view);
+        render();
       }
       frames += 1;
     };
@@ -906,7 +917,13 @@ export async function createMainScene(
         : backend === 'webgl2'
           ? { available: false, reason: 'not-checked' as const, adapter: null, features: [], timestampQuery: false }
           : gpuTiming.diagnostics,
-      setBenchmarkRenderScale(scale) { benchmarkRenderScale = scale; resize(); },
+      setBenchmarkRenderScale(scale, upscaling = false) {
+        upscaleDrive = upscaling && driveUpscaling !== undefined;
+        benchmarkRenderScale = upscaleDrive ? 1 : scale;
+        resize();
+      },
+      benchmarkSourceSize: () => upscaleDrive && driveUpscaling ? driveUpscaling.sourceSize()
+        : { width: renderer.domElement.width, height: renderer.domElement.height },
       getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,

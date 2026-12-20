@@ -7,7 +7,7 @@ export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; queueDoneMs?: number | null };
+type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
   | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';

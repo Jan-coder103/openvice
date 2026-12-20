@@ -169,6 +169,54 @@ test('driving resolution comparison runs the same streamed route at both scales'
   expect(errors).toEqual([]);
 });
 
+test('driving upscaling comparison clearly rejects WebGL 2 without a mislabeled export', async ({page}, testInfo) => {
+  await page.goto('/?profile=upscaling-drive&backend=webgl2');
+  await requireGraphics(page, testInfo, true, 30_000);
+  const panel = page.getByRole('region', {name:'Driving upscaling benchmark'});
+  await expect(panel.locator('#profiling-status')).toContainText('needs WebGPU');
+  await expect(panel.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
+});
+
+test('driving upscaling comparison exports six matched runs with a low-resolution FSR source', async ({page}, testInfo) => {
+  test.skip(process.env.OPENVICE_RESOLUTION_WEBGPU !== '1', 'Run with a WebGPU-capable browser.');
+  test.setTimeout(360_000);
+  const viewport = {width: 480, height: 360};
+  const source = {width: 360, height: 270};
+  await page.setViewportSize(viewport);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/?profile=upscaling-drive');
+  await requireGraphics(page, testInfo, false, 30_000);
+  const panel = page.getByRole('region', {name:'Driving upscaling benchmark'});
+  const status = panel.locator('#profiling-status');
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 300_000});
+  expect(await status.textContent()).toContain('Comparison complete');
+  const result = await downloadReport(page, testInfo, 'upscaling-drive');
+  expect(result.format).toBe('openvice-upscaling-drive-v1');
+  expect(result.backend).toBe('webgpu');
+  expect(result.runs.map(r => [r.scale, r.fsr])).toEqual([
+    [1, false], [.75, false], [.75, true], [.75, true], [.75, false], [1, false],
+  ]);
+  expect(result.scales.map(s => s.sceneBuffer)).toEqual([viewport, source, source]);
+  expect(result.scales.map(s => s.drawingBuffer)).toEqual([viewport, source, viewport]);
+  expect(result.driveDetail.map(s => [s.scale, s.fsr])).toEqual([[1,false],[.75,false],[.75,true]]);
+  for (const [i, run] of result.runs.entries()) {
+    expect(run.route.steps).toBe(480);
+    expect(run.route.tiles.length).toBeGreaterThanOrEqual(3);
+    const [start, ...checkpoints] = run.route.checkpoints;
+    expect(checkpoints.at(-1).x - start.x).toBeGreaterThan(80);
+    // Warmup may already activate these tiles on a slow rendering host.
+    expect(run.route.chunkActivations).toBeGreaterThanOrEqual(0);
+    expect(run.shadows.framesWithShadowPass, `run ${i + 1} shadow passes`).toBeGreaterThan(0);
+    expect(run.intervalsMs.samples).toBeGreaterThan(0);
+    expect(run.cpuSubmissionMs.samples).toBeGreaterThan(0);
+    if (run.timing.status === 'unavailable') expect(run.gpuMainAndPostProcessMs).toBeNull();
+  }
+  expect(result.driveDetail.every(s => s.sections.every(section => section.countedMainFrames > 0))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('NPC stress test launches from Test modes and exports four matched crowds', async ({page}, testInfo) => {
   test.setTimeout(260_000);
   await page.setViewportSize({width: 640, height: 480});

@@ -47,7 +47,7 @@ export function launchGroups(places: LaunchPlaces) {
   ];
   return [
     { label: 'Profiling and diagnostics', fields: [
-      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison') },
+      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|upscaling-drive:Driving upscaling comparison (FSR 1)|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison') },
       { key: 'tile-prep', label: 'Tile preparation reference', description: 'Build original-world tiles synchronously for a comparison; the default uses a background worker.', choices: labels('sync:Synchronous reference') },
       toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
@@ -119,6 +119,7 @@ export const QUICK_LAUNCHES = [
   { label: 'WebGL 2 benchmark', description: 'Run the fixed route on the fallback backend.', values: { profile: 'benchmark', backend: 'webgl2' } },
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
   { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
+  { label: 'Driving upscaling comparison', description: 'Compare native, 75% normal and 75% FSR 1 on the same Downtown drive. Requires WebGPU.', values: { profile: 'upscaling-drive' } },
   { label: 'NPC stress test', description: 'Run 10, 20, 50 and 10 Level 2 pedestrians at the same Downtown plaza.', values: { profile: 'npc-stress' } },
   { label: 'Distant NPCs (stress test)', description: 'Run the same crowd and camera with Level 3 geometry.', values: { profile: 'npc-stress', 'npc-geometry': 'far' } },
   { label: 'Vehicle stress test', description: 'Compare 10, 20, 50 and 10 moving vehicles, including buses and vans.', values: { profile: 'vehicle-stress' } },
@@ -128,7 +129,9 @@ export const QUICK_LAUNCHES = [
 
 export function launchWarnings(p: URLSearchParams): string[] {
   const messages = [];
-  if (p.get('profile') === 'resolution' || p.get('profile') === 'resolution-drive') {
+  if (p.get('profile') === 'resolution' || p.get('profile') === 'resolution-drive' || p.get('profile') === 'upscaling-drive') {
+    if (p.get('profile') === 'upscaling-drive' && p.get('backend') === 'webgl2')
+      return ['FSR 1 comparison needs WebGPU. Use Driving resolution comparison on WebGL 2.'];
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
       ? ['The resolution comparison uses its fixed Downtown scene and ignores other test settings.'] : [];
   }

@@ -15,7 +15,7 @@ type TimedBackend = {
   hasTimestampQuery(uid: string): boolean;
   getTimestamp(uid: string): number | null;
 };
-type GpuSink = (sample: { mainMs: number | null; shadowPassMs: number | null; queueDoneMs: number | null }) => void;
+type GpuSink = (sample: { mainMs: number | null; shadowPassMs: number | null; queueDoneMs: number | null; postProcessMs?: number | null }) => void;
 
 const softwareAdapter = (info: AdapterInfo) =>
   /software|swiftshader|llvmpipe|lavapipe|warp/i.test(
@@ -68,13 +68,16 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
   );
   const available = diagnostics.available;
   let pending = false, disposed = false, frame = 0;
-  let main = '', shadows: string[] = [];
+  let main = '', shadows: string[] = [], post: string[] = [];
+  let world: Scene | undefined;
+  let includePost = false;
   let parent: InspectorBase | undefined;
   class PassInspector extends InspectorBase {
     override beginRender(uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
       parent?.beginRender(uid, scene, _camera, target!); // Three passes null for the canvas.
       if (target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ')) shadows.push(uid);
-      else if (!main) main = uid; // The outer scene render begins before nested passes.
+      else if (scene === world && !main) main = uid;
+      else if (includePost) post.push(uid);
     }
     override finishRender(uid: string) { parent?.finishRender(uid); }
   }
@@ -82,17 +85,18 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
   return {
     available,
     diagnostics,
-    render(scene: Scene, camera: Camera, readSink: () => GpuSink | undefined) {
+    render(scene: Scene, draw: () => void, readSink: () => GpuSink | undefined, trackPost = false) {
       const sink = available && !pending && frame++ % 8 === 0 ? readSink() : undefined;
-      if (!sink || disposed) { renderer.render(scene, camera); return; }
+      if (!sink || disposed) { draw(); return; }
       const previous = renderer.inspector;
       parent = previous;
-      main = ''; shadows = [];
+      world = scene; includePost = trackPost;
+      main = ''; shadows = []; post = [];
       renderer.inspector = inspector ??= new PassInspector();
       backend.trackTimestamp = true;
       try {
-        renderer.render(scene, camera);
-        const mainId = main, shadowIds = shadows;
+        draw();
+        const mainId = main, shadowIds = shadows, postIds = post;
         pending = true;
         // Queue completion separates GPU execution plus queue backlog from
         // the vsync/compositor remainder of the frame interval. It is a
@@ -110,7 +114,10 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
           };
           const mainMs = timestamp(mainId), times = shadowIds.map(timestamp);
           const shadowPassMs = times.length && times.every(time => time !== null) ? times.reduce((a, b) => a + b, 0) : null;
-          return { mainMs, shadowPassMs };
+          const postTimes = postIds.map(timestamp);
+          const postProcessMs = postTimes.every(time => time !== null)
+            ? postTimes.reduce((a, b) => a + b, 0) : null;
+          return { mainMs, shadowPassMs, ...(trackPost ? { postProcessMs } : {}) };
         }).catch(() => ({ mainMs: null, shadowPassMs: null }));
         void Promise.all([timestamps, queueDone]).then(([passes, queueDoneMs]) => {
           if (disposed) return;
@@ -122,6 +129,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
         backend.trackTimestamp = false;
         renderer.inspector = previous;
         parent = undefined;
+        world = undefined;
       }
     },
     dispose() { disposed = true; },

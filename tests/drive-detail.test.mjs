@@ -33,7 +33,7 @@ test('route detail bins by simulation step and retains the actual frame behind o
 });
 
 test('draw accounting records submitted main groups only and restores the backend hook', () => {
-  const world = { updateMatrixWorld() {} };
+  const world = { name: 'world', updateMatrixWorld() {} };
   const stats = { drawCalls: 0, triangles: 0 };
   const backend = { draw(_obj, triangles) { stats.drawCalls++; stats.triangles += triangles; } };
   const drawBefore = backend.draw;
@@ -42,15 +42,17 @@ test('draw accounting records submitted main groups only and restores the backen
   const surface = { transparent: false };
   trace.start(); trace.beginFrame(0, 'high'); trace.captureDriveStep(12);
   measureRender(renderer, world, trace, false, () => {
+    renderer.inspector.beginRender('output', {}, null, null);
     renderer.inspector.beginRender('main', world, null, null);
-    renderer.inspector.beginRender('shadow', { name: 'Shadow Map [ Test ]' }, null, { texture: { name: 'ShadowMap' } });
+    world.name = 'Shadow Map [ Test ]';
+    renderer.inspector.beginRender('shadow', world, null, { texture: { name: 'ShadowMap' } });
     backend.draw({ material: surface, object: {} }, 300);
     renderer.inspector.finishRender();
+    world.name = 'world';
     backend.draw({ material: surface, object: {} }, 40);
     backend.draw({ material: { transparent: true, blending: 1 }, object: {} }, 4);
     backend.draw({ material: {}, object: { isInstancedMesh: true } }, 60);
     renderer.inspector.finishRender();
-    renderer.inspector.beginRender('output', {}, null, null);
     backend.draw({ material: {}, object: {} }, 2);
     renderer.inspector.finishRender();
   }, surface);

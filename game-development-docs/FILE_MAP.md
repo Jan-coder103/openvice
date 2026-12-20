@@ -314,6 +314,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/rain.ts | Renders bounded camera streaks |
 | src/rendering/rain-cover.ts | Rasterizes local static shelter |
 | src/rendering/rain-puddles.ts | Shades localized surface rainwater |
+| src/rendering/drive-upscaling.ts | Composes benchmark FSR upscaling |
 | src/rendering/rain-reflections.ts | Composes optional puddle reflections |
 | src/rendering/rain-sky.ts | Shades procedural sky reflections |
 | tests/rain-sky.test.mjs | Checks reflected daylight palette |

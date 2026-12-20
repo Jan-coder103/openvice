@@ -34,7 +34,7 @@ import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createNpcStressBenchmark, NPC_STRESS_CENTER, NPC_STRESS_MODE } from './profiling/npc-stress.ts';
 import { createVehicleStressBenchmark, vehicleStressCamera, VEHICLE_STRESS_CENTER, VEHICLE_STRESS_MODE } from './profiling/vehicle-stress.ts';
-import { createResolutionBenchmark, RESOLUTION_MODE } from './profiling/resolution.ts';
+import { createResolutionBenchmark, RESOLUTION_MODE, UPSCALING_DRIVE_MODE } from './profiling/resolution.ts';
 import { resolutionDriveControls, RESOLUTION_DRIVE_MODE } from './profiling/resolution-route.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
@@ -154,7 +154,8 @@ async function start(): Promise<void> {
   if (!status || !host) throw new Error('Missing application mount.');
   const view = createStartupView(status);
   const query = new URLSearchParams(location.search);
-  const resolutionDrive = query.get('profile') === RESOLUTION_DRIVE_MODE;
+  const upscalingDrive = query.get('profile') === UPSCALING_DRIVE_MODE;
+  const resolutionDrive = upscalingDrive || query.get('profile') === RESOLUTION_DRIVE_MODE;
   const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   const npcStressMode = query.get('profile') === NPC_STRESS_MODE;
   const npcStressDetail = query.get('npc-geometry') === 'far' ? 'far' : 'near';
@@ -662,6 +663,7 @@ async function start(): Promise<void> {
       trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
+      benchmarkUpscaling: upscalingDrive,
       fastRainReflections: weatherEnabled && qualityTier === 'high' && query.get('reflections') === 'fast',
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
@@ -2649,11 +2651,12 @@ async function start(): Promise<void> {
     if (resolutionMode && performanceTrace) {
       const canvas = host.querySelector('canvas')!;
       if (resolutionDrive && driveBenchmark) {
-        driveBenchmark.attach(performanceTrace, scene.setBenchmarkRenderScale, canvas);
+        driveBenchmark.attach(performanceTrace, scene.setBenchmarkRenderScale, canvas, scene.benchmarkSourceSize, scene.backend === 'webgpu');
         resolutionBenchmark = driveBenchmark;
       } else {
         resolutionBenchmark = createResolutionBenchmark(host, performanceTrace, scene.setBenchmarkRenderScale,
-          benchmarkView, canvas, resolutionDrive ? () => { void restartDriveBenchmark(); } : undefined);
+          benchmarkView, canvas, resolutionDrive ? () => { void restartDriveBenchmark(); } : undefined,
+          upscalingDrive ? { supported: scene.backend === 'webgpu', sourceSize: scene.benchmarkSourceSize } : undefined);
         if (resolutionDrive) driveBenchmark = resolutionBenchmark;
       }
     }

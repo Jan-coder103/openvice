@@ -372,12 +372,16 @@ function cubic(a: Point, b: Point, c: Point, d: Point, count = 14): Point[] {
   });
 }
 
-/** A continuous stroke sampled from one centerline, then clipped by the common tile builder. */
-function localRibbon(points: readonly Point[], halfWidth: number, y: number, shade: Shade = 'local'): void {
+/** A continuous stroke sampled from one centerline, then clipped by the common tile builder.
+ * The half width may vary along the stroke so junction mouths can flare
+ * into a corner radius instead of ending in a blunt wedge. */
+function localRibbon(points: readonly Point[], halfWidth: number | ((point: Point) => number),
+  y: number, shade: Shade = 'local'): void {
   const corners = points.map((center, i) => {
     const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
     const length = Math.hypot(front.x - back.x, front.z - back.z);
-    const dx = (front.z - back.z) * halfWidth / length, dz = (back.x - front.x) * halfWidth / length;
+    const width = typeof halfWidth === 'number' ? halfWidth : halfWidth(center);
+    const dx = (front.z - back.z) * width / length, dz = (back.x - front.x) * width / length;
     return [p(center.x + dx, center.z + dz), p(center.x - dx, center.z - dz)] as const;
   });
   for (let i = 1; i < corners.length; i++) {
@@ -390,10 +394,35 @@ function linkPath(from: StreetEnd, to: StreetEnd, bend: number): readonly Point[
   return cubic(a, p(a.x + bend, lerp(a.z, d.z, .34)),
     p(d.x - bend * .45, lerp(a.z, d.z, .68)), d);
 }
+/** Extra half width near a path end, so the sidewalk wraps the corner
+ * into the through street instead of leaving a grass wedge. */
+const endFlare = (path: readonly Point[], extra: number) => (point: Point) => {
+  const near = Math.min(
+    Math.hypot(point.x - path[0]!.x, point.z - path[0]!.z),
+    Math.hypot(point.x - path.at(-1)!.x, point.z - path.at(-1)!.z));
+  return extra * Math.exp(-((near / 4.5) ** 2));
+};
+/** Round pad where a side street turns into a through street. At the
+ * town-edge links the outer road ends exactly at the connector, so the
+ * two ribbons met in a stepped notch: the carriageway corner was cut
+ * off and the sidewalk ended in a grass wedge. The pad wraps asphalt
+ * and sidewalk around the turn; at plain T ends it rounds the mouth. */
+function cornerPad(center: Point, radius: number): void {
+  const disc = (r: number) => Array.from({ length: 20 }, (_, i) => {
+    const angle = i * 2 * Math.PI / 20;
+    return p(center.x + Math.cos(angle) * r, center.z + Math.sin(angle) * r);
+  });
+  surfaces.push({ polygon: disc(radius + SIDEWALK_WIDTH), shade: 'sidewalk', y: .020 });
+  surfaces.push({ polygon: disc(radius), shade: 'local', y: .029 });
+}
 function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
   const path = linkPath(from, to, bend);
-  localRibbon(path, 2.45 + SIDEWALK_WIDTH, .020, 'sidewalk');
-  localRibbon(path, 2.45, .029);
+  const flare = endFlare(path, 1.35);
+  localRibbon(path, point => 2.45 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
+  const asphaltFlare = endFlare(path, .8);
+  localRibbon(path, point => 2.45 + asphaltFlare(point), .029);
+  cornerPad(path[0]!, 3.15);
+  cornerPad(path.at(-1)!, 3.15);
 }
 const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
   [[175,outerNorth],[165,northRoad],4],
@@ -474,10 +503,29 @@ function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
 }
 for (const junction of crossings) {
   const path = crossingPath(junction);
-  localRibbon(path, 3.05 + SIDEWALK_WIDTH, .020, 'sidewalk');
-  // Join underneath the boulevard shoulders so the connector does not
-  // paint a lighter ribbon across the main carriageway.
-  localRibbon(path, 3.05, .029);
+  const flare = endFlare(path, 1.35);
+  localRibbon(path, point => 3.05 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
+  const asphaltFlare = endFlare(path, .8);
+  localRibbon(path, point => 3.05 + asphaltFlare(point), .029);
+  cornerPad(path[0]!, 3.3);
+  cornerPad(path.at(-1)!, 3.3);
+  // Junction apron: the boulevard shoulder band (y .032) and its edge
+  // line used to paint straight across the crossing mouth, so the side
+  // street looked cut off from the carriageway. An apron in boulevard
+  // asphalt above the shoulder reconnects the mouth, flaring wider at
+  // the carriageway edge to round the corner into the sidewalk.
+  const centerZ = spine(junction.x);
+  const apron: Point[] = [];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.5));
+    for (let n = i === 1 ? 0 : 1; n <= steps; n++) {
+      const point = p(lerp(a.x, b.x, n / steps), lerp(a.z, b.z, n / steps));
+      if (Math.abs(point.z - centerZ) <= 11.5) apron.push(point);
+    }
+  }
+  localRibbon(apron, point => 3.05 + 1.2 * Math.exp(-(((Math.abs(point.z - centerZ) - 11) / 3.5) ** 2)),
+    .041, 'road');
 }
 for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
 court([-201,northRoad],p(-181,-9),-5);
@@ -503,7 +551,17 @@ for (const side of [-1, 1]) {
 
 const ruralCrossings = RURAL_ROADS.crossings.map(x => {
   const north = ruralRoadCenter(x,-1)-8, south = ruralRoadCenter(x,1)+8;
-  return {x, path:[p(x,north),p(x+1.5,eastRoadCenter(x)),p(x-1,south)]};
+  // Densify the two legs: with only the centre point authored, the
+  // ribbon cut the bend at the boulevard as one long chord.
+  const legs = [p(x,north),p(x+1.5,eastRoadCenter(x)),p(x-1,south)];
+  const path: Point[] = [];
+  for (let i = 1; i < legs.length; i++) {
+    const a = legs[i - 1]!, b = legs[i]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4));
+    for (let n = i === 1 ? 0 : 1; n <= steps; n++)
+      path.push(p(lerp(a.x, b.x, n / steps), lerp(a.z, b.z, n / steps)));
+  }
+  return {x, path};
 });
 for (const side of [-1,1] as const) {
   const center = (x: number) => ruralRoadCenter(x,side);
@@ -572,9 +630,18 @@ let cursor = -400;
 for (const end of [...JUNCTIONS, 400 + opening]) {
   if (cursor < end-opening) {
     strip(Math.max(-394,cursor),Math.min(394,end-opening),offset(spine,-2.4),offset(spine,2.4),'median',0.049,undefined,true);
-    for (const d of [-8.9,8.9]) strip(cursor,end-opening,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053,undefined,true);
   }
   cursor=end+opening;
+}
+// Edge lines stop further from a junction: the skewed mouth and its
+// corner apron reach past the median opening, and a line painted
+// across the mouth reads as a barrier instead of a connection.
+cursor = -400;
+for (const end of [...JUNCTIONS, 400 + opening + 5]) {
+  if (cursor < end-opening-5) {
+    for (const d of [-8.9,8.9]) strip(cursor,end-opening-5,offset(spine,d-0.10),offset(spine,d+0.10),'line',0.053,undefined,true);
+  }
+  cursor=end+opening+5;
 }
 for (let x=-396;x<396;x+=8) {
   if (isJunction(x,3)) continue;

@@ -49,6 +49,25 @@ export function createStreetLightSites(get: (id: string) => PropDefinition): Str
     if (isInsideBuildingSolid(point, .6)) return false;
     return sites.every(site => Math.hypot(site.position.x - point.x, site.position.z - point.z) >= 17);
   };
+  // F092 promenade and F104 civic lamps join the same knockdown pool
+  // and night budget; they stand on authored paving, so only spacing
+  // and solids filter them. They are placed first: sampled road lamps
+  // yield to authored furniture instead of dropping it when junction
+  // paving shifts a verge candidate.
+  for (const [furniture, road] of [[PROMENADE.furniture, 'promenade'],
+    [CIVIC.furniture, 'civic']] as const) {
+    for (const item of furniture) {
+      if (item.kind !== 'lamp') continue;
+      if (isInsideBuildingSolid(item.position, .6)) continue;
+      if (!sites.every(site => Math.hypot(site.position.x - item.position.x,
+        site.position.z - item.position.z) >= 17)) continue;
+      sites.push({
+        id: item.id, definition,
+        position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
+        road,
+      });
+    }
+  }
   for (const path of getTrafficLanePaths()) {
     const boulevard = path.kind === 'boulevard';
     if (boulevard && !path.id.endsWith(':1')) continue;
@@ -71,32 +90,6 @@ export function createStreetLightSites(get: (id: string) => PropDefinition): Str
         road: boulevard ? 'boulevard' : 'local',
       });
     }
-  }
-  // F092 promenade lamps join the same knockdown pool and night budget;
-  // they stand on the paved band, so only spacing and solids filter them.
-  for (const item of PROMENADE.furniture) {
-    if (item.kind !== 'lamp') continue;
-    if (isInsideBuildingSolid(item.position, .6)) continue;
-    if (!sites.every(site => Math.hypot(site.position.x - item.position.x,
-      site.position.z - item.position.z) >= 17)) continue;
-    sites.push({
-      id: item.id, definition,
-      position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
-      road: 'promenade',
-    });
-  }
-  // F104 square and park lamps join the same pool and night budget; they
-  // stand on authored paving, so only spacing and solids filter them.
-  for (const item of CIVIC.furniture) {
-    if (item.kind !== 'lamp') continue;
-    if (isInsideBuildingSolid(item.position, .6)) continue;
-    if (!sites.every(site => Math.hypot(site.position.x - item.position.x,
-      site.position.z - item.position.z) >= 17)) continue;
-    sites.push({
-      id: item.id, definition,
-      position: { x: item.position.x, y: .03, z: item.position.z }, yaw: item.yaw,
-      road: 'civic',
-    });
   }
   return sites;
 }

@@ -58,7 +58,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   let pipelineDepth = 0;
   class TimingInspector extends InspectorBase {
     override beginRender(_uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
-      const kind = passStack.length === 0 && scene === world ? 'main-pass-submission'
+      const kind = scene === world ? 'main-pass-submission'
         : target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ') ? 'shadow-pass-submission' : null;
       passStack.push({ pass: kind === 'main-pass-submission' ? 'main' : kind === 'shadow-pass-submission' ? 'shadow' : 'other',
         drawStart: renderer.info.render.drawCalls, nestedDraws: 0 });

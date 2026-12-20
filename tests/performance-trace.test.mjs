@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canTimeHardwareAdapter, gpuTimingDiagnostics } from '../src/rendering/gpu-timing.ts';
+import { canTimeHardwareAdapter, createGpuTiming, gpuTimingDiagnostics } from '../src/rendering/gpu-timing.ts';
 import { createPerformanceTrace, frameSummary, TRACE_LIMITS } from '../src/profiling/trace.ts';
 
 test('detailed trace correlates CPU, elapsed model events, GPU, and next presentation interval without summing them', () => {
@@ -213,4 +213,27 @@ test('shadow refresh summary counts observed pass frames, not unfulfilled timed 
     { framesWithShadowPass: 3, invalidatedOrRefit: 1, intervalOnly: 1, noTimedRequest: 1 });
   assert.equal(trace.report().frames[3].shadowRefreshRequest, 'interval-only');
   assert.equal(trace.report().frames[4].shadowRefreshRequest, null);
+});
+
+test('F013 WebGPU timing separates nested world, shadow and reconstruction passes', async () => {
+  const world = { name: 'world' }, quad = { name: 'quad' }, shadow = { name: 'Shadow Map [ sun ]' };
+  const values = { world: 8, shadow: .5, output: .2, easu: 1.1, rcas: .7 };
+  for (const [ids, expected] of [[['output', 'easu', 'rcas'], 2], [['output', 'easu', 'missing'], null], [[], 0]]) {
+    const parent = { beginRender() {}, finishRender() {} };
+    const renderer = { backend: {
+      device: { adapterInfo: { isFallbackAdapter: false } },
+      hasTimestampQuery: id => id in values,
+      getTimestamp: id => values[id],
+    }, inspector: parent, hasFeature: () => true, resolveTimestampsAsync: async () => 10.5 };
+    const clock = createGpuTiming(renderer, true);
+    const sample = await new Promise(resolve => clock.render(world, () => {
+      for (const id of ids) renderer.inspector.beginRender(id, quad, null, null);
+      renderer.inspector.beginRender('world', world, null, null);
+      renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
+    }, () => resolve, true));
+    assert.deepEqual(sample, { mainMs: 8, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
+    assert.equal(renderer.inspector, parent);
+    assert.equal(renderer.backend.trackTimestamp, false);
+    clock.dispose();
+  }
 });

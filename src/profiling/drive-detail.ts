@@ -8,7 +8,7 @@ export type MainDrawCounts = Partial<Record<MainDrawGroup, { draws: number; tria
 type Trace = ReturnType<PerformanceTrace['report']>;
 type Frame = Trace['frames'][number];
 type Event = Trace['events'][number];
-type DriveRun = { scale: number; frames: Frame[]; events: Event[];
+type DriveRun = { scale: number; fsr?: boolean; frames: Frame[]; events: Event[];
   route?: { checkpoints: readonly { x: number; z: number; speed: number }[] } };
 const nums = (values: (number | null | undefined)[]) => values.filter((x): x is number => x != null);
 const segmentSteps = 60;
@@ -26,14 +26,18 @@ export function buildDriveDetail(runs: readonly DriveRun[]) {
       const events = eventsByFrame.get(index) ?? [];
       events.push(event); eventsByFrame.set(index, events);
     }
-    return { scale: r.scale, frames: r.frames.flatMap(frame => frame.driveStep === undefined ? [] : [{
+    return { scale: r.scale, fsr: !!r.fsr, frames: r.frames.flatMap(frame => frame.driveStep === undefined ? [] : [{
       frame, run: i + 1, step: frame.driveStep, events: eventsByFrame.get(frame.index) ?? [],
       nextEntryGapMs: r.frames[frame.index + 1] ? Math.round((r.frames[frame.index + 1]!.startMs - frame.startMs) * 1000) / 1000 : null,
     }]) };
   });
-  return [1, .75].map(scale => {
-    const frames = withRun.filter(r => r.scale === scale).flatMap(r => r.frames);
-    const checkpoints = runs.find(r => r.scale === scale)?.route?.checkpoints;
+  const variants: {scale: number; fsr?: boolean}[] = runs.some(r => r.fsr)
+    ? [{scale: 1, fsr: false}, {scale: .75, fsr: false}, {scale: .75, fsr: true}]
+    : [{scale: 1}, {scale: .75}];
+  return variants.map(({scale, fsr}) => {
+    const match = (r: {scale: number; fsr?: boolean}) => r.scale === scale && !!r.fsr === !!fsr;
+    const frames = withRun.filter(match).flatMap(r => r.frames);
+    const checkpoints = runs.find(match)?.route?.checkpoints;
     const slowest = (read: (f: Frame) => number | null | undefined) => frames
       .filter(({ frame }) => read(frame) != null)
       .sort((a, b) => read(b.frame)! - read(a.frame)!).slice(0, 8)
@@ -69,7 +73,7 @@ export function buildDriveDetail(runs: readonly DriveRun[]) {
         collisionWaitFrames: segment.filter(f => f.collisionWait).length,
       };
     });
-    return { scale, sections, slowestMainGpuFrames: slowest(f => f.gpuMs?.mainMs),
+    return { scale, ...(fsr !== undefined ? {fsr} : {}), sections, slowestMainGpuFrames: slowest(f => f.gpuMs?.mainMs),
       longestCallbackIntervals: slowest(f => f.nextFrameMs) };
   });
 }

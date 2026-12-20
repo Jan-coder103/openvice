@@ -42,6 +42,7 @@ test('draw accounting records submitted main groups only and restores the backen
   const surface = { transparent: false };
   trace.start(); trace.beginFrame(0, 'high'); trace.captureDriveStep(12);
   measureRender(renderer, world, trace, false, () => {
+    renderer.inspector.beginRender('output', {}, null, null);
     renderer.inspector.beginRender('main', world, null, null);
     renderer.inspector.beginRender('shadow', { name: 'Shadow Map [ Test ]' }, null, { texture: { name: 'ShadowMap' } });
     backend.draw({ material: surface, object: {} }, 300);
@@ -50,7 +51,6 @@ test('draw accounting records submitted main groups only and restores the backen
     backend.draw({ material: { transparent: true, blending: 1 }, object: {} }, 4);
     backend.draw({ material: {}, object: { isInstancedMesh: true } }, 60);
     renderer.inspector.finishRender();
-    renderer.inspector.beginRender('output', {}, null, null);
     backend.draw({ material: {}, object: {} }, 2);
     renderer.inspector.finishRender();
   }, surface);

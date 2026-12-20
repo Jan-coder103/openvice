@@ -120,7 +120,9 @@ test('F030 collision damage and motion match at 30 and 60 rendered FPS', async (
 test('F030 real parked trimesh contact identifies the struck car at the damaging step', async () => {
   await initializePhysicsDependency();
   const parking = createParkingPlan('island-v1');
-  const site = parking.sites.find(s => s.id === 'parked:6'), target = parking.sites.find(s => s.id === 'parked:7');
+  // F117: the hospital took the old parked:7 verge; the harbor bike bay
+  // now provides the same drive-into-a-parked-car setup.
+  const site = parking.sites.find(s => s.id === 'parked:11'), target = parking.sites.find(s => s.id === 'parked:10');
   const data = buildIslandMesh(target.bounds, 'tile', undefined, [target], true);
   const physics = createPhysicsSimulation(dt);
   try {

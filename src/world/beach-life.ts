@@ -65,6 +65,6 @@ function pocket(id: string, centerX: number, colors: readonly [string, string]):
 }
 
 export const BEACH_LIFE_SITES = [
-  pocket('south-beachgoers', 275, [teal, coral]),
+  pocket('south-beachgoers', 279, [teal, coral]), // east of the F117 hospital grounds
   pocket('east-beachgoers', 329, [coral, '#5d79a5']),
 ] as const;

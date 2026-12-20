@@ -49,8 +49,10 @@ test('F043 bike appends a single-seat bay without changing the existing car site
   const plan=createParkingPlan('island-v1'), bike=plan.sites.find(s=>s.id==='parked:11');
   assert(bike);
   // Fingerprint of all nine pre-F043 sites, including their tile and clearance data.
+  // F117: the hospital forecourt took the parked:7/parked:8 verges, so both
+  // bays moved to the next clear verges and the fingerprint changed with them.
   assert.equal(createHash('sha256').update(JSON.stringify(plan.sites.filter(s=>s.id!=='parked:11'))).digest('hex'),
-    '1dcbbd9c572e7c7609cf419daad1bd32697f8410ca53abe55aebc8a9b4d3ae60');
+    '9a9d819206c5c1b6add50b6510c2e8f5e0417a22f952776dd80fe95111fa87d3');
   assert.equal(bike.definition,SPORT_BIKE);
   assert.equal(bike.scale,1);
   assert.deepEqual(SPORT_BIKE.seats,[{id:'driver',role:'driver'}]);

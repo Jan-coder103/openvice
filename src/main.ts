@@ -15,6 +15,7 @@ import { CONSTRUCTION, constructionPreview } from './world/construction.ts';
 import { FARM } from './world/farm.ts';
 import { LIFEGUARD } from './world/lifeguard.ts';
 import { MOTEL } from './world/motel.ts';
+import { HOSPITAL } from './world/hospital.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -143,6 +144,8 @@ import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCha
 import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
+import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
+import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
@@ -308,6 +311,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...LIFEGUARD.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'motel') {
     playerSpawn = { ...MOTEL.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'hospital') {
+    playerSpawn = { ...HOSPITAL.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
     playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
@@ -365,6 +370,7 @@ async function start(): Promise<void> {
   }
   const marinaInspection = inspectionStart === 'marina-charter';
   const motelInspection = inspectionStart === 'motel';
+  const hospitalInspection = inspectionStart === 'hospital';
   const motelOwnedInspection = query.get('inspect') === '1' && query.get('motel') === 'owned';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';
@@ -393,7 +399,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || inspectionStart === 'dealer');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -429,6 +435,7 @@ async function start(): Promise<void> {
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
   const motelEnabled = economyEnabled && (query.get('inspect') !== '1' || motelInspection || query.get('motel') === '1' || motelOwnedInspection);
+  const hospitalEnabled = economyEnabled && (query.get('inspect') !== '1' || hospitalInspection || query.get('hospital') === '1');
   const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection);
   const landmarks = [
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
@@ -441,6 +448,7 @@ async function start(): Promise<void> {
     ...BUS_STOPS.map(({x,z})=>({x,z,label:'BS' as const})),
     { ...LIFEGUARD.center, label: 'LG' as const },
     ...(motelEnabled ? [{ ...MOTEL.center, label: 'MT' as const }] : []),
+    ...(hospitalEnabled ? [{ ...HOSPITAL.center, label: 'HS' as const }] : []),
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -636,6 +644,7 @@ async function start(): Promise<void> {
   type Location = { room: Interior; returnTo: PhysicsPose['position'] };
   let currentRoom: Location | null = null;
   let arrival: PhysicsPose['position'] | null = null;
+  let deathNotice: string | null = null;
   let changingWorld = false;
   const fade = document.createElement('div');
   fade.className = 'world-fade';
@@ -1510,7 +1519,8 @@ async function start(): Promise<void> {
     let dealerView: ReturnType<typeof createDealerView> | null = null;
     let marinaView: ReturnType<typeof createMarinaCharterView> | null = null;
     let motelView: ReturnType<typeof createMotelView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!fuelView?.isOpen() ||
+    let hospitalView: ReturnType<typeof createHospitalView> | null = null;
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
@@ -1520,9 +1530,10 @@ async function start(): Promise<void> {
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
         PUBLIC_PARKING.deck,
         MOTEL.bounds,
+        HOSPITAL.bounds,
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
         ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
-      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen());
+      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -1547,7 +1558,7 @@ async function start(): Promise<void> {
       savePlaythrough(progress);
     }) : null;
     let playerFishingArt:ReturnType<typeof scene.addLineFishing> | undefined;
-    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs,combat.reload);
@@ -1921,6 +1932,32 @@ async function start(): Promise<void> {
         motelView.notice(result.reason === 'unaffordable' ? 'Insufficient cash.' : 'You already own the Palms Motel.');
       }
       refreshMotel();
+    }
+    let hospitalTreatQueued = false;
+    hospitalView = hospitalEnabled && wallet && health ? createHospitalView(host, () => { hospitalTreatQueued = true; }, resetInputs) : null;
+    const atHospitalEntrance = (p: Point) => canBoardOnFoot() && !transfer.active(animationTime()) &&
+      Math.hypot(p.x - HOSPITAL.entrance.x, p.z - HOSPITAL.entrance.z) < 1.9 &&
+      flightReady(HOSPITAL.entrance.x, HOSPITAL.entrance.z, .5);
+    const refreshHospital = () => {
+      const snapshot = health?.snapshot();
+      hospitalView?.update(wallet?.snapshot().balance ?? 0, snapshot?.current ?? 0, snapshot?.max ?? 100);
+    };
+    function runHospitalTreatment() {
+      if (!hospitalView?.isOpen() || !wallet || !health || !atHospitalEntrance(player.getPose().position)) return;
+      const snapshot = health.snapshot();
+      const result = applyTreatment(snapshot.current, snapshot.max, wallet.spend);
+      if (result.ok) {
+        health.heal(result.healed);
+        healthView?.update(health.snapshot());
+        progress.markSave();
+        capturePlace();
+        savePlaythrough(progress);
+        hospitalView.notice('Patched up. Health restored for $' + result.price + '.');
+      } else {
+        hospitalView.notice(result.reason === 'unaffordable'
+          ? 'Insufficient cash for treatment.' : 'You are in perfect health.');
+      }
+      refreshHospital();
     }
     const atMarina = (p: Point) => marinaPresent && canBoardOnFoot() && !transfer.active(animationTime()) &&
       p.z < CHARTER_PIER.counter.z &&
@@ -2608,6 +2645,7 @@ async function start(): Promise<void> {
       }
       if (marinaAction) { const action = marinaAction; marinaAction = null; runMarinaAction(action); }
       if (motelBuyQueued) { motelBuyQueued = false; runMotelPurchase(); }
+      if (hospitalTreatQueued) { hospitalTreatQueued = false; runHospitalTreatment(); }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
       const tap = touch?.takeCommand();
@@ -2622,6 +2660,10 @@ async function start(): Promise<void> {
           playerFishing.interact(fishingSpotAt(point),point,point.y)) { combatInput?.clear(); }
         else if (marinaView && atMarina(point)) { refreshMarina(); marinaView.open(); }
         else if (motelView && atMotelReception(point)) { refreshMotel(); motelView.open(); }
+        else if (hospitalView && atHospitalEntrance(point)) {
+          refreshHospital(); hospitalView.open();
+          if (deathNotice) { hospitalView.notice(deathNotice); deathNotice = null; }
+        }
         else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
@@ -2884,6 +2926,7 @@ async function start(): Promise<void> {
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
         ...(motelEnabled ? { motel:{ owned:progress.motelOwned } } : {}),
+        ...(hospitalEnabled ? { hospital:{ entrance:HOSPITAL.entrance, respawn:HOSPITAL.respawn } } : {}),
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
           kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
@@ -2913,6 +2956,7 @@ async function start(): Promise<void> {
       const atDealer = dealerView && dealerNearby(pose.position);
       const marinaReady = marinaView && atMarina(pose.position);
       const motelReady = motelView && atMotelReception(pose.position);
+      const hospitalReady = hospitalView && atHospitalEntrance(pose.position);
       const boardingBoat = nearbyBoat();
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0
         ? activeGarageBay() : null;
@@ -2927,6 +2971,7 @@ async function start(): Promise<void> {
         : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : marinaReady ? 'E · Harbor Charters'
         : motelReady ? progress.motelOwned ? 'E · Palms Motel office' : 'E · Palms Motel'
+        : hospitalReady ? 'E · Town Hospital'
         : atDealer ? 'E · Browse cars'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up delivery' : 'E · Hand over delivery'
@@ -2968,6 +3013,7 @@ async function start(): Promise<void> {
         else if (readyHandover) label = 'Deliver vehicle';
         else if (marinaReady) label = 'Harbor Charters';
         else if (motelReady) label = 'Palms Motel';
+        else if (hospitalReady) label = 'Town Hospital';
         else if (atDealer) label = 'Browse cars';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up delivery' : 'Hand over delivery';
@@ -3268,6 +3314,12 @@ async function start(): Promise<void> {
         profiler?.startFrame();
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
+        // F117: zero health is death. Settle outside the fixed steps and
+        // restart the exterior session at the hospital entrance.
+        if (health && health.snapshot().current <= 0 && !changingWorld && !currentRoom) {
+          if (dayNight?.running) progress.daylight += lightTime / 1000;
+          void respawnAfterDeath();
+        }
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
         if (resolutionDrive && visibleTrace) {
           const step = resolutionBenchmark?.traceDriveStep();
@@ -3307,7 +3359,7 @@ async function start(): Promise<void> {
       onError: failScene,
     });
     const controls: Runtime = {
-      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
@@ -3338,6 +3390,7 @@ async function start(): Promise<void> {
         playerFishingArt?.dispose();
         marinaView?.dispose();
         motelView?.dispose();
+        hospitalView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
@@ -3367,6 +3420,54 @@ async function start(): Promise<void> {
       },
     };
   });
+  async function respawnAfterDeath(): Promise<void> {
+    if (changingWorld || hidden || destroyed || currentRoom) return;
+    changingWorld = true;
+    const token = ++transition;
+    const valid = () => token === transition && !hidden && !destroyed;
+    const progress = playthrough;
+    // The bill is capped at the cash on hand; jobs end, the wanted
+    // level and the session world reset with the fresh session, and
+    // treatment takes an hour of the day cycle.
+    const fee = progress.wallet
+      ? applyDeathSettlement(progress.wallet.snapshot().balance, progress.wallet.spend) : 0;
+    progress.health?.heal(100);
+    progress.deliveries?.cancel();
+    progress.vehicleJobs?.cancel();
+    progress.stolen.clear();
+    progress.daylight += 60;
+    progress.place = { ...HOSPITAL.respawn, worldRevision: worldDefinition.revision };
+    progress.markSave();
+    savePlaythrough(progress);
+    deathNotice = fee > 0
+      ? 'You woke up at the Town Hospital. Treatment bill $' + fee + '.'
+      : 'You woke up at the Town Hospital.';
+    fade.dataset.covered = 'true';
+    view.showSceneState('starting');
+    try {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        await new Promise(resolve => setTimeout(resolve, 450));
+      if (!valid()) return;
+      await lifecycle.stop();
+      if (!valid()) return;
+      currentRoom = null;
+      arrival = { ...HOSPITAL.respawn, y: ISLAND_SPAWN.y };
+      const session = await lifecycle.start();
+      if (session && valid()) {
+        runtime = session.runtime;
+        view.showSceneState('running', session.backend);
+        showSaveFeedback(deathNotice ?? undefined);
+        window.setTimeout(() => { if (valid()) showSaveFeedback(); }, 6000);
+      }
+    } catch (error) {
+      if (valid()) failScene(error);
+    } finally {
+      if (valid()) {
+        changingWorld = false;
+        delete fade.dataset.covered;
+      }
+    }
+  }
   async function changeWorld(next: Location | null): Promise<void> {
     if (changingWorld || hidden || destroyed || next === currentRoom) return;
     changingWorld = true;

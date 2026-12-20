@@ -30,7 +30,8 @@ const existingSites: readonly WildlifeSite[] = [
   // post at x 300, clear of the chairs, crab strip and beach pockets.
   { id: 'lifeguard', model: 'lifeguard-321302', a: 293, b: 309, setback: 3.4, scale: 1,
     clip: 'Walk', speed: 1.15, pause: 7, radius: .45, daylight: true },
-  { id: 'crocodile', model: 'crocodile-base', a: 262, b: 269, setback: 20, scale: 1.08,
+  // F117: east of the hospital grounds, still inland of the promenade.
+  { id: 'crocodile', model: 'crocodile-base', a: 292, b: 299, setback: 20, scale: 1.08,
     clip: 'Walk', speed: .62, pause: 2.4, radius: 2.1 },
   { id: 'cat-arch', model: 'arched-black-cat-407cf6', clip: 'Walk', scale: 1, speed: 1.1,
     pause: 3, radius: .4, path: [{ x: 14, z: -14 }, { x: 26, z: -18 }, { x: 30, z: -6 }, { x: 18, z: 2 }] },

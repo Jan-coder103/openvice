@@ -401,11 +401,27 @@ const endFlare = (path: readonly Point[], extra: number) => (point: Point) => {
     Math.hypot(point.x - path.at(-1)!.x, point.z - path.at(-1)!.z));
   return extra * Math.exp(-((near / 4.5) ** 2));
 };
+/** Round pad where a side street turns into a through street. At the
+ * town-edge links the outer road ends exactly at the connector, so the
+ * two ribbons met in a stepped notch: the carriageway corner was cut
+ * off and the sidewalk ended in a grass wedge. The pad wraps asphalt
+ * and sidewalk around the turn; at plain T ends it rounds the mouth. */
+function cornerPad(center: Point, radius: number): void {
+  const disc = (r: number) => Array.from({ length: 20 }, (_, i) => {
+    const angle = i * 2 * Math.PI / 20;
+    return p(center.x + Math.cos(angle) * r, center.z + Math.sin(angle) * r);
+  });
+  surfaces.push({ polygon: disc(radius + SIDEWALK_WIDTH), shade: 'sidewalk', y: .020 });
+  surfaces.push({ polygon: disc(radius), shade: 'local', y: .029 });
+}
 function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
   const path = linkPath(from, to, bend);
   const flare = endFlare(path, 1.35);
   localRibbon(path, point => 2.45 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
-  localRibbon(path, 2.45, .029);
+  const asphaltFlare = endFlare(path, .8);
+  localRibbon(path, point => 2.45 + asphaltFlare(point), .029);
+  cornerPad(path[0]!, 3.15);
+  cornerPad(path.at(-1)!, 3.15);
 }
 const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
   [[175,outerNorth],[165,northRoad],4],
@@ -488,7 +504,10 @@ for (const junction of crossings) {
   const path = crossingPath(junction);
   const flare = endFlare(path, 1.35);
   localRibbon(path, point => 3.05 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
-  localRibbon(path, 3.05, .029);
+  const asphaltFlare = endFlare(path, .8);
+  localRibbon(path, point => 3.05 + asphaltFlare(point), .029);
+  cornerPad(path[0]!, 3.3);
+  cornerPad(path.at(-1)!, 3.3);
   // Junction apron: the boulevard shoulder band (y .032) and its edge
   // line used to paint straight across the crossing mouth, so the side
   // street looked cut off from the carriageway. An apron in boulevard

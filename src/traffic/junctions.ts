@@ -202,7 +202,10 @@ export function junctionExitIsOpen(lane: TrafficLane, gate:JunctionGate,
 
 export function createJunctionInspection(plans:ReadonlyMap<string,TrafficPlan>) {
   const junction='crossing:301/boulevard';
-  const turning=[...plans.values()].find(p=>p.turn?.approach==='boulevard:west:1'&&p.gates.some(g=>g.id===junction));
+  // The turning candidate must turn at this junction, not merely pass
+  // through it on the way to a later side-street turn.
+  const turning=[...plans.values()].find(p=>p.turn?.approach==='boulevard:west:1'
+    &&p.gates.some(g=>g.id===junction&&p.turn!.start<=g.exit));
   const through=plans.get('boulevard:east:0');
   if(!turning||!through)return null;
   const gate=turning.gates.find(g=>g.id===junction)!, other=through.gates.find(g=>g.id===junction);

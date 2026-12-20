@@ -138,6 +138,19 @@ test('boulevard junction mouths stay paved through the shoulder and sidewalk ban
   }
 });
 
+test('side-street turns at the town edges wrap the corner instead of stepping', () => {
+  // The outer roads end exactly where their connector turns 90 degrees
+  // toward the inner road (x 175 and x 347). The ribbons used to meet
+  // in a stepped notch with the carriageway corner cut off; these
+  // points sat on grass in the notch and are asphalt now.
+  for (const point of [{ x: 173, z: -194 }, { x: 349, z: -206 }, { x: 350, z: -56 }]) {
+    assert.equal(surfaceAt(point), 'asphalt', `corner at ${point.x},${point.z}`);
+    assert.equal(curbHeightAt(point), 0, `curb at ${point.x},${point.z}`);
+  }
+  // The sidewalk wraps the outside of the turn as well.
+  assert.equal(surfaceAt({ x: 172, z: -195 }), 'concrete');
+});
+
 test('the harbor-side sidewalk joins the quay without an offshore strip or a grass gap', () => {
   for (let x = 317; x <= 321; x += 0.125) {
     const { bay } = sampleIsland(x);
@@ -381,7 +394,8 @@ test('small slotted drains are flush and sparse on both boulevard shoulders', ()
 
 test('F093 sidewalks rise one 14 cm curb above the carriageway and drop at crossings', () => {
   assert.equal(CURB_HEIGHT, .14, 'owner-doubled curb height');
-  for (const x of [-200, 0, 200]) {
+  // x 210, not 200: the crossing mouth at x 203 rounds into the walk there.
+  for (const x of [-200, 0, 210]) {
     const { spine } = sampleIsland(x);
     assert.equal(curbHeightAt({ x, z: spine + 5 }), 0, 'carriageway at grade');
     assert.equal(curbHeightAt({ x, z: spine + 11.8 }), CURB_HEIGHT, 'boulevard sidewalk raised');

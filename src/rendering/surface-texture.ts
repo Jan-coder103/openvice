@@ -117,6 +117,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const upgraded = new Set<string>();
   let disposed = false;
   const terrainMaterial = new MeshBasicNodeMaterial({ vertexColors: true });
+  const waterPosition = water?.surfacePosition();
+  if (waterPosition) terrainMaterial.positionNode = waterPosition;
   const grade = lighting?.grade() ?? shadows?.grade();
   if (shadows) shadows.receive(terrainMaterial);
   // The shadow pass borrows a caster's colorNode alpha, so custom shading
@@ -146,7 +148,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const night = uniform(0).setGroup(renderGroup);
   const litWindow = kind.greaterThan(5.5).and(kind.lessThan(6.5)).select(1, 0);
   const gradedBase = grade ? outdoorColor.mul(grade) : outdoorColor;
-  const graded = water ? water.shade(gradedBase) : gradedBase;
+  const graded = water ? water.shade(gradedBase, kind.greaterThan(FINISH.sand - .5).and(kind.lessThan(FINISH.sand + .5))) : gradedBase;
   const glow = vec3(1.15, .74, .36);
   const surfaceOutput = vec4(mix(graded, glow, litWindow.mul(night)), diffuseColor.a);
   if (shadeOutput) terrainMaterial.fog = false;

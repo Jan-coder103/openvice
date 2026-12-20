@@ -47,7 +47,7 @@ export function launchGroups(places: LaunchPlaces) {
   ];
   return [
     { label: 'Profiling and diagnostics', fields: [
-      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|upscaling-drive:Driving upscaling comparison (FSR 1)|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison') },
+      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|upscaling-drive:Driving upscaling comparison (FSR 1)|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison|ocean-comparison:Ocean comparison') },
       { key: 'tile-prep', label: 'Tile preparation reference', description: 'Build original-world tiles synchronously for a comparison; the default uses a background worker.', choices: labels('sync:Synchronous reference') },
       toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
@@ -71,7 +71,7 @@ export function launchGroups(places: LaunchPlaces) {
     { label: 'Graphics and comparisons', fields: [
       { key: 'backend', label: 'Graphics backend', description: 'Default tries WebGPU and falls back automatically. WebGL 2 forces the fallback for a matched comparison.', choices: labels('webgl2:Force WebGL 2') },
       { key: 'quality', label: 'Graphics quality override', description: 'Pin a preset for this launch instead of using the saved preference. Overviews use their own quality.', choices: labels('high|balanced|low') },
-      { key: 'reflections', label: 'Rain reflections', description: 'Experimental screen-space rain reflections. Requires High, native WebGPU and wet weather.', choices: [choice('fast', 'Fast SSR', { quality: 'high' })] },
+      { key: 'reflections', label: 'Rain reflections', description: 'Fast SSR is standard on High with WebGPU; wet surfaces fall back to sky on other tiers or WebGL 2.', choices: [choice('fast', 'Fast SSR in rain comparison', { quality: 'high' }), choice('off', 'Sky only (disable SSR)')] },
       reference('rain-style', 'Rain style reference', 'Uses the earlier streaks, wet surfaces and outdoor rain mix.'),
       reference('shadows', 'Sun shadow reference', 'Uses the earlier shadow comparison path.'),
       reference('materials', 'Surface material reference', 'Disables the generated surface finishes.', true),
@@ -127,6 +127,7 @@ export const QUICK_LAUNCHES = [
   { label: 'NPC stress test', description: 'Run 10, 20, 50 and 10 Level 2 pedestrians at the same Downtown plaza.', values: { profile: 'npc-stress' } },
   { label: 'Distant NPCs (stress test)', description: 'Run the same crowd and camera with Level 3 geometry.', values: { profile: 'npc-stress', 'npc-geometry': 'far' } },
   { label: 'Vehicle stress test', description: 'Compare 10, 20, 50 and 10 moving vehicles, including buses and vans.', values: { profile: 'vehicle-stress' } },
+  { label: 'Ocean comparison', description: 'Fly along South Beach with both ocean finishes and download one trace.', values: { profile: 'ocean-comparison' } },
   { label: 'Rain comparison', description: 'Compare old and new steady rain in one automatic JSON trace.', values: { profile: 'rain-comparison' } },
   { label: 'Island overview', description: 'Open the north-up rendered map.', values: { overview: '1' } },
 ] as const;
@@ -138,6 +139,10 @@ export function launchWarnings(p: URLSearchParams): string[] {
       return ['FSR 1 comparison needs WebGPU. Use Driving resolution comparison on WebGL 2.'];
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
       ? ['The resolution comparison uses its fixed Downtown scene and ignores other test settings.'] : [];
+  }
+  if (p.get('profile') === 'ocean-comparison') {
+    return [...p.keys()].some(key => key !== 'profile' && key !== 'backend')
+      ? ['The ocean comparison uses a fixed South Beach flight and ignores other test settings.'] : [];
   }
   if (p.get('profile') === 'rain-comparison') {
     return [...p.keys()].some(key => key !== 'profile' && key !== 'backend' && key !== 'reflections' && key !== 'quality')

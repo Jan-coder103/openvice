@@ -59,3 +59,26 @@ test('F091 quality tiers scale detail and rain damps glitter', () => {
   assert.equal(water.snapshot().detail, WATER_DETAIL.balanced);
   assert.equal(water.snapshot().rain, 1);
 });
+
+test('F091 foam detail packs deterministic breakup and lace into one opaque tile', async () => {
+  const { buildOceanDetail } = await import('../src/rendering/ocean-detail.ts');
+  const bytes = buildOceanDetail();
+  assert.equal(bytes.length, 128 * 128 * 4);
+  assert.deepEqual(bytes, buildOceanDetail());
+  assert.ok(bytes.some((value, i) => i % 4 === 1 && value === 0));
+  assert.ok(bytes.some((value, i) => i % 4 === 1 && value > 218));
+  assert.ok(bytes.every((value, i) => i % 4 !== 3 || value === 255));
+});
+
+test('F013 ocean flight follows the same authored shoreline at every progress', async () => {
+  const { oceanCamera } = await import('../src/profiling/ocean-comparison.ts');
+  const { sampleIsland } = await import('../src/world/island.ts');
+  const start = oceanCamera(0), midpoint = oceanCamera(.5), end = oceanCamera(1);
+  assert.equal(end.x - start.x, 36);
+  assert.equal(midpoint.x - start.x, 18);
+  for (const point of [start, midpoint, end]) {
+    assert.ok(Math.abs(sampleIsland(point.x).ocean - point.z - 3.4) < 1e-9);
+  }
+  assert.deepEqual(oceanCamera(-10), start);
+  assert.deepEqual(oceanCamera(10), end);
+});

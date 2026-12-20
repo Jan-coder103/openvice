@@ -17,10 +17,17 @@ import { interiorDefinition, nearDoor } from '../world/interiors.ts';
 import type { Interior } from '../world/interiors.ts';
 import type { QualityTier } from '../quality/index.ts';
 
+export type InteriorInteractable = Readonly<{
+  point: Readonly<{ x: number; z: number }>;
+  label: string;
+  action(): string;
+}>;
+
 export async function createInteriorSession(options: {
   host: HTMLElement;
   room: Interior;
   retail?: { site: RetailSite; clock: ReturnType<typeof createRetailClock>; gap: number };
+  interactables?: readonly InteriorInteractable[];
   assets: AssetRegistry;
   health: ReturnType<typeof createPlayerHealth> | null;
   wallet: ReturnType<typeof createWallet> | null;
@@ -97,6 +104,13 @@ export async function createInteriorSession(options: {
     cleanups.push(debug.dispose);
     scene.setQualityTier(options.quality);
     let motion: 'idle' | 'walk' | 'run' = 'idle', yaw = Math.PI;
+    let notice = '', noticeSteps = 0;
+    const nearestInteractable = (at: { x: number; z: number }) =>
+      (options.interactables ?? []).reduce<InteriorInteractable | undefined>((best, item) => {
+        const distance = Math.hypot(at.x - item.point.x, at.z - item.point.z);
+        return distance <= 1.7 && (!best || distance <
+          Math.hypot(at.x - best.point.x, at.z - best.point.z)) ? item : best;
+      }, undefined);
     let hasRendered = false;
     const clock = createFixedStepClock(() => {
       if (options.suspended()) return false;
@@ -112,15 +126,30 @@ export async function createInteriorSession(options: {
       motion = Math.hypot(dx, dz) > .005 ? actions.sprint ? 'run' : 'walk' : 'idle';
       if (motion !== 'idle') yaw = Math.atan2(dx, dz);
       const tap = touch?.takeCommand();
-      if ((input.takeInteract() || tap) && nearDoor(after, room.exit)) { resetInput(); options.onExit(); }
+      if (input.takeInteract() || tap) {
+        if (nearDoor(after, room.exit)) { resetInput(); options.onExit(); }
+        else {
+          const target = nearestInteractable(after);
+          if (target) {
+            notice = target.action();
+            noticeSteps = 300;
+            if (health && healthView) healthView.update(health.snapshot());
+            if (wallet && walletView) walletView.update(wallet.snapshot());
+          }
+        }
+      }
       return true;
     });
     const draw = (time: number, alpha: number) => {
       const pose = player.getPose(alpha);
       if (wallet && walletView) walletView.update(wallet.snapshot());
       const nearby = nearDoor(player.getPose().position, room.exit);
-      touch?.update('walk', nearby ? 'Exit ' + room.name : 'Interact');
-      const message = nearby && !touch ? 'E · Exit ' + room.name : '';
+      const target = nearby ? undefined : nearestInteractable(player.getPose().position);
+      if (noticeSteps > 0) noticeSteps--;
+      touch?.update('walk', nearby ? 'Exit ' + room.name : target?.label ?? 'Interact');
+      const message = noticeSteps > 0 ? notice
+        : nearby && !touch ? 'E · Exit ' + room.name
+        : target && !touch ? 'E · ' + target.label : '';
       if (!hasRendered || hint.textContent !== message) {
         hint.textContent = message;
         hint.hidden = !message;

@@ -11,8 +11,8 @@ import { ISLAND_PLACEMENT_GRID_SIZE, isVegetationFootprintClear, sampleIsland } 
 import { ROADSIDE_FIXTURES, overlapsRetail } from '../src/world/retail-fixtures.ts';
 
 const site = BREAKDOWN_INSPECTION_SITE;
-const outside = { min: { x: 0, z: -30 }, max: { x: 55, z: 15 } };
-const toward = { x: 26, z: -9 }, inside = { ...outside, max: { x: 83, z: 15 } };
+const outside = { min: { x: 0, z: -30 }, max: { x: 35, z: 15 } };
+const toward = { x: 10, z: 2 }, inside = { ...outside, max: { x: 58, z: 15 } };
 const far = { x: 178, z: -9 }, farView = { min: { x: 154, z: -30 }, max: { x: 200, z: 20 } };
 const fixture = () => {
   let ready = false, accept = true, mounts = 0, disposals = 0;

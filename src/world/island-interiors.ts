@@ -4,6 +4,7 @@ import { foodDisplay } from './food-display.ts';
 import { box, room } from './room-boxes.ts';
 import { createProceduralInterior, frontDoor } from './procedural-interiors.ts';
 import type { Interior, InteriorDoor, RoomBox } from './interiors.ts';
+import { MOTEL } from './motel.ts';
 
 function entrance(id: string, frontFraction: number, approachGap: number) {
   const plot = DISTRICT_BUILDINGS.find(plot => plot.id === id);
@@ -117,7 +118,122 @@ const cafe: Interior = {
   ],
 };
 
-export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket, cafe];
+
+/** F116: the owner's suite in the east ground-floor motel unit. */
+export const MOTEL_SUITE_POINTS = {
+  bed: { x: -2.05, z: -2.2 },
+  shower: { x: 3.55, z: 2.75 },
+  tv: { x: 4.15, z: -1.0 },
+} as const;
+const suite: Interior = {
+  id: 'motel-suite', name: 'Palms Motel suite', entrance: MOTEL.suiteDoor,
+  spawn: { x: 0, z: 3.15 }, exit: { x: 0, z: 3.72 }, cameraDistance: 17.5,
+  boxes: [
+    ...room(12, 8.4, '#b98d63', '#f2e3c8', '#2e7f86'),
+    // Floorboards and the big courtyard rug.
+    ...Array.from({ length: 11 }, (_, i) => box('#a67c52', 0, i * .76 - 3.8, 11.7, .025, .004)),
+    box('#2e7f86', -.6, .55, 4.6, 3.1, .014),
+    box('#d96a57', -.6, .55, 4.15, 2.65, .008, false, .014),
+    box('#f2e3c8', -.6, .55, 3.5, 2.05, .008, false, .022),
+    // Bed with headboard, pillows, folded blanket and nightstands.
+    box('#6d4f31', -4.05, -3.95, 2.3, .28, 1.25, true),
+    box('#8a6844', -4.05, -2.55, 2.15, 2.9, .42, true),
+    box('#f7efdb', -4.05, -2.45, 2.0, 2.75, .24, false, .42),
+    box('#2e7f86', -4.05, -1.85, 2.02, 1.55, .13, false, .66),
+    box('#d96a57', -4.05, -1.18, 2.02, .34, .1, false, .79),
+    box('#ffffff', -4.55, -3.45, .82, .55, .17, false, .66),
+    box('#ffffff', -3.55, -3.45, .82, .55, .17, false, .66),
+    ...[-5.45, -2.65].flatMap(x => [
+      box('#8a6844', x, -3.75, .62, .55, .58, true),
+      box('#6d4f31', x, -3.75, .5, .44, .06, false, .58),
+      box('#37505a', x, -3.8, .16, .16, .3, false, .64),
+      box('#f4c578', x, -3.8, .42, .42, .34, false, .94),
+    ]),
+    box('#c5604d', -2.65, -3.55, .3, .22, .05, false, .64), // alarm clock
+    box('#37505a', -5.45, -3.5, .34, .26, .04, false, .64), // book
+    // Dresser, TV and media shelf on the east wall.
+    box('#8a6844', 5.45, -1.0, .72, 2.5, .78, true),
+    box('#6d4f31', 5.45, -1.0, .8, 2.6, .07, false, .78),
+    box('#22323a', 5.5, -1.0, .16, 1.85, 1.05, false, .92),
+    box('#57bcc9', 5.4, -1.0, .05, 1.68, .9, false, 1.0),
+    box('#f7efdb', 5.37, -1.45, .04, .5, .3, false, 1.55),
+    box('#37505a', 5.2, .28, .3, .18, .06, false, .85), // remote
+    // Kitchenette along the north-east wall.
+    box('#4a7a72', 3.3, -3.82, 4.4, .72, .92, true),
+    box('#e8e2cc', 3.3, -3.82, 4.55, .82, .07, false, .92),
+    box('#7d8a8c', 2.35, -3.82, .95, .55, .05, false, .99), // sink
+    box('#5a6468', 2.35, -4.08, .12, .12, .34, false, .99), // faucet
+    ...[3.55, 4.15].flatMap(x => [-4.0, -3.62].map(z =>
+      box('#2e3438', x, z, .34, .3, .03, false, .99))), // hob rings
+    box('#c3d2cc', 5.35, -3.75, .95, .85, 1.85, true), // fridge
+    box('#9aa5a3', 5.35, -3.3, .8, .06, .05, false, 1.25),
+    box('#d96a57', 5.15, -3.28, .18, .04, .24, false, 1.5), // fridge magnet note
+    box('#8a6844', 3.3, -4.05, 4.2, .34, .8, false, 1.72), // wall cabinets
+    box('#e4aa59', 1.55, -3.8, .34, .34, .42, false, .99), // kettle
+    box('#f7efdb', 4.85, -3.75, .3, .3, .09, false, .99), // mug
+    // Dining table with two chairs and a fruit bowl.
+    box('#8a6844', 2.7, .75, 1.7, 1.05, .08, true, .72),
+    ...[[2.0, .35], [3.4, .35], [2.0, 1.15], [3.4, 1.15]].map(([x, z]) =>
+      box('#6d4f31', x!, z!, .09, .09, .72, true)),
+    ...[[2.7, -.05], [2.7, 1.55]].flatMap(([x, z]) => [
+      box('#2e7f86', x!, z!, .52, .5, .07, true, .45),
+      box('#2e7f86', x!, z! + (z! < .75 ? -.28 : .28), .52, .08, .55, false, .52),
+    ]),
+    box('#c5604d', 2.7, .75, .52, .52, .14, false, .8),
+    box('#e4aa59', 2.58, .68, .2, .2, .18, false, .94),
+    box('#88a657', 2.85, .84, .18, .18, .16, false, .94),
+    // Sofa and coffee table facing the TV.
+    box('#c97b5a', -1.7, .55, .95, 2.3, .48, true),
+    box('#b96a4c', -2.22, .55, .24, 2.3, .82, false, .48),
+    box('#d98a68', -1.62, .05, .72, .95, .16, false, .48),
+    box('#d98a68', -1.62, 1.05, .72, .95, .16, false, .48),
+    box('#2e7f86', -1.55, .55, .5, .5, .14, false, .64), // cushion
+    box('#8a6844', -.55, .55, .85, 1.5, .07, true, .42), // coffee table
+    box('#37505a', -.55, .35, .42, .3, .05, false, .49), // magazine
+    box('#f7efdb', -.55, .85, .2, .2, .1, false, .49), // cup
+    // Desk, chair, laptop and the wardrobe with the safe.
+    box('#8a6844', -5.35, -.35, .85, 1.7, .07, true, .74),
+    box('#37505a', -5.4, -.55, .5, .36, .04, false, .81),
+    box('#57bcc9', -5.62, -.55, .05, .36, .34, false, .85),
+    box('#2e7f86', -4.55, -.35, .52, .52, .07, true, .46),
+    box('#2e7f86', -4.28, -.35, .08, .52, .55, false, .53),
+    box('#6d4f31', -5.35, 2.75, 1.05, 2.1, 2.15, true), // wardrobe
+    box('#8a6844', -4.8, 2.25, .06, .95, 1.9, false, .08),
+    box('#8a6844', -4.8, 3.25, .06, .95, 1.9, false, .08),
+    box('#2e3438', -4.62, 3.55, .42, .5, .5, true), // safe beside the wardrobe
+    box('#c9a86a', -4.62, 3.55, .2, .2, .08, false, .5),
+    box('#37505a', -4.35, 1.55, .62, .85, .55, true), // suitcase
+    box('#d96a57', -4.35, 1.55, .66, .2, .12, false, .55),
+    // Bathroom corner: tub, shower head, toilet, sink and mirror.
+    box('#eef4f2', 4.85, 3.35, 1.95, 1.35, .58, true),
+    box('#8fd4de', 4.85, 3.35, 1.7, 1.1, .1, false, .5),
+    box('#c3d2cc', 5.72, 2.85, .12, .12, 1.7, false, .58),
+    box('#9aa5a3', 5.45, 2.85, .42, .3, .08, false, 2.28),
+    box('#eef4f2', 3.35, 3.85, .62, .72, .42, true), // toilet
+    box('#dfe7e4', 3.35, 4.05, .62, .24, .62, false, .42),
+    box('#eef4f2', 2.35, 3.8, .78, .62, .82, true), // sink vanity
+    box('#8fd4de', 2.35, 3.8, .6, .44, .06, false, .82),
+    box('#b8d4de', 2.35, 4.14, .72, .05, .85, false, 1.05), // mirror
+    box('#d96a57', 1.72, 3.9, .1, .55, .85, false, .75), // towel
+    // Wall art, window blinds, ceiling fan and the wall AC.
+    box('#6d4f31', -.9, -4.14, 1.7, .07, 1.05, false, 1.35),
+    box('#57bcc9', -.9, -4.1, 1.5, .04, .88, false, 1.44),
+    box('#f0d4a0', -1.25, -4.07, .62, .03, .3, false, 1.5),
+    box('#d96a57', -.45, -4.07, .3, .03, .3, false, 1.95),
+    ...Array.from({ length: 6 }, (_, i) =>
+      box('#e8e2cc', 1.35, -4.13, 1.5, .045, .13, false, 1.35 + i * .17)),
+    box('#c3d2cc', -3.4, -4.08, 1.15, .24, .38, false, 2.02), // wall AC
+    box('#5a6468', 0, 0, .16, .16, .5, false, 2.45), // fan stem
+    box('#8a6844', 0, 0, 2.3, .34, .05, false, 2.42),
+    box('#8a6844', 0, 0, .34, 2.3, .05, false, 2.47),
+    box('#4a7a4a', -5.55, -3.7, .5, .5, .62, true), // plant pot
+    box('#579c68', -5.55, -3.7, .78, .78, .55, false, .62),
+    box('#37505a', 1.15, 3.6, .85, .12, 1.15, false, .55), // entry console mirror
+    box('#8a6844', 1.15, 3.78, .95, .34, .78, true),
+  ],
+};
+
+export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket, cafe, suite];
 
 const authored = new Map(ISLAND_INTERIORS.map(interior => [interior.id, interior]));
 const plots = new Map(DISTRICT_BUILDINGS.map(plot => [plot.id, plot]));
@@ -130,7 +246,8 @@ for (const plot of DISTRICT_BUILDINGS) {
 }
 
 /** Keep only lightweight metadata resident; a selected room's boxes are built on demand. */
-export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values(), ...DOWNTOWN_SHOP_DOORS]);
+export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values(), ...DOWNTOWN_SHOP_DOORS,
+  Object.freeze({ id: suite.id, name: suite.name, entrance: Object.freeze({ ...suite.entrance }) })]);
 
 export function getIslandInterior(id: string): Interior | undefined {
   const scripted = authored.get(id);

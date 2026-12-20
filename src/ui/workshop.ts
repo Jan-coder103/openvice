@@ -37,6 +37,7 @@ export function createWorkshopView(host: HTMLElement, act: (action: WorkshopActi
   host.append(panel, notice);
   return {
     isOpen: () => panel.open,
+    setTitle(text: string) { title.textContent = text; },
     update(actions: Actions, description: string) {
       status.textContent = description;
       for (const [key, button] of buttons) {

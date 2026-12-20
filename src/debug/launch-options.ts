@@ -36,7 +36,7 @@ export function launchGroups(places: LaunchPlaces) {
     ...grouped('Roads and vehicles', labels('parking:Parked car|motorcycle|props:Breakable roadside props|boat:Boat boarding|helicopter|plane|airport:Airfield entrance|traffic:Traffic route|pedestrians:Sidewalk residents|signals:Boulevard traffic lights|downtown-signals:Downtown traffic lights|junction:Lane junction|taxi|takeover:Vehicle takeover|bus-boulevard:Boulevard buses|bus-downtown:Downtown buses|crossing:Boulevard crossing|west:West bridge|east:East bridge|east-drive:Drive the east bridge|downtown-drive:Drive downtown|parking-deck:Parking garage|parking-walk:Parking garage pedestrian ramp|parking-drive:Parking garage car ramp')),
     ...grouped('Landmarks and viewpoints', [...labels('harbor:Harbor approach|quay:Harbor boardwalk|dock:Outer dock|beach:South beach|lighthouse|prison:Prison entrance|prison-yard:Prison yard|farm|skyline:Skyline arcade|skyline-street:Skyline street view|skyline-approach:Skyline arrival|skyline-rear:Skyline rear view|civic-square|pocket-park|waterfront:Waterfront promenade|waterfront-path:Waterfront footpath|sunset-lookout:Sunset lookout pier'),
       ...[...places.east, ...places.downtown, ...places.construction].map(id => choice(id, humanize(id)))]),
-    ...grouped('Jobs and encounters', [...labels('dealer:Car dealership|marina-charter:Boat charter|fishing|wildlife|lifeguard|breakdown:Roadside breakdown|oranges:Spilled oranges|angler:Harbor angler|cafe-shelter:Café rain shelter|pedestrian-reactions'),
+    ...grouped('Jobs and encounters', [...labels('dealer:Car dealership|marina-charter:Boat charter|motel:Palms Motel|fishing|wildlife|lifeguard|breakdown:Roadside breakdown|oranges:Spilled oranges|angler:Harbor angler|cafe-shelter:Café rain shelter|pedestrian-reactions'),
       ...withFlag('vehicle-job:Vehicle delivery job|delivery:Parcel delivery job', 'missions'),
       ...withFlag('fuel:Fuel station service test', 'fuel'), ...withFlag('routine-parking:Overnight parking routine', 'routines'),
       ...withFlag('police-witness:Witnessed theft test', 'police')]),
@@ -107,6 +107,8 @@ export function launchGroups(places: LaunchPlaces) {
         choice('full', 'Full tank', { start: 'fuel', fuel: '1' }), choice('reserve', 'Emergency reserve', { start: 'fuel', fuel: '1' }),
       ], inspect: true },
       { ...toggle('marina', 'Marina charter', 'Enables boat charter when the economy is enabled.', true), choices: [choice('1', 'Enabled', { missions: '1' })] },
+      { ...toggle('motel', 'Palms Motel safehouse', 'Enables the motel purchase, suite and garage in inspection; owned grants ownership for testing.', true),
+        choices: [choice('1', 'Enabled', { missions: '1' }), choice('owned', 'Owned', { start: 'motel' })] },
     ] },
   ] satisfies { label: string; fields: Field[] }[];
 }

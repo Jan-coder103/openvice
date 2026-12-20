@@ -48,6 +48,7 @@ import type { VehicleDamageSnapshot, VehicleDamageVisual } from './vehicle-damag
 import { sampleDayNight } from './day-night.ts';
 import type { DayNightClock, DayNightSample, LightPhase } from './day-night.ts';
 import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } from './terrain-light.ts';
+import { loadCoastalSky } from './coastal-sky.ts';
 import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
@@ -213,6 +214,7 @@ export interface MainScene {
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
   readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
+  setOceanStyle(enabled: boolean): boolean;
   setBenchmarkRenderScale(scale: BenchmarkRenderScale, upscaling?: boolean): void;
   benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
@@ -290,6 +292,7 @@ export async function createMainScene(
     readonly fixedNpcDetail?: NpcDetail;
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
+    readonly originalOcean?: boolean;
     readonly benchmarkUpscaling?: boolean;
     readonly originalStaticBatches?: boolean;
     readonly originalActorVisibility?: boolean;
@@ -321,7 +324,7 @@ export async function createMainScene(
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
   // The experimental wet reflection path uses the gameplay camera for auxiliary passes.
-  const actorVisibility = !options.overview && !options.fastRainReflections && !options.originalActorVisibility
+  const actorVisibility = !options.overview && !options.originalActorVisibility
     && options.vegetationAssets && (options.player || options.residents || options.wildlife)
     ? new ActorVisibilityPipeline(camera) : undefined;
   if (actorVisibility) renderer.drawingPipeline = actorVisibility;
@@ -345,8 +348,7 @@ export async function createMainScene(
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
-  const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.fastRainReflections
-    && !options.originalMaterialPreparation
+  const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.originalMaterialPreparation
     ? createMaterialWarmup(root => renderer.compileAsync(root, camera, scene), options.trace) : undefined;
   const wildlifeLayer = options.wildlife && options.vegetationAssets
     ? createWildlifeLayer(scene, options.vegetationAssets, actorVisibility?.register, materialWarmup?.prepare) : undefined;
@@ -364,7 +366,17 @@ export async function createMainScene(
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
   const authoredCoasts = options.authoredCoasts === true && !options.overview;
-  const water = cycle ? createWaterLayer(authoredCoasts) : undefined;
+  const coastalSky = cycle && authoredCoasts && !options.originalMaterials
+    ? await loadCoastalSky().catch(() => undefined) : undefined;
+  const water = cycle ? createWaterLayer(authoredCoasts, coastalSky) : undefined;
+  let oceanStyle = true;
+  const setOceanStyle = (enabled: boolean) => {
+    oceanStyle = enabled;
+    water?.setRevised(enabled);
+    scene.backgroundNode = enabled ? coastalSky?.background ?? null : null;
+    return coastalSky !== undefined;
+  };
+  setOceanStyle(!options.originalOcean);
   let precipitation = 0;
   let finishes: ReturnType<typeof createSurfaceFinishes> | undefined;
   let nightLights: NightLights | undefined;
@@ -393,7 +405,7 @@ export async function createMainScene(
   const rainExposure = rainCover?.exposure();
   let revisedRain = true;
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure) : undefined;
-  rainSky = puddles ? createRainSky() : undefined;
+  rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
   finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
@@ -735,6 +747,8 @@ export async function createMainScene(
       rain?.dispose();
       rainCover?.dispose();
       rainReflections?.dispose();
+      water?.dispose();
+      coastalSky?.panorama.dispose();
       driveUpscaling?.dispose();
       atmosphere?.dispose();
       nightLights?.dispose();
@@ -884,16 +898,22 @@ export async function createMainScene(
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
       nightLights?.update(cameraPlacement.target,gait.seconds);
-      if (water && sample) water.update(sample, gait.seconds, qualityTier, precipitation,
-        reducedMotion?.matches ?? false);
+      if (water && sample) {
+        water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
+        coastalSky?.update(sample, precipitation);
+      }
       const render = upscaleDrive && driveUpscaling ? driveUpscaling.render : renderDirect;
       if (reflectionsActive()) {
         const submissionStart = trace ? performance.now() : undefined;
+        if (trace && gpuTiming.available) trace.setGpuDiagnostics({
+          ...gpuTiming.diagnostics, available: false, reason: 'rain-reflections',
+        });
         rainReflections!.render();
         // Existing GPU spans time the direct renderer, not this multi-pass path.
         if (submissionStart !== undefined) trace?.cpu('render-submission', submissionStart);
       } else if (trace) {
         const submissionStart = performance.now();
+        if (rainReflections && gpuTiming.available) trace.setGpuDiagnostics(gpuTiming.diagnostics);
         measureRender(renderer, scene, trace, backend === 'webgl2', () => {
           const sink = trace.gpuSink();
           if (glTiming && sink) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
@@ -916,10 +936,9 @@ export async function createMainScene(
       setPoliceVisuals: art=>policeArt?.update(art),
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
-      gpuTimingAvailable: gpuTiming.available && !rainReflections,
-      gpuTimingDiagnostics: rainReflections && gpuTiming.available
-        ? { ...gpuTiming.diagnostics, available: false, reason: 'rain-reflections' as const }
-        : backend === 'webgl2'
+      setOceanStyle,
+      gpuTimingAvailable: gpuTiming.available,
+      gpuTimingDiagnostics: backend === 'webgl2'
           ? { available: false, reason: 'not-checked' as const, adapter: null, features: [], timestampQuery: false }
           : gpuTiming.diagnostics,
       setBenchmarkRenderScale(scale, upscaling = false) {
@@ -968,6 +987,7 @@ export async function createMainScene(
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
+        scene.backgroundNode = oceanStyle && tier !== 'low' ? coastalSky?.background ?? null : null;
         finishes?.setGroundTier(tier);
         nightLights?.setQualityTier(tier);
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);

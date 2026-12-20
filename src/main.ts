@@ -1,3 +1,4 @@
+import { createOceanComparison, oceanCamera, OCEAN_COMPARISON_MODE } from './profiling/ocean-comparison.ts';
 import { createRainComparison, RAIN_COMPARISON_MODE } from './profiling/rain-comparison.ts';
 import { BUS_STOPS } from './world/bus-stops.ts';
 import { WATERFRONT } from './world/downtown-waterfront.ts';
@@ -168,7 +169,8 @@ async function start(): Promise<void> {
   const npcStressDetail = query.get('npc-geometry') === 'far' ? 'far' : 'near';
   const vehicleStressMode = query.get('profile') === VEHICLE_STRESS_MODE;
   const rainComparisonMode = query.get('profile') === RAIN_COMPARISON_MODE;
-  const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode || rainComparisonMode;
+  const oceanComparisonMode = query.get('profile') === OCEAN_COMPARISON_MODE;
+  const fixedDiagnostic = resolutionMode || npcStressMode || vehicleStressMode || rainComparisonMode || oceanComparisonMode;
   if (fixedDiagnostic) {
     // These are isolated diagnostics, not combinations of preview flags.
     for (const key of [...query.keys()]) {
@@ -379,6 +381,7 @@ async function start(): Promise<void> {
   if (resolutionMode && !resolutionDrive) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   if (npcStressMode) playerSpawn = { ...NPC_STRESS_CENTER, y: ISLAND_SPAWN.y };
   if (vehicleStressMode) playerSpawn = { ...VEHICLE_STRESS_CENTER, y: ISLAND_SPAWN.y };
+  if (oceanComparisonMode) playerSpawn = { ...oceanCamera(0), y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
@@ -707,13 +710,16 @@ async function start(): Promise<void> {
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
       ...(vehicleCamera ? { walkingCamera: vehicleCamera }
+        : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
         : npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
       trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       benchmarkUpscaling: upscalingDrive,
-      fastRainReflections: weatherEnabled && qualityTier === 'high' && query.get('reflections') === 'fast',
+      originalOcean: oceanComparisonMode,
+      fastRainReflections: weatherEnabled && query.get('reflections') !== 'off'
+        && (!fixedDiagnostic || query.get('reflections') === 'fast'),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
@@ -730,6 +736,7 @@ async function start(): Promise<void> {
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
     scene.setRainStyle(query.get('rain-style') !== 'original');
+    if (oceanComparisonMode) scene.setCameraTarget(oceanCamera(0), Math.PI);
     if (!overview && (!benchmarkLike || fixedDiagnostic)) {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable, undefined, scene.gpuTimingDiagnostics);
       // Opt-in from startup to include the first terrain and model requests.
@@ -2830,6 +2837,13 @@ async function start(): Promise<void> {
             puddles:state.rainPuddles, reflections:state.rainReflections ?? 'off', sheltered:scene.rainShelterAt(getPlayerPose().position) };
         })
       : undefined;
+    const oceanComparison = oceanComparisonMode && performanceTrace
+      ? createOceanComparison(host, performanceTrace, host.querySelector('canvas')!, benchmarkTerrainReady,
+        style => scene.setOceanStyle(style === 'revised'), () => {
+          const state = scene.getSnapshot();
+          return { camera: state.camera, water: state.water, shadows: state.shadows.enabled };
+        })
+      : undefined;
     const actorStress = performanceTrace && (npcStressMode || vehicleCamera)
       ? npcStressMode ? createNpcStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
         scene.addResident, scene.residentArt, benchmarkTerrainReady, npcCameraDistance, npcStressDetail)
@@ -3164,11 +3178,11 @@ async function start(): Promise<void> {
         playerFishingArt??=scene.addLineFishing();
         playerFishingArt.update(lineFishing);
       } else if(playerFishingArt) { playerFishingArt.dispose();playerFishingArt=undefined; }
-      scene.renderFrame(pose, !seated() && !vehicleStressMode, {
+      scene.renderFrame(oceanComparison ? undefined : pose, !seated() && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
         motion: playerMotion, yaw: lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
+        seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
@@ -3212,12 +3226,12 @@ async function start(): Promise<void> {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
       const target = getPlayerPose(timing.alpha).position;
-      scene.setCameraTarget(flight.active() ? { ...target, y: target.y * .72 } : vehicleCamera ? initialSpawn : target,
-        vehicleCamera?.yaw ?? cameraHeading.getYaw(timing.alpha));
+      scene.setCameraTarget(oceanComparison ? oceanComparison.camera() : flight.active() ? { ...target, y: target.y * .72 } : vehicleCamera ? initialSpawn : target,
+        oceanComparison ? Math.PI : vehicleCamera?.yaw ?? cameraHeading.getYaw(timing.alpha));
       updateBoats();
       const manualZoom = cameraZoom?.percent();
       const lensZoom = cameraLens.getZoom(timing.alpha);
-      const requestedZoom = cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;
+      const requestedZoom = oceanComparison ? 100 : cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;
       const before = requestedZoom < DEFAULT_CAMERA_ZOOM ? criticalTiles() : undefined;
       const wide = before
         ? fitDebugZoom(requestedZoom, sampleZoom, bounds => fitsView(bounds, before)) : null;
@@ -3295,6 +3309,8 @@ async function start(): Promise<void> {
         actorStress?.tick(time);
         if (debug.active()) rainComparison?.cancel('Close diagnostics and reload without the overlay.');
         rainComparison?.tick(time);
+        if (debug.active()) oceanComparison?.cancel('Close diagnostics and reload without the overlay.');
+        oceanComparison?.tick(time);
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
         visibleTrace?.beginFrame(time, qualityTier);
@@ -3378,6 +3394,7 @@ async function start(): Promise<void> {
         if (!resolutionDrive) resolutionBenchmark?.dispose();
         actorStress?.dispose();
         rainComparison?.dispose();
+        oceanComparison?.dispose();
         cameraZoom?.dispose();
         chunks?.dispose();
         performanceTrace?.stop();

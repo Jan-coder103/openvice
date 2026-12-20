@@ -1,7 +1,8 @@
 import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { Fn, If, cameraPosition, mix, positionWorld, renderGroup, smoothstep, uniform } from 'three/tsl';
+import { Fn, If, cameraPosition, mix, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
 import { PHASE_SECONDS, sampleDayNight } from './day-night.ts';
+import type { CoastalSky } from './coastal-sky.ts';
 import type { DayNightSample } from './day-night.ts';
 
 type Rgb = readonly [number, number, number];
@@ -17,7 +18,7 @@ export function rainSkyPalette(light: DayNightSample): { horizon: Rgb; zenith: R
   return { horizon, zenith, strength: .17 - .108 * night };
 }
 
-export function createRainSky() {
+export function createRainSky(sky?: CoastalSky) {
   const horizon = uniform(new Color()).setGroup(renderGroup);
   const zenith = uniform(new Color()).setGroup(renderGroup);
   const strength = uniform(.17).setGroup(renderGroup);
@@ -30,10 +31,12 @@ export function createRainSky() {
   };
   setLight(sampleDayNight(PHASE_SECONDS));
 
-  const reflection = (wet: Node<'float'>, elevation: Node<'float'>) => {
-    const up = elevation.clamp(0, 1);
+  const reflection = (wet: Node<'float'>, view: Node<'vec3'>) => {
+    const up = view.y.clamp(0, 1);
     const grazing = up.oneMinus().mul(.48).add(.76);
-    return mix(horizon, zenith, smoothstep(.06, .94, up)).mul(wet).mul(strength).mul(grazing).mul(clarity);
+    const gradient = mix(horizon, zenith, smoothstep(.06, .94, up));
+    const reflected = sky ? mix(gradient, sky.reflection(vec3(view.x.negate(), up, view.z.negate()).normalize(), 2), .58) : gradient;
+    return reflected.mul(wet).mul(strength).mul(grazing).mul(clarity);
   };
   return {
     reflection,
@@ -41,8 +44,8 @@ export function createRainSky() {
       return Fn(() => {
         const result = color.toVar();
         If(wet.greaterThan(0), () => {
-          const elevation = cameraPosition.sub(positionWorld).normalize().y;
-          result.addAssign(reflection(wet, elevation));
+          const view = cameraPosition.sub(positionWorld).normalize();
+          result.addAssign(reflection(wet, view));
         });
         return result;
       })();

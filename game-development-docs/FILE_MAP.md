@@ -51,6 +51,9 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/actor-visibility.ts | Culls offscreen animated skins |
 | src/rendering/atmosphere.ts | Shades fog and flashes |
 | src/rendering/water.ts | Shades animated island water |
+| src/rendering/coastal-sky.ts | Samples shared coastal sky |
+| src/rendering/ocean-detail.ts | Generates tiled foam detail |
+| src/rendering/assets/coastal-sky.jpg | Supplies directional cloud panorama |
 | src/rendering/ground.ts | Shades procedural ground texture |
 | src/world/foundation-verges.ts | Generates soft foundation verges |
 | tests/foundation-verges.test.mjs | Checks verges and seams |
@@ -307,6 +310,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/npc-stress.test.mjs | Guards deterministic crowd placement |
 | src/profiling/resolution.ts | Compares paired render resolutions |
 | src/profiling/rain-comparison.ts | Exports matched rain traces |
+| src/profiling/ocean-comparison.ts | Records matched beach flights |
+| tests/browser/ocean-comparison.spec.mjs | Checks coast traces reflections |
 | src/profiling/drive-detail.ts | Summarizes route render diagnostics |
 | src/profiling/resolution-route.ts | Defines automated Downtown driving |
 | src/profiling/trace.ts | Records bounded performance timelines |

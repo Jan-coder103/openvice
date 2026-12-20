@@ -41,11 +41,11 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   // A perspective ray direction is independent of its reconstruction depth.
   // Use the same world-up elevation and wet coverage as the terrain shade.
   // The composition quad has its own camera. Use the actual scene matrices.
-  const sceneView = uniform(new Matrix4());
+  const sceneWorld = uniform(new Matrix4());
   const sceneInverseProjection = uniform(new Matrix4());
-  const up = sceneView.mul(vec4(0, 1, 0, 0)).xyz;
   const ray = getViewPosition(screenUV, float(.5), sceneInverseProjection).normalize();
-  const skyLight = sky.reflection(mask.a, ray.negate().dot(up));
+  const view = sceneWorld.mul(vec4(ray.negate(), 0)).xyz;
+  const skyLight = sky.reflection(mask.a, view);
   // r187 stores positive hit distance in alpha (zero on a miss). Fade the
   // handoff near screen borders rather than replacing sky with black.
   const border = screenUV.min(screenUV.oneMinus());
@@ -55,7 +55,7 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   const pipeline = new RenderPipeline(renderer, vec4(combined.max(0), color.a));
   return {
     render() {
-      sceneView.value.copy(camera.matrixWorldInverse);
+      sceneWorld.value.copy(camera.matrixWorld);
       sceneInverseProjection.value.copy(camera.projectionMatrixInverse);
       const autoReset = renderer.info.autoReset;
       renderer.info.reset();

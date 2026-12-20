@@ -1,6 +1,6 @@
 # Open problems
 
-F091/F073 (D-151): the owner approved the visual revision; native frame timing of the revised ocean and default High WebGPU puddle SSR remains open. Run **Test modes → Ocean comparison** on the laptop/Pixel with an unchanged window size, and test actual rain separately: the dry ocean flight does not measure puddle SSR. Compare frame pacing and sampled GPU times where supported; software-browser rates are not device estimates.
+F091/F073 (D-151/D-152) laptop baseline: Firefox/WebGPU High, 1735 × 801 at DPR 1. The dry Ocean comparison was 59.6 → 59.3 FPS; median GPU main pass 11.9 → 13.4 ms. In the fixed gas-station Rain comparison, pooled FPS with SSR off → on was 53.0 → 46.6 for original rain and 52.1 → 48.6 for revised rain. With revised rain, render-call duration on the CPU side rose from 4.4 to 6.6 ms on average, and intervals ≥25 ms rose from 14% to 23%. GPU timestamps were unavailable in the SSR path. These short captures omit live traffic/agents and audio; repeat in full gameplay before extrapolating, and do not infer Pixel performance.
 
 ## F013: Downtown FSR 1 baseline (D-147)
 

@@ -10,6 +10,7 @@ interface PauseMenuOptions {
   readonly version: string;
   readonly settings: PauseSettings;
   readonly quality: QualityTier;
+  readonly puddleReflections: boolean;
   readonly resetEnabled: boolean;
   onPause(paused: boolean): void;
   onExit(): void;
@@ -19,6 +20,7 @@ interface PauseMenuOptions {
   testModesOpen?(): boolean;
   onCustomMap?(): void;
   onQuality(tier: QualityTier): void;
+  onPuddleReflections(enabled: boolean): void;
   onSettings(settings: PauseSettings): void;
   onReset(): void;
   blocked(): boolean;
@@ -117,6 +119,18 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   });
   qualityLabelElement.append(quality);
 
+  const reflectionsLabel = page.createElement('label');
+  reflectionsLabel.className = 'pause-menu__toggle';
+  const reflections = page.createElement('input');
+  reflections.type = 'checkbox';
+  reflections.checked = options.puddleReflections;
+  reflections.setAttribute('aria-describedby', 'pause-menu-reflections-help');
+  reflections.addEventListener('change', () => options.onPuddleReflections(reflections.checked));
+  reflectionsLabel.append(reflections, 'Puddle reflections');
+  const reflectionsHelp = page.createElement('small');
+  reflectionsHelp.id = 'pause-menu-reflections-help';
+  reflectionsHelp.textContent = 'Screen-space reflections on High with WebGPU. Puddles keep their simpler sky reflections when off.';
+
   const volumeLabel = page.createElement('label');
   volumeLabel.className = 'pause-menu__volume';
   volumeLabel.textContent = 'Volume';
@@ -205,7 +219,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   sync(current);
   actions.append(resume, exit, settingsButton);
   if (testModes) actions.append(testModes);
-  settings.append(qualityLabelElement, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
+  settings.append(qualityLabelElement, reflectionsLabel, reflectionsHelp, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);

@@ -226,6 +226,7 @@ export interface MainScene {
   setDeliveryMarker(point:GroundPoint|null):void;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   setRainStyle(revised: boolean): void;
+  setPuddleReflections(enabled: boolean): void;
   rainShelterAt(point: PhysicsPose['position']): boolean;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
@@ -398,6 +399,7 @@ export async function createMainScene(
   };
   if (cycle) applyDayNight(sampleDayNight(cycle.offset));
   let rainReflections: RainReflections | undefined;
+  let puddleReflectionsEnabled = true;
   let driveUpscaling: DriveUpscaling | undefined;
   let upscaleDrive = false;
   const reflectionInputs = options.fastRainReflections === true && !options.forceWebGL;
@@ -792,7 +794,7 @@ export async function createMainScene(
       const { createDriveUpscaling } = await import('./drive-upscaling.ts');
       driveUpscaling = createDriveUpscaling(renderer, scene, camera);
     }
-    const reflectionsActive = () => rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
+    const reflectionsActive = () => puddleReflectionsEnabled && rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
       ? createWebGlTiming((renderer.backend as unknown as { getContext(): WebGL2RenderingContext }).getContext()) : undefined;
@@ -984,6 +986,7 @@ export async function createMainScene(
       shadowsEnabled: () => Boolean(shadows) && renderer.shadowMap.enabled,
       getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
         ? shadowCasterBounds(view, sample?.direction ?? lighting.direction) : null,
+      setPuddleReflections(enabled) { puddleReflectionsEnabled = enabled; },
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -1305,7 +1308,7 @@ export async function createMainScene(
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
         rainStyle: revisedRain ? 'revised' : 'original',
-        ...(options.fastRainReflections ? { rainReflections: disposed || !rainReflections ? 'fallback' : reflectionsActive() ? 'active' : 'idle' } : {}),
+        ...(options.fastRainReflections && puddleReflectionsEnabled ? { rainReflections: disposed || !rainReflections ? 'fallback' : reflectionsActive() ? 'active' : 'idle' } : {}),
         ...(puddles && !disposed ? { rainPuddles: puddles.snapshot() } : {}),
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
         ...(water ? { water: water.snapshot() } : {}),

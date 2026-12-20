@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -148,6 +148,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     + (landmarks.some(p => p.label === 'WP') ? ' · WP: waterfront pier' : '')
     + (landmarks.some(p => p.label === 'FM') ? ' · FM: Heron Key Farm' : '')
     + (landmarks.some(p => p.label === 'MT') ? ' · MT: Palms Motel' : '')
+    + (landmarks.some(p => p.label === 'HS') ? ' · HS: Town Hospital' : '')
     + (landmarks.some(p => p.label === 'LG') ? ' · LG: lifeguard post' : '')
     + (landmarks.some(p => p.label === 'CS') ? ' · CS: construction site' : '')
     + (landmarks.some(p => p.label === 'BS') ? ' · BS: served bus stop' : '');

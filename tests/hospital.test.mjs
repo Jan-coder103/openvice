@@ -97,3 +97,23 @@ test('F117 ambient cast staffs the hospital by day and thins out at night', () =
     assert.ok(!insideHospitalSolid(visitor.pose, .3), `visitor t=${t}`);
   }
 });
+
+test('F117 treatment is priced by missing health and charges once', async () => {
+  const { applyTreatment, treatmentPrice } = await import('../src/gameplay/hospital.ts');
+  const { createWallet } = await import('../src/gameplay/wallet.ts');
+  assert.equal(treatmentPrice(100, 100), 0);
+  assert.equal(treatmentPrice(99, 100), 1);
+  assert.equal(treatmentPrice(40, 100), 30);
+  assert.equal(treatmentPrice(0, 100), 50);
+  const wallet = createWallet(100);
+  assert.deepEqual(applyTreatment(40, 100, wallet.spend),
+    { ok: true, healed: 60, price: 30 });
+  assert.equal(wallet.snapshot().balance, 70);
+  const noSpend = () => { throw Error('Full health must not touch the wallet'); };
+  assert.deepEqual(applyTreatment(100, 100, noSpend),
+    { ok: false, reason: 'full', price: 0 });
+  const poor = createWallet(10);
+  assert.deepEqual(applyTreatment(40, 100, poor.spend),
+    { ok: false, reason: 'unaffordable', price: 30 });
+  assert.equal(poor.snapshot().balance, 10);
+});

@@ -227,6 +227,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |
 | src/world/lifeguard.ts | Authors lifeguard beach post |
 | src/world/motel.ts | Authors Palms Motel site |
+| src/world/hospital.ts | Authors Town Hospital site |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
@@ -244,10 +245,13 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/airport-lights.ts | Draws night airfield lighting |
 | src/gameplay/marina-charter.ts | Owns private charter transactions |
 | src/gameplay/motel.ts | Owns motel purchase, sleep |
+| src/gameplay/hospital.ts | Owns treatment, death bill |
 | src/ui/marina-charter.ts | Presents marina checkout choices |
 | src/ui/motel.ts | Presents motel purchase choices |
+| src/ui/hospital.ts | Presents hospital treatment choices |
 | src/ui/marina-charter.css | Styles marina charter controls |
 | src/ui/motel.css | Styles motel purchase controls |
+| src/ui/hospital.css | Styles hospital treatment controls |
 | src/world/swimming.ts | Classifies safe swimming access |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/ambient-scenes.ts | Authors fixed island scenes |
@@ -405,8 +409,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/marina-charter.test.mjs | Verifies charter transaction invariants |
 | tests/motel.test.mjs | Verifies motel safehouse invariants |
+| tests/hospital.test.mjs | Verifies hospital respawn invariants |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/motel.spec.mjs | Exercises motel purchase, suite |
+| tests/browser/hospital.spec.mjs | Exercises treatment, death respawn |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |
 | tests/airport.test.mjs | Checks airport geometry streaming |

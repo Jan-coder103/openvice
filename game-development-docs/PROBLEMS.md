@@ -1,200 +1,126 @@
 # Open problems
 
-F091/F073 (D-151/D-152) laptop baseline: Firefox/WebGPU High, 1735 × 801 at DPR 1. The dry Ocean comparison was 59.6 → 59.3 FPS; median GPU main pass 11.9 → 13.4 ms. In the fixed gas-station Rain comparison, pooled FPS with SSR off → on was 53.0 → 46.6 for original rain and 52.1 → 48.6 for revised rain. With revised rain, render-call duration on the CPU side rose from 4.4 to 6.6 ms on average, and intervals ≥25 ms rose from 14% to 23%. GPU timestamps were unavailable in the SSR path. These short captures omit live traffic/agents and audio; repeat in full gameplay before extrapolating, and do not infer Pixel performance.
+- Terse list. Close only with evidence; history stays in Git.
+- Full old reports: [PROBLEMS at 57a77cd](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROBLEMS.md), [PROGRESS at 57a77cd](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROGRESS.md). Not current F041/F056 blockers; gates closed D-118.
+- Defect entries need: reproduction, expected/actual, paths, owner, verification.
+
+## Current baselines
+
+- F091/F073 coastal/rain laptop (D-151/D-152): Firefox/WebGPU High 1735×801 DPR1. Dry Ocean 59.6→59.3 FPS; median GPU main 11.9→13.4 ms. Fixed gas-station Rain pooled FPS SSR off→on: original 53.0→46.6, revised 52.1→48.6. Revised+SSR: CPU render-call mean 4.4→6.6 ms; intervals ≥25 ms 14%→23%. No GPU timestamps SSR path. Short, no live traffic/agents/audio; repeat full gameplay; no Pixel inference.
 
 ## F013: Downtown FSR 1 baseline (D-147)
 
-**Setup (2026-12-20).** Owner's laptop, Ubuntu / Firefox 162.0, WebGPU, High, shadows on, 1735 × 801 viewport at DPR 1. Use **Test modes → Driving upscaling comparison** (`?profile=upscaling-drive`) and download one `openvice-upscaling-drive-v1` JSON. Reference fixture: [PR #135](https://github.com/Jan-coder103/openvice/pull/135), merged at [`956b3b1`](https://github.com/Jan-coder103/openvice/commit/956b3b1f73358a1b0f2b7472a75a5a7517d6fd0f). Run order: native 100%, plain 75%, 75% FSR 1, plain 50%, 50% FSR 1, then the reverse. All runs used the dry Downtown eastbound boulevard and the same camera and 480 fixed simulation steps (target 17 m/s). Route checkpoints matched exactly, with 10 chunk activations and zero collision waits in every run. Live traffic and residents are off in this fixture.
-
-| Mode | Scene → canvas pixels | FPS by run | Pooled FPS | Frame p95 / p99 (ms) | Intervals ≥25 ms | GPU world + post p50 / p95 (ms) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 100% native | 1735 × 801 → 1735 × 801 | 54.60 / 57.99 | 56.30 | 33 / 34 | 5.0% | 14.29 / 21.17 (n=96) |
-| 75% plain | 1301 × 600 → 1301 × 600 | 58.24 / 59.25 | 58.75 | 17 / 33 | 2.1% | 8.99 / 15.59 (n=103) |
-| 75% FSR 1 | 1301 × 600 → 1735 × 801 | 59.12 / 59.13 | 59.12 | 17 / 33 | 1.5% | 13.70 / 15.09 (n=104) |
-| 50% plain | 867 × 400 → 867 × 400 | 53.73 / 58.88 | 56.30 | 17 / 50 | 4.2% | 7.34 / 12.67 (n=98) |
-| 50% FSR 1 | 867 × 400 → 1735 × 801 | 59.24 / 59.74 | 59.49 | 17 / 17 | 0.7% | 9.55 / 13.53 (n=106) |
-
-FPS counts animation callbacks, not displayed frames. GPU timings are sparse, exclude shadows, and sum the world and post-processing passes per sampled frame before calculating percentiles. FSR post-processing alone took about 5.7 ms at either input scale.
-
-**Decision.** Leave graphics defaults and the benchmark unchanged. Relative to native, 50% FSR saved about 4.7 ms of median GPU work but gained only 3.2 FPS in this fixture near 60 FPS. Plain 50% had the lowest GPU cost but varied from 53.73 to 58.88 FPS, including a 133 ms callback interval without an identified cause. That is not evidence that FSR removes hitches. The earlier six-run capture (PR #134) yielded 56.93 / 58.75 / 57.35 FPS and 14.29 / 9.44 / 13.76 ms median GPU world + post for native / plain 75% / 75% FSR 1, respectively. It is a separate capture, not part of this table. Motion image quality was not assessed from the traces.
-
-**Retest once the world is denser.** Repeat the ten-run comparison on the same laptop, with the tab focused, the same viewport, backend, quality and shadows. Record the deployed commit, keep a separate JSON, and compare the two repeats, GPU samples and long intervals as well as mean FPS. Check road markings, fences and foliage in motion. If fullness comes from more pedestrians and traffic rather than new scenery visible on the route, also record a separate matched live-play pass with those systems enabled. The fixed benchmark does not measure that extra load.
-
-## Other open problems
-
-F056 follow-up (D-146): the resident detail levels only reduce geometry and vertex work. Check whether switching is visible while moving in live play, and run the paired Level 2/Level 3 test on target hardware before increasing populations or claiming more FPS.
-
-F073 rain layers: metre-resolution cover comes from static streamed terrain meshes and authored fallback pieces, not dynamic vehicles, all GLB overhangs or every narrow canopy. The optics are procedural; SSR remains opt-in. The fixed-view comparison excludes audio, startup weather transition, movement and AI; confirm shelter mix and frame timing on owner hardware.
-
-F056 Downtown first-use materials (R016,R059; 2026-12-19): the owner's two Firefox WebGPU play traces independently captured 80–83 ms of synchronous main-pass node construction for the rat. The targeted warm-up needs native laptop confirmation. A second unnamed MeshBasicMaterial build (~52–53 ms) and two long callback gaps in the driving run remain unassigned; this change does not address them or the sustained GPU main-pass cost.
-
-F056 resident submission follow-up (R016,R059): repeat the Civic Square NPC benchmark on the owner laptop with the original and combined paths in the same build. Submitted draw counts establish the workload reduction but not native frame-time gains. Gameplay density is unchanged.
-
-F114 follow-up (D-145; R020,R053): owner listening check open for reload clip timing against the 1.8 s reload, both explosion recordings and the procedural bullet tick; play check open for the 20 s smoking countdown, blast damage and chain reactions. Traffic cars have no damage model and do not explode; water does not stop the countdown. Part of P-013.
-
-P-007 tile mesh timing follow-up (2026-12-18; F011/F097; R005,R019,R042): the owner laptop recorded 68 ms within one downtown mesh build and separate material-build stalls. Clipping and allocation costs were reduced without changing geometry or asynchronous lifecycle. The new phase timings will help attribute remaining spikes; laptop frame pacing and the cost of synchronous activation remain unverified. First-use material work is a separate task.
-
-F022 follow-up (D-143; issue #48): adaptive quality no longer changes presets during play. A manual change may still rebuild materials when resuming; unrelated stutter and target-device frame pacing are not addressed by this change.
-
-P-007 streaming stall follow-up: the previous relevance cap dropped tiles that physics still required. The fix preserves complete collision footprints within the existing budget before filling the camera view. Browser evidence is software-rendered; confirm the original route on the owner laptop, including fixed 160% zoom.
-
-F113 follow-up (R036,R045): owner visual review remains open. Software WebGL 2 checks do not establish native GPU or target-device performance. The food is decorative, with no purchase, consumption or interaction.
-
-F112 follow-up: owner accepted the bus stops in the 2026-12-17 checklist review. Bus stops use the existing curbside lane with a finite dwell; dedicated bays, passenger boarding and an economy are out of scope.
-
-F110 follow-up (R011,R045,R075): owner accepted the construction sites in the 2026-12-17 checklist review. The forklifts and lifting arm are scenic, not driveable or interactive; no construction economy is added.
-
-F111 follow-up: owner accepted the lifeguard tower and patrol in the 2026-12-17 checklist review; the browser spec could not run where Playwright browsers are not installed. The tower footprint is fully solid, so walking under the hut is not possible. No rescue gameplay.
-
-F108 follow-up: owner accepted the downtown bustle in the 2026-12-17 checklist review; no matched two-route Pixel 10a capture was recorded for it, so no native-hardware performance claim is made. No new actor cap or visual downgrade. The quieter night applies on admission, not by deleting already visible traffic or visitors.
-
-F094 foundation-verge follow-up (D-140): visual/device review is open; this pass treats existing natural soil around authored wall footprints, not footprints of custom-map props or buildings surrounded only by paved slabs. Native GPU and Pixel performance are unmeasured.
-
-F073 fast reflection experiment (historical; default behavior superseded by D-151): this was an opt-in comparison. The dry-frame disappearance was traced to a terrain material writing only the wet mask into a color-only target. The beauty pass now owns the mask and only runs while puddles are visible. Screen-space hits cannot reflect scenery outside the view and a half-resolution result can disappear on very thin water. The procedural sky gradient remains on misses; there are no reflected clouds. The first wet frame can incur shader compilation. Real WebGPU/Pixel frame pacing and the cost of the scene MRT remain unverified. Keep the existing WebGL 2 fallback.
-
-F073 surface water follow-up (D-139): the effect is visual only, does not alter vehicle grip, and does not simulate flooding or water under individual roof overhangs. Owner accepted the rain puddles in the 2026-12-17 checklist review (good for now; he may revisit them later); native GPU/Firefox coverage remains unverified.
-
-F091/F094 two-island and coast finish: the owner approved the South Beach look and requested the two-island rollout. Visual review of the rollout and Pixel 10a frame pacing are open; reference screenshots use WebGL 2 software rendering, not a phone benchmark. There is no new reflection pass. The 2026-12-16 baseline already fails three legacy assertions in `tests/island.test.mjs` (northeast road tiers, supermarket exterior collision fixture, and tidal-water collider fixture); the rollout reproduces them without any changes to geometry or collision. The legacy F042 exact-distance swim assertion also reports 2.1337890625 m instead of 2 m on both builds; the separate South Beach entry/return check covers the same surface transitions without that exact-distance assertion.
-
-F107 follow-up (R004,R011,R070,R075): owner visual and target-phone frame pacing review remain open. Lanterns use the existing night material and do not project new dynamic light. The lookout is public scenery, not a berth, fishing slot or additional NPC routine; F108 covers downtown street life.
-
-F106 follow-up (R007,R011,R064,R075): owner review and target-device frame pacing remain open. Display cars, parking kiosk and signs are scenery; no paid parking, saved storage, autonomous parking or traffic routing through the decks. The existing ground-level save format is unchanged.
-
-F105 follow-up (R036,R045,R067,R075): owner visual and target-device review remain open. Shop furniture and routines are scenic; no transactions, playable records or licensed music. The storefront floorplans are separate streamed indoor sessions, not physically connected see-through interiors.
-
-F104 follow-up (R011,R045,R075): owner accepted the civic square and pocket park in the 2026-12-17 checklist review. The fountain jets are static geometry, the square and park have no events, sports simulation or seated-visitor routines yet (F108 owns bounded street life), and the zebra crossing is unsignalized. No Firefox or native WebGPU verification is claimed; the browser spec could not run where Playwright browsers are not installed.
-
-F103 follow-up (R019,R036,R075): owner review and target-device frame pacing remain open. The skyline is exterior only; no interior entry, rooftop access system or later parcels are shipped. No Firefox or native WebGPU verification is claimed.
-
-F102 follow-up (R011,R036,R074,R075): owner visual and physical-device performance review remains open. Side-street tips and the eventual waterfront corridor are intentionally left for future parcels and paths. No Firefox or native WebGPU verification is claimed for this change.
-
-F100 follow-up (R011,R074): owner visual and physical-device performance review remains open. The compound is static exterior scenery; the gates admit ordinary free roam, while buildings remain closed and sports equipment is scenic. Native WebGPU and Firefox are not verified.
-
-F089 fog regression (R043,R063,R070, 2026-12-15): near-object whitening was traced to stale object-group atmosphere uniforms on unchanged meshes. The fix passed typecheck, all Node tests, the asset-gated build, the Chrome pixel regression and the complete production main-island fog cycle. The test-only software-renderer readiness/overall timeouts and viewport were adjusted; gameplay settings and assertions are unchanged. No unresolved correctness failure remains. Firefox, native WebGPU and the owner's exact device/view have not been rechecked.
-
-
-F096 listening follow-up (R053,R064; D-129): category defaults preserve the existing mix. Typecheck, Node tests, asset-gated build and the Chrome main-world Escape/settings/reload/active-engine check passed. No unresolved F096 correctness failure remains. Physical-device mix listening remains part of P-013/F095, and the new sliders do not approve legacy removal; Firefox and the full browser suite were not run.
-
-
-F095 follow-up (R020,R053; D-128, 2026-12-15): the earlier license blocker is resolved on the owner's later account of Astra-generated provenance and the supplying friend's unrestricted verbal permission, recorded in asset-licenses/2026-12-15-engine-permission.md. This is owner-confirmed permission, not independently verified provenance or CC0. New player sample playback and retained disabled legacy route await owner listening across road vehicles, boat, plane and helicopter; one supplied recording set is shared across these types, mapped to each existing input feed. Typecheck, Node tests, asset gate, build and five Chrome main-world checks passed. Firefox and target-device mix/performance remain unmeasured. Keep legacy code until explicit owner approval to remove it.
-
-F094 follow-up: ground patch/dry-spot strength, fine-grain shimmer while driving and frame cost on the physical Pixel 10a remain for owner validation; cost is estimated well under half a millisecond with no profiler entry or device measurement yet. F094 stays in progress until then.
-
-F092 follow-up: promenade bench/lamp density, spur placement and night glow strength remain for owner playtest on the Pixel 10a; the two bands join through existing town sidewalks rather than one continuous coastal path. F092 stays in progress until then.
-
-F091 follow-up: water glitter/foam strength and frame cost on the physical Pixel 10a remain for owner validation; the effect is a bounded fragment node with no extra pass, but no device measurement exists yet. F091 stays in progress until then.
-
-F090 follow-up: beach activity is scenic; furnishings and visitors are non-blocking, with no separate swimming or beach sports simulation. Actual Pixel frame times and appearance remain for playtest.
-
-F089 follow-up: visual intensity, thunder mix and fog performance on the physical Pixel remain for owner validation. Software rendering confirms behavior, not hardware frame times.
-
-F088 follow-up: two authored fishing spots, one catch count and no sellable inventory. Bite timing and touch feel remain for owner playtest.
-
-F087 follow-up: delivery pay, par times and the six destinations are provisional tuning; owner acceptance on the Pixel 10a (HUD readability, bonus fairness by car and on foot, touch cancel) remains open. The active job intentionally does not survive a reload.
-
-F078 follow-up: night lighting needs owner visual acceptance on the Pixel 10a (lamp density, glow strength, brake-light tint, window share) and a night performance trace; real-light counts are capped per quality tier but unmeasured on device. It was not reported in the 2026-12-17 checklist review, and the road lamp arms turned over the carriageway that day await his re-check. F078 stays in progress until then.
-
-D-119 regression baseline: three older Chromium delivery routes fail to reach the drop-off on both main at `edf5719` and the playtest branch, before the workshop steps. The new targeted garage test is independent of those routes. The older failure remains open; this PR does not change delivery logic.
-
-F075 v1: one local custom-map slot (retain more via JSON), fixed 192 m workspace, a top-down editor, same-grade roads and a separate free-roam sandbox. No bridge/tunnel editing, original-island editing, swimming/aircraft, imported assets, missions, or published maps. Original driving and mobile modes remain separately tracked. Target-device editor/playtest performance (the D-118 capture covers the original island, not the editor) and advanced custom traffic policies remain open.
-
-F070 follow-up: the roadside breakdown is an ambient first pass with an idle non-blocking driver, not a help, towing or burglary interaction. D-116 separately adds the supermarket, pier and café encounters. Pacing feedback remains open; target-device FPS is evidenced by the owner's Pixel 10a capture (D-118), which held 60 FPS across city/coast play.
-
-F077 follow-up: staff and customers are non-blocking scripted ambient figures local to the current shop, not full pedestrian navigation or a player purchase system. The first-pass visual placement and pacing still need an owner playtest; no target laptop or phone performance claim. Local random events are tracked separately in F070.
-
-Laptop profiling (D-108/D-111/D-112/D-113; issue #43): Three.js CPU-side material builds explain some but not all long frames. Stutters also occurred without shadows; neither mismatched shadow runs nor a lack of loading events proves a GPU stall. Batching reduced draw calls and tile/physics changes reduced isolated work, but none proves a laptop FPS gain. Do not skip shadow refreshes without caster/animation evidence. Compare ordinary traces or use the existing baseline switches for optional A/B tests. D-118 closed the hardware acceptance gates; the laptop remains best effort.
-
-Actor visibility follow-up (2026-12-18; F056, R016/R019/R023/R059/R061): conservative main-camera skin culling removes submissions only when the live pose bounds miss the view. A software WebGL 2 draw-count comparison is not device FPS evidence; native WebGPU and target-device frame-time validation remain separate. The optional rain reflection path keeps the original actor visibility.
-
-Sustained shader-parameter uploads (2026-12-18; F056, R016/R023/R059/R061): sampled Firefox `GPUQueue.writeBuffer` CPU activity is under Three.js uniform binding updates, not the tile geometry upload path. Share app-owned terrain parameters across draws; do not intercept or suppress Three.js writes globally. WebGL 2 instrumentation counts calls and bytes without claiming native GPU time. Laptop frame-time and mean FPS effects remain unverified.
-
-D-106 follow-up: the owner supplied the camera presets, implemented in D-119. Confirm feel, gait and sprint sound on the owner’s devices; Chromium touch emulation is not a physical-device check. Local browser smoke cannot determine the owner’s bottleneck. GPU pass timing requires supported, recognized hardware WebGPU. D-107 adds optional whole-render GPU sampling for WebGL 2, not per-pass GPU metrics. Whether the laptop exposes the extension and produces valid samples, and how much the recorder affects its frame intervals, still need owner testing. Missing samples are not zero.
-
-GitHub Pages playtest hosting is live under the project subpath; the first deployment, page and public model manifest were verified. F063 release readiness is separate.
-
-F064 follow-up: the phone layout, touch delivery and pause were checked in Chromium emulation only. Owner Pixel 10a/Chrome evidence (2026-12-13, D-118): a 30 s native-WebGPU High capture covering walking/running and stealing/driving held 60 FPS (p99 16.8 ms, max 17.1 ms); the owner reports the touch joystick feels good, but the right-side buttons sat too close to the right and bottom screen edges; the cluster now keeps an added thumb margin (right +0.9rem, bottom +1.15rem beyond the safe-area inset) and awaits owner re-check on the Pixel. Dedicated boat/flight controls, touch aim/fire, a rain run and Safari/iOS compatibility remain open before closing F064.
-
-Playtest follow-up: taxi destinations currently use the reachable paved lanes and fitted cross-street turns of the local traffic graph. Arbitrary multi-junction taxi navigation is not implemented. Route, landing and drivability acceptance on the owner’s hardware still require a playtest.
-
-F082 follow-up: Fuel consumption, reserve speed and prices are provisional free-roam tuning. Native GPU and owner hardware play feel have not been measured.
-
-F083 follow-up: The dealer uses one garage slot and no resale, trade-in, financing or second vehicle slot. Owner-device validation remains separate from the Chromium checks.
-
-F084 follow-up: One charter and one boat model, no cash refund or rental timer. Save restores access at the home berth, not the hull pose on open water. Physical-phone steering and touch ergonomics remain for owner validation.
-
-F086 follow-up: Palm Field buildings are exterior landmarks; the tower, hangar and terminal are not enterable, and the parked plane is display-only. Taxiing between apron and strip is not supported; the flyable plane still starts on the runway. Owner visual acceptance and device performance remain unmeasured.
-
-F085 follow-up: The lighthouse is an exterior landmark; the tower is not climbable or enterable. Its beacon is a visual effect, not a local light casting a new shadow map. Owner-device performance remains unmeasured.
-
-F074 follow-up: saves are origin- and browser-profile-local, with no cross-device or cross-tab synchronization. Firefox/native WebGPU were not tested for this change. Future unlock systems will need explicit schema support; existing completion IDs and the garage record are already durable.
-
-F073 follow-up: rain audio playback and dry/wet comparisons are verified on Chromium with software WebGL 2. Relative mix level and active-rain frame times on owner hardware remain unmeasured; P-013 still tracks the listening review.
-
-F071/F072 follow-up: the room and workshop checks used Chromium WebGL 2 with software rendering; native WebGPU, Firefox and target-device frame times were not measured for this change. F074 supplies durable garage storage; the earlier F072 test was session-only.
-
-F069 follow-up: the six-car cap passed focused browser regressions and short matched laptop comparisons recorded in PROGRESS.md. At the signalized crossing, the six-car run's initial 18-second frame interval p99 was 37.9 ms versus 28.4 ms with four, and one car waited 35.5 seconds before moving. This is a limited observation, not an island-wide gridlock or performance assessment. F056 closed on target-device evidence (D-118), so the remaining point is gameplay gridlock, not a performance gate; longer routes should still profile longer representative routes and investigate the frame-time tail; the historical `profile=benchmark` route disables traffic.
-
-Material preparation follow-up (2026-12-18; F056, R016/R023/R059/R061): the laptop trace recorded game-thread builds of 41 ms (instanced palm) and 53 ms (street lamp), marked first in that capture. It did not prove duplicate cache construction or GPU compilation. The quay WebGL 2 A/B now shows no synchronous main-pass build for either target on initial presentation. Native WebGPU and owner-device frame pacing remain unverified. Other variants and shadow-pass work are not guaranteed warm. Two older F033/F034 browser fixtures expect three props at a now denser site and fail on unchanged main as well as this branch; the new shared-lamp fixture covers fallback and teardown without that stale count.
-
-Historical laptop profiles, rejected shadow experiments and the foundation baseline are in [the earlier issues record](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROBLEMS.md) and [historical progress](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROGRESS.md). They are not current F041/F056 blockers.
-
-| ID | Priority | Problem / risk | Next action | Status |
+- Setup 2026-12-20: owner laptop Ubuntu/Firefox 162.0 WebGPU High shadows 1735×801 DPR1. Test modes → Driving upscaling comparison (`?profile=upscaling-drive`), one `openvice-upscaling-drive-v1` JSON. Fixture [PR #135](https://github.com/Jan-coder103/openvice/pull/135) merged [`956b3b1`](https://github.com/Jan-coder103/openvice/commit/956b3b1f73358a1b0f2b7472a75a5a7517d6fd0f).
+- Runs: 100%, 75% plain, 75% FSR 1, 50% plain, 50% FSR 1, reverse. Dry Downtown eastbound, same camera, 480 fixed steps, target 17 m/s. Checkpoints exact; 10 chunk activations, 0 collision waits/run. Traffic/residents off.
+
+| Mode | Pooled FPS | Frame p95/p99 ms | ≥25 ms | GPU world+post p50/p95 ms |
+|---|---:|---:|---:|---:|
+| 100% native | 56.30 | 33/34 | 5.0% | 14.29/21.17 (n=96) |
+| 75% plain | 58.75 | 17/33 | 2.1% | 8.99/15.59 (n=103) |
+| 75% FSR 1 | 59.12 | 17/33 | 1.5% | 13.70/15.09 (n=104) |
+| 50% plain | 56.30 | 17/50 | 4.2% | 7.34/12.67 (n=98) |
+| 50% FSR 1 | 59.49 | 17/17 | 0.7% | 9.55/13.53 (n=106) |
+
+- Run FPS: native 54.60/57.99; 75% plain 58.24/59.25; 75% FSR 59.12/59.13; 50% plain 53.73/58.88; 50% FSR 59.24/59.74. Scene→canvas: 1735×801; 1301×600; 1301×600→1735×801; 867×400; 867×400→1735×801.
+- Caveats: FPS = animation callbacks, not displayed frames. GPU sparse, excludes shadows, world+post summed/sample before percentiles. FSR post alone ~5.7 ms either input.
+- Decision: defaults + benchmark unchanged. 50% FSR saves ~4.7 ms median GPU vs native, gains only 3.2 FPS near 60. Plain 50% cheapest GPU, unstable 53.73–58.88, one 133 ms interval unexplained; not evidence FSR removes hitches. Earlier 6-run PR #134 separate: 56.93/58.75/57.35 FPS, GPU p50 14.29/9.44/13.76 ms native/75% plain/75% FSR. Motion image quality unassessed.
+- Retest denser world: same laptop/tab focused/viewport/backend/quality/shadows; record deployed commit; separate JSON; compare repeats, GPU, long intervals, mean FPS; check markings/fences/foliage motion. If density = pedestrians/traffic, add matched live-play pass; fixture misses that load.
+
+## Recent open follow-ups
+
+- F115/F116/F117 (D-148/D-149/D-150): Pixel play acceptance open. F117 death/treatment feel + price; F116 suite/bed/garage/spawn; F115 steering/spray/engine listening.
+- Road corners 2026-12-20: screenshots approved; in-game Pixel check open.
+- F056 detail levels (D-146): geometry/vertex saving only. Check visible switching moving live play; paired Level 2/3 target hardware before population increase/FPS claim.
+- F073 rain layers: 1 m static cover from streamed terrain + authored fallback; not dynamic vehicles, all GLB overhangs, narrow canopies. Procedural optics; SSR opt-in/setting. Fixed view excludes audio, startup transition, movement, AI. Confirm shelter mix + timing owner hardware.
+- F056 rat first-use (R016,R059; 2026-12-19): owner Firefox traces 80–83 ms synchronous main-pass rat node build. Warm-up needs native laptop confirmation. Second unnamed MeshBasicMaterial ~52–53 ms + 2 long driving callback gaps unassigned. Sustained GPU main cost untouched.
+- F056 resident submission (R016,R059): repeat Civic Square NPC benchmark owner laptop, original vs combined same build. Draw reduction proven, native frame gain not. Density unchanged.
+- F114 sounds (D-145; R020,R053; P-013): listening open reload clip vs 1.8 s, both explosions, procedural tick. Play open 20 s countdown, blast, chains. Traffic cars no damage model, don't explode; water doesn't stop countdown.
+- Population F069/F079: density + frame pacing live Downtown open; caps raised without local test run requested.
+- P-007 tile mesh (F011/F097; R005,R019,R042): laptop 68 ms downtown build + separate material stalls. Clipping/allocation reduced, geometry/lifecycle unchanged. Phase timings attribute spikes; laptop pacing + synchronous activation cost unverified. First-use materials separate.
+- F022 presets (D-143; issue #48): no adaptive preset change in play. Manual change may rebuild materials on resume. Unrelated stutter/device pacing unaddressed.
+- P-007 streaming stall: relevance cap once dropped physics-required tiles. Fix fits collision footprints in budget before view. Evidence software-rendered; confirm owner laptop original route incl. fixed 160% zoom. Desktop far-edge pop-in zoom 70 owner-check open.
+- F113 food (R036,R045): owner visual open. Decorative; no purchase/consumption/interaction. Software WebGL 2 ≠ native/device perf.
+
+## Owner acceptance / tuning still open
+
+- F078 night: Pixel visual lamp density/glow/brake tint/window share + night trace open. Not reported 2026-12-17 checklist. Lamp arms over carriageway re-check open. Real lights capped/tier, device-unmeasured. In progress.
+- F093/P-008 driving (R007): feel accepted conditional 14 cm curbs; curb + body roll/dive/squat re-check open. Tune provisional drive force/grip/curb; boat coast/drift/reverse/dock; car damage/grip. No per-wheel spring simulation; planar float, no waves.
+- F094 ground: patch/dry strength, fine-grain driving shimmer, Pixel cost open; estimate <0.5 ms, no profiler/device measurement. F094 in progress. Foundation verges D-140: authored walls only, not custom props/paved-slab buildings; visual/device open.
+- F095 engine audio (R020,R053; D-128): listening road/boat/plane/heli open; one recording set shared, mapped per feed. Permission owner-confirmed Astra + friend verbal unrestricted, recorded asset-licenses/2026-12-15-engine-permission.md; not independent provenance/CC0. Keep legacy until explicit removal. Firefox/device mix/perf unmeasured.
+- F096 categories (R053,R064; D-129): no correctness failure. Device mix listening part P-013/F095; sliders don't approve legacy removal. Firefox/full suite not run.
+- F092 promenade: bench/lamp density, spurs, night glow Pixel playtest open; two bands join via town sidewalks, not continuous coastal path. In progress.
+- F091 water: glitter/foam strength + Pixel cost open; bounded fragment, no extra pass, no device measurement yet. Later look approved D-151; native times still open.
+- F090 beach: scenic non-blocking; no swimming/beach sports sim. Pixel frame/appearance playtest open.
+- F089 weather: flash intensity, thunder mix, fog Pixel perf open. Software behavior only. Fog regression fixed: stale object-group uniforms; typecheck/Node/build/Chrome pixel + main-island cycle pass; Firefox/native/owner exact view unrechecked (R043,R063,R070).
+- F088 fishing: 2 spots, one catch count, no sellable inventory. Bite timing/touch feel playtest open.
+- F087 deliveries: pay/par/6 destinations provisional. Pixel HUD/bonus fairness car+foot/touch cancel open. Active job lost reload by design.
+- F086 airport: exterior landmarks; tower/hangar/terminal closed, parked plane display. No taxi apron↔strip; flyable starts runway. Owner visual/device perf unmeasured.
+- F085 lighthouse: exterior, not climbable/enterable. Beacon visual, no new shadow light. Device perf unmeasured.
+- F084 charter: one charter/boat model, no refund/timer. Save restores home berth access, not open-water hull pose. Phone steering/touch open.
+- F083 dealer: one garage slot; no resale/trade-in/financing/second slot. Device validation separate Chromium.
+- F082 fuel: consumption/reserve/prices provisional. Native/device feel unmeasured.
+- F067 infill: owner too sparse first pass; denser 458→540 plants re-check Pixel open. East oceanfront x≈305..347 open by design, shallow standard houses. `north-back-2` ranch reference never placed, harmless; clean if F066 revisited. Spec pinned `&shadows=original`.
+- F064 touch: Pixel joystick good; button margin fix re-check open. Boat/flight controls, touch aim/fire, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
+- F075 editor v1: one local slot (JSON retain more), 192 m workspace, top-down, same-grade roads, sandbox. No bridge/tunnel, original-island edit, swim/aircraft, imports, missions, published maps. Device editor/play perf + advanced traffic policies open; D-118 covers original island, not editor.
+- F070 events: breakdown ambient idle non-blocking driver; no help/tow/burglary. D-116 supermarket/pier/café separate. Pacing feedback open. Pixel FPS evidence D-118 city/coast 60.
+- F077 shops: staff/customers non-blocking scripted local, no full navigation/purchase. Placement/pacing playtest open; no laptop/phone perf claim. Events F070 separate.
+- F098/F099 island/rural (R004,R011,R074): owner visual + device pacing causeway/rural/return unmeasured. Use regular Pixel play, not inspection/tilebench. Prison/downtown separate; no dense-block capacity implied.
+- F100 prison: owner visual/device perf open. Static exterior, gates free roam, buildings closed, sports scenic. Native/Firefox unverified.
+- F102 downtown (R011,R075): owner visual/device perf open. Side-street tips + waterfront corridor future parcels/paths. Native/Firefox unclaimed.
+- F103 skyline: owner/device pacing open. Exterior only; no interiors/rooftops/later parcels. Native/Firefox unclaimed.
+- F105 shops (R067,R075): owner visual/device open. Furniture/routines scenic; no transactions/records/licensed music. Rooms streamed indoor sessions, not see-through connected.
+- F106 deck: owner/device pacing open. Display cars/kiosk/signs scenery; no paid parking/storage/autonomous parking/traffic routing. Save format unchanged.
+- F107 waterfront: owner visual/phone pacing open. Lanterns night material, no dynamic light. Lookout scenery; no berth/fishing/NPC routine; F108 street life.
+- F091/F094 rollout: South Beach approved, two-island requested. Rollout visual + Pixel pacing open; screenshots software WebGL 2. No new reflection pass. Old failures then: 3 island assertions (NE road tiers, supermarket collision, tidal collider) + F042 swim 2.1337890625 vs 2 m both builds; island grid later fixed, entry/return check covers swim transitions.
+
+## Accepted, limits kept
+
+- Accepted 2026-12-17: F112 bus stops (curbside dwell; no bays/boarding/economy), F110 construction (forklift/arm scenic), F111 lifeguard (solid tower, no walk-under/rescue; spec no Playwright), F108 bustle (no matched Pixel capture/perf claim; quiet night on admission), F104 square/park (static fountain, no events/sports/seated routines, unsignalized zebra), F073 puddles D-139 (visual only, grip unchanged, may revisit).
+- F073 fast reflection historical, default superseded D-151: SSR misses off-screen scenery, half-res thin water can vanish, sky gradient on misses, no reflected clouds, first wet frame may compile. Pixel pacing/MRT cost unverified. Keep WebGL 2 fallback.
+- Pages hosting live subpath, deployment/page/manifest verified; F063 separate. Taxi: paved lanes + fitted turns only, no arbitrary multi-junction navigation; owner drivability open. F074 saves origin/profile-local, no sync; future unlocks need schema. F071/F072 originally software Chromium only; F074 durable garage.
+
+## Performance / streaming knowledge
+
+- Laptop profiling (D-108/D-111/D-112/D-113; issue #43): CPU material builds explain some long frames, not all. Stutter without shadows; mismatched shadow runs / no loading events don't prove GPU stall. Batching/tile/physics cut isolated work, no proven laptop FPS gain. Don't skip shadow refresh without caster/animation evidence. Use ordinary traces / baseline switches A/B. D-118 gates closed; laptop best effort.
+- Actor visibility (F056, R016/R019/R023/R059/R061): conservative skin culling only pose bounds miss view. Software draw comparison ≠ device FPS. Native/device validation separate. Rain reflection keeps original visibility.
+- Shader uploads (F056, R016/R023/R059/R061): Firefox `GPUQueue.writeBuffer` CPU under Three uniform bindings, not tile geometry. Share app terrain params; never intercept/suppress Three writes globally. WebGL 2 counts calls/bytes, no native GPU claim. Laptop frame/FPS unverified.
+- Material prep (F056, R016/R023/R059/R061): laptop palm 41 ms, lamp 53 ms first capture; duplicate cache/GPU compile unproven. Quay WebGL 2 A/B no synchronous target main build initial presentation. Native/device pacing unverified. Variants/shadow pass not guaranteed warm. Two F033/F034 fixtures stale prop count fail main+branch; shared-lamp fixture covers fallback/teardown.
+- D-106 diagnostics: camera presets implemented D-119. Confirm feel/gait/sprint sound owner devices; touch emulation ≠ physical. Local smoke can't find owner bottleneck. GPU pass timing needs supported recognized WebGPU. D-107 WebGL 2 whole-render samples, not per-pass. Laptop extension validity + recorder effect owner test open. Missing samples ≠ zero.
+- F069 traffic: 6-car cap focused regressions + short laptop comparisons PROGRESS. Signal crossing initial 18 s p99 37.9 vs 28.4 ms cap4; one car waited 35.5 s. Limited observation, not island gridlock/perf verdict. F056 closed D-118; remaining gameplay gridlock. Longer representative routes + tail profile still useful; `profile=benchmark` disables traffic.
+- D-119 regression: 3 older Chromium delivery routes fail drop-off main `edf5719` + playtest branch before workshop. Targeted garage test independent. Older failure open; delivery logic unchanged there.
+
+## Problem register
+
+| ID | Pri | Problem / risk | Next action | Status |
 |---|---|---|---|---|
-| P-001 | High | Current 96 Polyfork mesh files are inventoried under CC BY 4.0; 24 lack embedded notices. The original slipway ramp page remains inaccessible; sixteen new no-notice files were matched to their individual model pages and triangle counts | Preserve the separate evidence bases in asset-licenses/README.md; obtain direct slipway source confirmation when available; F004 enforces recorded approvals, hashes, credits and public-file coverage; review later additions individually | Open |
-| P-002 | High | Owner Firefox integrated-GPU baseline is recorded. Chrome 158 on the same laptop now has supplemental F040/F041/F067 WebGL 2 profiles, but the paired F013 auto-versus-forced-WebGL 2 baseline remains uncollected and deferred by the owner | Superseded by D-118: the paired laptop baseline is no longer an acceptance gate because the target device is the owner phone/modern hardware and the old laptop is best effort | Closed (superseded) |
-| P-003 | High | Native WebGPU remains unavailable: Firefox 160 owner reports show no API; Chrome 158.0.8127.107 on the owner laptop reported an API but no adapter. The Chrome profile selected WebGL 2 and its ANGLE renderer identified Intel UHD Graphics 620 (Mesa), matching the laptop hardware note; native WebGPU performance was unverified on the laptop | Resolved by D-118: native WebGPU is verified on the owner Pixel 10a in Chrome (30 s High capture with shadows, p99 16.8 ms, sampled GPU pass timestamps); the laptop still has only the WebGL 2 fallback and no fair same-hardware backend comparison is claimed | Closed |
-| P-004 | Medium | Cross-tile road/navigation seams | F035–F037 verify directed vehicle seams and queued turns; F038 owns pedestrian navigation | Open |
-| P-005 | Medium | Some browser or OS shortcuts may reserve F3 before the page receives it | Use the visible Diagnostics (F3) button; confirm physical F3 routing on owner Firefox and Chrome | Open |
-| P-006 | Medium | The 800 m island graybox uses the owner-reviewed northeast widening and harbor. Later camera tuning and prop thresholds are unresolved | Review F029 smoothing and retaining chassis facing in reverse on owner hardware, plus framing with the dock and later transport. Short bridge landings reserve connection space for future regions. | Open |
-| P-007 | High | Later island/vehicle streaming may remove relevant collision or cause pop-in | F014 protects walking/island collision; F031 protects the occupied boat hull and verifies real shore/dock/water-limit contacts and return cleanup. Extend relevance for later faster actors and profile the island on target hardware; relevance is distance-prioritized and capped into the 16-tile budget since 2026-12-17 after the wide desktop driving view exceeded it and killed the scene on the owner laptop, so far-edge pop-in at desktop zoom 70 remains to be owner-checked; owner Pixel 10a capture (D-118) streamed 117 chunk-mesh and 116 chunk-activate events with no frame above 33.3 ms, which is target-device evidence but does not prove pop-in freedom or safety for faster actors; F097 adopted 40 m tiles (tilebench removed after the decision) and the owner accepted ordinary play at 40 m on 2026-12-17, noting rare far-edge pop-in only when driving very fast | Open |
-| P-008 | Medium | Car and boat feel requires measured tuning | F030 crash/smoke/disable and F031 thrust/drag/rudder/docking thresholds are provisional. F093 replaces the player-car policy with per-wheel grip/load/drivetrain physics and 14 cm curbs (doubled 2026-12-17, with stronger visible body roll/dive/squat and no simulated per-wheel springs); the owner counted the driving feel as accepted once the curbs are twice as high, and his re-check of the 14 cm curb and body motion is still open. Owner playtesting should tune its provisional profiles (drive force, grip, curb feel) plus boat coast, lateral drift, reverse thrust and the parallel dock approach alongside car damage/grip; stable planar floating has no wave simulation | Open |
-| P-009 | Medium | Detailed NPC behavior still undecided | F050 adds only the approved contact/vehicle reactions; F079 adds bounded routines and F081 adds avoidance, bubbles and phone-witness poses; bench, voice and deeper social behavior remain separately scoped | Open |
-| P-010 | Medium | Interior transitions must not share live exterior resources | F061 serializes teardown and recreation; first room round trips and restart cover disposal and unchanged stable IDs. Rare renderer/landing failures roll back; target-device door load times are unmeasured | Resolved |
-| P-011 | Medium | Externalizing the verified Rapier binary reduced the production JavaScript chunk from 5,435.03 kB / 1,992.27 kB gzip to 1,324.38 / 361.90; a separate WASM asset is 3,082.10 / 1,187.63 kB. Vite still warns above 500 kB | Retain the verified binary and ship all generated assets; profile further JavaScript splitting before claiming another startup gain. See PROGRESS.md for the paired laptop measurement | Open |
-| P-012 | Low | The D-088 audio drop did not include individual Freesound sound IDs or page URLs. The owner confirms the original 17-file batch was CC0 1.0; 14 remain in the public build after D-121. For all reviewed files, their batch-level confirmation and byte hashes are recorded, but future contributors cannot reopen each source page from the repository | Add per-file Freesound URLs if the owner supplies them; do not infer links from names or embedded tags | Open |
-| P-013 | Low | The initial F055 mix levels, ambience loop boundaries and F076 procedural engine levels (idle, shifts, pops, traffic) have only been checked in automated tests, owner listening on 2026-12-13 found the engine too keyboard-like, prompting a noise/formant/drive/jitter rework; round 2 the same day found footsteps and engines still too bright, prompting duller footsteps, a rolled-off engine top end with more sub-bass, and blocked-traffic honking, all still needing a follow-up listening check; the sound top five then added a 30 m-cutoff siren, material crash/prop impacts, tire squeal with road/wind rush, boat/aircraft engines and splash/swim/land/hurt feedback, also unheard | Owner playtest should review the duller engine/footstep timbre, honk timing/level, siren cutoff/pan, crash materials, squeal level, boat/aircraft profiles and player feedback, relative SFX/ambience levels and whether the coast/night recordings need crossfades or loop edits; tune only from that review | Open |
+| P-001 | High | 96 Polyfork meshes CC BY 4.0 inventoried; 24 no embedded notices. Slipway ramp page inaccessible; 16 no-notice matched model pages + triangle counts | Keep separate evidence asset-licenses/README.md; get direct slipway confirmation; F004 enforces approvals/hashes/credits/coverage; review additions individually | Open |
+| P-002 | High | Firefox integrated-GPU baseline recorded; Chrome supplemental profiles; paired F013 auto vs forced WebGL 2 uncollected/deferred | Superseded D-118: laptop baseline no gate; phone/modern target, laptop best effort | Closed (superseded) |
+| P-003 | High | Was: Firefox no WebGPU API; Chrome API no adapter, WebGL 2 UHD 620 Mesa; laptop native unverified | Resolved D-118 Pixel Chrome native WebGPU 30 s High shadows p99 16.8 ms GPU timestamps. Laptop WebGL 2 only; no same-hardware backend comparison | Closed |
+| P-004 | Medium | Cross-tile road/navigation seams | F035–F037 directed vehicle seams/queued turns; F038 pedestrian navigation | Open |
+| P-005 | Medium | Browser/OS may reserve F3 | Visible Diagnostics (F3) button; confirm physical F3 owner Firefox/Chrome | Open |
+| P-006 | Medium | 800 m graybox NE widening/harbor owner-reviewed; camera/prop thresholds unresolved | Review F029 smoothing + reverse chassis facing owner hardware, dock/transport framing. Bridge landings reserve future regions | Open |
+| P-007 | High | Streaming may remove collision / pop-in | F014 walking/island, F031 boat hull/shore/dock/limit/return protect. Extend faster actors, profile target. Distance-prioritized 16-tile cap since 2026-12-17 wide desktop view killed scene laptop; zoom-70 far pop-in owner-check. Pixel D-118 117 mesh + 116 activate, none >33.3 ms; not pop-in/faster-actor proof. F097 40 m accepted 2026-12-17, rare far pop-in very fast | Open |
+| P-008 | Medium | Car/boat feel tuning | F030/F031 thresholds provisional. F093 per-wheel + 14 cm curbs, body visual, no spring sim; feel accepted conditional doubling, re-check open. Tune profiles + boat; planar float no waves | Open |
+| P-009 | Medium | Detailed NPC behavior undecided | F050 contact/vehicle reactions; F079 routines; F081 avoidance/bubbles/phone witness. Bench/voice/deeper social separate scope | Open |
+| P-010 | Medium | Interiors must not share live exterior resources | F061 serialized teardown/recreate; round trips/restart disposal/stable IDs. Rare failures rollback; device door load unmeasured | Resolved |
+| P-011 | Medium | Rapier externalized: JS 5,435.03/1,992.27 gzip → 1,324.38/361.90 kB; WASM 3,082.10/1,187.63 kB. Vite warns >500 kB | Keep verified binary, ship generated assets; profile JS splitting before startup-gain claim. Paired laptop measurement PROGRESS | Open |
+| P-012 | Low | D-088 audio no Freesound IDs/URLs. Owner confirms 17-file batch CC0 1.0; 14 public after D-121. Batch confirmation + hashes recorded; source pages not reopenable from repo | Add per-file URLs only if owner supplies; never infer names/tags | Open |
+| P-013 | Low | F055 mix/loops + F076 engine levels automated only. Listening 2026-12-13 keyboard-like → noise/formant/drive/jitter; round 2 bright → duller steps, rolled engine top/sub-bass, honking. Top five siren 30 m cutoff, crash/prop, squeal/road/wind, boat/aircraft, splash/swim/land/hurt unheard. F095/F096/F114 add samples/categories/reload/explosions | Owner playtest timbre, honk, siren cutoff/pan, crash materials, squeal, boat/aircraft, feedback, SFX/ambience, coast/night crossfade/loops; tune from review only | Open |
 
+## Legacy open notes (pre-D-118 unless stated)
 
-F098/F099: owner visual review and target-device frame pacing across the east causeway, rural streets and return trip remain unmeasured. Use regular play on the Pixel, not inspection or the original-island tilebench, for that check. The future prison and downtown remain separate scopes; these changes do not imply measured capacity for dense blocks.
-
-For actual defects add reproduction, expected/actual behavior, relevant paths, owner and verification criteria. Close only with evidence; retain history in Git.
-
-F032 catalog masses, collider dimensions and activation impulses are provisional authored data. F033 fits the placed light/fence/bin proxies and verifies real impacts; owner tuning of thresholds and the bounded impulse transfer remains open (D-064). F034 now unloads and resets the roadside props when safely distant and offscreen. The tuning issue remains open; no owner-hardware benchmark was performed.
-
-F036 populations and braking distances are provisional. F037 verifies a real blocked-exit recovery and paved right turns; left turns and wider traffic tuning are not part of this initial policy. Native WebGPU and owner-hardware performance remain unverified.
-
-Phase 5 playtest follow-up: the full-viewport view and player rig changed the rendering workload. Recheck the integrated-GPU baseline at a recorded viewport before assuming the prior frame-time numbers still apply; cloud SwiftShader is behavior evidence only.
-
-F040: matched harbor captures retain draw and triangle counts, and the 2026-12-09 owner-laptop quay profile now records finished/original materials at 1920×993, DPR 1, High, WebGL 2: 365/362 samples, means 16.666/16.868 ms, p95 17.2/18.3 ms and p99 18/31 ms. No mean penalty appeared for the finish, but one long-tail outlier in the original-material run makes this short manual comparison inconclusive. The extra vertex attribute and mipmapped sampling remain in use; the cloud Firefox host still could not create WebGL 2.
-
-F041 (D-071, provisional): three matched owner-laptop `?profile=benchmark` / `&shadows=original` pairs were recorded 2026-12-09 in headed Chrome 158.0.8127.107 on Intel UHD Graphics 620 (Mesa), WebGL 2, High, 1920×993, DPR 1. Shadowed mean was 16.952–17.145 ms, p95 17.3–19.8 ms and p99 32.6–33.4 ms; original-shadow mean was 16.714–16.717 ms, p95 17.0–17.3 ms and p99 18.0–18.9 ms. The mean budget passes, shadowed p95 fails twice, and p99 fails all three runs. A separate six-second manual profile at the new infill frontage was within all three limits, but does not replace the fixed-route result. F041 remains in progress pending a performance adjustment and passing repeat. Shadow bias (-0.0002) and lookup lift (0.08 m) remain provisional visual values to review for acne or peter-panning. Focused F041/F067 browser specs passed headed on this laptop; the complete browser suite was not rerun. Container SwiftShader timeouts remain behavior evidence only. Native WebGPU remains unverified.
-
-F049: the eight-minute cycle uses the shared High-only pass, retaining F041's local caster reach. Tall off-screen objects can exceed that reach at the low dawn/dusk angles. The map cadence and phase appearance are provisional until gameplay is reviewed on the owner's hardware; the historical F041 p99 issue is not closed by this change. Compare identical pinned phases before claiming a frame-time change.
-
-F067: the owner-laptop profile is recorded in PROGRESS.md. At `north-west-1`, six-second manual profiles on the same 1920×993 High WebGL 2 view measured shadowed 16.803 ms mean / 17.6 ms p95 / 19.6 ms p99 and original-shadow 16.850 / 18.0 / 19.8 ms. Owner visual sign-off remains open: on 2026-12-13 the owner reviewed the infill and judged it too sparse ("too little infill"); a denser second garden pass and higher town grove acceptance followed (458 → 540 plants, parking unchanged), and F067 stays open until the owner re-checks the richer frontages on the Pixel. The eastern oceanfront strip (x ≈ 305..347) stays open by design: the outer-south road curves away from the coast faster than the shoreline, leaving the strip too shallow for standard house depths. The F066 ranch list references `north-back-2`, a plot ID that has never been placed — harmless today, worth cleaning if F066 is revisited. The new infill browser spec remains pinned to `&shadows=original` like the F018/F040 comparisons; headed Chrome 158 owner-laptop F041/F067 browser checks pass. The F067 production bundle warning was 5,346.81 kB / 1,960.44 kB gzip (P-011); F042 now measures 5,350.30 kB / 1,961.66 kB gzip.
-
-F042: the owner explicitly deferred F041/F067 acceptance before approving swimming; their outstanding criteria above remain open. Swimming speed (2 m/s), float center (0.35 m) and the existing rig's prone presentation are provisional gameplay/art tuning (D-073). The registered resident has no authored swim-stroke clip; this pass uses its idle pose prone at the surface and retains a horizontal capsule fallback. No new asset bytes were introduced. Water walls remain session-owned and vehicles retain separate natural-shore collision. Native WebGPU remains unverified (P-003).
-
-F042 verification (2026-12-10): all 36 Node test files, typecheck and asset-gated build passed. Seventeen unique headed Chrome 158 WebGL 2 regression checks passed across completed runs, and all five focused swimming/boating checks passed in headed Firefox 159 WebGL 2. A stale body-count assertion was updated for the four session-owned water walls and the 30/60 FPS parity test passed on rerun. No unresolved F042 correctness failure was observed; full browser-suite and native WebGPU coverage and new performance measurements remain unclaimed.
-
-F043's former model deferral (D-074) is superseded by the owner's explicit D-086 approval of the original sport bike. F044–F046 use provisional arcade motion and local taxi stopping rules; no new native WebGPU or integrated-GPU performance evidence. Firefox on the cloud host cannot create the required WebGL 2 context. The combined build still reports the P-011 bundle warning (5,366.70 kB / 1,967.95 kB gzip). F041/F067 acceptance remains deferred, not closed.
-
-F047: distinct alligator art and behavior remain deferred (D-077); the verified first pass uses the registered crocodile on dry land and the crab on sand. Firefox on this host could not create WebGL 2 for the two wildlife checks; native WebGPU and target-laptop performance were not verified. The existing bundle warning was 5,371.97 kB / 1,969.51 kB gzip.
-
-F048: the resident has no authored cabin clips or shared door mechanism, so F048 uses original per-rig presentation on the existing aircraft, boat, taxi and parked vehicles. Exact vehicle-specific hand placement and door animation are not part of this pass. No new owner-hardware or native WebGPU numbers are claimed.
-
-F050/F051: collision radii, vehicle prediction and panic durations are provisional arcade tuning. The first ejected-driver pass uses at most two reserved residents; a crowded or unsupported exit can reject takeover. Art does not animate a physical door. Browser checks on headless Chromium establish behavior, not integrated-GPU performance; F041 acceptance is unaffected.
-
-F052/F053: the arcade spread, aiming pace and impact-health response are provisional. The loadout affects only scenery, and HP 0 does not yet introduce death/respawn or any weapon-driven NPC behavior. The original positional aim and HUD are desktop-first; mobile combat control remains future scope.
-
-F030 regression observation while verifying F053: the legacy parked:8 straight-drive smoke scenario recorded a low-speed crash but did not reach the smoke threshold on Chromium 159 SwiftShader. Resolved by switching the browser fixture to the real parked:1 road route: the original smoke, wear, seat transfer and cleanup checks pass in headed Chrome and Firefox, without modifying runtime damage rules. The parked:8 route reached 4.56 m/s and retained 0.923 integrity after impact. See PROGRESS.md.
-
-F054: the initial unit uses the existing paved network plus bounded dry-ground detours. A blocked cruiser may deploy its officer early; there is no off-map, overflow or airborne response. Sight occlusion uses solid world colliders rather than purely decorative foliage. Cone rendering and route costs on target integrated graphics remain to be checked at F056; software Chromium results are not laptop FPS evidence.
-
-F043 (D-086): motorcycle acceleration, 260 kg rider-inclusive mass, traction, turn limit, reverse speed and visual banking are provisional arcade tuning. The first bike retains an upright collision proxy; no suspension, balance/fall simulation or animated wheel rig. Owner-hardware feel/performance and native WebGPU remain unverified. F055 audio is explicitly deferred until the owner has sound files; no audio assets or playback were introduced. The final asset-gated build retains P-011 at 5,424.02 kB / 1,988.62 kB gzip. The initial Chrome parking regression timed out at 60 seconds; unchanged assertions passed with a temporary 180-second timeout (about 72 seconds), and Firefox passed. No unresolved F043 correctness failure was observed; the full browser suite was not rerun.
-
-F068 (D-087): the 8/2/1/12/2/1-second signal sequence and eight grass-verge placements are provisional tuning. Green permits requesting the existing exclusive reservation, so a car can correctly wait on green for another committed car or a blocked exit. Poles remain decorative; no knockdown interaction, player fines or police signal policy is added. The four-car cap and route set are unchanged; F069 owns density and target-laptop queue/frame-time measurements. No full-browser-suite, native WebGPU or new hardware performance result is claimed. The asset-gated build retains P-011 at 5,429.78 kB / 1,990.42 kB gzip.
-
-F057/F058: cash and completion intentionally reset with a fresh scene. No repair/spending or save flow is approved in this pass. F056 and the target laptop opportunity for timed comparisons remain independent; the mission overlays are absent from the fixed benchmark.
-
-F059: a previously driven car is not offered again until its original parking tile restores a fresh vehicle through ordinary streaming. The initial jobs are in the same beach area; no new terrain, role for NPCs or persistence. A target that unloads or becomes disabled ends the active contract. F056 remains separate.
+- F032–F034 props (D-064): masses/colliders/impulses provisional; F033 proxies/impacts fitted, threshold/impulse tuning open; F034 distant unload/reset. No owner benchmark.
+- F036/F037 traffic: populations/braking provisional; blocked-exit + right turns verified; left turns/wider tuning excluded. Native/owner perf unverified.
+- Phase 5: viewport/rig changed workload; recheck baseline recorded viewport. Gate later D-118.
+- F040 finish: laptop quay finished/original 1920×993 High WebGL 2 mean 16.666/16.868, p95 17.2/18.3, p99 18/31 ms (365/362 samples). No mean penalty; tail outlier inconclusive.
+- F041 shadows (D-071): shadowed mean 16.952–17.145, p95 17.3–19.8, p99 32.6–33.4; original 16.714–16.717, 17.0–17.3, 18.0–18.9 ms. Bias -0.0002/lift 0.08 m provisional. Historical after D-118.
+- F049 day cycle: tall off-screen objects exceed F041 caster reach dawn/dusk; cadence/phase provisional. Compare pinned phases before frame claims.
+- F067 profile `north-west-1`: shadowed 16.803/17.6/19.6, original 16.850/18.0/19.8 ms mean/p95/p99. Visual open above. Spec pinned `&shadows=original` like F018/F040 comparisons.
+- F042 swimming (D-073): speed 2 m/s, float 0.35 m, prone idle rig provisional; no swim clip. Water walls session-owned. Verification 2026-12-10 Node/build/Chrome/Firefox pass; full suite/native/perf unclaimed.
+- F043/F044/F045/F046: D-074 superseded D-086 bike. Arcade motion/taxi stopping provisional; no native/integrated perf evidence.
+- F047 wildlife: alligator deferred D-077; crocodile land, crab sand. F048 transfer: no cabin clips/shared door, exact hands excluded. F050/F051: radii/prediction/panic provisional, ejected ≤2, may reject, no door art.
+- F052/F053 combat: spread/aim/health provisional; scenery only then, death later F117, mobile combat future. F054 police: paved+bounded detours, early officer deploy, no off-map/airborne; occlusion solid colliders.
+- F030: parked:8 4.56 m/s integrity 0.923 no smoke; parked:1 fixture resolved, rules unchanged.
+- F043 bike (D-086): 260 kg, accel/traction/turn/reverse/banking provisional; upright proxy, no suspension/balance/wheel rig. Owner feel/perf open.
+- F068 signals (D-087): 8/2/1/12/2/1 s + 8 verge placements provisional; green wait for reservation correct; poles decorative, no fines/police policy.
+- F057/F058/F059: cash/completion originally session-reset, persistence later F074; driven car re-offer only after tile restores fresh; unload/disabled ends contract.

@@ -1,5 +1,6 @@
 import { BEACH_LIFE_SITES, type BeachUmbrella } from './beach-life.ts';
 import { MOTEL, motelPoint } from './motel.ts';
+import { HOSPITAL } from './hospital.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -141,6 +142,33 @@ export const FIXED_AMBIENT_SITES = [
           pose: { ...poolAt, yaw: Math.PI, seconds: seconds + 2, motion: 'idle' as const, ambientPose: 'picnic' as const } }]),
         { id: 'palms-motel:stroller', role: 'shopper' as const,
           pose: { ...strollerAt, yaw: Math.atan2(dirX, dirZ), seconds, motion: 'walk' as const } },
+      ];
+    },
+  },
+  // F117 town hospital: a paramedic at the entrance desk around the
+  // clock, a visitor crossing the forecourt and a patient in the garden
+  // by day. Scenic only; treatment and respawn live in main.ts.
+  {
+    id: 'town-hospital', anchor: HOSPITAL.center, bounds: HOSPITAL.bounds, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const paramedic: FixedAmbientActor = { id: 'town-hospital:paramedic', role: 'vendor',
+        pose: { x: 252.4, z: 27.6, yaw: 0, seconds, motion: 'idle', shopPose: 'serve' } };
+      if (phase === 'night') return [paramedic];
+      // Rectangular garden loop west of the entrance walk.
+      const loop = 2 * (4 + 6), travelled = (seconds * 1.1) % loop;
+      const leg = travelled < 4 ? [242 + travelled, 27.5, 1, 0]
+        : travelled < 10 ? [246, 27.5 + travelled - 4, 0, 1]
+        : travelled < 14 ? [246 - (travelled - 10), 33.5, -1, 0]
+        : [242, 33.5 - (travelled - 14), 0, -1];
+      return [
+        paramedic,
+        ...(conditions?.raining ? [] : [{ id: 'town-hospital:visitor', role: 'shopper' as const,
+          pose: { x: leg[0]!, z: leg[1]!, yaw: Math.atan2(leg[2]!, leg[3]!),
+            seconds: seconds + 1, motion: 'walk' as const } }]),
+        { id: 'town-hospital:patient', role: 'beachgoer',
+          pose: { x: 239.9, z: 30, yaw: Math.PI / 2, seconds: seconds + 3,
+            motion: 'idle', ambientPose: 'picnic' } },
       ];
     },
   },

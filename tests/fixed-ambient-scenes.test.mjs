@@ -12,18 +12,22 @@ const expand = ({ min, max }, metres) => ({
 });
 const supported = (point, site) => {
   // The motel cast walks its paved courtyard, so asphalt supports it there.
-  const kinds = site?.id === 'palms-motel' ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
+  const kinds = site?.id === 'palms-motel' || site?.id === 'town-hospital' ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
   assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116 fixed scenes have seven sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 7);
+test('F080/F090/F116/F117 fixed scenes have eight sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 8);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
   for (const site of FIXED_AMBIENT_SITES) {
     for (const placement of [...scenery, ...ROADSIDE_FIXTURES, CAFE_PATIO]) {
+      // The hospital grounds author their ambulance and share the
+      // promenade furniture where the F092 band crosses the garden.
+      if (site.id === 'town-hospital' && (placement.id === 'hospital:ambulance'
+        || placement.id.startsWith('promenade:'))) continue;
       assert.equal(overlapsRetail(placement.bounds, site.bounds), false, site.id + ' ' + placement.id);
     }
     for (const plant of vegetation(expand(site.bounds, 6))) {

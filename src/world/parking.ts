@@ -59,7 +59,7 @@ export function createParkingPlan(seed: string, night = false, extraClear?: (bou
   const plants = createVegetationPlanner(seed);
   const scenery = createSceneryPlan(seed);
   const sites: ParkingSite[] = [];
-  const anchors = [-333,-294,-79,83,195,216,240,266,300,326,316];
+  const anchors = [-333,-294,-79,83,195,216,232,256,300,326,316];
   if (night) anchors.push(-314,-272,-53,105,183,228,254,283,311,347);
   for (const [region, anchor] of anchors.entries()) {
     const bike = region === 10, extra = region >= 11;

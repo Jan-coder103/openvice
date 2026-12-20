@@ -144,7 +144,7 @@ import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCha
 import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
-import { applyTreatment } from './gameplay/hospital.ts';
+import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
 import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
@@ -644,6 +644,7 @@ async function start(): Promise<void> {
   type Location = { room: Interior; returnTo: PhysicsPose['position'] };
   let currentRoom: Location | null = null;
   let arrival: PhysicsPose['position'] | null = null;
+  let deathNotice: string | null = null;
   let changingWorld = false;
   const fade = document.createElement('div');
   fade.className = 'world-fade';
@@ -2659,7 +2660,10 @@ async function start(): Promise<void> {
           playerFishing.interact(fishingSpotAt(point),point,point.y)) { combatInput?.clear(); }
         else if (marinaView && atMarina(point)) { refreshMarina(); marinaView.open(); }
         else if (motelView && atMotelReception(point)) { refreshMotel(); motelView.open(); }
-        else if (hospitalView && atHospitalEntrance(point)) { refreshHospital(); hospitalView.open(); }
+        else if (hospitalView && atHospitalEntrance(point)) {
+          refreshHospital(); hospitalView.open();
+          if (deathNotice) { hospitalView.notice(deathNotice); deathNotice = null; }
+        }
         else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
@@ -3310,6 +3314,12 @@ async function start(): Promise<void> {
         profiler?.startFrame();
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
         timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
+        // F117: zero health is death. Settle outside the fixed steps and
+        // restart the exterior session at the hospital entrance.
+        if (health && health.snapshot().current <= 0 && !changingWorld && !currentRoom) {
+          if (dayNight?.running) progress.daylight += lightTime / 1000;
+          void respawnAfterDeath();
+        }
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
         if (resolutionDrive && visibleTrace) {
           const step = resolutionBenchmark?.traceDriveStep();
@@ -3410,6 +3420,54 @@ async function start(): Promise<void> {
       },
     };
   });
+  async function respawnAfterDeath(): Promise<void> {
+    if (changingWorld || hidden || destroyed || currentRoom) return;
+    changingWorld = true;
+    const token = ++transition;
+    const valid = () => token === transition && !hidden && !destroyed;
+    const progress = playthrough;
+    // The bill is capped at the cash on hand; jobs end, the wanted
+    // level and the session world reset with the fresh session, and
+    // treatment takes an hour of the day cycle.
+    const fee = progress.wallet
+      ? applyDeathSettlement(progress.wallet.snapshot().balance, progress.wallet.spend) : 0;
+    progress.health?.heal(100);
+    progress.deliveries?.cancel();
+    progress.vehicleJobs?.cancel();
+    progress.stolen.clear();
+    progress.daylight += 60;
+    progress.place = { ...HOSPITAL.respawn, worldRevision: worldDefinition.revision };
+    progress.markSave();
+    savePlaythrough(progress);
+    deathNotice = fee > 0
+      ? 'You woke up at the Town Hospital. Treatment bill $' + fee + '.'
+      : 'You woke up at the Town Hospital.';
+    fade.dataset.covered = 'true';
+    view.showSceneState('starting');
+    try {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        await new Promise(resolve => setTimeout(resolve, 450));
+      if (!valid()) return;
+      await lifecycle.stop();
+      if (!valid()) return;
+      currentRoom = null;
+      arrival = { ...HOSPITAL.respawn, y: ISLAND_SPAWN.y };
+      const session = await lifecycle.start();
+      if (session && valid()) {
+        runtime = session.runtime;
+        view.showSceneState('running', session.backend);
+        showSaveFeedback(deathNotice ?? undefined);
+        window.setTimeout(() => { if (valid()) showSaveFeedback(); }, 6000);
+      }
+    } catch (error) {
+      if (valid()) failScene(error);
+    } finally {
+      if (valid()) {
+        changingWorld = false;
+        delete fade.dataset.covered;
+      }
+    }
+  }
   async function changeWorld(next: Location | null): Promise<void> {
     if (changingWorld || hidden || destroyed || next === currentRoom) return;
     changingWorld = true;

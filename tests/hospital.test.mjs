@@ -117,3 +117,22 @@ test('F117 treatment is priced by missing health and charges once', async () => 
     { ok: false, reason: 'unaffordable', price: 30 });
   assert.equal(poor.snapshot().balance, 10);
 });
+
+test('F117 the death bill is flat, capped at the balance, never debt', async () => {
+  const { applyDeathSettlement, deathFee, DEATH_FEE } =
+    await import('../src/gameplay/hospital.ts');
+  const { createWallet } = await import('../src/gameplay/wallet.ts');
+  assert.equal(deathFee(500), DEATH_FEE);
+  assert.equal(deathFee(30), 30);
+  assert.equal(deathFee(0), 0);
+  assert.equal(deathFee(-10), 0);
+  const rich = createWallet(500);
+  assert.equal(applyDeathSettlement(500, rich.spend), DEATH_FEE);
+  assert.equal(rich.snapshot().balance, 500 - DEATH_FEE);
+  const poor = createWallet(30);
+  assert.equal(applyDeathSettlement(30, poor.spend), 30);
+  assert.equal(poor.snapshot().balance, 0);
+  const broke = createWallet(0);
+  assert.equal(applyDeathSettlement(0, broke.spend), 0);
+  assert.equal(broke.snapshot().balance, 0);
+});

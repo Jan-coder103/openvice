@@ -1,6 +1,7 @@
 import { summarizeMilliseconds } from './index.ts';
 import { resolutionMetrics } from './resolution.ts';
 import type { PerformanceTrace } from './trace.ts';
+import type { NpcDetail } from '../rendering/resident-detail.ts';
 
 export const ACTOR_STRESS_ORDER = [10, 20, 50, 10] as const;
 const WARMUP_MS = 3000, SAMPLE_MS = 8000, DRAIN_MS = 500, READY_LIMIT_MS = 30_000;
@@ -15,7 +16,7 @@ type Stage = {
 type Workload = {
   title: string; key: 'npcs' | 'vehicles'; noun: string; scene: string; slug: string;
   instructions: string; workloadNote: string;
-  residentGeometry?: () => 'combined' | 'original' | null;
+  residentDetail?: { level: NpcDetail; trianglesPerActor: number };
   camera: { target: { x: number; z: number }; distance: number; yaw?: number; pitchDegrees?: number; fov?: number };
   prepare(count: number): Stage;
 };
@@ -104,7 +105,7 @@ export function createActorStressBenchmark(host: HTMLElement, trace: Performance
     if (!report) return;
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
     const anchor = page.createElement('a');
-    anchor.href = url; anchor.download = `openvice-${workload.slug}.json`; anchor.click();
+    anchor.href = url; anchor.download = `openvice-${workload.slug}${workload.residentDetail ? '-' + workload.residentDetail.level : ''}.json`; anchor.click();
     win.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   prepare();
@@ -146,8 +147,8 @@ export function createActorStressBenchmark(host: HTMLElement, trace: Performance
         phase = 'complete'; observer.disconnect(); release();
         const mean = (a: number, b: number) => (a + b) / 2;
         const baseline = mean(runs[0]!.intervalsMs!.mean, runs[3]!.intervalsMs!.mean);
-        report = { format: `openvice-${workload.slug}-v1`, scene: workload.scene, backend: sample.backend,
-          ...(workload.residentGeometry ? { residentGeometry: workload.residentGeometry() } : {}),
+        report = { format: `openvice-${workload.slug}-v${workload.residentDetail ? 2 : 1}`, scene: workload.scene, backend: sample.backend,
+          ...(workload.residentDetail ? { residentDetail: workload.residentDetail } : {}),
           quality: 'high', shadowsEnabled: sample.initialRenderSettings?.shadows ?? null,
           viewport: initial, drawingBuffer: buffer, camera: workload.camera,
           warmupMs: WARMUP_MS, sampleMs: SAMPLE_MS, userAgent: win.navigator.userAgent,

@@ -89,14 +89,14 @@ test('F043 real rider bends knees, banks without overlay drift, and restores wal
   const {setTimeout}=await import('node:timers/promises');
   const {Group}=await import('three/webgpu');
   const {createResidentLayer}=await import('../src/rendering/residents.ts');
-  const bytes=await readFile(new URL('../public/models/characters/suburban-resident-a9db9c.glb',import.meta.url));
   const originalFetch=globalThis.fetch;
-  globalThis.fetch=async()=>new Response(new Uint8Array(bytes));
-  const scene=new Group(),layer=createResidentLayer(scene,{getModelUrl:()=> 'resident.glb'});
+  globalThis.fetch=async id=>new Response(await readFile(new URL(`../public/models/characters/${id}.glb`,import.meta.url)));
+  const scene=new Group(),layer=createResidentLayer(scene,{getModelUrl: id=>id});
   try {
     const rider=layer.add('player',true),npc=layer.add('npc');
-    for(let i=0;i<200 && rider.state()==='loading';i++)await setTimeout(5);
+    for(let i=0;i<200 && (rider.state()==='loading' || npc.state()==='loading');i++)await setTimeout(5);
     assert.equal(rider.state(),'ready');
+    assert.equal(npc.state(),'ready');
     const pose={x:0,z:0,yaw:.5,motion:'idle',seconds:0};
     rider.move(pose);npc.move(pose);
     const [root,other]=scene.children,knee=root.getObjectByName('LeftLeg');

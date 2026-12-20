@@ -188,9 +188,9 @@ test('NPC stress test launches from Test modes and exports four matched crowds',
   await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 110_000});
   expect(await status.textContent()).toContain('Comparison complete');
   const report = await downloadReport(page, testInfo, 'npc-stress');
-  expect(report.format).toBe('openvice-npc-stress-v1');
+  expect(report.format).toBe('openvice-npc-stress-v2');
   expect(report.backend).toBe('webgl2');
-  expect(report.residentGeometry).toBe('combined');
+  expect(report.residentDetail).toEqual({level:'near',trianglesPerActor:2276});
   expect(report.quality).toBe('high');
   expect(report.shadowsEnabled).toBe(true);
   expect(report.runs.map(run => run.npcs)).toEqual([10, 20, 50, 10]);
@@ -204,21 +204,17 @@ test('NPC stress test launches from Test modes and exports four matched crowds',
   expect(report.runs[2].submittedTriangles.median).toBeGreaterThan(report.runs[1].submittedTriangles.median);
   expect(report.runs[3].submittedTriangles.median).toEqual(report.runs[0].submittedTriangles.median);
   expect(Number.isFinite(report.baseline10RepeatDeltaMs)).toBe(true);
-  await page.goto('/?profile=npc-stress&backend=webgl2&npc-geometry=original');
+  await page.goto('/?profile=npc-stress&backend=webgl2&npc-geometry=far');
   await requireGraphics(page, testInfo, true, 30_000);
   await expect(status).toHaveAttribute('data-phase', 'complete', {timeout: 110_000});
-  const reference = await downloadReport(page, testInfo, 'npc-stress-original');
-  expect(reference.residentGeometry).toBe('original');
+  const reference = await downloadReport(page, testInfo, 'npc-stress-far');
+  expect(reference.residentDetail).toEqual({level:'far',trianglesPerActor:2090});
+  expect(reference.camera).toEqual(report.camera);
   expect(reference.runs.map(run => run.npcs)).toEqual([10, 20, 50, 10]);
-  for (const [i, run] of report.runs.entries()) {
-    const original = reference.runs[i];
-    expect(run.submittedTriangles.max).toEqual(original.submittedTriangles.max);
-    expect(run.submittedDrawCalls.max).toBeLessThan(original.submittedDrawCalls.max);
-    // Compare the increase above the 10-NPC baseline within each path. The whole-scene
-    // counter can include other resident art; each added walker saves four draws per pass.
-    const extraOriginalDraws = original.submittedDrawCalls.max - reference.runs[0].submittedDrawCalls.max;
-    const extraCombinedDraws = run.submittedDrawCalls.max - report.runs[0].submittedDrawCalls.max;
-    expect(extraOriginalDraws - extraCombinedDraws).toEqual(8 * (run.npcs - 10));
+  for (const [i, near] of report.runs.entries()) {
+    const far = reference.runs[i];
+    expect(far.submittedTriangles.max).toBeLessThan(near.submittedTriangles.max);
+    expect(far.submittedDrawCalls.max).toEqual(near.submittedDrawCalls.max);
   }
   expect(errors).toEqual([]);
   await page.getByRole('link', {name:'Normal game'}).click();

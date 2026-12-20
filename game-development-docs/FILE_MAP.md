@@ -260,6 +260,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/wildlife.ts | Animates reviewed wildlife rigs |
 | src/rendering/resident-reaction.ts | Samples shared fall poses |
 | src/rendering/resident-geometry.ts | Combines compatible resident skins |
+| src/rendering/resident-detail.ts | Selects resident detail levels |
+| tests/resident-detail.test.mjs | Checks resident detail transitions |
 | src/rendering/residents.ts | Owns independent animated rigs |
 | tests/resident-reaction-art.test.mjs | Verifies resident reaction animation |
 | tests/browser/street-reactions.spec.mjs | Exercises sidewalk street reactions |

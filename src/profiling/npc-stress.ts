@@ -1,6 +1,7 @@
 import type { ResidentPose, ResidentVisual } from '../pedestrians/index.ts';
 import { createActorStressBenchmark, ACTOR_STRESS_ORDER } from './actor-stress.ts';
 import type { PerformanceTrace } from './trace.ts';
+import { RESIDENT_TRIANGLES, type NpcDetail } from '../rendering/resident-detail.ts';
 
 export const NPC_STRESS_MODE = 'npc-stress';
 export const NPC_STRESS_ORDER = ACTOR_STRESS_ORDER;
@@ -19,14 +20,14 @@ export function npcStressPose(index: number, seconds: number): ResidentPose {
 
 export function createNpcStressBenchmark(host: HTMLElement, trace: PerformanceTrace, canvas: HTMLCanvasElement,
   readView: () => { width: number; height: number; dpr: number },
-  add: (id: string) => ResidentVisual, art: () => { state: string; rigs: number; fallbacks: number; geometry: 'combined' | 'original' | null },
-  worldReady: () => boolean, cameraDistance: number) {
+  add: (id: string) => ResidentVisual, art: () => { state: string; rigs: number; fallbacks: number; near: number; far: number },
+  worldReady: () => boolean, cameraDistance: number, detail: NpcDetail) {
   return createActorStressBenchmark(host, trace, canvas, readView, worldReady, {
     title: 'NPC stress test', key: 'npcs', noun: 'NPCs', scene: 'downtown-civic-square', slug: 'npc-stress',
-    residentGeometry: () => art().geometry,
-    instructions: 'Civic Square · 10 → 20 → 50 → 10 walking NPCs.',
+    residentDetail: { level:detail, trianglesPerActor:RESIDENT_TRIANGLES[detail] },
+    instructions: `Civic Square · 10 → 20 → 50 → 10 walking NPCs · ${detail==='near' ? 'Level 2 (near)' : 'Level 3 (far)'}.`,
     camera: { target: NPC_STRESS_CENTER, distance: cameraDistance },
-    workloadNote: 'Uses normal resident models, independent animation mixers and the real exterior renderer, with deterministic motion. No resident AI, NPC collision, traffic or normal save.',
+    workloadNote: 'Pins one gameplay detail level at the same camera and uses independent animation mixers, the real exterior renderer and deterministic motion. No resident AI, NPC collision, traffic or normal save.',
     prepare(count) {
       const actors: ResidentVisual[] = [];
       for (let i = 0; i < count; i++) {
@@ -38,7 +39,7 @@ export function createNpcStressBenchmark(host: HTMLElement, trace: PerformanceTr
         readiness() {
           const state = art();
           if (state.state === 'unavailable') return 'unavailable';
-          return state.rigs === count && state.fallbacks === 0 ? 'ready' : 'pending';
+          return state[detail] === count && state.rigs === count && state.fallbacks === 0 ? 'ready' : 'pending';
         },
         render(seconds) { actors.forEach((actor, i) => actor.move(npcStressPose(i, seconds))); },
         dispose() { for (const actor of actors) actor.dispose(); },

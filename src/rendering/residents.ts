@@ -4,6 +4,8 @@ import type { AssetRegistry } from '../assets/index';
 import type { ResidentMotion, ResidentPose, ResidentStreetPose, ResidentVisual } from '../pedestrians/index';
 
 import { combineResidentGeometry } from './resident-geometry.ts';
+import { chooseNpcDetail, RESIDENT_MODELS } from './resident-detail.ts';
+import type { NpcDetail, ResidentDetail, ResidentFocus } from './resident-detail.ts';
 import { reactionCapsuleLift, sampleResidentReaction } from './resident-reaction.ts';
 import type { ReactionArtPose, ResidentReaction } from './resident-reaction.ts';
 import { getTransferArtPose } from './transfer-art.ts';
@@ -15,14 +17,13 @@ const TRANSFER_BONES = ['Spine', 'Spine1', 'Neck', 'LeftArm', 'RightArm', 'LeftF
 type TransferBone = typeof TRANSFER_BONES[number];
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 
-const RESIDENT_MODEL = 'suburban-resident-a9db9c';
 const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 
-export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, originalGeometry = false) {
+export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, options: { focus?: () => ResidentFocus; fixedNpcDetail?: NpcDetail } = {}) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
-    copy:(root:Object3D)=>Object3D; scale:number; bottom:number; geometry: 'combined' | 'original'};
+    copy:(root:Object3D)=>Object3D; scale:number; bottom:number; skin?:SkinnedMesh; detail:ResidentDetail};
   type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
-  type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; mixer?:AnimationMixer; motion?:ResidentMotion;
+  type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; skin?:SkinnedMesh; source?:Art; detail?:ResidentDetail; mixer?:AnimationMixer; motion?:ResidentMotion;
     phone?: Mesh; bubble?: Sprite; lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
     unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
   const rotation = new Quaternion();
@@ -85,8 +86,44 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     cap.position.y=1.727;brim.position.set(0,1.694,.14);badge.position.set(-.12,1.29,.19);
     root.add(cap,brim,badge);
   }
-  let state:'unrequested'|'loading'|'ready'|'unavailable'='unrequested';
-  let art:Art|undefined;
+  type State = 'unrequested' | 'loading' | 'ready' | 'unavailable';
+  const states: Record<ResidentDetail, State> = { player:'unrequested', near:'unrequested', far:'unrequested' };
+  const art: Partial<Record<ResidentDetail, Art>> = {};
+  let canSwap = false;
+  function actorState(actor: Instance): State {
+    if(actor.rig) return 'ready';
+    return actor.externalFallback ? states.player : npcState();
+  }
+  function npcState(): State {
+    if(options.fixedNpcDetail) return states[options.fixedNpcDetail];
+    const pair = [states.near,states.far];
+    if(pair.includes('ready')) return 'ready';
+    if(pair.includes('loading')) return 'loading';
+    return pair.every(state=>state==='unavailable') ? 'unavailable' : 'unrequested';
+  }
+  function targetDetail(actor: Instance): ResidentDetail {
+    if(actor.externalFallback) return 'player';
+    if(options.fixedNpcDetail) return options.fixedNpcDetail;
+    return actor.pose && options.focus ? chooseNpcDetail(actor.pose, options.focus(),
+      actor.detail==='player' ? undefined : actor.detail) : 'near';
+  }
+  function selectGeometry(actor: Instance) {
+    const target = targetDetail(actor);
+    if(actor.detail===target) return;
+    if(!actor.rig) {
+      const fallback = target==='player' || options.fixedNpcDetail ? undefined : art[target==='near' ? 'far' : 'near'];
+      const source = art[target] ?? fallback;
+      if(source) install(actor,source);
+      return;
+    }
+    const source = art[target];
+    if(!canSwap || !source?.skin || !actor.skin) return;
+    // Keep the live skeleton, clip phase and attachments. Only immutable geometry changes.
+    actor.skin.geometry=source.skin.geometry;
+    actor.skin.userData.traceAssetId=RESIDENT_MODELS[target];
+    registerBounds?.(actor.rig,source.root);
+    actor.detail=target;
+  }
   function clearRig(actor:Instance){
     if(actor.rig && actor.mixer){
       actor.mixer.stopAllAction();
@@ -94,7 +131,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       disposeSkeletons(actor.rig);
       actor.rig.removeFromParent();
     }
-    delete actor.rig; delete actor.mixer; delete actor.motion; delete actor.lastTime;
+    delete actor.rig; delete actor.skin; delete actor.source; delete actor.detail; delete actor.mixer; delete actor.motion; delete actor.lastTime;
     delete actor.transferBones; delete actor.unposed; delete actor.overlayApplied;
     actor.fallback.visible=!actor.externalFallback;
   }
@@ -133,15 +170,16 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     rig.position.y-=source.bottom*source.scale;
     // The animation is small and bounded; avoid stale rest-pose skin bounding boxes.
     rig.traverse(object=>{const mesh=object as SkinnedMesh;
-      if(mesh.isSkinnedMesh)mesh.frustumCulled=false;
+      if(mesh.isSkinnedMesh){mesh.frustumCulled=false;actor.skin=mesh;}
       if(mesh.isMesh){
-        mesh.userData.traceAssetId=RESIDENT_MODEL;
+        mesh.userData.traceAssetId=RESIDENT_MODELS[source.detail];
         mesh.userData.traceSubjectId=actor.root.userData.traceSubjectId;
         mesh.castShadow=true;mesh.receiveShadow=true;
       }});
     actor.root.add(rig);
     registerBounds?.(rig, source.root);
     actor.rig=rig;
+    actor.source=source; actor.detail=source.detail;
     actor.mixer=new AnimationMixer(rig);
     actor.transferBones={};
     actor.unposed={};
@@ -156,7 +194,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       const hand = rig.getObjectByName('RightHand');
       if (hand) { hand.add(actor.cup); actor.cup.position.set(0, .08, 0); }
     }
-    if(actor.pose) move(actor,actor.pose);
+    if(actor.pose) move(actor,actor.pose,false);
   }
 
   function restoreOverlay(actor:Instance){
@@ -243,8 +281,11 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     }
   }
 
-  function move(actor:Instance,pose:VisualPose){
+  function move(actor:Instance,pose:VisualPose,updateGeometry=true){
     actor.pose=pose;
+    if(updateGeometry && !actor.externalFallback && !options.fixedNpcDetail && actor.rig) {
+      selectGeometry(actor);
+    }
     if (pose.retailDrink && !actor.cup) {
       cupArt ??= { geometry: new CylinderGeometry(.064, .045, .12, 8),
         material: new MeshStandardMaterial({ color: '#fcf2d2', roughness: .8 }) };
@@ -263,19 +304,20 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       pose.z - Math.cos(pose.yaw) * offset);
     if (pose.ambientScale !== undefined) actor.root.scale.setScalar(pose.ambientScale);
     actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');
-    if(!actor.mixer||!art){streetArt(actor,pose);return;}
+    const clips=actor.source?.clips;
+    if(!actor.mixer||!clips){streetArt(actor,pose);return;}
     // Restore the clip pose before each sample, including interrupted overlays.
     // Repeated renders at the same timestamp therefore cannot accumulate bone rotations.
     restoreOverlay(actor);
     const mixer=actor.mixer;
     const motion= reaction ? 'idle' : pose.motion;
     if(actor.motion!==motion){
-      const action=mixer.clipAction(art.clips[motion]);
+      const action=mixer.clipAction(clips[motion]);
       // Player-only cadence correction; NPCs and the sprint clip keep stock timing.
       const speed = motion === 'walk' ? actor.walkTimeScale : 1;
       action.reset().setEffectiveTimeScale(speed).play();
-      action.time=(pose.seconds*speed)%art.clips[motion].duration;
-      if(actor.motion)mixer.clipAction(art.clips[actor.motion]).crossFadeTo(action,.18,false);
+      action.time=(pose.seconds*speed)%clips[motion].duration;
+      if(actor.motion)mixer.clipAction(clips[actor.motion]).crossFadeTo(action,.18,false);
       actor.motion=motion;
     }
     mixer.update(Math.max(0,pose.seconds-(actor.lastTime??pose.seconds)));
@@ -351,13 +393,24 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     if(pose.scold || pose.phoneRaise!==undefined || actor.bubble || actor.phone)streetArt(actor,pose);
   }
 
-  async function load(){
-    state='loading';
+  function compatibleGeometry(a: Art | undefined, b: Art | undefined): boolean {
+    const near=a?.skin, far=b?.skin;
+    if(!a || !b || !near || !far || !near.bindMatrix.equals(far.bindMatrix) ||
+       Math.abs(a.bottom-b.bottom)>1e-6 || Math.abs(a.scale-b.scale)>1e-6 ||
+       near.skeleton.bones.length!==far.skeleton.bones.length) return false;
+    return near.skeleton.bones.every((bone,i)=>bone.name===far.skeleton.bones[i]?.name &&
+      bone.parent?.name===far.skeleton.bones[i]?.parent?.name &&
+      near.skeleton.boneInverses[i]?.equals(far.skeleton.boneInverses[i]!));
+  }
+
+  async function load(detail: ResidentDetail){
+    if(states[detail]!=='unrequested') return;
+    states[detail]='loading';
     let root:Object3D|undefined;
     try{
       const [{GLTFLoader},{clone},response]=await Promise.all([
         import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js'),
-        fetch(assets.getModelUrl(RESIDENT_MODEL),{signal:abort.signal}),
+        fetch(assets.getModelUrl(RESIDENT_MODELS[detail]),{signal:abort.signal}),
       ]);
       if(!response.ok)throw Error('Resident art unavailable.');
       const gltf=await new GLTFLoader().parseAsync(await response.arrayBuffer(),'');
@@ -368,15 +421,20 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       if(Object.values(clips).some(clip=>!clip||clip.duration<=0))throw Error('Resident gait unavailable.');
       const box=new Box3().setFromObject(root), size=box.getSize(new Vector3());
       if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid resident bounds.');
-      const combined = !originalGeometry && combineResidentGeometry(root, gltf.animations);
-      art={root,copy:clone,clips,scale:1.75/size.y,bottom:box.min.y,geometry:combined ? 'combined' : 'original'};
-      for(const actor of residents.values())install(actor,art);
-      state='ready';
+      const combined=combineResidentGeometry(root,gltf.animations);
+      if(!combined && detail!=='player')throw Error('NPC detail asset is missing a compatible skin.');
+      const body=root.getObjectByName('body') as SkinnedMesh | undefined;
+      art[detail]={root,copy:clone,clips,scale:1.75/size.y,bottom:box.min.y,detail,
+        ...(body?.isSkinnedMesh ? { skin:body } : {})};
+      states[detail]='ready';
     }catch{
-      for(const actor of residents.values())clearRig(actor);
-      art=undefined;
       if(root)release(root);
-      if(!abort.signal.aborted)state='unavailable';
+      if(!abort.signal.aborted)states[detail]='unavailable';
+      return;
+    }
+    canSwap=compatibleGeometry(art.near,art.far);
+    for(const actor of residents.values()) {
+      if(actor.externalFallback===(detail==='player')) selectGeometry(actor);
     }
   }
 
@@ -393,8 +451,10 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       root.add(fallback); parent.add(root);
       const actor:Instance={root,fallback,externalFallback,walkTimeScale};
       residents.set(id,actor);
-      if(art)install(actor,art);
-      else if(state==='unrequested')void load();
+      if(externalFallback) void load('player');
+      else if(options.fixedNpcDetail) void load(options.fixedNpcDetail);
+      else { void load('near'); void load('far'); }
+      selectGeometry(actor);
       if (uniform === 'retail') {
         apron ??= { geometry: new BoxGeometry(.36, .51, .045),
           material: new MeshStandardMaterial({ color: '#427a6c', roughness: .88 }) };
@@ -403,13 +463,20 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
         root.add(cloth);
       }
       return {move:pose=>move(actor,pose),setVisible:visible=>{root.visible=visible;},
-        state:()=>actor.rig?'ready':state,dispose(){
+        state:()=>actorState(actor),dispose(){
         if(!residents.delete(id))return;
         detach(actor);
       }};
     },
-    snapshot:()=>({state,geometry: art?.geometry ?? null,rigs:[...residents.values()].filter(a=>!a.externalFallback && a.rig).length,
-      fallbacks:[...residents.values()].filter(a=>a.fallback.visible).length}),
+    snapshot:()=>{
+      let near=0,far=0,fallbacks=0;
+      for(const actor of residents.values()) {
+        if(actor.detail==='near') near++;
+        if(actor.detail==='far') far++;
+        if(actor.fallback.visible) fallbacks++;
+      }
+      return {state:npcState(),near,far,rigs:near+far,fallbacks};
+    },
     dispose(){
       phoneArt?.geometry.dispose(); phoneArt?.material.dispose();
       speechArt?.texture.dispose(); speechArt?.material.dispose();
@@ -418,8 +485,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       abort.abort();
       for(const actor of residents.values())detach(actor);
       residents.clear();
-      if(art)release(art.root);
-      art=undefined;
+      for(const source of Object.values(art)) release(source.root);
+      for(const detail of ['player','near','far'] as const) delete art[detail];
       geometry.dispose();material.dispose();
       if(uniformArt) for(const resource of Object.values(uniformArt))resource.dispose();
     },

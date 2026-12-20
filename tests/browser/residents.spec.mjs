@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 for(const missing of [false,true]) test(`F038/F039 sidewalk residents ${missing?'retain moving fallback':'walk across tiles and jog with loaded rigs'}`,async({page})=>{
  test.setTimeout(90000);
  await page.setViewportSize({width:1000,height:680});
- if(missing) await page.route('**/suburban-resident-a9db9c.glb',route=>route.abort());
+ if(missing) await page.route('**/suburban-resident-a9db9c-lod*.glb',route=>route.abort());
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(()=>{
@@ -58,6 +58,7 @@ for(const missing of [false,true]) test(`F038/F039 sidewalk residents ${missing?
  if(missing) expect(state.residents.art).toMatchObject({state:'unavailable',rigs:0});
  else {
   expect(state.residents.art.rigs).toBeGreaterThanOrEqual(2);
+  expect(state.residents.art.near + state.residents.art.far).toBe(state.residents.art.rigs);
   expect(photo).toBe(true);
   const old=state.residents.despawned;
   // The straight old route can now meet a solid actor or wall. Take a real

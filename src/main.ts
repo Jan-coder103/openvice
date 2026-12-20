@@ -150,7 +150,7 @@ import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
-import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality } from './quality/index';
+import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections } from './quality/index';
 import type { QualityTier } from './quality/index';
 import { createAudioControls } from './ui/audio';
 import './style.css';
@@ -475,6 +475,11 @@ async function start(): Promise<void> {
   const storage = () => window.localStorage;
   const qualityKey = inspection ? QUALITY_SETTINGS_KEY + '.inspection' : QUALITY_SETTINGS_KEY;
   const useQualityStorage = !overview && !benchmarkLike && profileMode !== '1';
+  const reflectionsKey = inspection ? PUDDLE_REFLECTIONS_KEY + '.inspection' : PUDDLE_REFLECTIONS_KEY;
+  const requestedReflections = query.get('reflections');
+  let puddleReflections = fixedDiagnostic ? requestedReflections === 'fast'
+    : requestedReflections === 'off' ? false : requestedReflections === 'fast' ? true
+      : !useQualityStorage || readPuddleReflections(storage, reflectionsKey);
   const requestedQuality = parseQualityTier(query.get('quality'));
   let qualityTier = fixedDiagnostic ? 'high' as const : overview ? DEFAULT_QUALITY : requestedQuality ??
     (useQualityStorage ? readGraphicsQuality(storage, qualityKey) : DEFAULT_QUALITY);
@@ -541,7 +546,7 @@ async function start(): Promise<void> {
   }
   let paused = false, running = false, titleShown = false, restarting = false;
   type Runtime = { resetInput(): void; setPaused?(paused: boolean): void;
-    setAudio?(settings: SavedAudio): void; setQuality?(tier: QualityTier): void; blocked?(): boolean; capturePlace?(): void };
+    setAudio?(settings: SavedAudio): void; setQuality?(tier: QualityTier): void; setPuddleReflections?(enabled: boolean): void; blocked?(): boolean; capturePlace?(): void };
   let runtime: Runtime | null = null;
   const setAudioSettings = (settings: SavedAudio) => {
     audioSettings = settings;
@@ -606,7 +611,12 @@ async function start(): Promise<void> {
   toolsLauncher.addEventListener('click', openTestModes);
   developerMenu?.querySelector('.scene-controls')?.append(toolsLauncher);
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
-    version: gameVersion, settings: audioSettings, quality: qualityTier, resetEnabled: saveEnabled,
+    version: gameVersion, settings: audioSettings, quality: qualityTier, puddleReflections, resetEnabled: saveEnabled,
+    onPuddleReflections(enabled) {
+      puddleReflections = enabled;
+      if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
+      runtime?.setPuddleReflections?.(enabled);
+    },
     onQuality(next) {
       if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
       if (next === qualityTier) return;
@@ -718,8 +728,7 @@ async function start(): Promise<void> {
       outdoorWeather: weatherEnabled,
       benchmarkUpscaling: upscalingDrive,
       originalOcean: oceanComparisonMode,
-      fastRainReflections: weatherEnabled && query.get('reflections') !== 'off'
-        && (!fixedDiagnostic || query.get('reflections') === 'fast'),
+      fastRainReflections: weatherEnabled && (!fixedDiagnostic || requestedReflections === 'fast'),
       forceWebGL: query.get('backend') === 'webgl2',
       originalMaterials: query.get('inspect') === '1' && query.get('materials') === 'original',
       authoredCoasts: query.get('inspect') !== '1' || query.get('coast') !== 'original',
@@ -735,6 +744,7 @@ async function start(): Promise<void> {
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
+    scene.setPuddleReflections(puddleReflections);
     scene.setRainStyle(query.get('rain-style') !== 'original');
     if (oceanComparisonMode) scene.setCameraTarget(oceanCamera(0), Math.PI);
     if (!overview && (!benchmarkLike || fixedDiagnostic)) {
@@ -3380,6 +3390,7 @@ async function start(): Promise<void> {
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
       setQuality: applyQuality,
+      setPuddleReflections: scene.setPuddleReflections,
       capturePlace,
     };
     return {

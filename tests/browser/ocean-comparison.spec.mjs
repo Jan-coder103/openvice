@@ -1,3 +1,4 @@
+import { openQualitySettings } from './quality-settings.mjs';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -68,5 +69,51 @@ test('puddle SSR runs by default only on wet High WebGPU with sky fallback', asy
   await check('weather=drying&quality=balanced', gpu ? 'idle' : 'fallback');
   await check('weather=fog&quality=high', gpu ? 'idle' : 'fallback');
   await check('weather=drying&quality=high&reflections=off', 'off');
+  expect(errors).toEqual([]);
+});
+
+
+test('the pause menu toggles SSR immediately and keeps the choice on reload', async ({ page }) => {
+  test.setTimeout(120_000);
+  const gpu = Boolean(process.env.OPENVICE_OCEAN_WEBGPU);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 720, height: 480 });
+  const url = '/?inspect=1&start=crossing&time=day&quality=high&weather=rain'
+    + (gpu ? '' : '&backend=webgl2');
+  const status = page.locator('#scene-status');
+  const diagnostics = page.locator('#scene-diagnostics');
+  const read = () => diagnostics.evaluate(out => {
+    try { return JSON.parse(out.textContent); } catch { return {}; }
+  });
+  const check = (expected) => expect.poll(async () => {
+    const s = await read();
+    return [s.rainReflections ?? 'off', s.rainPuddles?.opacity];
+  }, { timeout: 25_000 }).toEqual([expected, 1]);
+  const checkbox = page.getByRole('checkbox', { name: 'Puddle reflections', exact: true });
+  const closeMenu = async () => {
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  };
+  const enabled = gpu ? 'active' : 'fallback';
+
+  await page.goto(url);
+  await expect(status).toHaveAttribute('data-state', 'running', { timeout: 30_000 });
+  await check(enabled);
+  await openQualitySettings(page);
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await closeMenu();
+  await check('off');
+
+  await page.reload();
+  await expect(status).toHaveAttribute('data-state', 'running', { timeout: 30_000 });
+  await check('off');
+  const quality = await openQualitySettings(page);
+  await expect(quality).toHaveValue('high');
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await closeMenu();
+  await check(enabled);
   expect(errors).toEqual([]);
 });

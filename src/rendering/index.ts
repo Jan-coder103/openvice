@@ -24,6 +24,7 @@ import type { SignalVisual } from '../traffic/signals';
 import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
+import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
 import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
@@ -252,6 +253,7 @@ export interface MainScene {
   hideVehicle(id: string): void;
   paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
+  setJetSpray(pose: JetSprayPose | null, dt: number): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
@@ -314,6 +316,7 @@ export async function createMainScene(
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
+  const jetSpray = options.overview ? undefined : createJetSpray(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -713,6 +716,7 @@ export async function createMainScene(
       scenery?.dispose();
       vehicleDamage.dispose();
       combatArt?.dispose();
+      jetSpray?.dispose();
       policeArt?.dispose();
       deliveryMarker?.dispose();
       signalArt?.dispose();
@@ -1138,6 +1142,7 @@ export async function createMainScene(
       removeStreetLight(id) { nightLights?.removeLampSite(id); },
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
+      setJetSpray: (pose, dt) => jetSpray?.update(pose, dt),
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;
         const resident = new Set(placements.map(p => p.id));

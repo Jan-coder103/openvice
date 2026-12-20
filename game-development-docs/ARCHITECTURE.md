@@ -1,591 +1,413 @@
 # Technical architecture
 
-For the original foundation notes and full early test records, see the [pre-cleanup architecture](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/ARCHITECTURE.md).
-
-## Constraints
-TypeScript, Three.js, desktop web first, no required hosted game server. Long-term modularity, clear ownership and stable interfaces are primary goals. Do not select additional dependencies or framework versions without recording the rationale and checking current compatibility.
-
-## Proposed module boundaries
-- `core`: lifecycle, clock, fixed-step scheduler, configuration and composition root.
-- `rendering`: scene adapter, camera, lighting, materials, visibility, graphics presets and GPU resource lifecycle.
-- `world`: tile coordinates, deterministic generation, manifests, streaming, landmarks and persistent world overrides.
-- `physics`: collision and rigid-body adapter, fixed-step simulation, interpolation and queries.
-- `input`: action mapping, keyboard/mouse now and touch later.
-- `player`: player state, locomotion and interaction.
-- `vehicles`: shared vehicle interface plus land, water and air implementations.
-- `traffic`: lane graph, routing, spawning, simulation tiers and vehicle behavior.
-- `npc`: pedestrian navigation, behavior and simulation tiers.
-- `gameplay`: missions, economy, destruction and future consequences.
-- `assets`: model/material registry, loading, caching and licensing metadata.
-- `debug`: F3 menu, diagnostics, profiling and visualization.
-- `ui`: HUD and menu presentation.
-
-Keep gameplay state independent of Three.js scene objects where practical. Define typed contracts at boundaries. Avoid circular dependencies, global mutable state and premature abstraction. Composition root wires systems together. Modules own resource cleanup. Introduce interfaces only where they enable meaningful separation or substitution.
-
-## Approved technical direction
-Owner issue #1 (D-023–D-030) selects Rapier 3D via official Dimforge JavaScript/WebAssembly bindings and Three.js WebGPURenderer with automatic WebGL 2 fallback. F001 pins Three.js 0.187.0 and @dimforge/rapier3d-compat 0.21.0, with package integration and advisory checks recorded in D-031/PROGRESS.md. Browser GPU backend compatibility remains to be validated during F003/F005. Prefer TSL for custom shaders compatible with both rendering backends. Keep backend ownership inside the existing physics and rendering boundaries.
-
-Use deliberately designed roads and major landmarks with fixed-seed, rule-based residential houses, gardens, vegetation and smaller decoration. Target the initial dense Florida Keys island at approximately 800 m length; 300 m width remains an unconfirmed assumption. Larger urban expansion is deferred.
-
-## World streaming
-Use stable tile IDs and a versioned world seed; derive procedural randomness from tile ID and category, not load order. Separate terrain/roads/buildings, collision/navigation data, vegetation and cosmetic props. Maintain cross-tile connectivity for roads, pedestrian paths and water boundaries. Load ahead of travel direction and speed, retain a buffer, unload behind with hysteresis. Prioritize essential geometry and collision ahead of decoration. Budget work per frame; consider workers for expensive generation only after profiling. Dispose or reference-count GPU resources. Keep landmarks stable even when cosmetic detail changes. Persist meaningful world changes separately if persistence is approved. Tile dimensions and radii must be measured, not fixed arbitrarily.
-
-## Rendering and performance
-Target 60 FPS (16.67 ms/frame); stable 30 FPS (33.33 ms/frame) is acceptable when necessary. These are goals, not measured results. Top-down camera does not guarantee lower load: visible area, shadows, transparency and draw calls can dominate. Use instancing, spatial culling, LOD, shared materials, mipmaps, resource reuse and appropriate lighting/shadows. Allow texture/material upgrades independently of gameplay; verify UVs and licenses for Polyfork assets.
-
-Players set graphics quality in pause Settings. Use fixed optional-detail, shadow and resolution presets, not rolling frame-time switches (D-143). At high speed, defer small props and prefetch essential tiles; lazily add detail when slowing/stopping. Never remove gameplay-relevant collision, hazards, road visibility or nearby actors solely to improve FPS. Benchmark worst-case scenes with recorded device/browser/resolution. Target ordinary laptops with integrated GPUs, without requiring a dedicated GPU; do not use CPU-only software rendering as the target. The owner Firefox foundation baseline is recorded in F013; exact target hardware/resolution and full-game performance budgets remain open.
-
-Terrain lighting, ground detail, wetness, window glow and water animation are scene-level parameters. Their TSL uniforms use the renderer's shared render group so compatible terrain draws do not each upload the same values. Object matrices, per-face data, lighting calculations and shadow cadence are unchanged. Uniform write counts on software WebGL 2 are evidence for the binding change, not measured GPU time or device FPS.
-
-## Simulation
-Fixed timestep (candidate 60 Hz) independent of rendering, with accumulator, bounded catch-up and interpolation; choose actual rate after measurement. The physics adapter owns Rapier rigid bodies, colliders, forces, queries and cleanup. Vehicle and boat modules implement game-specific handling above that adapter; do not build a complete custom physics engine. Use distance-based update frequencies for NPC and traffic AI, while preserving nearby gameplay correctness. Do not assume decoupling automatically improves performance. Test behavior at both 30 and 60 rendered FPS.
-
-## Debugging
-F3 toggles diagnostics. Include FPS/frame times, rendered triangles and draw calls, loaded tiles, streaming queue, actor counts, physics step timings, quality tier, collision boxes/hitboxes and opt-in per-system profiler. Debug visualization must be disabled by default and disposable. Browser F3 behavior needs verification; provide a configurable fallback if necessary.
-
-## Testing
-Develop and integrate in the real main world. Use deterministic spawn points, repeatable benchmark routes, debug controls and small unit/integration fixtures for isolated logic. Avoid a proliferation of separate playable test worlds. Test module contracts, deterministic generation, streaming seams, resource cleanup and frame-rate independence. Proposed CI: typecheck, lint, unit tests and production build; browser smoke tests as appropriate. Record baseline and regressions before adding features. Officially test Firefox (primary) and Chrome early with WebGPU and forced WebGL 2 fallback, compare performance and record backend availability or compatibility blockers rather than claiming unsupported combinations pass. Safari is deferred until testing is possible.
-
-## v0.2 refinements (proposed implementation contracts)
-- `world`: separate immutable world definitions from runtime instances; use stable world/tile/entity IDs and world-context ownership. Reserve context transitions for future interiors; do not implement interiors prematurely. Bridge exits and water boundaries must be safe while neighboring areas are absent.
-- Streaming lifecycle: requested -> loading -> active -> inactive -> unloaded. Track render, physics and AI relevance independently; use camera frustum plus distance, predictive prefetch and hysteresis. Cancel stale asynchronous loads and dispose instances; shared assets remain cached only within bounded budgets. Never unload player, occupied vehicle or required collision; protect relevant mission entities later. Offscreen alone is insufficient if an entity can collide or become visible immediately.
-- `player`: extensible locomotion states (walking now, swimming later) and input ownership transitions; no water movement implementation until scheduled.
-- `vehicles`: common typed identity, seat/occupant, input, camera policy, health and lifecycle contracts; separate land and water dynamics strategies. Land model supports mass/inertia, steering, tire slip, surface friction and traction loss. Since F093 the player-driven land vehicle runs a per-wheel model (`vehicles/wheel-physics.ts`: friction-ellipse grip, load transfer, Ackermann steering, drivetrain profiles, analytic curb height from `world/island.ts`) seeded from the Rapier body's actual velocity on entry; NPC traffic, police and parked cars keep their cheap policies, and Rapier still owns position and contacts. Water model supports buoyancy or equivalent stable float behavior, thrust location, drag and lateral slip; coast when throttle released. Reserve additional vehicle strategies without implementing them. Damage state feeds visuals, smoke and acceleration multiplier, clamped to disabled. Keep tuning data separate from simulation code.
-- Camera and minimap: shared orientation policy, north-up walking and smooth heading-follow driving; minimap bottom-left, based on map data rather than a second full-detail scene render. Use an elevated, downward-angled perspective camera with relatively narrow configurable FOV. Exact pitch, FOV, zoom, smoothing and reverse behavior remain open. Transition smoothly when entering/exiting; prevent camera changes from changing walking controls.
-- `props`: data registry with asset ID, collider shape, mass, friction, break/knockdown threshold, interaction mode, reset policy and optional visual variants. Static or sleeping bodies by default; activate only when needed. Add new licensed models through validated data and asset registration. Ordinary transient damage is discarded on unload; preserve deterministic placement; never respawn within view or on top of player/vehicle.
-- `ambient`: deterministic local cosmetic generation, density budgets, speed-aware lazy loading and aggressive unloading. Keep cosmetic props distinct from collidable interactive props; quality reduction cannot silently remove immediate collision hazards.
-- `traffic`: parked-vehicle spawn sites and active population budgets first; later lane-following AI, offscreen spawn/despawn, no permanent distant simulation. Keep spawn clearance checks and stable nearby identities.
-- `ui`: minimap early; later health HUD. `audio`, mission/economy, combat and interiors are future boundaries, not empty frameworks required in initial code.
-
-## Verification additions
-Test repeated travel and return for entity/physics/GPU cleanup and prop reset; assert no spawn overlaps or visible removal within protected range. Compare car handling on asphalt/dirt and at 30/60 render FPS; verify oversteer/understeer and boat coast-down. Verify entry/exit and camera/minimap orientation, damage acceleration scaling and disabled state. Measure frame-time percentiles and resource counts on the main island benchmark route. Exact thresholds are to be agreed after baseline measurements.
-
-## F002 implemented boundaries (R032)
-
-The F002 bootstrap introduced four small modules; F004 adds the assets module described below. `src/main.ts` is the browser composition root: it finds the HTML mount, constructs the view, injects adapter functions, catches startup failures and logs diagnostics. It contains no engine implementation. Moving composition here preserves the proposed core ownership of application sequencing without making core import every adapter.
-
-| Module entry | Owns now | Outbound source dependencies | Public contract |
-|---|---|---|---|
-| `src/core/index.ts` | Dependency order, fixed-step clock, frame/session lifecycle | None | `StartupDependencies`, `DependencyVersions`, `initializeApplication`; F005 adds frame/session ports |
-| `src/rendering/index.ts` | Three.js API/backend diagnostics and main scene | Core pose types; imports `three/webgpu` | `checkRenderingDependency()`, `smokeRenderingBackend()`; F005 adds `createMainScene()` |
-| `src/physics/index.ts` | Rapier initialization and world/body/collider ownership | Core pose types; imports official Rapier | `initializePhysicsDependency()`, `createPhysicsSimulation(stepSeconds)` |
-| `src/world/index.ts` | Definitions, tile addressing, context validity and bounded streaming | None | `createWorldDefinition`, `createWorldContext`, `createTileStreamer` |
-| `src/player/index.ts` | Walking intent and body ownership | Core/input/physics types only | `createWalkingController(physics, directions, stepSeconds, position)` |
-| `src/input/index.ts` | Logical actions and keyboard listener ownership | None | `createActionState()`, `createKeyboardInput(window, document, bindings?)` |
-| `src/ui/index.ts` | Status text and state attributes | Core data types only | `StartupView`, `createStartupView(HTMLElement)` |
-
-Current graph, including type-only edges: `main -> assets, core, rendering, physics, input, player, world, ui`; `ui, physics, rendering -> core`. Assets and world have no outbound source dependencies. Core has no outbound source edges; physics and rendering import only core pose types. This is acyclic. Adapter/UI core imports use `import type` and disappear at runtime. Review every source import/export (including dynamic imports) when changing boundaries; F002 checks this small graph by direct source review. Automated import enforcement is not implemented by this feature.
-
-`StartupDependencies` injects a synchronous rendering check and asynchronous physics initialization. `initializeApplication` checks rendering first, awaits physics and returns readonly version fields; any failure rejects with the original error. Core never accesses the DOM, Three.js objects or Rapier objects. The view borrows the existing status element and formats versions; it exposes no engine state. F003 adds `showBackendSmokeResult(string, boolean)` for plain diagnostic text and state, keeping optional DOM creation inside UI. Package integration tests may directly import engine libraries to verify their behavior, but application callers use module entry points.
-
-### Conventions and ownership
-
-- Use explicit types at module boundaries, `import type` for data-only dependencies, named exports and relative module imports. Import another module through its `index.ts` public entry, not its internal files. Keep implementation details private until there is an actual caller.
-- The root wires concrete adapters into core ports. Adapters may depend on core's plain contracts; core must not import adapters or browser/engine APIs. Rendering and physics must not import each other or the composition root. UI must not initialize engines. Cross-module dependencies beyond this graph need an architecture update and a cycle review before adding them.
-- Startup versions are strings, not engine handles. Future physics/rendering features define their actual typed ports when needed; do not prebuild world, vehicle, input or mission frameworks. Future gameplay modules consume data and approved ports rather than engine internals or scene objects.
-- A creator owns cleanup unless transfer is explicitly documented. F005 default startup owns a persistent render session with a GPU context, scene and frame/resize lifecycle; its explicit cleanup is described below. It creates no physics world. F003 retains a separate disposable diagnostic frame. Rapier initializes shared WASM; F006 will own explicit world cleanup. UI borrows its elements and owns button listeners through an explicit unbind function; F003/F004 diagnostic output belongs to the page. F005 rendering owns its canvas. Test-created geometry/materials and physics worlds are disposed by their fixtures.
-- Keep TypeScript source erasable (interfaces and type annotations rather than enums or parameter properties). Tests import pure modules using Node's built-in `--experimental-strip-types` flag, available within the existing Node >=22.12 requirement; `tsc --noEmit` remains the type checker. Browser builds continue through Vite. Add `.ts` extensions in Node test imports and extensionless imports in application source; source runtime cross-imports may require a test loader when introduced, to be addressed before using them in Node tests.
-- Public contracts are additive only within approved feature scope. Record consequential changes and affected requirements in DECISIONS.md. Run `npm run check` and the main application startup check after changing these boundaries. No new runtime or test framework dependency is required.
-
-## Model storage (F065; R002,R020,R026)
-
-Owner-approved model storage is `public/models/`, categorized into buildings, characters, vegetation, vehicles (land/water/air), props (street/garden/beach/marina/small) and wildlife. Original filenames remain unchanged. Vite serves these at `/models/` and copies them into production output. The wildlife category holds approved animal models; F047 consumes only the shore crab and crocodile.
-
-`public/models/manifest.json` began as a static file inventory in F065; F004 schema 2 also supplies the validated runtime metadata registry. `public/models/ATTRIBUTION.txt` ships with models. `asset-licenses/README.md` documents evidence and its limits. `src/assets/` owns the implemented metadata registry and stable URL lookup; render layers own decoding and caches, while physics owns collision.
-
-## F003 CI and main-page backend smoke (R024,R032,R060,R061)
-
-Main optionally runs the disposable renderer pixel probe for `smoke=auto` or `smoke=webgl2`. It returns plain backend/counter/pixel evidence after cleanup. Three 0.187.0 rejects renderer disposal after a failed initialization; use backend disposal directly on that path without masking the original error. The probe canvas never joins the DOM.
-
-Playwright owns a production preview server and covers Firefox and branded Chrome, forced and automatic backend selection, red pixel readback and missing-GPU failure. A host without either backend is skipped with capability evidence; fallback or software rendering is not native GPU performance evidence.
-
-## F004 asset metadata and distribution gate (R002,R020)
-
-The immutable, schema-2 registry validates categorized local GLB paths, unique IDs/paths, integrity, sources, credits and hash-bound approvals; unknown IDs throw. Main checks the manifest before dependency startup and reports failures safely. Render consumers resolve stable IDs without embedding filenames in gameplay.
-
-The Vite build calls `scripts/check-assets.mjs` before public copying. It reuses registry validation, rejects unregistered files and symlinks, verifies sizes/hashes and exact shipping credits, and checks referenced approval evidence. `npm run check:assets` also runs it directly. The gate validates existing evidence, not legal permissions; see D-035 and P-001.
-
-## F005 persistent main scene and lifecycle (R001,R003,R010,R060,R061)
-
-`startFrameLoop` schedules one callback at a time; stop and render failure invalidate it. `createSessionLifecycle` serializes start and disposal, coalesces repeated starts, disposes stale async results and allows recovery after factory failure. Main owns pagehide/pageshow and HMR cleanup. Stopping cancels frames before releasing scene resources; context loss leaves a restartable scene.
-
-`createMainScene` owns the canvas, resize/observer listeners, camera, lights and renderer; it exposes plain data and awaited disposal, not engine handles. Renderer-tracked bytes are not driver memory measurements. F091/F094 use the existing terrain pass for both authored islands. Each streamed surface derives four shore-distance/beach-width values per vertex from the already-split shoreline profiles; no additional targets, normals, texture assets or geometry are required. The authored island finish is not enabled for custom maps or interiors. For the same-camera art baseline use `inspect=1&time=day&coast=original`. D-140 replaces just the natural ground alongside authored building footprints with tapered, vertex-weighted soil strips. It clips against the same surface polygons, including sidewalk and entrance masks, without changing collision or ground classification. Low non-solid grass tufts share the terrain batch. Use `inspect=1&foundations=original` for the previous look. `backend=webgl2`, `inspect=1` and the separate `smoke` probe remain available. Browser evidence covers resize, repeated stop/start, context loss and cancellation during startup; actual back/forward-cache behavior is not established by synthetic events.
-
-## F006 fixed-step physics (R017,R056)
-
-Core's 60 Hz clock takes the first timestamp as origin. It executes at most eight fixed steps per rendered frame, keeps debt and caps interpolation alpha at one while behind. A false step callback (e.g. unavailable collision tiles) keeps debt without advancing physics. No catch-up step is silently dropped.
-
-Physics owns Rapier bodies and colliders behind local identity tokens. It returns copied current/interpolated poses and rejects stale/foreign tokens. Permanently fixed boxes/meshes need no previous-pose reads (D-113); temporarily fixed chassis and knockable props still do. `getStepCount()` avoids a full snapshot for clock-only callers. Removing a body clears its collider; disposing the world is idempotent and leaves zero-resource diagnostics.
-
-The former falling cube was removed from playable scenes (D-121). Falling, settling and interpolation at 30/60 FPS remain in `tests/physics.test.mjs`; browser coverage still checks real player/camera parity and scene teardown.
-
-## F007 input action mapping (R027,R035)
-
-Input owns readonly logical actions and physical keyboard bindings; polling neither consumes held input nor advances simulation. Multiple bound keys can hold the same action. Unbound or modified shortcuts and editable/IME paths stay available to the browser. Blur, pagehide, hidden visibility, editable focus and composition reset holds; repeats cannot resurrect a cleared hold and keyup still releases it. Session teardown unbinds input. Touch supplies the same movement contract (F064).
-
-## F008 walking and collision (R006,R010,R035,R037)
-
-The walking controller converts normalized logical movement through the renderer's plain camera-relative ground basis. It owns a Rapier capsule with locked rotation, CCD and preserved vertical velocity; zero friction avoids accidental ground drag. Fixed-step checks cover direction, wall blocking/sliding, gravity, supported footing and equal 30/60 FPS trajectories. Swimming extends this controller (F042). Main supplies the authored world's collision rather than the old foundation walls.
-
-## F009 fixed walking camera (R035,R055)
-
-North is -Z and east +X. The renderer follows the same interpolated position shown for the player, with a default 30° vertical FOV, 55° pitch and 50 m distance. Resize affects aspect, not pitch. F029 owns smoothed vehicle heading and orbit; D-119 adds a speed-dependent lens and hold-to-zoom without changing the tracking point. Projection/parity checks use real engine math.
-
-## F010 world context and tile identity (R005,R048)
-
-Each world context freezes a definition (`id`, revision, seed and cell size) and exposes canonical half-open tile bounds and keys `worldId@revision:x,z`. Negative positions floor; exact max edges belong to the next cell; unsafe/unrepresentable bounds reject. Stable IDs do not depend on query order or object identity. A seed, coordinate or size contract change needs a revision. The exterior uses 20 m cells; each interior has its own namespace.
-
-D-112 uses a bounded 1,024-slot metadata cache keyed by coordinates with full-coordinate verification. Disposal clears the cache and invalidates queries, not borrowed engine resources. Main owns adapter teardown and never carries Three/Rapier handles between contexts. The current authoritative player tile is available through inspection.
-
-## F061/F062 world transfer and first rooms (R048)
-
-The root keeps the playthrough state separately from its active world lifecycle. Doors require a walking player, a nearby unobstructed approach and verified support/capsule clearance; active jobs and a wanted level block entry. The map and weapon wheel keep input ownership. The fade covers teardown and startup. Context changes run through serialized lifecycle stop/start and a transition token; a stale start cannot replace a stopped session. A failed transfer attempts to rebuild the previous context rather than leaving two worlds alive.
-
-The exterior unloads its simulation, renderer, actors and tile work completely. A room owns its independent world namespace, one walking controller, fixed-step physics, render loop, keyboard and HUD. Room box data supplies both visuals and solid shapes. Entering neither starts a second exterior simulation nor retains exterior engine objects. On exit the island regenerates existing definition/layout IDs, loads the return point's terrain, and checks floor and capsule clearance before resuming the player. Dynamic outdoor actors and disturbances are rebuilt, not saved across door travel. Playthrough money (including credit de-duplication), completion records, health, theft records and selected audio settings stay intact; the outdoor clock pauses while inside. Explicit scene stop/restart resets gameplay progress as before.
-
-## F075 water-first editor and custom sandbox (R065)
-
-A versioned plain-data draft owns a land/material grid, separate vertex heights, curve knots, prop poses, lasso polygons, seed and spawn. Only the land or water brush can change the mask; other brushes cannot paint water. Heights, intersection edits, props and regions are validated or bounded before allocation. JSON import constructs known fields and rejects unsupported shapes, assets and oversized files. Undo/redo is bounded and stays in the editor playthrough; local JSON uses a separate storage key.
-
-The 2D editor and the sandbox share sampled Bézier ribbons and directed lanes. Roads are excluded when their support or grade is invalid. Endpoints snap onto nearby roads; same-level crossings split both lanes into a connected graph. Shore boundaries, vegetation colliders and terrain-following vehicle support stay local to the custom session. Terrain rendering and Rapier consume the same land triangles, and a seeded lasso produces the same compatible planting positions after import. A capped traffic adapter follows the preview paths and checks for blocked movement; it does not reuse the original island's authored signal/taxi topology.
-
-The original title's alternate modes lazily load the editor or custom sandbox, after stopping the original session. Escape returns from a test to the editable draft, or from title-started custom play to the menu. All secondary input, animation and renderer/physics resources are released on transitions. The original island, save key and mission flow are unchanged.
-
-## F070 first local event (R018,R042,R045)
-
-The exterior session owns the roadside scheduler, which handles a single pending or live event, tests the projected ground view with a model-height margin, and rechecks clearance after the required tile is ready. The current site provides a low-priority single-cell hint to the existing streaming contract; do not displace protected actor or visible terrain work. The view and physics adapters own the standstill chassis, its stationary driver, and blinking lamp art through disposable handles. On player exit into an interior, restart, or teardown, release all handles and drop the event; never write it to the saved game. A blocked site or a view change while preparing it cancels that attempt. Normal traffic logic and lane geometry are unchanged.
-
-D-116 reuses the same offscreen scheduler for the supermarket orange spill and pier catch, starts their visible timelines on first approach, and contributes at most one existing tile hint. Orange help uses the normal on-foot context action and has no economy or storage side effects. The café patio is streamed by its owning tile; only nearby guests hold renderer handles. Active precipitation drives their shelter/return paths. A running neighborhood encounter, roadside breakdown or shelter response excludes the others until the current slot releases.
-
-## F081 pedestrian street reactions (R018,R051,R067)
-
-A close moving player vehicle can trigger a brief avoidance pose and bounded, reusable speech art. The crash witness selector uses the local resident set and skips hit or recovering actors; the nearest eligible witness raises a small phone prop. Timers throttle both reactions, while F050 movement/collision and recovery retain ownership. Voice and witness calls are not simulated.
-
-## F080 fixed ambient sites (R018,R045,R067)
-
-Authored site coordinates, fixture boxes and deterministic actor poses belong to the exterior. One ready scene owns at most three shared resident rigs. A separate enter/retain distance keeps nearby art stable, without extra tile requests, blocking physics, save state or random-event slots.
-
-## F079 population routines (R014,R045,R051,R067)
-
-The effective exterior lighting phase selects pedestrian and traffic admission targets and distance preferences, not eviction rules. Hard caps remain six for each system, the driver reserve is unchanged, and an occupied taxi keeps its original protection. Dawn and dusk prefer homeside paths and bias direction when a path connects toward the boulevard. Each active retail visit finishes on its existing route before a phase-sensitive gap; staff stay put and the room inherits the paused exterior phase.
-
-Night adds up to three ambient parked vehicles in validated secondary-road bays. Only hidden, unoccupied sites on ready tiles admit a car, with one low-priority warming hint; visible cars do not disappear at dawn. The original parking, garage and save IDs are unchanged. Overnight cars are solid scenery, not owned or enterable vehicles.
-
-## F077 local retail routines (R045,R048,R066)
-
-Retail routes consist of authored walk segments and short service, browsing or seating holds. The active playthrough keeps only elapsed seconds per destination, not engine pointers. While outside, up to two nearest retail frontages are selected with a distance buffer and existing tile readiness; inside, only the entered room advances. The same shopper identity crosses at the paired exterior/interior thresholds. Inactive locations freeze until revisited. Each active location has a maximum of a clerk/vendor and one customer. These presentation-only figures do not block entrances; regular residents and their physics are unchanged.
-
-The residence art adapter reuses the known rig with small, resettable serving and sitting poses and a shared cup mesh. The snack stand and truck own static bodies and grouped box art through the existing tile activation and disposal lifecycle. Pads are outside the traffic lanes; no changes to pathfinding, random events, shadows, quality settings or fixed-step timing. A failed truck model still has the existing vehicle fallback and solid hull. No new persistent save fields.
-
-## F071/F072 room and garage ownership (R048,R062)
-
-The exterior indexes lightweight door metadata. A guarded door interaction resolves an authored override or generates one deterministic room from the building's existing plot. Geometry is not cached for the other buildings; the existing F061 transition still disposes one world before starting the next. Room templates leave the center aisle and exit free, with original furnishings scaled inside the plot. Garage transactions do not require entering that interior system.
-
-The playthrough owns wallet debits and one plain stored-car record. Only a stopped road vehicle can be serviced; storing requires a normal safe player exit before removing its live body and art. The original spot is suppressed while the garage owns the car, including checked-out residency. Retrieval checks terrain and spawn clearance before creating a single new resident. Repainted GLB body vertices are changed only on a private geometry copy; source buffers and unpainted glass/tyres are shared as before. No disk save or engine handle is kept in the slot.
-
-## F011 tile streaming lifecycle (R005,R042)
-
-The streamer owns bounded residency in a live world context. Main submits separate wanted, retained and collision-protected tiles; protection takes priority. Pending preparation cannot mutate live adapters. Activation installs matching terrain art and collision, rolling back partial failure. Obsolete loads abort; detached results arriving late are disposed. Only retained, unwanted, unprotected cells can be evicted to free wanted capacity.
-
-The exterior streams 40 m tiles (D-137), with a 16-tile resident cap and one load start/activation/unload per update. It requests projected camera ground bounds +2 m and retains +4 m where space allows. Before requesting optional view tiles, main keeps essential player/occupied-vehicle and live police collision, then fits whole nearby actor footprints. It defers admission or retires lower-priority actors if a full footprint cannot fit; never truncate protected collision in the streamer. Fixed props protect the collider footprint, knocked props also protect a movement margin, and an upcoming police waypoint is prefetch, not a global physics dependency. A genuine missing collision cell defers physics without discarding clock debt. See F014 for clipped terrain and F041 for caster relevance.
-
-Stop cancels updates, aborts loads, waits for detached preparations and disposes resources before freeing the adapters. Diagnostics report counts, flags and collision waits; they do not prove frame-rate or pop-in acceptance. Node and browser fixtures cover foreign tiles, failures, delayed loads, seams, bounded repeated travel and teardown.
-
-Island mesh generation keeps ordered clipping at tile boundaries but rejects faces wholly outside one clip plane and does not copy wholly inside polygons. Collider vertices retain their original rounding and insertion order. The same prepared result installs terrain art and collision together. The original island prepares CPU mesh data on one worker, transfers buffers instead of cloning them, and keeps at most 8 MiB of typed buffers/key data and 96 cache entries in the current page. No WebGPU or Rapier handles enter the cache. Startup reports the ready count of the actual requested tiles before enabling input. During movement, the idle worker may prepare one tile ahead without reserving or activating it. Demand can wait for at most the in-flight preparation; cancelled requests cannot install late data. The custom editor uses the same worker for its current single-map terrain, lane graph, and plant data, and discards the previous draft cache on edits. Map identity includes the exact draft rather than its name or seed alone. Worker failure falls back to local preparation. The fixed benchmarks retain synchronous preparation for comparisons; `tile-prep=sync` selects that reference in ordinary or inspection play. `chunk-prepare` is end-to-end wait time, while `chunk-mesh-*` retains its existing synchronous-phase meanings.
-
-## Implemented diagnostics and profiling (F012/F013)
-
-Main composes the optional diagnostics/profiling views around the existing scene loop. The debug overlay owns its listener and controls. Rendering owns disposable world-collider and actor wireframes; enabling or releasing them does not mutate Rapier physics, streaming relevance or the frame clock. The overlay samples visible metrics only. The render adapter exposes plain counters, not engine handles.
-
-The profiler is opt-in. The benchmark drives the same walking controller and collision-protected fixed steps as keyboard movement; no second world is created and no synthetic frame timestamps are used for reported performance. It samples real frame intervals and per-system CPU duration, distinguishing render submission from GPU work. Runs are bounded and non-comparable interruptions such as viewport changes invalidate the run. The report stays local and distinguishes requested backend, selected backend, and adapter availability.
-
-The independent F013 resolution comparison pins the Downtown crossing, daylight, High and the same shadow settings, without the normal save or live traffic/residents. Four windows in 100/75/75/100 order each warm up before using the existing trace recorder for six seconds, then leave time for pending GPU samples. Only drawing-buffer scale changes; 75% per axis means about 44% fewer pixels. The single local JSON includes canvas sizes, per-window FPS and interval distributions, sparse GPU pass statistics and CPU submission. Losing focus, resizing, or opening F3 invalidates the run. This diagnostic is not normal-game acceptance or a new graphics preset.
-
-The F013 driving companion uses the same captures and comparison order, but recreates the exterior scene before each run. A fixed-step controller boards the existing preview car and follows the eastbound Downtown boulevard with a 17 m/s target for 480 executed simulation steps. The normal wheel physics, camera, collision readiness and exterior streaming remain in use. The sampler records vehicle checkpoints, player tiles, activations and collision waits. Off-lane, aborted or materially mismatched passes cannot produce a complete paired report. Traffic and residents remain disabled to match runs; the stationary benchmark is unchanged.
-
-The opt-in F013 upscaling drive uses the same route with a mirrored ten-run order: native 100%, plain 75%, 75% FSR 1, plain 50%, 50% FSR 1, then the reverse. Only the FSR variants use a low-resolution multisampled scene pass and the existing r187 FSR 1 add-on; the canvas and DOM HUD retain native size. The native and plain controls preserve the direct renderer. JSON separates scene from canvas size and includes sparse GPU world and post-processing timings. A missing pass makes the combined GPU sample unavailable; GPU sums exclude shadows and do not measure display presentation. Hardware without WebGPU keeps the ordinary two-scale drive; this mode does not silently substitute plain scaling.
-
-The F013 NPC stress test uses the same exterior renderer and resident rigs and mixers at a fixed Civic Square camera on High, with fixed daylight and shadows. It runs nested deterministic walking groups of 10/20/50/10. Each sample follows rig and terrain readiness and a three-second warmup. The export compares callback cadence, actor-animation CPU time, submitted geometry, and any available GPU samples. Resident AI, collision, ordinary traffic and saves are disabled for this diagnostic. The repeated baseline helps detect drift without changing normal density.
-
-The F013 vehicle stress test shares the actor benchmark controller and uses five scripted lanes on the existing runway. Each group of ten adds the same six-model mix, using full moving traffic scenery handles, after real model readiness. Camera framing follows the long viewport axis and then stays fixed. The export includes actual model proportions and CPU transform time; it does not exercise traffic AI, wheel physics, collisions or driver animation.
-
-The driving export partitions samples by 60 executed physics steps, so measurements from different frame rates are compared over the same part of the route. It carries the slowest GPU-main samples and longest animation intervals separately, with actual callback-entry gaps, CPU spans and overlapping events. Only while capturing this drive, the existing render timing wrapper attributes submitted main-pass draw and triangle deltas to mutually exclusive groups; nested shadow/output draws are not counted. It also reports how many frames match the main draw counter. Group counters do not time the GPU by material. No draw is filtered, no extra pass is inserted, and WebGL 2 only supplies its existing whole-render timer when supported.
-
-
-
-
-D-106 extends the same overlay with an outdoor lens control, a sampled SVG chunk snapshot and a bounded trace. The lens uses the same camera for rendering and ground relevance; wider requests are constrained by the existing tile budget. The separate island overview consumes a cached map, camera ground bounds and immutable coordinates/state/protection metadata; it never creates scene resources or calls streaming admission. The timed capture correlates delivered frame intervals with CPU spans and model/tile events, and labels GPU pass measurements separately when valid backend timestamps are available, records the exact GPU-timing gate outcome with adapter and feature diagnostics when they are not, and samples queue-completion wait (`queueDoneMs`) alongside WebGPU pass timestamps so GPU execution plus queue backlog can be separated from the vsync/compositor remainder. Normal play does not record; F013's existing reference route and JSON remain independent.
-
-The F012/F013 Test modes launcher is loaded on demand from Pause, the title screen or Developer tools. Its catalog accounts for every current startup query key and populates destinations from the existing world registries. It only constructs a same-page URL; existing startup code still owns parsing, persistence and mode compatibility. Quick starts replace known test flags without dropping unrelated URL parameters; selecting a preview can set its prerequisites.
-
-D-108 adds `material-build` events to the same bounded timeline. In captured frames only, the pinned Three.js debug hook wraps the individual synchronous node-builder call; all hooks are restored after submission. Events include build outcome, CPU elapsed time, frame, pass, known asset/placement, material, cache key and live mesh identity. Occurrences describe only this capture, not the renderer’s cache history. The renderer backend is already in the trace header. These spans overlap render submission and are separate from WebGL pipeline calls and GPU elapsed queries.
-
-The targeted material preparation follow-up uses Three r187's public `compileAsync` with the actual outdoor camera and scene lighting. One detached instanced palm template and one detached street-lamp template keep the shared main-pass variants alive across tile/actor eviction; these templates do not add visible draws. Only the two measured assets are prepared, serially, as their data arrives. Their existing collision proxies stay visible until the fit art is ready. Resident lamps reuse a single parsed GLB; instance removal releases its render-object bindings but never the borrowed resources. Scene teardown stops pending preparation and waits for active preparation before disposing shared buffers. Preparation is not run for the fixed benchmark or the opt-in SSR path. F3's `material-prepare` events include async yields and are not CPU/GPU timings. Different lighting, shadow or pass variants may still build normally.
-
-F056 consolidates the shared resident template's five opaque meshes before any clones or culling registration. The shipped material, ordered bones, inverse binds and mesh spaces must agree, and clips may only move bones. Compatible indexed streams are concatenated without simplification; unsupported layouts keep the original parts. The template owns geometry, while each clone keeps its own skeleton, mixer, bounds and named hand/transfer bones. D-146 retains the unchanged source geometry for the player only. Standard NPCs load the derived Level 2 and Level 3 skins, one merged mesh each. The same live mesh and skeleton swap only the geometry according to horizontal distance from the tracked camera target: switch out at 22 m, switch in below 18 m. Registration updates posed culling bounds for the current asset; the per-source bind-space boxes are cached. Both variants keep the original rig size and clips. If a level is missing, ordinary play uses the other reduced level if available, then a capsule, never the player mesh. NPC stress pins either shipping level at the same camera and exports the level and triangle count in its v2 JSON.
-
-The shared renderer can reject off-camera resident and wildlife skins using the pinned Three r187 drawing-pipeline hook. Compatible GLB meshes are scanned once per source for bind-space boxes per joint; the animated world-space union is reused across a rig’s parts within one camera pass. Nonnegative normalized skin weights keep blended vertices inside that union. Morphs, displacement, unsupported weights and detached binds retain the original behavior. The sun camera and other views retain their original culling; experimental rain reflections bypass this strategy. No actor, animation, physics, or streaming state is suspended. The original-island comparison switch is `?actor-visibility=original`.
-
-## F014 authored island and bridges
-
-The world adapter holds an immutable, original section-based layout and clips land, shoulders, median, lane markings, local roads, beach and bridge decks to exact 20 m cell bounds. The root requests a local grid range around the camera and protected actors and passes plain typed buffers to the render/physics owners. Rapier owns indexed fixed meshes; opposite-facing contacts are retained on temporary shore/deck boundaries. Visual water has no collider. A tile owns its one scenic mesh and optional collider; activation rolls back a created collider if rendering fails. Geometry and debug lines release with the tile, while the scene owns the shared vertex-color material.
-
-The two bridge decks are level grayboxes over water, with solid edge limits and short protected landings. No other region is loaded; future transport can replace the landing boundaries. Road markings are currently visual, not material, lane-graph or traffic data. The orthographic review camera draws the same immutable layout in one mesh, omitting subpixel line and shrub details, independently of collision residency. The normal scene uses only streamed world surfaces. Inspection-only starts exercise both bridges and the harbor in the same scene. The harbor is an actual coast cut: water has no floor collider, while the land mesh and quay barrier share the same clipped shoreline. Outer local roads in the northeast use an uncut coastline guide to stay clear of the inlet.
-
-The layout revision uses shape-preserving profiles for the boulevard and independently varied local roads. Separate authored ribbon paths handle curved cross streets and short courts. The same tile clipper handles all ribbons and paint; an x-band index limits tile preparation to nearby features. The harbor, coast, collision, bridge approaches and grid identity are unchanged. Vehicle navigation and road surface rules remain outside F014.
-
-
-### F098/F099 connected second island (D-131)
-
-The existing east deck becomes a 160 m causeway from x=400 to x=560. Only its temporary east wall and landing cap are removed. A second 800 m land profile widens to 598 m; its pavement and land meet the bridge at the existing collision datum. Shared tile clipping, separate vehicle shore barriers, finite water/flight bounds and world revision 6 remain in use. The original island and the west bridge keep their coordinates, tile IDs and saves. The full map and inspection overview use the expanded bounds; the local minimap still follows the player.
-
-Two curving country roads, three through-road junctions, fields and eight approach-linked houses share the existing pavement mesh, lane graph, interiors and collision pipeline. The seed reuses local vegetation residency with lower rural density. No residency cap changes: the 20 m normal-play grid, 64 resident-tile cap and six-car traffic cap remain. F099 left the prison and east-end downtown sites free for their own stages.
-
-### F100 rural prison (D-132)
-
-Heron Key Correctional Center sits in the reserved parcel beyond the north country road. A short drive and a paved frontage connect both permanently open gates to a walkable central yard. Two authored fence rings, five towers, four closed buildings, a basketball court, picnic tables and a gym are baked into ordinary terrain tiles. Original geometry, simple solid footprints and outdoor-save clearance use the same local coordinates. Face indexing and tile clipping avoid an independent prop/asset lifecycle; ground materials reuse the existing pavement layers. Neither traffic lanes nor the world/save revision changes. A P landmark labels the compound; the site-specific overview and spawn points require explicit inspection mode. No active guards, interior, activities, dispatch or missions are introduced.
-
-### Far-end downtown (F101 parent brief; D-133)
-
-F102 extends the existing east-island boulevard into a five-column, four-row grid of twenty blocks. Six transverse streets and four flanking avenues share tile-clipped asphalt, linked sidewalks and crosswalk curb cuts; the existing lane graph compiles legal turns and reservations. Three boulevard junctions add twelve locally streamed F068 heads and reuse its fixed-step signal controller. Existing pedestrian walk IDs, world revision, actor caps and tile budgets are unchanged. Named lots for the skyline, square, park, shops and parking, and a southward waterfront corridor, remain open for the later features. F103–F107 use the existing tile/asset lifecycle; only the two F105 storefronts require interior transitions. F106 must prove player support, safe level selection and checkpoint fallback before a multi-level parking deck ships. F108 uses local actor admission, existing lighting and the existing trace infrastructure; native phone frame timings and WebGL 2 correctness are distinct checks. No change to world revision, actor caps or streaming defaults is approved by this plan.
-
-### F103 Art Deco frontage (D-135)
-
-The original skyline art occupies only skyline-2/3/4. The Marlin anchor has a recessed public arcade under its podium, four terrace setbacks, a spire and lit-window finish flags. Six lower pastel façades fill the adjoining parcels; four street buildings get taller setback floors while the two rear annexes stay lower. Projected forecourts meet F102 sidewalks without changing curb layout. Per-tile face clipping and simple elevated collision shells keep the arcade clear at walking height; the save validator rejects the closed foreground shells and columns. Upper volumes of the five tall buildings are separately tile-owned. A building cuts away its own upper volume only when it intersects the camera-to-player segment. Podiums, collision and saves do not change. No new lights, textures, dependencies or interior contexts.
-
-### F104 civic square and pocket park (D-136)
-
-The square and park occupy only the F102 reserved parcels civic-and-retail-3 and south-frontage-3 in column 3. Authored plaza and path surfaces join the pavement layers, so surface queries, curb cuts, the minimap (SQ landmark) and ground finishes need no new pipeline; entrance connectors drop the raised curb exactly where walkers enter, and a zebra crossing joins the square to the park over the downtown-south avenue. Fountain, pergolas, planters, hedges, trees and bollards are original tile-clipped triangles with simple solid footprints shared by physics and the outdoor-save validator. Benches and signs reuse approved scenery models, six lamps join the F078 knockdown pool inside the existing night budget, and the fountain loop plus both park paths join the resident walk list within the unchanged six-resident cap. No traffic lane, signal, save revision, streaming budget or render pass changes; no events or sports simulation.
-
-### F108 downtown routines
-
-F079 schedules remain the hard upper envelope. The city biases midday admissions toward inbound dining-corridor traffic and dusk pedestrian admissions toward the plaza and diner frontage. Two paved side approaches are reused by the resident system only for dusk admissions; residents can linger briefly on the square without reserving any new actor slots. The diner uses its one existing customer and shop clock with a shorter dusk gap and one occupied booth. Existing visitors complete their routes across phase changes, and already visible residents/vehicles are not removed when the preferred count shrinks at night. No new resident types, traffic lanes, meshes, lighting or streaming limits.
-
-Target-device acceptance: run the normal exterior (not inspection or the actor-free benchmark) on the Pixel 10a at a fixed graphics tier, same camera settings, dry weather and comparable light. After warm-up, record one matched 30-second eastbound boulevard drive past Marlin Tower and one walk from SQ through the pocket park toward WP. Start the F3 performance recording and close F3 while it records. Record p95, p99 and the count of intervals over 33.3 ms for each; repeat the same routes on the previous build where available. Hardware timing and the 30-FPS target are not implied by software-browser correctness tests.
-
-## F015 surfaces and F016 district exteriors
-
-F015 layers asphalt, compacted dirt and flush concrete on the same batched world geometry. Use `surfaceAt` for residency-independent ground material queries; visual paint is not a physics material. The quay and adjacent sidewalk share a continuous pedestrian surface without altering collision height or the coast.
-
-F016 adds fixed-ID landmark lots and a fixed-seed neighborhood. Layout rejects parcels intersecting shoreline, beach, road, sidewalk or an occupied lot. Building art and solid bounds share dimensions and are authored once; the common tile preparation clips visuals and solid walls before publishing them with the essential geometry. Porches and the fuel canopy are open; exterior walls block entry. No interior state or navigation ownership is introduced.
-
-## F017 coastal access
-
-Visual shelves and damp sand follow the authored shoreline. The timber dock uses the existing tile mesh and support plane; rail edges replace the shoreline barrier only across the dock entrance. All other water stays non-walkable. The revised exterior keeps its roads and landmarks; streaming tiles are 40 m by default since D-137, while authored placement stays on the 20 m raster.
-
-## F018 fixed island lighting
-
-The rendering adapter selects a fixed low southwest sun per scene. It shades each tile's existing vertex colors once from triangle orientation, preserving the shared material, geometry ownership and draw count. Actor lights use the same direction. This keeps the visual grade deterministic and avoids a new shadow pass; dynamic shadows and time-of-day changes remain separate features.
-
-## F019 north-up minimap (R044)
-
-The UI uses a static image from authored island geography and building footprints, not a second renderer or a sample of currently resident tiles. World +X maps right and −Z maps up. The walking session projects the interpolated player position with the same bounds; only the marker changes as the player moves. Ending a scene removes its minimap. Vehicle rotation remains F029.
-
-## F020 first registered vegetation (R002,R012,R033,R057,R058)
-
-The world plans seed-derived garden and open-grass placements from immutable island geometry. Conservative model footprints and single-tile ownership make a site independent of tile load order. Tile activation attaches only cosmetic instances; important terrain and collision do not await model downloads. The rendering adapter uses the existing registry to resolve stable IDs for the palm and two static shrubs, owns the decoded templates for those three models, and releases visual instances on tile unload. The scene aborts pending requests and disposes template resources at shutdown. Instancing and the measured district resource budget are F021.
-
-## F021 vegetation batches and resource ownership (R005,R016,R059)
-
-Keep the existing placement, lighting and collision. The rendering adapter derives static GLB parts once per scene from the three approved IDs; the palm's two same-material parts are combined once with their local transforms and vertex attributes intact. A resident tile owns one static `InstancedMesh` per present variant/compatible primitive. Three.js culls each batch using the union of its transformed bounds, trading fine-grained plant culling for fewer submits without dropping visible parts. This does not change the terrain residency radius or insert physics bodies.
-
-A tile releases instance attributes and render objects on eviction, without disposing shared geometry/materials. Stop aborts in-flight loads and clears instances before disposing shared parts. The scene cache is bounded by the three approved vegetation IDs and does not retry missing assets on each tile. Inspection snapshots expose batch count, cached primitive count and instance matrix bytes (allocated payload, not driver memory). Compare those counts on repeated visits and verify cleanup, independently of FPS or full-scene profiling.
-
-## F066 fitted static island models
-
-The world owns registry IDs and fit transforms for selected ranch/shop shells, pumps and dock pieces. Tile meshes keep separable, switchable fallback spans, and collider data never depend on the cosmetic state. House porches, the widened fuel canopy and dock rails remain authored. The renderer takes only the deck geometry at and below the source deck plane so GLB rails do not cross established paths.
-
-Keep one instance per placement referenced by all intersecting resident cells. Unload only when the last reference is removed; dispose per-instance GPU attributes independently of scene-owned shared geometry/materials. Stop aborts requests, releases instances and clears the small scene cache. Unsupported, missing or broken art falls back to original surfaces; skip the ramp whose source is unverified. No new package, physics body, traffic or dynamic animation is added. `?inspect=1&scenery=original` provides the old art at the same camera for comparison.
-
-D-111 groups the opaque repeated shells and trimmed deck runs into one static instance batch per compatible prepared part and shared 20 m placement-grid cell. The key is stable across frame and tile load order; it is not an ownership transfer. Placements retain their references from every overlapped tile and their original transforms, fallback and colliders. Membership changes refresh only the affected batch, whose union bounds are culled by Three.js. Collision, animated/moving assets and optional scenery keep their existing paths. `?scenery-batches=original` disables the grouping without changing other settings; F3 reports main/shadow draw counts separately during recording.
-
-## F022 fixed graphics presets (R021,R059; D-143)
-
-The pause Settings selector is the only player control for graphics quality. Startup uses High unless a valid local preference exists. A manual choice applies to the current scene and carries across sessions, interior transitions and custom-map startup; it is stored separately from progress. Frame cadence and visibility changes no longer affect the selected tier. Inspection uses separate preference storage. A valid explicit URL preset wins at startup for reproducible comparisons, and benchmark and overview starts do not read user preferences. F3 and profiling report the applied tier.
-
-Balanced and Low omit optional details and the sun shadow pass. Low scales the drawing buffer to 75% on both axes without altering viewport size, camera projection or UI. Core scenery and collision use the same path at all qualities. A manual change can still incur rendering setup work on resume.
-
-## F023 nearby ambient litter (R002,R022,R045,R058)
-
-Select deterministic bottle and cup sites near shore and developed land, excluding solid scenery and vegetation. A bounded set is admitted only inside camera ground relevance and close to the player. Separate admission and retention distances avoid churn; speed hysteresis postpones new items while continuing to reclaim out-of-view ones. Balanced and Low remove optional details. A separate scene-local cache holds the two approved models; removing a site frees its instance, and stop aborts and releases the cache. Litter never modifies terrain, paths or colliders.
-
-## F024 common vehicle state (R007,R008,R041)
-
-Vehicle definitions specify medium, registered model ID, metre dimensions and seats. Resident state owns a plain pose and seat occupants without holding Three.js or Rapier objects. Unknown or double assignments are rejected, ordinary release refuses an occupied vehicle, and final disposal may clear it. Consumers must protect occupied vehicles from streaming eviction before enabling entry; F025 contains only unoccupied static vehicles.
-
-## F025 parked vehicle residency (R002,R039)
-
-Use a finite deterministic set of roadside pull-offs that clear travel lanes, walking surfaces, lot approaches, plants and existing scenery. Each bay fits wholly inside a single terrain cell. The tile owns the pavement, visible provisional car, stationary collider and empty vehicle state; swap only the art when its approved model is ready. Low graphics quality never removes collidable cars. Ordinary distant tiles release instances/collision; no traffic or vehicle physics step is added.
-
-## F026 entry and safe exit (R037,R047)
-
-Separate the stationary car collider from the terrain body but retain the same tile owner and model fallback. A nearby reachable empty driver seat can be acquired on an E key edge. While seated no walking capsule or walking input remains, and the occupied tile is protected from eviction. On exit, test the current vehicle pose for dry, resident support and capsule clearance; reject if neither side or end is safe. Restore a fresh walker with no vehicle impulse. No movement strategy is enabled in F026.
-
-## F027 ground-plane arcade driving (R040,R056)
-
-Replace one parked hull with one planar dynamic Rapier chassis on entry. The 60 Hz handling policy consumes collision-resolved velocity and yaw, then commands the next horizontal velocity and yaw rate. Mass scales acceleration and steering response; speed and brake effort reduce turning authority, while powerful turns can induce side slip. Braking precedes reverse; chassis contact/CCD remain Rapier-owned. The original model and fallback follow the interpolated chassis. Keep a relocated car's source bay resident while it is occupied or nearby. On safe low-speed exit, freeze the same chassis at its current position; ordinary faraway tile eviction releases it and the original bay can respawn. Driving uses the existing north-up camera, no suspension, traffic or damage.
-
-## F028 surface traction (R040)
-
-Sample the existing world surface at the chassis center each fixed step, including the convex paved parking-bay footprints. Use separate longitudinal/lateral scales in the driving policy. Dirt is lower than asphalt; grass, sand and wood have provisional factors. Rapier still owns collision and water barriers. Tests compare fixed inputs at points that the actual island classifies as asphalt and dirt. Tire contact patches and tuning from owner playtests remain future refinement.
-
-
-## F029 shared camera and minimap orientation (R035,R044,R055)
-
-Rendering owns a small engine-independent presentation-heading controller, re-exported through its public entry. Main advances it only after successful fixed physics steps, targeting the occupied chassis facing (including when reversing) or north on foot. Exponential smoothing at a provisional rate of 6 per second follows the shortest angular arc; previous/current headings use the existing clock interpolation. Values settle exactly at the target inside a one-microradian tolerance. The controller is session-local and resets on restart. Walking input keeps its cardinal basis throughout the visual return to north.
-
-The render adapter accepts a plain target and yaw before streaming relevance is computed, keeping pitch, FOV and distance unchanged. Fixed physics steps still require protected collision before advancing; current-frame rotated camera bounds then request terrain before drawing. There is one bounded streaming update per frame. Rendering and minimap consume the same interpolated yaw and actor position. No Three.js or Rapier handle crosses a boundary.
-
-The minimap places the same cached SVG in a clipped 132 m-wide view centered on the interpolated avatar. The image, objective and search markers rotate with the interpolated camera yaw; the player dot stays fixed in the viewport. The full-map dialog always projects to the unrotated island bounds. Arrow input adds a persistent fixed-step orbit offset to the north-up or vehicle heading; exterior walking/swimming axes follow the camera, while vehicle controls are unchanged. The time badge samples the same rendered light phase, not a second clock.
-
-
-## F030 resident vehicle damage and smoke (R046)
-
-The shared vehicle instance owns immutable damage data and exposes `getDamage()`/`applyImpact(speed)` plus copied snapshot metadata. The pure damage policy holds provisional thresholds (D-061), with bounded monotonic integrity, smoke/disabled flags and a propulsion multiplier. Seat transfer never resets health; resident release and ordinary respawn retain the existing lifetime boundary. Applying damage after release rejects. No renderer or physics handle enters this state.
-
-Physics adds `getDrivingImpact(body)`, a non-consuming read of the most recent fixed step's net planar velocity change and contacted body identities. It samples velocity after all motor/brake commands and before Rapier, then compares collision-resolved velocity afterward; gravity is vertical and planar friction/damping remain zero. Small sustained engine pressure and ordinary braking do not become crashes. Net response is measured once across all tile contact faces. Contact identities are copied local tokens, not Rapier objects. Main applies each vehicle's maximum per-step estimate and transfers impacts to contacted fixed parked cars, including previously driven cars, using mass ratio.
-
-The existing driving policy takes an optional power multiplier (default one). It scales propulsion and power-induced rear slip, preserving both directions of braking, momentum, steering and collision even when the engine is disabled. The existing interaction hint reports a disabled engine; safe-exit checks and occupied residency protection remain authoritative.
-
-Rendering owns a separate bounded damage layer: below 98% integrity, three original dark wear marks and six allocated low-poly smoke puffs per damaged resident car, sharing scene-owned geometries and materials. Poses and smoke time use existing interpolated physics data, with no second update loop. Effects work with registered models or fallback art and remain visible at every graphics tier. Eviction removes instances; scene teardown removes the layer and disposes its shared resources exactly once. Shared model materials and collision geometry are untouched. The inspection-only `start=parking&car=parked:8` selects an existing pickup approach in the main island for repeatable real-collision checks; invalid selections fall back to the existing van approach.
-
-
-## F031 boat dynamics and dock access (R002,R041,R056)
-
-`world/boating` authors the registered fishing boat, its measured model dimensions, submerged keel datum, berth, supported dock boarding point and finite water limits. `vehicles/boating` is a pure fixed-step water strategy consuming the existing plain motion/input data; it applies thrust and reverse thrust with speed-dependent propeller power, drag and rudder response. Lateral momentum decays gradually instead of following the hull instantly. The existing Rapier adapter retains position/contact/CCD/yaw ownership; locked height and roll/pitch provide stable floating without a wave or buoyancy solver. Shore/deck collision stays authoritative.
-
-Main owns nearby boat actors, their shared seat/lifecycle state, planar hulls, visual handles and four authored water-boundary bodies. The unoccupied boat is moored and fixed. Admission/retention distances are 60/80 m from the berth; occupied ownership survives distance and offscreen changes. Before stepping, the same essential streaming gate protects a 5.2 m neighborhood around the occupied boat, including its rotated hull and next-step motion. Unlike car art, boat art has a standalone removable handle and does not pin an origin terrain tile. Ordinary eviction releases every boat instance/body; the small decoded scenery cache remains scene-owned. Session shutdown releases the actor before physics and graphics.
-
-The render adapter adds `addVehicle(SceneryPlacement, size)`, returns only an idempotent disposable handle, and uses the existing registry-backed scenery layer for water vehicles. An original visible shell remains until model success and follows the same interpolated transform on failure. Actor instance resources release independently of cached model geometry/materials; scene disposal also releases any remaining actor handles. There is no physics-to-rendering dependency or new engine import outside its existing adapter.
-
-E transfers the walker to the vacant seat only near the supported boarding point while the boat is aligned alongside. Dock exit requires berth distance ≤1.1 m, parallel facing within about ten degrees, speed ≤0.45 m/s, yaw rate ≤0.15 rad/s, ready terrain and an unobstructed supported walking capsule. Rails remain closed to walking; the explicit boarding transfer crosses them only at the designated point. Unsafe exit preserves occupancy. F029's camera/minimap consume the same interpolated boat heading and restore cardinal walking on exit. Inspection `start=boat` starts at that point in the main island; it creates no separate world. Tuning and the safe finite-water perimeter are recorded in D-062/P-008; swimming, waves, damage extensions and entry animations remain outside F031.
-
-## F032 interactive prop metadata (R002,R049)
-
-`props/index.ts` owns an immutable, engine-independent catalog of seven reviewed lights, fences and bins. Main validates it against the asset registry before engine startup. Definitions separate authored cuboid half extents and center from model geometry, with mass, friction, restitution, activation impulse, interaction, initial fixed state and unload reset policy. Unknown IDs, unsuitable assets and invalid physical data reject; nested data is copied and frozen. No placement, physics activation or reset execution is introduced; these remain F033/F034.
-
-
-## F033 vehicle-activated props (R049,R056)
-
-Three stable sites beyond the existing parked:4 grass pull-off use the registered street light, rail fence and wheelie bin. Sites are clear of road/sidewalk/building collision and the current vegetation/scenery plans. Admission occurs within 60 m; at most three actors exist. Once admitted they remain session-owned and collision-protected, including after impacts. Distant eviction/reset is deliberately left to F034. A nine-metre protected terrain neighborhood covers each actor's falling extent; missing collision backpressures the shared fixed clock.
-
-Physics adds plain-token prop creation and activation queries. Fixed cuboids use registry mass, friction, restitution and local center. Rapier contact-force events identify direct dynamic driving-chassis contacts; force times the fixed timestep supplies impulse. Qualifying impulses change the same body to fully dynamic with CCD and gravity, applying bounded transferred momentum above its center of mass to permit toppling. Non-vehicle pressure does not activate props. Provisional transfer is capped at six metres per second of initial impulse per mass; subsequent contacts remain Rapier-resolved. There is no second simulation or movement teleport. Event queues and bodies release with the physics world.
-
-Rendering owns an original cuboid fallback and registered GLB per actor. Height fitting, fence width fitting and light base anchoring retain clear proxy semantics: poles exclude overhead arms; fences use solid simplified bounds. Both model and fallback consume the complete interpolated quaternion, including pitch/roll, and remain at Low quality. Abort and late-decode cleanup release resources on stop. Main owns admission/composition, keeps adapters independent and publishes opt-in actor evidence. `inspect=1&start=props&car=parked:4` selects a supported inspection approach in the main island.
-
-
-## F034 offscreen prop residency (R042,R050)
-
-The main session admits deterministic prop sites within 60 m or a 20 m margin around the projected ground view. Eviction requires the home, current rigid pose and interpolated pose all to be beyond 76 m and outside the view padded by 26 m. The hysteresis covers tall art and camera turns. Resident props continue protecting terrain under their live pose; release removes the body and collider, frees the visual and drops its scene handle before the next streaming update.
-
-The next admission creates a fixed collider and art at the authored pose, not at the last fallen pose. A nearby player, moved vehicle or displaced prop can defer an overlapping placement; a deferred placement waits until its home leaves the padded view before retrying. No timers, save state, new assets or changes to impact thresholds are required.
-
-
-## F035/F036 local traffic (R013,R039)
-
-The lane graph derives directed centerlines from the same boulevard, bridge, side-road and paved connector profiles used for the island. Split edges at both axes of the world tile grid, share exact seam vertices, and index physical crossing encounters. These are geometry references, not turn or priority rules. This first population follows through lanes on the boulevard and local roads; connectors are mapped but are not traffic routes yet.
-
-Normal main-world sessions own at most six approved land vehicles after F069, independent of parked cars and seat interaction. The director preselects incoming, offscreen positions using a bounded spatial index; up to two neighborhoods can warm subject to the existing tile budget. Admission checks ground, clearance and ready terrain. Contact-resolved Rapier poses advance each lane cursor at 60 Hz. Simple headway braking reacts to nearby vehicles and the walker; blocked traffic never teleports along its lane. Resident chassis retain collision terrain. When sufficiently distant and outside the projected view, release the body and its model/fallback instance. Parked, traffic and boat art share reusable scene caches while each instance has separate disposal. Inspection at `?inspect=1&start=traffic` runs the same population; other focused inspections and the historical F013 benchmark retain their prior workload.
-
-
-## F037 intersection behavior (R013)
-
-The junction planner groups the existing connector encounters by road corridor and combines neighboring conflict zones with insufficient stopping room between them. Through traffic and four verified paved right-turn trips share those zones. Turn paths are sampled from tangent-connected cubic curves and remain on the existing island. Traffic still uses actual Rapier positions, not snapped route poses. There are no traffic lights or left-turn rules yet.
-
-Each conflict zone grants one vehicle passage at a time. Through traffic normally has priority; a bounded preference for older eligible requests breaks starvation. Vehicles behind the head of a queue cannot reserve through it. Admission requires room beyond the turn and a grant can be withdrawn if the exit closes before entry. Once inside, the same car keeps ownership until its rear clears or it leaves the session. Physical braking and ordinary collision remain separate. `?inspect=1&start=junction` stages two actual cars on the northeast authored crossing to verify the waiting vehicle's identity, release and turn.
-
-## F038/F039 local sidewalk residents (R002,R014,R051)
-
-Use the same longitudinal sidewalk profiles as the island mesh, split at asphalt or unsupported gaps. Arc-distance samples span tile seams; nearby walkers patrol within one concrete run, reverse at its ends, and wait rather than crossing traffic or entering unloaded terrain. Candidates use a small spatial index and only spawn offscreen on ready terrain, with up to six active residents and at most one per concrete run. Distance plus an offscreen margin releases old actors. A proximity check yields to walkers, occupied vehicles, approaching traffic and displaced props; these first NPCs are not rigid gameplay bodies.
-
-The animated renderer fetches the approved resident once per active scene, clones independent skinned poses with shared geometry/materials, and uses the existing Idle/Walk/Run clips while simulation owns root motion. An authored-size capsule replaces missing art. Fixed-step walkers occasionally jog, pause when blocked or turning, and do not use phones or benches yet. The inspection start is `?inspect=1&start=pedestrians&backend=webgl2`; unrelated inspection routes and the historical performance workload remain stable.
-
-## F041 sun shadows (R003,R019,R061, D-071)
-
-The fixed 22° southwest sun gains one shadow pass shared by every receiver: one directional light, one shadow node and one fitted map. The ortho window fits the projected visible ground each frame on a fixed texel lattice (2048×1024, 3.5 cm texels that widen rather than clip, whole-texel centre snapping), and the camera's depth range reaches casters up to 26 m off-screen toward the sun, so long palm and building shadows enter view without enlarging the map. Casters are ordinary `castShadow` meshes; streamed caster tiles join the relevance list nearest-first under the existing streaming budget (16 tiles at the 40 m default).
-
-Terrain stays unlit with baked vertex colors. A per-vertex `sunFacing` attribute packs the F018 sun exposure (plus a water grade), and a TSL grade in the material's `outputNode` multiplies out exactly the baked direct-sun term times shadow visibility, so shadowed ground loses only direct sun and sun-turned-away surfaces are never darkened twice. Custom terrain shading must stay in the output hook because the engine's shadow pass borrows a caster's `colorNode` alpha; putting the lookup in `colorNode` samples the shadow map while rendering into it. Lit materials (vegetation, scenery, props, residents, vehicles) receive through the shared node with a small world-space lookup lift instead of a normal bias the unlit terrain lacks. The pass runs at High quality only; Balanced/Low compile it out entirely, and `&shadows=original` restores the unshadowed reference for comparisons. F041 remains in progress until the owner records laptop performance against the provisional budget in D-071. F094 adds procedural ground variation in the same output hook (`rendering/ground.ts`, next to the F091 water node): world-space value noise at two scales tints grass/sand/dirt/asphalt/concrete by finish id under the day/night grade, fine grain fades with camera distance, and quality tiers scale it (High both, Balanced large only, Low flat) with no image asset or extra pass.
-
-## F042 swimming and open-water transfers (R006,R037,R041, D-073)
-
-The existing player controller owns walking/swimming state and receives world predicates and readiness callbacks from main. Swimming uses normalized cardinal input at 2 m/s, ignores sprint, and requests adapter-owned flotation at center y=0.35 m. Physics disables character gravity while swimming and drives bounded vertical velocity toward that height, preserving real capsule contacts and fixed-step interpolation. A shore candidate 0.8 m ahead requires natural land, ready terrain, at-grade support, a clear capsule and an unobstructed horizontal capsule sweep. Create its new walking body before releasing the swimming body. If landing is unavailable, stop before entering dry ground rather than moving below it.
-
-World geometry retains quay/dock rails and bridge-end barriers. Natural-coast barriers become separate vehicle-only tile meshes. Physics creates them with membership 4 and a filter excluding character membership 2; terrain and other actors retain ordinary groups. Character clearance/support/sweep queries use the same group policy. Tile activation rolls back either collider on failure, unload releases both, and diagnostics draw their combined outlines. Main revision 6 retains the seed and 20 m grid. Four finite-water walls are session-owned, independent of boat admission; disposal still frees the complete physics world.
-
-Boat interaction prefers the prior supported dock exit. Otherwise the existing pose-based side/end candidates must have a complete water footprint inside the finite bounds, ready tiles and an unoccupied capsule volume. Reject speed above 0.45 m/s or yaw rate above 0.15 rad/s without vacating the driver. A successful transfer freezes the same hull and creates a swimmer; reachable swimmers can reboard the nearly stopped hull. Distant release considers both the berth and live hull position plus visibility, preserving an offshore boat while its swimmer remains near it. The scene uses the same camera, minimap, player model cache and resource owners. Player art receives an optional swimming flag for a prone rig/capsule pose; the collider stays upright. No engine handles cross the adapter boundary.
-
-## F047 local shoreline wildlife (R002,R004, D-077)
-
-Two owned patrols follow authored dry ground above the outer beach waterline. The plain-data wildlife controller limits residence to one crab and one crocodile, gates positions on resident tiles and evicts distant off-screen actors. It creates no colliders and does not request tiles. The rendering adapter lazily caches one approved GLB per species and requires its configured `Walk Sideways` or `Walk` clip. It crossfades to `Idle` when present; the trimmed crab holds and resumes its walk pose through patrol pauses (D-126). Independent cloned rigs and mixers release when evicted. Failed art omits only that decorative model. The session frees cached geometry, materials and skeletons. The benchmark and existing inspection modes stay unchanged; `?inspect=1&start=wildlife` opens beside both patrols in the main island.
-
-## F049 stepped day and night (R043, D-079)
-
-The scene owns one render-clock origin and samples four 120-second presets. The final two seconds of each phase ease both palettes and the normalized light direction; the 118-second holds reuse the same sample and the 480-second wrap is continuous. The one directional light becomes the weaker, cooler moon at night; hemisphere light and the background follow the same sample. No additional light, renderer, sky geometry, collision or simulation clock is added. Inspection can pin a phase or start the renderer clock at a selected second.
-
-F078 night lighting (D-120) derives a nightFactor from the same sample (1 only in the night phase, fading over the existing transitions) and owns it in `src/rendering/night-lights.ts`. Terrain/buildings keep unlit vertex-color materials, so a capped pool of real spot/point lights (High 5 spots + 4 brake + 4 lamp points, Balanced 3/2/2, Low none) brightens standard-material actors/objects, only the player headlight casts shadows, and additive ground-glow decals fake light pools on asphalt. Lit windows are a surface-finish id chosen deterministically per pane (~60%) and bypass the night grade in the terrain shader. Street lights are knockdown props placed by `src/world/street-lights.ts` (dense boulevard, sparse local) and streamed with the interactive props; a knocked-over lamp goes dark.
-
-On the time-of-day path, each streamed surface records its triangle facing and below-grade flag once. The existing per-face palette and procedural finish remain in place. Shared TSL parameters compute the sun-facing term per vertex and modulate the direct term by the shared shadow visibility per pixel in the output hook. Airfield markings share the dynamic grade; lit models follow the same directional and hemisphere lights. No tile rebake, buffer upload or shader recompile is driven by the time changes. The fixed inspection/benchmark path retains the historical F018/F041 bake and automatic shadow cadence.
-
-High reuses one directional shadow map across all four phases. The projection retains a padded ground window until the view leaves it, and refreshes immediately for light direction, window, tile residency and quality changes. Between changes it redraws no more often than every 32 ms to follow moving actors and asynchronously replaced art. Streamed caster relevance still follows the light direction and uses the existing 26 m reach and the streaming budget cap; Balanced/Low omit the shadow lookup. Frame-time effects on integrated graphics are unverified.
-
-D-112 adds an F3 recording-only statistic for frames with an observed shadow submission. It distinguishes a timed interval-only request from invalidation/refit and from an observed pass without a timed request (such as the automatic path). The interval-only count bounds the candidates for a future unchanged-map audit; animated/moving casters may still change an interval-only map. Cadence, fitting, visibility and quality are unchanged.
-
-## F050 solid pedestrian reactions (R018,R051, D-080)
-
-The resident lifecycle owns a solid kinematic capsule per ready actor; the Rapier adapter detects actual walker contact and shortens the capsule during the prone/recovery window. Movement checks supported ready land and clearance, and tiles beneath resident bodies join the protected set until eviction. Sweeps, collision ownership and the procedural visual are separate: the same render pose drives the resident rig and fallback. An approaching vehicle uses a bounded forward footprint and a sidewalk check; passing in a separate lane or receding alone does not trigger a response. Normal walking and occasional jogging remain on the existing concrete routes.
-
-## F051 occupied-car ownership transfer (R047,R018, D-081)
-
-Traffic exclusively owns each AI chassis, its visual and reservations until a checked handoff. Main first prepares the seat record and a supported driver landing; traffic revalidates reach, motion and taxi reservations, then detaches the same body and visual from its own map and releases lane/junction control. The player-controlled car session retains those handles, uses the existing driving and exit contracts, and releases only distant off-screen unoccupied adopted cars or the session on stop. One driver art path eases from the cabin to the safe landing, then reuses F050's fall/get-up/run; the contact capsule is anchored at the landing and does not sweep through the car. Taxi service still owns any active stop or passenger. Parked-car tile ownership is unchanged.
-
-## F052 player loadout and pointer actions (R052, D-082)
-
-Combat input owns the Q wheel and pointer buttons independently of keyboard vehicle and map ownership. The renderer projects a client pointer through the existing camera to the ground plane; player yaw follows that heading when the pistol is available on foot, while movement remains screen-aligned. Fixed steps consume one queued click, choose an arcade spread within the relevant stance, and ask the physics adapter for the first solid segment hit. The held right button selects the narrower spread and reduced walking pace. Only existing interactive scenery receives a game impulse; neither people nor cars receive shot damage. Snowballs follow a short gravity-shaped visual arc with fixed-step collision and burst, not a new resident physics body. Capped visual pools own trace, snow and impact resources. Benchmark and overview omit the loadout entirely.
-
-## F053 player health and minimap footer (R044,R052, D-083)
-
-A plain session health record owns maximum and current HP independently of the Rapier walker and seat occupancy. The composition root derives bounded losses from real vehicle contact on foot or measured post-contact chassis velocity changes in a driven car, with a short fixed-step cooldown. Vehicle damage continues through its own separate record. The noninteractive meter attaches beneath the existing responsive minimap, leaving the clicked area scoped to the map and its full dialog native. Teardown removes the view, and a fresh scene restores full HP. This slice does not change player ownership when HP reaches zero.
-
-## F054 response and search (R052, D-084)
-
-The fixed-step composition root reports accepted aircraft/car transfers, first-hit combat results and actual player chassis contact that triggers the existing resident fall. It never reacts to a key press, attempted transfer, near miss or prompt alone. The Rapier port returns plain body identities and segment hit positions. Civilian witnesses are checked before the displaced driver actor becomes active.
-
-The bounded response adapter owns one dynamic cruiser and one ground officer, with a lazy route index derived from authored paved lanes and crossings. It selects off-camera route approaches, leases ready collision footprints from existing streaming and uses the resident animation rig with an original cap and badge. The cruiser routes to reachable pavement, and the officer can use short dry-ground detours. Neither queries the hidden player for navigation: use the frozen incident or last observed position. Separate actor/target exclusions for Rapier segment queries prevent self-blocking. At most two sampled cone fans reuse packed vertex buffers, and do not request additional real lights or shadow maps. Offscreen eviction and stop release bodies, meshes and rig ownership. The fixed benchmark, overview and existing deterministic inspections do not enable police; opt into the latter with `&police=1`.
-
-## F043 sport motorcycle (R007,R018,R037,R040,R042, D-086)
-
-The parking planner appends one full-scale single-seat original sport bike (`parked:11`) near the existing northern local road, facing east toward the harbor neighborhood. Existing car sites and the ordinary traffic catalog remain unchanged. The main composition root selects the motorcycle's independent fixed-step policy by definition ID. It consumes Rapier's actual velocity and yaw, with separate acceleration, drag, braking, slow reverse, responsive steering and a traction-scaled lateral acceleration limit. The existing surface classifier, impact damage, health, camera/minimap, supported exits and occupied-origin tile protection remain authoritative. A 260 kg proxy includes the rider as provisional arcade tuning; no suspension or balance solver is introduced.
-
-Rendering accepts an additive optional visual lean on its existing vehicle port and an optional riding pose on the player gait. A bounded bank derived from actual forward velocity and yaw rate changes only art. The chassis stays upright and narrow with CCD. The original model's -Z front is normalized to the vehicle adapter's +Z once during decoding. The existing resident rig receives a reversible knee/arm/torso overlay while riding; no second animation loop or new assets. The compressed rider capsule and vehicle shell remain usable when models fail. Visuals, bodies and tile resources follow the existing parked/driven ownership and cleanup. `?inspect=1&start=motorcycle` places the walker at the actual bay's sidewalk approach in the main island.
-
-## F068 working traffic signals (R013,R020,R045, D-087)
-
-The pure traffic signal module owns eight heads at the existing x≈218 and x≈301 boulevard crossings. It derives grouped roadside heads and stop lines from actual junction gates, adding the otherwise unused opposite connector approaches from the lane graph. Grass-verge placement rejects pavement, sidewalks and building footprints. No road, lane, world grid, traffic cap or vehicle collider changes. The stop bars sit 2.9 m ahead of the existing center stop position, retaining bumper clearance.
-
-Each fixed-step session owns two bounded phase clocks: side green 8 s, amber 2 s, all-red at least 1 s, main green 12 s, amber 2 s, all-red at least 1 s. Green only permits a reservation request; the existing clear-exit and head-of-line conditions remain mandatory. The junction control accepts an injected permission predicate and a plain optional movement/commit margin. A lit approach commits at its center stop position (3.4 m before the conflict entry), conservatively before the longest chassis nose enters; amber/red withdraws earlier grants but preserves committed owners through rear clearance. The next green waits if the all-red interval still has an owner. Unsignalized gates retain the prior priority and 2 m commitment threshold. Taxi, takeover and actor release preserve their existing ownership, and teardown clears reservations.
-
-Main enables signals during ordinary play, omits them from the historical benchmark and existing inspection workloads, and offers `start=signals` or explicit `signals=1` on a traffic-enabled inspection. The dedicated start places the walker on the clear median and stages three existing chassis on the real island, using a 65 m inspection follow distance to frame the junction; it creates no separate world. Signals use the same fixed clock and collision backpressure as traffic. Main admits visual heads only near the player/view and on ready terrain, without requesting extra tiles or changing signal timing.
-
-The render adapter owns one signal layer and one registry-backed cache for `traffic-light-5e5ae6`. A head owns its model instance, original fallback pole, three shared-material unlit lamps, a small top indicator and stop-line instances. Original static lens colors are darkened only in the decoded private template; shipped GLB bytes and credits remain unchanged. No real lights or shadow maps are added. All quality tiers retain functional signal art. Eviction removes instances/lines, and stop aborts and releases model/cache and shared geometry/material resources. The plain optional signal port and diagnostic snapshot expose no engine handles. Poles are decorative verge scenery; no new knockdown bodies or police offenses are introduced.
-
-## F055 audio integration (R053, D-090)
-
-A scene-owned audio session gates playback on a trusted gesture, lazily loads registered clips, bounds concurrent one-shots/loops and owns mute, volume, pause and disposal. Stop pauses media, removes sources/listeners and releases WebAudio voices. Ambience selects coast/town/night/rain loops from the current world; doors, engine startup and selected weapon cues use reviewed media. No audio state crosses into physics or rendering, and the benchmark omits this session.
-
-Player motion triggers surface-dependent procedural contacts from gait phase (Walk .05/.55 at 1.08×, Run .105/.605). The police siren is a distance/pan-controlled synth with a 30 m cutoff; crash and prop impacts synthesize material and intensity. The old three WAVs and unused media-loop playback-rate control were removed in D-121. The reserve reload/explosion and multi-impact recordings stay inventoried.
-
-## F076 dynamic engine sound (R053, D-109)
-
-The same audio session owns procedural WebAudio engine voices next to the HTML clips, so unlock, mute, volume, pause and scene disposal apply to both. A pure gearbox model (`src/audio/engine-model.ts`) turns signed speed and pedal input into gear, rpm, load, shift and pop events with hysteresis, shift cooldown, kickdown, brake-dependent earlier downshifts (revs jump up, then fall with road speed), a rev limiter and idle wobble; it allocates nothing per step. The synth (`src/audio/engine-voice.ts`) derives the four-stroke firing frequency from rpm and cylinder count, then buries detuned/inharmonic partials under intake/exhaust noise, fixed exhaust formants, mild load-driven waveshaping and pitch/level cycle jitter after owner listening found a clean harmonic stack too keyboard-like; load drives gain, filter cutoff, noise and drive. The player voice starts with the existing startup clip, idles until exit or disabling damage, and updates parameters at 30 Hz with smoothing. Traffic residency exposes a lightweight identity/pose/speed feed; the session keeps at most three simplified single-oscillator-plus-noise voices for the nearest cars within 45 m, refreshed at 10 Hz from the composition root, with distance/speed gain and a stateless rpm approximation instead of per-car gearbox state. Pops/bangs are limited to the sport-bike and pickup profiles. No audio state crosses into physics or rendering contracts, and benchmark/overview scenes still construct no audio session.
-
-## F095 supplied player engine audio (R020,R053, D-128)
-
-The F076 gearbox and NPC synth remain. Default player playback now uses the supplied Rally mixer in `sample-engine.ts`, connected to the existing session context/master rather than creating a second context. The 16 registered files load after unlock and first vehicle use, decode once per scene and are reused across vehicle changes. Each active player vehicle owns ten crossfaded RPM loops plus turbo/whine layers and bounded gear/blow-off/pop one-shots. Road gearbox RPM is normalized from each profile's idle/redline to 1500–7200 sample RPM; reversing retains the gearbox's signed gear. Craft map the existing engine-load signal into that range without artificial gear shifts. Hull/wind layers remain separate, with legacy craft engine oscillators/starter disabled. Tires, horns and NPC voice selection/synthesis are unchanged.
-
-Vehicle exit/switch immediately stops and disconnects the sample voice. Scene disposal aborts pending requests, invalidates late decoding, releases cached buffers and closes the shared context. Mute/volume/pause use the existing master and context suspension. A loading failure is visible in inspection diagnostics (`audio.engineError`) with no silent legacy fallback. `createAudioSession({ playerEngineMode: 'legacy' })` retains the old player path for comparison until owner listening acceptance; ordinary gameplay selects samples. D-128 records owner-confirmed provider permission and hashes, distinct from the original CC0 audio catalog. One recording set currently serves every player vehicle; no independently recorded boat/rotor timbres or target-device performance result is claimed.
-
-## F057/F058 startup wallet and delivery (R030,R054; D-093,D-094)
-
-Plain gameplay state owns whole-dollar cash and a one-time credited-ID set, plus a bounded notice advanced on the fixed clock. The delivery state machine consumes immutable-style copies of authored pickup/dropoff definitions and a typed reward port. One current offer or active objective is exposed at a time; cancellation returns to the same offer. An accepted handoff finishes only after the wallet credits the registered completion ID. Both owners are recreated when a scene starts; no browser storage or external service is used.
-
-The composition root alone checks on-foot interaction, streamed endpoint readiness and a short Rapier sight segment before consuming E. Existing vehicle/boat/taxi interaction is the fallback elsewhere. The HUD, 3D ring/diamond and two DOM map markers project the same objective and release with their existing owners. No extra physics object, tile pin, render loop or asset download. The fixed benchmark, overview and older inspections are unchanged; `?inspect=1&start=delivery&missions=1` starts by the real pickup.
-
-## F059 repeatable vehicle contracts (R030,R054; D-095)
-
-The contract owns one selected site and then the plain ID of the actual accepted driver chassis. Main anchors offers to vacant parked sites, suppresses new offers while another mission is active, and uses existing seat actions for acquisition and handoff. Completion requires the assigned body, the authored off-lane region, a stopped chassis and a successful ordinary safe exit. Lost body identity or disabled damage state ends the attempt without credit; cancellation and completion do not take ownership of physics or move a car. Distant parking restoration remains the normal streaming lifecycle. Fixed-step serials keep wallet credits distinct across valid attempts even when a route repeats. Reuse HUD, map and one world marker; no new body, render loop, streaming reservation or benchmark actor.
-
-## F087 supermarket delivery jobs (R009,R045,R068; D-123)
-
-The F058 delivery state machine now rotates six authored supermarket routes instead of ending after one parcel. Plain gameplay state owns the offer index, elapsed job time on the fixed clock, a per-completion serial for unique wallet credits, and the set of routes completed at least once; par time and speed bonus are pure functions of the route. The HUD projects destination, base pay, bonus and countdown from the same objective that drives the world marker and both maps, so no new render or physics object exists. The composition root still gates pickup/handover to on-foot interaction and steps the timer; vehicle jobs and the active delivery stay mutually exclusive as before. Save compatibility is unchanged: balance and completed-route IDs persist, the active job does not.
-
-## F091 Water visual rework (R003,R004,R019,R070)
-
-D-151 uses existing authored water and sand geometry; collision and gameplay water height remain unchanged. At High and Balanced, the terrain shader shades a muted slate sea with three traveling wave slopes and rough Fresnel-weighted directional sky. Shallow transmission exposes a warm sand-floor approximation. A coast-space wave drives both the patchy breaker and its thin run-up film across up to 3.25 m of authored beach sand, darkening the damp trailing zone. Two frequencies from one small generated map give foam bubbles and break regions. A small visual-only vertex offset joins the beach to the existing shelf; the original visual benchmark keeps its unmodified positions. Coast data is interpolated from the existing clips on both islands; sheltered harbor water is calmer. Low retains the earlier depth-based finish; custom terrain without authored coast profiles retains its existing treatment. The sky is not a horizontal plane: one equirectangular image is looked up by direction, reused in reflections, dusk/night dimming and the visible background. Below the horizon the background matches the open sea beyond streamed tiles. No reflection camera, FFT, new simulation, collisions or dependencies; reduced motion still freezes waves.
-
-References for the approach, not copied implementations: [Finch, GPU Gems Ch. 1](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models) for superposed wave slopes and [Crest shoreline notes](https://crest.readthedocs.io/en/4.20/user/shallows-and-shorelines.html) for using shore depth to drive foam. OpenVice uses its existing coastline distances instead of a separate depth capture.
-
-F013 **Test modes → Ocean comparison** flies 36 m along South Beach in fixed dry daylight with High and shadows. Both original and revised runs preflight the same route, settle at its start and record ten seconds with a matched camera and animation clock; both full traces share one JSON. The revised finish and its sky change together. Actor traffic/weather/saves are not part of this fixture, and both passes share one warmed scene and tile cache.
-
-## F092 Promenade (R004,R011,R045,R070)
-
-Two authored concrete bands form the promenade: an oceanfront walk along the inland beach edge from the south beach pocket to the east cove with spurs to the outer-south road, and a widened harbor quay walk with railing past the pier and charter landing. Both join the pedestrian-walk list so residents stroll them, furniture reuses approved bench/sign models, planters and bollards are tile-clipped island solids, and lamps are F078 knockdown street-light sites inside the existing night budget. No new render pass, light, shadow or resident budget.
-
-## F090 Beach life (R004,R045,R067)
-
-Two authored beach pockets sample the real shoreline instead of introducing new terrain. A single resident fixed-ambient scene may own three rig handles and one static, vertex-colored beach-fixture batch with striped umbrellas and towels. Dry daytime admits three visitors; twilight admits two, night admits one, and rain admits one sheltered guest or none at night. Rain hysteresis avoids rapid changes at a shower's edge. Retired visitor handles release independently while the furnishings stay until ordinary scene eviction. No new colliders, dependencies, assets, tile requests or resident budgets.
-
-## F088 Player fishing (R004,R018,R069)
-
-The original island has two dry walking spots with validated positions in adjacent water. Cast, waiting, bite, caught and missed states advance on outdoor fixed steps. Input at a bite records one catch in the optional V1 save field; walking away or leaving the on-foot context cancels the action. The renderer owns one temporary rod, bobber, line and fish visual tied to the active player cast. Touch reuses the context button. F070 keeps its own NPC art and simulation.
-
-## F073 tropical showers (R063,R053)
-
-The playthrough stores elapsed simulated outdoor time. A pure sampler produces separate precipitation and asphalt wetness; both pause while an interior context is active. The renderer reuses one bounded camera-local line buffer and an asphalt finish uniform, with no terrain rebuild, physics material changes or reflection pass. The player road-vehicle solver samples wetness only for its asphalt factors. The existing outdoor audio session admits one rain loop only after input unlock and precipitation, updates its gain, and releases it as rain ends or the scene closes. Profile benchmark remains dry and does not construct the rain layer. Explicit inspection presets produce repeatable reference shots.
-
-D-139 extends the same outdoor clock with a separate cosmetic water envelope and a per-shower seed. Random spots are stable in world space within each shower, and the same terrain output shades a thin film along the authored boulevard edges. Wet pixels beyond the quality-tier radius skip the effect: 36 m High, 31 m Balanced, 25 m Low, eased over the last 6 m. A signed ribbon-distance attribute aligns runoff with both roads without adding decals, meshes, reflections, contacts, or a new pass. The water holds 30 outdoor seconds, then fades for three independently of road drying. Reduced motion freezes the flowing highlight. No new saved fields.
-
-Fast puddle SSR is on by default for wet High WebGPU gameplay (D-151). Settings → Puddle reflections switches the SSR pass without changing quality or restarting the scene. The origin-local preference is independent of progress and defaults on. The simple sky reflection remains when it is off or unsupported. Use `?reflections=off` to start with sky only; the fixed Rain comparison still opts in explicitly with `?reflections=fast` so both rain styles have the same optical workload. For a repeatable scene add `inspect=1&start=crossing&time=day&weather=drying`. Native WebGPU only: use one byte MRT attachment for normals plus existing puddle coverage; keep the beauty/depth pass and run the Three r187 mirror SSR at half width/height, quality .125, blur quality 1, max distance 8 m. The existing SSR addon runs without the demo's temporal history, recurrent denoiser or temporal anti-aliasing. A full-resolution coverage gate keeps the result off dry pixels. Dry frames, lower tiers and WebGL 2 draw the regular puddle finish without the postprocess. The module only runs on WebGPU and releases render targets on scene teardown. Direct-render GPU timestamps remain available on dry frames; the SSR pipeline itself is not separately timed. Wet terrain uses the same phase-tinted panorama and gradient whether or not SSR is available. The compositor uses the main camera matrices and the same mask/sky to hand off to a screen-space hit. Missing hits, screen borders, WebGL 2 and disabled SSR keep the sky reflection. The ocean never runs SSR.
-
-## F089 Fog and thunder (R043,R063,R070)
-
-The F073 outdoor clock schedules eased fog episodes and a single lightning pulse in a subset of showers. A delayed rising edge starts a capped procedural thunder voice on the existing mixer. Paused and indoor play do not advance the schedule. The fog and flash share stable shader uniforms on the outdoor scene, including the custom terrain output, without a new render pass. The atmosphere's center, tint, density, far-distance and flash uniforms belong to the shared render group: the pinned renderer may skip object-group refreshes on unchanged ordinary/static-instanced materials, which otherwise retain old fog values. A pixel fixture verifies activation, moving focus, fog clearing and flash/reduced-motion changes without moving those meshes. The fog leaves 12 m around the player clear and respects graphics tier; reduced motion suppresses the flash without changing rain, fog or audio timing.
-
-## F082 Fuel and station service (R007,R045,R068)
-
-Only player-controlled road chassis consume fuel, using resolved travel distance rather than idle time. Low and empty indicators are independent of damage. Empty fuel limits propulsion without disabling steering, braking or exit. A stopped car can confirm a priced offer from the widened bay at either pump or use emergency recovery when it cannot afford the minimum. The canopy is authored separately from the pumps and columns. Tile-clipped roof pieces share one cutaway state with a small edge hysteresis, switching to a translucent material while the player is underneath and restoring the opaque shadow caster upon exit. Neither setting changes collision.
-
-Fuel is stored as a validated optional normalized fraction on a stored garage record. Older records and new purchases begin full; traffic, unowned cars and other vehicle media do not add persistent fuel state.
-
-## F083 Dealership and durable ownership (R007,R045,R062,R068)
-
-Suncoast Motors is a single shared scenic fixture referenced by every intersecting tile. Its glass showroom and fenced forecourt include ten fixed display vehicles; they are collidable props rather than player-enterable inventory actors. A walk-in entrance and street-facing gate stay open. A confirmed affordable purchase issues one validated dealership source into the existing one-slot garage, never replacing an existing checkout or stored car. Payment and ownership commit once. A purchased title survives reload or normal outdoor eviction; no checked-out actor is loaded alongside the stored record. Existing non-dealer garage behavior is unchanged.
-
-## F084 Charter pier and private boat access (R004,R041,R068)
-
-The charter landing and finger pier extend the old public dock. Tile-clipped decks and rail colliders share the island geometry. The catalog counter is a nearby streamed fixed fixture. The second, distinct-colored boat uses the established stationary/occupied planar hull, one driver, supported deck stand and open-water transfer rules. Both boats have a separate berth and admit/evict independently; only the private boat checks the charter ledger. The public boat remains free. Touch reuses the gas/reverse buttons, steering stick and context exit rather than introducing a separate movement policy.
-
-A confirmed $350 purchase or $60 rental changes one validated optional V1 save field together with the wallet debit. Rented access remains until the boat is stopped and aligned next to the correct boarding area and the player returns the rental at the counter. No refund, timer or second purchase while the berth is allocated. Saved ownership or rental restores access at the private berth, not live physics pose. Neither mode uses the garage slot.
-
-## F085 Coastal lighthouse (R004,R011,R069)
-
-The island authors a dedicated terrace, diagonal sidewalk connection, clipped tower art and a solid base. The beam belongs to the terrain tile containing the lantern and releases with its final handle. It follows the F078 night factor and graphics tier, using one rotating, shadowless additive mesh with a procedural falloff rather than a second lighting or shadow pass.
-
-## F086 Small airport (R008,R011,R069)
-
-Palm Field is authored in runway-local coordinates south of the F045 strip and tile-clipped with the island geometry, so tower, hangar, terminal, fence and windsock stream and collide like the lighthouse. Apron and taxiway are authored concrete surfaces; markings (numbers 11/29, touchdown bars, taxiway centerline, parking boxes) join the batched airfield layer. The parked plane is a non-enterable display lease with a fixed hull, like the dealership cars; the flyable aircraft, their spawns and the plane ground-roll rules are unchanged. Night edge/threshold lights, floodlight glow and the tower beacon are emissive/additive art inside the F078 budget, resident while any airport tile is, with no extra real lights or shadow pass.
-
-## F074 checkpoint and pause ownership (R064,R053,R062)
-
-The composition root owns the save adapter, playthrough snapshot and versioned plain data. Wallet debits/credits and garage state changes mark a checkpoint dirty; commit after the fixed-step action finishes so reward amounts and completion flags reach browser storage together. Capture eligible exterior positions at a five-second cadence and at lifecycle boundaries. Startup filters world revision, bounds, water and solid building footprints, then checks the streamed arrival with Rapier. A rejected place falls back to the normal player spawn without discarding cash, completion state or the stored car. Position restore never deserializes a collider, mission attempt or live vehicle. The progress key and audio-preferences key are independent.
-
-A single native modal owns Escape and focus when the map, weapon wheel and workshop do not already own input. Entering pause resets held inputs and the fixed-step clock; outer and interior frame loops do not advance simulation while paused. Outdoor voices pause without recreation, then resume at the chosen volume. Title-screen Exit disposes the active context; reset deletes the progress key only after a separate confirmation and then returns to the title, with no trailing write of the old session.
-
-## F096 audio category settings (R053,R064, D-129)
-
-`audio/settings.ts` defines the shared immutable settings shape for the menu, mixer and audio preference storage: master volume/mute plus footsteps, engines, siren and shots, each normalized to 0–1. Missing or invalid category fields default individually to 1, preserving older master settings and the previous mix. The Escape Settings screen adds four labeled native sliders beneath Volume. Root-owned updates persist on input, apply to the active scene and survive reload/context changes. Inspection-only master controls also retain category values. Game progress/reset formats and storage keys are unchanged.
-
-The scene mixer lazily creates footsteps, engines and siren gain buses feeding its existing master. Sample and retained legacy player engines, traffic voices and craft audio share Engines; contacts use Footsteps and police wail uses Siren. HTML gunShot playback multiplies the Shots level, and the startup clip uses Engines, including voices already playing. Other media, impacts, horns, tires and ambience keep the master only. Master mute/pause stays authoritative, category changes do not unlock playback, and all category buses disconnect on disposal. Defaults add no mix change. F095's owner listening gate and legacy deletion approval remain separate.
-
-## F064 initial touch adapter (R027,R035,R044)
-
-The composition root enables touch HUDs by primary pointer capability, not user-agent identity. Native pointer capture owns separate stick/button IDs and a one-shot interaction queue; suspending gameplay, cancellation, visibility, resize and context replacement clear the holds. The existing fixed-step input consumers take optional analog movement axes, with keyboard digital axes remaining the fallback. Right-side pedals reuse the same car throttle/brake semantics, and the pause button invokes the same native modal as Escape. Interior contexts own an independent short-lived walking touch layer. Layout changes are scoped to the touch host; the desktop map, keyboard and graphics path do not change.
-
-### F105 downtown storefronts
-
-Sunline Diner and Paradise Records use the reserved F102 civic-retail lots. The outside walls, original signage and planters are clipped into ordinary island tiles; the sidewalk connectors and solid footprints share the existing surface and collider pipelines. Only lightweight door metadata stays resident. Once the player enters, the scene builds the room on demand and instances dense visual boxes in one mesh; solid room boxes remain independent physics objects. F077's local retail lifecycle supplies at most one staff member and one visitor per room without expanding the exterior admission budget. Leaving releases the room, colliders and cast through the existing context transition. No shop purchases or licensed recordings are introduced.
-
-### F106 public parking deck
-
-The deck puts two elevations and two separate ramp meshes on the reserved southern parcel. The static visual and collision geometry are independently clipped into normal tiles. The upper slab's camera cutaway changes visibility only, not the underlying Rapier triangles. Road cars continue using the upright arcade chassis: within the parking zone the car ramp selects its support height and keeps the lower aisle independent from the upper deck. Exiting above ground probes for clearance at that floor, without changing ordinary road exits. Local saves still record safe ground-level checkpoints; elevated positions never substitute an unchecked point directly below. This is public free roam, not the player garage or stored vehicle ownership.
-
-### F107 downtown waterfront
-
-The F104 south park exit extends across a marked, curb-cut crossing without changing the existing asphalt or traffic lanes. The paved parkway reaches a coastal promenade and a timber lookout on the existing second-island shoreline; the landings follow the exact coastline breaks. Only the over-water deck adds grade support, avoiding duplicate land colliders. Handrails, planters and furniture share tile-clipped geometry and collision. The promenade art uses the existing night window finish for lanterns without dynamic lights or extra render passes. Both promenade tips retain natural beach access; no harbor services, boat mechanics, saved-world revision or resident budgets change.
-
-## F110 construction sites (R011,R045,R075)
-
-Two authored parcels own their ground layers, fence and fixture solids, and inspection points. The rural entrance ends before the public sidewalk and the city gate sits behind it. Original frame, hoarding, lumber, pipe rack and cabin geometry is clipped into existing island tiles, with no second terrain pass. The follow-up adds mixed soil finishes, bounded rubble cores and a static 18.55 m downtown crane. Its mast and ballast base have one solid footprint; the jib, ties, hook and cab are scenic and stay inside the worksite. The scenery cache owns reviewed forklift, barrier and arm placements. The arm is static and belongs to a private loading bay. The existing tile-gated decorative rig pool admits one short worker patrol per site; the live cap, ordinary pedestrian and traffic caps, models, packages and save format are unchanged. `?inspect=1&start=construction-city` and `start=construction-rural` show the normal world near each gate, not a performance benchmark.
-
-## F112 served bus stops (R011,R045,R075)
-
-Four authored stop bindings share the existing map and terrain paint paths. All 14 shelter meshes sit on separate ground-level pads beyond the raised sidewalk, aligned with the road; the two former bridge shelters use island-side verges. These scenery coordinates do not change the bus stop target or the public walking path. Boarding-side alignment uses the curbward side of one directed lane and the stop planner rejects endpoints and junction conflicts. D-138 shelters without safe clearance remain scenic. The offscreen admission index can favor a suitable existing traffic slot near an upcoming serviced stop, without increasing the cap, bypassing normal clearances or creating a special lane. Buses stay on their through lane. The traffic director installs a finite approach, 3.8-second dwell and release policy per qualifying bus. Real contact-resolved progress and measured speed gate arrival. A missed, obstructed or displaced stop cannot latch indefinitely. Existing headway and junction policies remain active on departure. Inspection starts `bus-boulevard` and `bus-downtown` use the real lane and the same production controller, not an FPS benchmark.
+Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/ARCHITECTURE.md).
+
+## Constraints / direction
+- TypeScript, Three.js, desktop web first, no required hosted server. Modularity, ownership, stable typed interfaces primary.
+- No new dependency/version without recorded rationale + compatibility check.
+- D-023–D-030: Rapier 3D (official Dimforge JS/WASM), Three `WebGPURenderer` + automatic WebGL 2 fallback.
+- F001 pins Three 0.187.0, `@dimforge/rapier3d-compat` 0.21.0; checks D-031/PROGRESS.md.
+- Prefer TSL shaders both backends; backend ownership only `physics`/`rendering`.
+- Designed roads/landmarks + fixed-seed rule-based houses/gardens/vegetation; first island ~800 m (300 m width unconfirmed); larger urban expansion deferred.
+
+## Modules
+- `core` lifecycle/clock/fixed-step/config/contracts; `rendering` scene/camera/lighting/materials/visibility/presets/GPU lifecycle; `world` tiles/generation/manifests/streaming/landmarks/overrides; `physics` collision/rigid bodies/fixed-step/interpolation/queries.
+- `input` actions/keyboard/mouse/touch; `player` state/locomotion/interaction; `vehicles` shared interface + land/water/air; `traffic` lane graph/routing/spawn/tiers/behaviour; `npc` navigation/behaviour/tiers.
+- `gameplay` missions/economy/destruction/consequences; `assets` registry/loading/cache/licensing; `debug` F3/diagnostics/profiling; `ui` HUD/menus.
+- Gameplay state ≠ Three scene objects where practical; typed boundary contracts; no cycles/global mutable state/premature abstraction.
+- Composition root wires; modules own cleanup; interfaces only for real separation/substitution.
+
+## Streaming invariants
+- Stable tile IDs, versioned seed; randomness tile ID + category, never load order.
+- Separate terrain/roads/buildings, collision/navigation, vegetation, cosmetic props; cross-tile road/path/water connectivity.
+- Load ahead direction/speed, buffer, unload behind hysteresis; essential geometry/collision before decoration.
+- Frame work budget; workers only after profiling (now F011); dispose/ref-count GPU resources; landmarks stable under cosmetic change.
+- Persist world changes separately only if approved (F074). Measured tiles: 40 m, 16 resident (D-137); authored placement raster 20 m.
+
+## Rendering / performance invariants
+- Target 60 FPS/16.67 ms; stable 30 FPS/33.33 ms acceptable; goals ≠ measurements.
+- Top-down ≠ cheap: visible area/shadows/transparency/draw calls dominate. Instancing, culling, LOD, shared materials, mipmaps, reuse, fitted shadows.
+- Material/texture upgrades independent gameplay; verify UVs/licenses.
+- Quality player-set pause Settings; fixed detail/shadow/resolution presets, no rolling frame-time switches (D-143/F022).
+- High speed defer small props, prefetch essential tiles, detail lazily slowing/stopping.
+- Never cut gameplay collision/hazards/road visibility/nearby actors for FPS.
+- Worst-case benchmarks, record device/browser/resolution; ordinary laptop/iGPU target, no dGPU, no CPU-render target. Firefox baseline F013.
+- **Open:** exact target hardware/resolution, full-game budgets.
+- Scene params terrain lighting/ground detail/wetness/window glow/water: TSL uniforms shared render group, no per-draw re-upload.
+- Unchanged thereby matrices/per-face data/lighting math/shadow cadence. Software WebGL2 uniform counts ≠ GPU time/FPS evidence.
+
+## Simulation / debug / testing invariants
+- Fixed 60 Hz, render-independent, accumulator/bounded catch-up/interpolation (F006).
+- Physics adapter owns Rapier bodies/colliders/forces/queries/cleanup; handling above it; no custom engine.
+- Distance-tier NPC/traffic AI, nearby correctness kept; decoupling ≠ speedup; test 30 + 60 FPS.
+- F3: FPS/frame times/triangles/draws/tiles/queue/actors/physics timings/tier/collision boxes/opt-in profiler; off default, disposable; fallback binding if browser F3 conflicts.
+- Real main world development; deterministic spawns/benchmark routes/debug controls/small fixtures; no test-world proliferation.
+- Test contracts/determinism/seams/cleanup/frame-rate independence. Proposed CI typecheck/lint/unit/build/browser smoke; baselines before features.
+- Firefox primary + Chrome, WebGPU + forced WebGL2; record blockers, never claim unsupported pass; Safari deferred.
+
+## v0.2 contracts (proposed unless implemented below)
+- `world` immutable definitions vs runtime instances, stable IDs, context ownership; interiors via context transitions (F061/F062); bridge/water exits safe neighbours absent.
+- Lifecycle requested→loading→active→inactive→unloaded; render/physics/AI relevance separate; frustum+distance, predictive prefetch, hysteresis; cancel stale loads; bounded shared-asset cache.
+- Never unload player/occupied vehicle/required collision; protect mission entities; offscreen ≠ irrelevant if collision/visibility imminent.
+- `player` extensible locomotion/input ownership. `vehicles` identity/seat/input/camera/health/lifecycle; land/water dynamics separate.
+- Land mass/inertia/steering/slip/friction/traction; F093 player per-wheel model `vehicles/wheel-physics.ts` (friction ellipse, load transfer, Ackermann, drivetrain profiles, analytic curb `world/island.ts`), seeded Rapier velocity entry.
+- NPC/police/parked cheap policies; Rapier position/contacts. Water stable float/thrust/drag/lateral slip/coast; extra strategies reserved.
+- Damage→visuals/smoke/power multiplier, clamp disabled; tuning data ≠ sim code.
+- Camera/minimap shared orientation, north-up walk, heading-follow drive (F029); minimap map-data, no second render; elevated narrow-FOV perspective; final pitch/FOV/zoom/smoothing/reverse **open**.
+- Smooth enter/exit; camera never changes walking controls.
+- `props` registry asset/collider/mass/friction/threshold/interaction/reset/variants (F032); static/sleeping default; licensed models validated registration; transient damage discarded unload; deterministic, never respawn in view/on actor.
+- `ambient` deterministic cosmetics, density budgets, speed-aware load/unload; cosmetic ≠ collidable; quality cuts never silently remove hazards.
+- `traffic` parked sites/budgets, lane AI, offscreen spawn/despawn, no permanent distant sim, clearance + stable nearby IDs.
+- `ui` minimap/health; audio/mission/combat/interior boundaries only when built, no empty frameworks.
+
+## Verification
+- Travel/return cleanup entity/physics/GPU, prop reset, no overlap/visible removal protected range.
+- Handling asphalt/dirt 30/60 FPS, over/understeer, boat coast; entry/exit, camera/minimap, damage scaling/disabled.
+- Frame percentiles/resource counts benchmark route; thresholds after baselines (**open**).
+
+## F002 boundaries (R032)
+- `src/main.ts` composition root only: mount/view/adapter injection/startup failure/diagnostics, no engine code.
+- `core/index.ts` order/clock/lifecycle, no outbound deps: `StartupDependencies`, `DependencyVersions`, `initializeApplication`, F005 ports.
+- `rendering/index.ts` Three/backend/scene, core pose types, `three/webgpu`: `checkRenderingDependency()`, `smokeRenderingBackend()`, F005 `createMainScene()`.
+- `physics/index.ts` Rapier/world/body/collider, core pose types: `initializePhysicsDependency()`, `createPhysicsSimulation(stepSeconds)`.
+- `world/index.ts` definitions/tiles/context/streaming, no outbound: `createWorldDefinition/Context/TileStreamer`.
+- `player/index.ts` walking/body, core/input/physics types: `createWalkingController(physics,directions,stepSeconds,position)`.
+- `input/index.ts` actions/keyboard, no outbound: `createActionState()`, `createKeyboardInput(window,document,bindings?)`.
+- `ui/index.ts` status/state, core types: `StartupView`, `createStartupView(HTMLElement)`, F003 `showBackendSmokeResult(string,boolean)`.
+- Graph `main→assets,core,rendering,physics,input,player,world,ui`; `ui,physics,rendering→core`; assets/world/core no outbound; acyclic incl. type-only.
+- Review all imports incl. dynamic on boundary change; automated enforcement **not implemented**.
+- Rendering check sync, physics init async injected; rendering first, readonly versions, original error rejects.
+- Core no DOM/Three/Rapier; view borrows element, no engine state; test package imports may use engines directly, app callers entry points only.
+- Conventions explicit types, `import type` data-only, named exports, relative imports, cross-module via `index.ts`, private until caller.
+- Adapters depend core contracts; core never adapters/browser/engine; rendering/physics never each other/root; UI never init engines; new edges need architecture update + cycle review.
+- Versions strings not handles; ports when needed; no prebuilt frameworks; gameplay data/ports not engine internals.
+- Creator owns cleanup unless transfer documented: F005 render session, F003 disposable probe, F006 physics world, UI listeners unbind, rendering canvas, fixtures own resources.
+- Erasable TS only; Node ≥22.12 `--experimental-strip-types` tests, `tsc --noEmit`, Vite build; `.ts` test imports, extensionless app; runtime cross-imports may need loader before Node tests.
+- Contracts additive approved scope; DECISIONS.md consequential changes; `npm run check` + startup check boundary changes; no new framework.
+
+## Models F065 (R002,R020,R026)
+- `public/models/` buildings/characters/vegetation/vehicles land-water-air/props street-garden-beach-marina-small/wildlife; filenames unchanged; Vite `/models/` + production copy.
+- F047 wildlife crab/crocodile only. `manifest.json` F065 inventory→F004 schema-2 registry; `ATTRIBUTION.txt` ships; `asset-licenses/README.md` evidence/limits.
+- `src/assets/` registry/URL lookup; rendering decode/cache; physics collision.
+
+## F003 smoke/CI (R024,R032,R060,R061)
+- Disposable probe `smoke=auto|webgl2`, plain backend/counter/pixel evidence, canvas never DOM.
+- Three 0.187.0 failed-init renderer disposal rejects: dispose backend directly, preserve error.
+- Playwright production preview Firefox/Chrome, forced/auto backend, red pixel, missing GPU; neither backend skip capability evidence; software ≠ native GPU evidence.
+
+## F004 assets gate (R002,R020)
+- Immutable schema-2 registry: categorized GLB paths, unique ID/path, integrity/source/credit/hash approval; unknown ID throws; main checks pre-startup; stable IDs, no gameplay filenames.
+- Build `scripts/check-assets.mjs` pre-copy + `npm run check:assets`: registry validation, reject unregistered/symlinks, size/hash/credits/evidence exact.
+- Validates evidence not legal permission: D-035/P-001.
+
+## F005 scene/lifecycle (R001,R003,R010,R060,R061)
+- `startFrameLoop` one callback, stop/failure invalidates; `createSessionLifecycle` serializes/coalesces/disposes stale/recovers factory failure.
+- Main pagehide/pageshow/HMR; stop cancels frames pre-release; context loss restartable.
+- `createMainScene` owns canvas/resize/camera/lights/renderer, plain data/awaited disposal, no handles; tracked bytes ≠ driver memory.
+- F091/F094 terrain pass both islands; 4 shore/beach values/vertex split profiles, no extra targets/normals/textures/geometry; finish off custom/interiors; baseline `inspect=1&time=day&coast=original`.
+- D-140 soil strips authored footprints, same polygon/sidewalk/entrance clipping, collision/classification unchanged, grass tufts terrain batch; compare `foundations=original`.
+- `backend=webgl2`/`inspect=1`/`smoke` remain; evidence resize/stop-start/context-loss/cancel; real bfcache unproven synthetic.
+
+## F006 physics step (R017,R056)
+- 60 Hz, first timestamp origin, ≤8 steps/frame, debt kept, alpha ≤1 behind; false step (collision unavailable) debt kept/no advance/no dropped catch-up.
+- Rapier behind local tokens; copied poses; stale/foreign reject; permanent fixed no previous pose (D-113), temporary chassis/props yes.
+- `getStepCount()` clock-only; removal clears collider; disposal idempotent zero diagnostics.
+- Falling cube removed playable D-121; fall/settle/interpolation tests; browser parity/teardown.
+
+## F007 input (R027,R035) / F008 walking (R006,R010,R035,R037) / F009 camera (R035,R055)
+- F007 readonly actions/bindings; polling consumes/advances nothing; multi-key hold; unbound/modified/editable/IME browser-owned; blur/pagehide/hidden/focus/composition reset, repeats no resurrect, keyup releases; teardown unbind; touch same contract F064.
+- F008 normalized movement renderer camera ground basis; Rapier capsule locked rotation/CCD/vertical velocity/zero friction; checks direction/wall/gravity/footing/30-60 equality; swim extends F042; authored collision main.
+- F009 north −Z/east +X, interpolated follow, 30° FOV/55° pitch/50 m, resize aspect only; F029 heading/orbit, D-119 speed lens/hold zoom tracking unchanged; real-math parity.
+
+## F010 context/tiles (R005,R048)
+- Frozen definition id/revision/seed/cell; half-open bounds, key `worldId@revision:x,z`; negatives floor, max edge next cell, unsafe reject; order/identity independent.
+- Contract change ⇒ revision. Exterior 20 m raster, interiors own namespace.
+- D-112 1,024-slot metadata cache full-coordinate verify; disposal clears/invalidates queries not borrowed resources; no handle carry contexts; player tile inspection.
+
+## F061/F062 transfer/rooms (R048)
+- Playthrough state ≠ active lifecycle. Doors walking/near/unobstructed/support/capsule; jobs/wanted block; map/wheel input ownership.
+- Fade teardown/startup; serialized lifecycle + token, stale start never replaces; failure rebuild previous, never two worlds.
+- Exterior full unload; room own namespace/controller/physics/loop/keyboard/HUD, boxes visuals+solids; no retained exterior objects.
+- Exit regenerate IDs, load return terrain, floor/capsule check; dynamic actors rebuilt unsaved; money/completion/health/theft/audio settings kept, outdoor clock paused.
+- Explicit stop/restart resets progress.
+
+## F075 editor/sandbox (R065)
+- Versioned draft land/material grid/heights/knots/props/lasso/seed/spawn; only land/water brush mask; validate/bound pre-allocation.
+- JSON known fields only, reject unsupported/oversized; bounded undo/redo editor-local; separate storage key.
+- Shared Bézier ribbons/lanes editor+sandbox; invalid support/grade roads excluded; endpoint snap; crossings split connected graph.
+- Shore/vegetation colliders/vehicle support custom-local; terrain+Rapier same triangles; seeded lasso reproducible import.
+- Capped traffic preview paths/blocked check, no original signal/taxi topology.
+- Title modes lazy load after original stop; Escape test→draft/title-custom→menu; secondary resources released; original island/save/missions unchanged.
+
+## F070 events (R018,R042,R045) / F081 reactions (R018,R051,R067) / F080 sites (R018,R045,R067)
+- F070 exterior scheduler one pending/live roadside event; projected view+height margin, clearance recheck tile ready; low-priority one-cell hint, never displace protected/visible work.
+- Adapters own chassis/driver/lamp disposable; interior/restart/teardown release/drop/never save; blocked/view-change cancel; traffic unchanged.
+- D-116 scheduler supermarket oranges/pier catch, timeline first approach, ≤1 hint; orange context action no economy; café tile-streamed nearby guests only, rain shelter/return; encounter/breakdown/shelter mutually exclusive.
+- F081 close moving vehicle avoidance pose/speech; witness local set skip hit/recovering, nearest phone; throttled; F050 owns movement/recovery; no voice/call sim.
+- F080 authored coords/fixtures/poses exterior; ready scene ≤3 rigs; enter/retain hysteresis; no tiles/blocking/save/event slot.
+
+## F079 routines (R014,R045,R051,R067) / F077 retail (R045,R048,R066)
+- F079 phase admission targets/preferences not eviction; caps 6/system, driver reserve, occupied taxi protected; dawn/dusk homeside/boulevard bias.
+- Retail visit finishes route pre-gap; staff stay; room paused phase. Night ≤3 parked secondary bays hidden/unoccupied/ready, one warming hint, visible persist dawn; solid scenery not enterable; IDs unchanged.
+- F077 authored segments + service/browse/seat holds; elapsed seconds only; outside ≤2 frontages buffer/readiness, inside entered only; identity across thresholds; inactive freeze; clerk+1 customer max; non-blocking presentation.
+- Rig serving/sitting/cup shared; stand/truck static bodies/box art tile lifecycle, pads off lanes; failed truck fallback/hull; no pathfinding/event/shadow/quality/step/save change.
+
+## F071/F072 rooms/garage (R048,R062)
+- Door metadata index; authored override or deterministic generated room plot; no other-building cache; F061 one-world transition; aisle/exit free, furnishings scaled.
+- Garage no interior needed; playthrough wallet + one stored-car record; stopped vehicle only; safe exit before body/art removal.
+- Spot suppressed garage-owned incl. checkout; retrieval terrain/spawn clearance single resident; repaint private geometry copy, shared buffers/glass/tyres; no handle/disk in slot (F074 save separate).
+
+## F011 streaming lifecycle (R005,R042)
+- Streamer bounded residency; main wanted/retained/collision-protected, protection first; pending never mutates adapters; activation art+collision rollback partial; obsolete abort, late dispose; evict retained+unwanted+unprotected only.
+- 40 m/16 cap D-137, one load/activate/unload update; request camera ground +2 m, retain +4 m space permitting.
+- Priority player/occupied/police collision, whole actor footprints; no fit defer/retire lower actors, never truncate protected collision.
+- Fixed props collider footprint, knocked +movement margin, police waypoint prefetch only; missing collision defers physics debt kept. F014 clipping, F041 casters.
+- Stop cancel/abort/await/dispose pre-adapter-free; diagnostics counts/waits ≠ FPS/pop-in proof; fixtures foreign/failure/delay/seam/travel/teardown.
+- Mesh ordered tile clipping, reject wholly-outside face, no copy wholly-inside, collider rounding/order kept, same result art+collision.
+- Worker CPU prep original island, transfer buffers, ≤8 MiB/96 entries page cache, no engine handles; startup ready count requested tiles pre-input; idle one-ahead no reserve/activate; demand ≤ in-flight wait, cancelled never install.
+- Editor same worker terrain/lanes/plants, draft cache discard edits, identity exact draft; worker fail local fallback; benchmarks sync, `tile-prep=sync` reference.
+- `chunk-prepare` end-to-end wait; `chunk-mesh-*` sync phases.
+
+## Diagnostics F012/F013 (+D-106,D-108,F056,D-146)
+- Main composes overlay/profiler existing loop; overlay listener/controls; rendering disposable wireframes, no physics/streaming/clock mutation; visible metrics/plain counters only.
+- Profiler opt-in, same controller/protected steps keyboard, no second world/synthetic timestamps; real intervals/per-system CPU, submission ≠ GPU; bounded, viewport change invalidates; requested/selected backend/adapter separate.
+- Resolution comparison Downtown/daylight/High/shadows/no save-traffic-residents; 100/75/75/100 warm-up+6 s trace+GPU settle; buffer scale only, 75%/axis −44% pixels; JSON canvas/FPS/intervals/GPU/CPU; focus/resize/F3 invalidates; ≠ acceptance/preset.
+- Driving companion scene recreated/run, preview car eastbound Downtown 17 m/s, 480 steps, normal physics/camera/streaming; checkpoints/tiles/activations/waits; off-lane/abort/mismatch incomplete; traffic/residents off.
+- Upscaling mirrored 10: 100, plain75, FSR75, plain50, FSR50, reverse; FSR low-res multisampled + r187 FSR1, canvas/HUD native, controls direct; JSON scene/canvas, sparse world/post GPU, missing pass combined unavailable, sums exclude shadows/presentation; no WebGPU two-scale, no silent substitute.
+- NPC stress Civic Square/High/daylight/shadows, groups 10/20/50/10 readiness+3 s warm-up; cadence/animation CPU/geometry/GPU; AI/collision/traffic/save off; baseline drift, density unchanged.
+- Vehicle stress five runway lanes, groups ten same six-model mix full traffic handles post-readiness; camera long-axis then fixed; proportions/transform CPU; no AI/wheel/collision/driver.
+- Driving export 60-step partitions; slowest GPU-main/longest animation separate, callback gaps/CPU/events; capture-only main draw/triangle groups mutually exclusive, nested shadow/output excluded, main-counter match frames; no material GPU timing/filter/extra pass; WebGL2 whole-render timer if supported.
+- D-106 lens/SVG chunk snapshot/bounded trace; lens camera rendering+relevance, tile budget caps; overview cached map/bounds/metadata, no scene resources/admission.
+- Trace frame intervals↔CPU/model/tile events; GPU labelled valid timestamps, else gate/adapter/feature diagnostics; `queueDoneMs` queue backlog vs vsync remainder; normal play no record, F013 route/JSON independent.
+- Test modes launcher Pause/title/Developer on-demand; catalog all startup keys/registry destinations; same-page URL only, startup owns parse/persist/compat; quick start replaces test flags keeps params, preview prerequisites.
+- D-108 `material-build` captured frames pinned Three hook synchronous builder, restore post-submit; outcome/CPU/frame/pass/asset/material/cache/mesh; capture-only history, backend header, overlaps submission ≠ pipeline/GPU query.
+- Material prep r187 `compileAsync` real camera/lighting; detached palm+lamp templates keep variants eviction, no draws; two assets serial data-arrival; proxies until art ready; lamps one GLB, removal bindings only.
+- Teardown stop pending/await active pre-dispose; no benchmark/SSR prep; `material-prepare` yields ≠ timings; other variants may build.
+- F056 resident five opaque meshes consolidate pre-clone/culling; material/bones/inverse binds/spaces agree, clips bones only; indexed concat no simplification, unsupported original; template geometry, clone skeleton/mixer/bounds/hand-transfer bones.
+- D-146 source geometry player only; NPC Level2/3 merged skins same mesh/skeleton swap distance camera target out 22 m/in <18 m; posed bounds registration, bind boxes cached, rig/clips same.
+- Missing level other reduced→capsule, never player; stress pins level exports triangles v2.
+- Off-camera skin rejection r187 pipeline hook; per-joint bind boxes once/source, animated union rig/camera pass; nonnegative normalized weights inside union; morph/displacement/unsupported/detached original.
+- Sun/other views original culling, rain reflection bypass, no sim suspension; `?actor-visibility=original`.
+
+## F014 island/bridges
+- Immutable section layout clip land/shoulder/median/markings/roads/beach/decks exact 20 m cells; root local grid camera/actors, typed buffers render/physics; Rapier indexed fixed, opposite contacts shore/deck boundaries.
+- Water visual no collider; tile scenic mesh/optional collider, activation rollback, release tile, scene shared vertex-color material.
+- Bridge graybox decks solid edges/protected landings; markings visual not lane/traffic; review camera one mesh omits subpixel, residency independent; normal streamed only.
+- Inspection bridges/harbor same scene; harbor coast cut no floor, land/quay shared shoreline; NE roads uncut guide avoid inlet.
+- Shape-preserving boulevard/varied local profiles, ribbon cross streets/courts, same clipper, x-band nearby prep; harbor/coast/collision/approaches/grid unchanged; navigation/surface outside.
+
+### F098/F099 second island (D-131) / F100 prison (D-132)
+- Causeway 160 m x400→560, east wall/cap removed; second profile 800 m widening 598 m, datum meet; shared clipping/shore barriers/finite bounds/revision6; original coords/IDs/saves, expanded map/overview, minimap player.
+- Country roads×2/junctions×3/fields/houses×8 existing pavement/lanes/interiors/collision; rural vegetation lower density; then 20 m/64/six-car unchanged, D-137 supersedes streaming 40 m/16; prison/downtown reserved.
+- F100 Heron Key Correctional beyond north road, drive/frontage/open gates/yard; fences×2/towers×5/buildings×4/court/tables/gym terrain-baked, solid footprints/save clearance, pavement layers.
+- No lanes/revision change; P landmark, inspection overview/spawn; no guards/interior/activities/missions.
+
+### Downtown F101 brief (D-133), F102 grid, F103 Deco (D-135), F104 square/park (D-136), F108 routines
+- F102 boulevard 5×4/20 blocks, transverse×6/flanking×4, clipped asphalt/sidewalks/curb cuts, lane turns/reservations, junctions×3/F068 heads×12; walk IDs/revision/caps/budgets unchanged; lots/corridor reserved.
+- F103–F107 tile/asset lifecycle, F105 interiors only; F106 support/level/checkpoint proof required pre-ship; F108 local admission/lighting/trace, phone vs WebGL2 separate; plan no revision/cap/streaming change.
+- F103 skyline-2/3/4 only; Marlin arcade/podium/setbacks×4/spire/lit windows; pastel façades×6, street taller×4/rear lower×2, forecourts curb unchanged.
+- Clipping/elevated shells arcade clear; save reject foreground/columns; tall upper volumes×5 tile-owned cutaway camera-player segment only; podium/collision/save unchanged; no lights/textures/deps/interiors.
+- F104 civic-and-retail-3/south-frontage-3 col3; plaza/paths pavement layers surface/curb/SQ/finish; entrance curb drops, zebra park crossing.
+- Fountain/pergolas/planters/hedges/trees/bollards clipped solids physics+save; bench/sign models, lamps×6 F078 pool, fountain/park walks resident cap; no lane/signal/revision/budget/pass/event/sport.
+- F108 F079 envelope; midday dining traffic, dusk plaza/diner pedestrians, side approaches dusk-only, linger no slots; diner customer/clock shorter gap/booth.
+- Routes finish phase change, visible persist shrinking target; no types/lanes/meshes/lighting/limits.
+- Acceptance Pixel 10a normal exterior fixed tier/camera/dry/light, warm-up 30 s boulevard Marlin drive + SQ-park-WP walk, F3 record closed, p95/p99/>33.3 ms, previous build repeat; software tests ≠ hardware/30 FPS.
+
+## F015 surfaces / F016 exteriors / F017 coast / F018 lighting / F019 minimap (R044)
+- F015 asphalt/dirt/concrete batched geometry, `surfaceAt` residency-independent, paint ≠ material; quay/sidewalk continuous height/coast same.
+- F016 fixed landmark lots/seed neighbourhood reject shore/beach/road/sidewalk/occupied; art/solids shared authored once clipped essential; porches/canopy open walls block; no interior/navigation.
+- F017 shelves/damp sand shoreline; dock tile mesh/support, rails replace barrier entrance only, water non-walkable; D-137 streaming, 20 m placement.
+- F018 fixed low SW sun vertex-color orientation shade once, shared material/draws, actor same; deterministic, shadows/time separate F041/F049.
+- F019 static authored image/footprints no renderer/resident sample, +X right/−Z up, interpolated marker only, teardown remove, vehicle F029.
+
+## F020 vegetation (R002,R012,R033,R057,R058) / F021 batches (R005,R016,R059) / F066 fitted models (+D-111)
+- F020 seed garden/grass immutable geometry, footprints/single-tile load-order independent; cosmetic activation, terrain/collision no download wait; registry palm/shrubs×2 templates rendering-owned, unload instances, shutdown abort/dispose; F021 instancing.
+- F021 placement/lighting/collision kept; static parts once/scene three IDs, palm same-material combine transforms/attributes; tile `InstancedMesh`/variant-primitive union culling fewer submits; no residency/physics change.
+- Evict instance/render objects not shared; stop abort/clear/dispose; cache three IDs no missing retry; inspection batches/primitives/matrix bytes allocated ≠ driver; repeat cleanup ≠ FPS.
+- F066 world IDs/fit ranch/shop/pumps/dock; fallback spans switchable, colliders cosmetic-independent; porch/canopy/rails authored; deck ≤source plane rails off paths.
+- Instance referenced intersecting cells, unload last ref, GPU attrs independent shared; stop abort/release/cache; broken→original, unverified ramp skip; no package/body/traffic/animation; `scenery=original`.
+- D-111 opaque shells/deck runs batch compatible part+20 m cell stable key not ownership; refs/transforms/fallback/colliders kept, affected batch refresh, union cull; collision/moving/optional existing; `scenery-batches=original`, F3 main/shadow draws.
+
+## F022 presets (R021,R059;D-143) / F023 litter (R002,R022,R045,R058)
+- F022 Settings only control, High default valid preference, persists sessions/interiors/custom separate progress; cadence/visibility no tier change; inspection separate storage, URL preset wins, benchmark/overview ignore prefs, F3 reports.
+- Balanced/Low no optional/shadow; Low buffer 75% axes viewport/projection/UI same; core/collision all tiers; change may setup resume.
+- F023 deterministic bottle/cup shore/developed exclude solids/vegetation, bounded camera/player admission, enter/retain hysteresis, speed postpones new/reclaims out; Balanced/Low omit; two-model cache instance free/stop release; no terrain/path/collider.
+
+## Vehicles F024 (R007,R008,R041) F025 (R002,R039) F026 (R037,R047) F027 (R040,R056) F028 (R040)
+- F024 definition medium/model/dimensions/seats; plain pose/occupants no engine objects; unknown/double reject, release occupied refuse, disposal clear; protect occupied pre-entry, F025 static unoccupied.
+- F025 deterministic pull-offs clear lanes/walk/lots/plants/scenery, bay one cell; tile pavement/car/collider/state, art swap ready; Low keeps collidable; distant release; no traffic/physics step.
+- F026 car collider separate terrain same tile/fallback; E reachable empty driver; seated no capsule/input, tile protected; exit dry resident support/capsule sides/ends else reject; fresh walker no impulse; no movement yet.
+- F027 planar dynamic chassis entry, 60 Hz resolved velocity/yaw→command; mass accel/steer, speed/brake authority, slip, brake-before-reverse, Rapier contact/CCD; interpolated art, source bay occupied/nearby.
+- Exit freeze chassis, far evict/respawn bay; then north camera, no suspension/traffic/damage; player now F093.
+- F028 centre surface/step incl. bays, longitudinal/lateral scales, dirt<asphalt grass/sand/wood provisional, Rapier barriers; actual-point tests; contact patches/playtest tuning **future**.
+
+## F029 camera/minimap (R035,R044,R055)
+- Rendering heading controller public entry, main post-fixed-step; chassis facing incl. reverse/north foot; smoothing 6/s shortest arc, clock interpolation, settle 1 µrad, session reset; walking cardinal during return.
+- Plain target/yaw pre-streaming, pitch/FOV/distance fixed, protected collision steps, rotated bounds pre-draw, one streaming update/frame; shared yaw/position, no handles.
+- Minimap cached SVG 132 m clipped avatar-centred, image/markers rotate dot fixed, full map unrotated; arrows persistent orbit offset, walk/swim camera axes vehicle controls same; time badge rendered phase.
+
+## F030 damage (R046;D-061)
+- Instance immutable damage `getDamage/applyImpact`, snapshot; bounded monotonic integrity/smoke/disabled/power, seat no reset, release lifetime, post-release reject, no handles.
+- Physics `getDrivingImpact` non-consuming net planar Δv/contact tokens latest step; post-command pre-Rapier vs resolved; gravity vertical friction/damping zero; pressure/braking ≠ crash, once all faces.
+- Main max estimate, transfer fixed parked incl. driven mass ratio; power multiplier default1 propulsion/rear slip, brake/momentum/steer/collision disabled kept; hint disabled, exit/residency authoritative.
+- Render <98% marks×3/smoke puffs×6/car shared resources interpolated no loop, model/fallback all tiers, evict/teardown once, shared untouched; `start=parking&car=parked:8`, invalid van.
+
+## F031 boat (R002,R041,R056;D-062)
+- `world/boating` boat dimensions/keel/berth/boarding/water limits; `vehicles/boating` pure thrust/reverse speed power/drag/rudder/lateral decay.
+- Rapier position/contact/CCD/yaw locked height/roll/pitch no buoyancy solver; shore/deck authoritative.
+- Main actors/seat/hulls/handles/water walls×4, moored fixed; admit/retain 60/80 m berth, occupied persists; pre-step 5.2 m hull+motion streaming gate.
+- Standalone art handle no origin pin, evict body/instance cache scene, shutdown actor pre-physics/graphics.
+- `addVehicle(SceneryPlacement,size)` disposable handle registry layer, shell until success/failure transform; instance release independent cache, disposal handles; no physics→rendering.
+- E aligned boarding only; dock exit ≤1.1 m/~10°/≤0.45 m/s/≤0.15 rad/s/ready/capsule; rails closed transfer point only, unsafe occupancy kept.
+- F029 heading/cardinal restore; `start=boat`; tuning/perimeter D-062/P-008; swim/waves/damage/animation outside (F042 swim).
+
+## Props F032 (R002,R049) F033 (R049,R056) F034 (R042,R050)
+- F032 `props/index.ts` immutable seven lights/fences/bins validated registry pre-startup; cuboid centre/extents≠model, mass/friction/restitution/impulse/interaction/fixed/reset; invalid reject frozen copies; execution F033/F034.
+- F033 sites×3 beyond parked:4 light/fence/bin clear collision/plans; admit ≤60 m ≤3 session/protected post-impact, eviction F034, 9 m terrain fall extent missing backpressure.
+- Physics tokens/queries fixed registry data; contact-force dynamic chassis only impulse force×dt; qualify dynamic CCD/gravity momentum above CoM topple, non-vehicle never; cap 6 m/s/mass provisional, Rapier after, no teleport, queues world release.
+- Render fallback+GLB fitting/proxy poles no arms/fence solid, full quaternion Low kept, abort cleanup; main admission/adapters/evidence, `start=props&car=parked:4`.
+- F034 admit ≤60 m/view+20 m; evict home+rigid+interpolated >76 m outside view+26 m; live-pose terrain protect, release body/visual/handle pre-streaming.
+- Readmit authored pose; overlap player/vehicle/prop defer until home leaves padded view; no timer/save/assets/threshold change.
+
+## Traffic F035/F036 (R013,R039) F037 junctions (R013) F068 signals (R013,R020,R045;D-087)
+- Lane centrelines island profiles split grid axes/seam vertices/crossing index geometry not priority; through boulevard/local, connectors mapped unrouted initially.
+- ≤6 vehicles post-F069 independent parked/seat; offscreen preselect spatial index ≤2 warm neighbourhoods budget, ground/clearance/ready admission; Rapier cursor 60 Hz headway vehicles/walker no teleport.
+- Chassis collision retained, distant/off-view release; shared caches instance disposal; `start=traffic`, inspections/benchmark workloads kept.
+- F037 corridor conflict zones merge insufficient stopping; through + right turns×4 cubic tangent island paths, Rapier poses; no lights/left rules then.
+- One passage/zone through priority bounded age anti-starvation, queue head only, exit room admission, withdraw pre-entry, owner rear-clear/session; braking/collision separate; `start=junction` staged verification.
+- F068 pure module heads×8 x≈218/301, gates stop lines/opposite connectors, verge reject pavement/sidewalk/buildings; no road/lane/grid/cap/collider change, bars 2.9 m ahead centre.
+- Clocks side 8/amber2/all-red≥1/main12/amber2/all-red≥1 s; green request only clear-exit/head mandatory, predicate+commit margin injected.
+- Commit centre 3.4 m pre-entry pre-nose; amber/red withdraw uncommitted preserve owner; green waits owner; unsignalized priority/2 m.
+- Taxi/takeover/release kept teardown reservations; ordinary on benchmark/inspection off, `start=signals`/`signals=1`, median walker cars×3 65 m no world, fixed clock/backpressure, heads near/ready no tiles/timing change.
+- Render layer/cache `traffic-light-5e5ae6`, model/fallback/lamps×3/top/stop lines; lens dark private template GLB unchanged, no lights/shadows, all tiers, evict/stop release, plain port/snapshot; decorative no knockdown/offense.
+- Downtown F102 heads×12 reuse controller.
+
+## Residents F038/F039 (R002,R014,R051) F050 (R018,R051;D-080) F051 takeover (R047,R018;D-081)
+- Sidewalk profiles split asphalt/gaps arc samples seams; patrol concrete run reverse/wait traffic/unloaded; spatial index offscreen ready ≤6 ≤1/run, distance/offscreen release; yield walker/vehicle/traffic/prop, initially non-rigid.
+- Renderer resident once/scene cloned skinned shared Idle/Walk/Run sim root, capsule fallback; jog/pause blocked/turn, no phone/bench; `start=pedestrians&backend=webgl2`, workloads stable.
+- F050 solid kinematic capsule/ready, Rapier contact shorten prone/recovery; supported land/clearance, body tiles protected; sweep/collision/visual separate same pose; vehicle footprint+sidewalk trigger, separate lane/receding none; concrete routes.
+- F051 traffic owns chassis/visual/reservations checked handoff; main seat/landing, traffic revalidate reach/motion/taxi detach same body/visual release control.
+- Player session handles/driving/exit, distant offscreen unoccupied release/stop; driver cabin→landing F050 fall/run capsule anchored no sweep; taxi stop/passenger, parked ownership unchanged.
+
+## F041 shadows (R003,R019,R061;D-071) / F094 ground
+- 22° SW sun one pass/light/node/map; ortho visible ground texel lattice 2048×1024/3.5 cm widen no clip whole-texel snap; depth casters 26 m sunward off-screen; `castShadow`, caster tiles nearest budget 16/40 m.
+- Terrain unlit vertex color, `sunFacing` F018+water; TSL `outputNode` remove baked direct×visibility only, averted no double-dark.
+- Output hook mandatory: shadow pass borrows caster `colorNode` alpha, lookup there self-samples map.
+- Lit actors/scenery shared node world lookup lift no normal bias; High only Balanced/Low compile out, `shadows=original`; owner laptop vs D-071 **open/in progress**.
+- F094 same hook `rendering/ground.ts` beside F091 water: value noise two scales finish-id tint grass/sand/dirt/asphalt/concrete day/night, grain distance fade, High both/Balanced large/Low flat, no asset/pass.
+
+## F042 swimming (R006,R037,R041;D-073)
+- Controller walk/swim predicates/readiness main; cardinal 2 m/s no sprint centre y0.35, gravity off bounded vertical, capsule/interpolation kept.
+- Shore 0.8 m natural/ready/at-grade/clear/sweep; new walker pre-release swimmer; unavailable stop pre-dry never below.
+- Quay/dock/bridge barriers kept; coast vehicle-only meshes membership4 exclude character2, queries same; activation rollback both, unload/diagnostics combined; revision6 seed/20 m; water walls×4 session disposal world.
+- Boat dock exit preferred else side/end water footprint bounds/ready/capsule; reject >0.45 m/s/>0.15 rad/s occupancy kept; freeze hull swimmer, reboard near-stop; release berth+hull+visibility swimmer-near preserve.
+- Same camera/minimap/cache/owners, prone art flag upright collider, no handles.
+
+## F047 wildlife (R002,R004;D-077,D-126)
+- Patrols×2 dry above waterline, ≤1 crab/1 crocodile resident-gated offscreen evict, no collider/tile request.
+- Lazy GLB/species required Walk Sideways/Walk, Idle crossfade; crab hold/resume pause; cloned rigs release, failed decorative omit, session cache free; benchmark/inspection unchanged, `start=wildlife`.
+
+## F049 day/night (R043;D-079) F078 night (D-120) (+D-112)
+- Render clock presets×4 120 s, final2 s palette/direction ease, 118 s hold sample, 480 s wrap; directional moon, hemisphere/background sample; no light/renderer/sky/collision/sim clock; inspection pin/start.
+- NightFactor sample night-only transitions `rendering/night-lights.ts`; unlit terrain, capped real lights standard actors High spots5/brake4/lamp4 Balanced3/2/2 Low0; headlight shadow only, additive glow decals.
+- Lit windows finish deterministic pane ~60% bypass grade; street knockdown `world/street-lights.ts` dense boulevard/sparse local prop-streamed, knocked dark.
+- Surface facing/below-grade once, palette/finish kept; shared TSL sun/vertex direct×shadow/pixel output, markings grade, models lights; no rebake/upload/recompile time; benchmark historical F018/F041 bake/cadence.
+- High shadow map phases padded window retain, refresh direction/window/residency/quality immediate, else ≤32 ms moving/async; casters direction/26 m/cap, Balanced/Low no lookup; iGPU effect **unverified**.
+- D-112 F3 shadow submission classes interval-only/invalidation/observed-no-request; interval bound audit candidates moving may change; cadence/fit/visibility/quality same.
+
+## Combat/health/police F052 (R052;D-082) F053 (R044,R052;D-083) F054 (R052;D-084)
+- F052 Q wheel/pointer independent vehicle/map; pointer camera ground yaw pistol foot movement screen; fixed one click stance spread physics first segment; right-hold narrow/slow; scenery impulse only people/cars no shot damage.
+- Snowball gravity arc fixed collision/burst no body; capped trace/snow/impact pools; benchmark/overview omit.
+- F053 plain HP max/current independent walker/seat; root bounded vehicle contact foot/driven Δv cooldown, vehicle damage separate; meter under minimap click map/dialog native, teardown remove fresh full; zero ownership unchanged slice.
+- F054 reports accepted transfers/first-hit/actual chassis fall contact, never press/attempt/near-miss/prompt; plain identities/hits, witnesses pre-driver.
+- Response cruiser+officer lazy paved route index off-camera approaches leased collision resident rig cap/badge; cruiser pavement officer dry detours; frozen/last-observed navigation no hidden query; query exclusions self-block.
+- Cone fans≤2 packed no lights/shadows; evict/stop release; benchmark/overview/inspections off `police=1` opt-in.
+
+## F043 motorcycle (R007,R018,R037,R040,R042;D-086)
+- `parked:11` full-scale single-seat north road east harbor, sites/catalog unchanged; root policy definition ID Rapier velocity/yaw accel/drag/brake/slow reverse/steer/traction lateral limit.
+- Surface/damage/health/camera/exit/origin protection authoritative; 260 kg rider proxy provisional, no suspension/balance.
+- Visual lean port/riding gait bank velocity/yaw art only, upright narrow CCD; model −Z→+Z decode; rig knee/arm/torso overlay no loop/assets; capsule/shell fallback; existing cleanup, `start=motorcycle`.
+
+## Audio F055 (R053;D-090) F076 (R053;D-109) F095 (R020,R053;D-128) F096 (R053,R064;D-129)
+- F055 scene session gesture gate lazy clips bounded voices mute/volume/pause/dispose stop sources/listeners/WebAudio; ambience coast/town/night/rain, doors/startup/weapon media; no physics/rendering state, benchmark omit.
+- Footsteps gait Walk .05/.55×1.08 Run .105/.605 surface; siren distance/pan cutoff30 m; crash/prop synth material/intensity; WAV×3/playback-rate removed D-121, reload/explosion/multi-impact reserve.
+- F076 procedural voices same session unlock/mute/pause/dispose; gearbox `audio/engine-model.ts` speed/pedal gear/rpm/load/shift/pop hysteresis/cooldown/kickdown/brake downshift/limiter/wobble zero alloc.
+- Voice `audio/engine-voice.ts` firing rpm/cylinders detuned partials noise/formants/load waveshape/jitter anti-keyboard; load gain/cutoff/noise/drive; player startup idle exit/disable 30 Hz smooth.
+- Traffic feed ≤3 nearest45 m simplified voices 10 Hz root distance/speed stateless rpm; pops sport-bike/pickup; no contracts/benchmark session.
+- F095 gearbox/NPC remain, Rally mixer `sample-engine.ts` existing context/master; files×16 unlock+first use decode once reuse; vehicle RPM loops×10 turbo/whine bounded shifts/blow-off/pop.
+- Profile idle/redline→1500–7200 sample rpm reverse signed, craft load map no shifts; hull/wind separate legacy craft osc/starter off, tires/horns/NPC same.
+- Exit/switch stop/disconnect, disposal abort/invalidate/buffers/context, master mute/pause; failure `audio.engineError` no silent fallback; legacy mode comparison listening **open**, gameplay samples.
+- D-128 provider permission/hashes ≠ CC0 catalog; one set all vehicles, no boat/rotor timbre/device claim.
+- F096 `audio/settings.ts` master + footsteps/engines/siren/shots 0–1 immutable menu/mixer/storage; invalid category default1 old mix kept; Settings sliders×4 root persist/apply/reload/context, inspection retain, progress keys same.
+- Buses footsteps/engines/siren→master lazy; engines sample/legacy/traffic/craft/startup, contacts footsteps, wail siren, gunShot×shots; rest master; mute/pause authoritative, no unlock, disposal disconnect, defaults neutral; legacy deletion separate.
+
+## Jobs F057/F058 (R030,R054;D-093,D-094) F059 (R030,R054;D-095) F087 (R009,R045,R068;D-123)
+- Cash whole-dollar credited IDs bounded notice fixed clock; delivery authored copies reward port one offer/objective cancel same offer, finish wallet credit completion; scene owners recreated, F074 persists balance/completions, no service.
+- Root on-foot/readiness/sight segment E gate, vehicle/boat/taxi fallback; HUD/ring/diamond/map markers×2 same objective owners; no physics/tile/loop/download; benchmark/overview/inspections same, `start=delivery&missions=1`.
+- F059 site then accepted chassis ID, vacant parked offers suppress other mission seat actions; complete assigned/off-lane/stopped/safe-exit; lost/disabled no credit, cancel/complete no ownership/move, streaming restoration.
+- Serial credits distinct repeats; HUD/map/marker reuse no body/loop/reservation/benchmark actor.
+- F087 supermarket routes×6 rotate; offer/time/serial/completed set, par/bonus pure; HUD/marker/maps same objective no object; root on-foot/timer, vehicle/delivery exclusive; balance/routes persist active job not.
+
+## F091 water (R003,R004,R019,R070;D-151)
+- Authored geometry collision/height same; High/Balanced slate sea wave slopes×3 Fresnel sky, shallow sand transmission; coast wave breaker/run-up ≤3.25 m beach damp trail; foam frequencies×2 generated map; visual vertex shelf join benchmark positions same.
+- Coast clips both islands harbor calm, Low depth finish, custom no-profile existing; equirect sky direction reflections/dim/background below-horizon sea; no reflection camera/FFT/sim/collision/deps, reduced-motion freeze.
+- References approach only Finch GPU Gems slopes/Crest shore foam, coastline distances no depth capture.
+- Ocean comparison F013 36 m South Beach dry daylight High/shadows preflight/settle/10 s matched camera/clock one JSON, finish+sky together, traffic/weather/save excluded warmed scene/cache.
+
+## Places F092 promenade (R004,R011,R045,R070) F090 beach (R004,R045,R067) F088 fishing (R004,R018,R069)
+- F092 concrete oceanfront south pocket→east cove spurs + harbor quay/railing pier/charter; walk list, bench/sign models, planter/bollard solids, F078 lamps budget; no pass/light/shadow/resident.
+- F090 pockets×2 shoreline sample no terrain; ambient scene rigs≤3 fixture batch umbrellas/towels; dry day3/twilight2/night1/rain shelter1-or-night0 hysteresis; handles independent fixtures eviction; no collider/deps/assets/tiles/budget.
+- F088 spots×2 dry adjacent water cast/wait/bite/caught/missed fixed steps, bite V1 catch, leave cancel; renderer rod/bobber/line/fish active, touch context, F070 separate.
+
+## Weather F073 showers (R063,R053;D-139,D-151) F089 fog/thunder (R043,R063,R070)
+- Outdoor elapsed playthrough sampler precipitation/wetness separate interior pause; bounded camera line buffer/asphalt uniform no rebuild/material/reflection base; vehicle asphalt wetness only.
+- Rain loop unlock+precipitation gain/release end/close, benchmark dry/no layer, inspection presets.
+- D-139 envelope/per-shower seed stable spots boulevard film; radius High36/Balanced31/Low25 m ease6 m; signed ribbon runoff no decal/mesh/reflection/contact/pass; hold30 s fade3 s drying independent, reduced-motion highlight freeze, no save.
+- SSR default wet High WebGPU Settings toggle no restart, origin preference progress-independent; off/unsupported sky, `reflections=off`, Rain comparison `reflections=fast` equal workload, scene `inspect=1&start=crossing&time=day&weather=drying`.
+- WebGPU byte MRT normals+coverage beauty/depth, r187 mirror half-res quality.125 blur1 max8 m, no temporal/denoiser/TAA, full-res dry gate; dry/low/WebGL2 regular no post, targets teardown.
+- Dry GPU timestamps, SSR untimed; panorama/gradient same, compositor matrices/mask/sky hit; miss/border/WebGL2/off sky, ocean never.
+- F089 clock fog episodes/lightning subset delayed thunder mixer cap, pause/indoor frozen; stable uniforms terrain output no pass; centre/tint/density/far/flash shared group stale-material guard.
+- Pixel fixture activation/focus/clear/flash/reduced-motion static meshes; clear12 m player tier, reduced flash off timing same.
+
+## Economy/places F082 fuel (R007,R045,R068) F083 dealer (R007,R045,R062,R068) F084 charter (R004,R041,R068) F085 lighthouse (R004,R011,R069) F086 airport (R008,R011,R069)
+- F082 player road fuel distance not idle, indicators damage-independent, empty propulsion only; stopped pump bay priced/emergency unaffordable; canopy separate roof cutaway hysteresis translucent under/opaque caster exit collision same; stored fraction optional old/new full others none.
+- F083 Suncoast shared fixture intersecting tiles showroom/forecourt display×10 collidable non-enterable, entrance/gate open; affordable purchase validated source one-slot garage no replace checkout/stored, commit once, title reload/eviction, no actor beside record, garage same.
+- F084 landing/finger pier dock clipped decks/rails counter fixture; second boat hull/driver/deck/water rules berths independent private ledger public free; touch pedals/stick/context.
+- $350 buy/$60 rent V1 field+debit atomic; rent return stopped aligned counter, no refund/timer/second allocated; restore berth access not pose, no garage slot.
+- F085 terrace/sidewalk/tower/base; beam lantern tile release, F078 factor/tier rotating shadowless additive falloff no pass.
+- F086 Palm Field runway-local south F045 clipped tower/hangar/terminal/fence/windsock; apron/taxiway concrete markings 11/29/touchdown/centreline/parking batch; display plane fixed non-enterable, flyable/spawn/roll same; night lights/beacon emissive F078 resident airport tile no real light/shadow.
+
+## F074 checkpoint/pause (R064,R053,R062) / F064 touch (R027,R035,R044)
+- Root save/snapshot/versioned data; wallet/garage dirty commit post-action amounts/flags atomic storage; exterior position 5 s/lifecycle.
+- Startup revision/bounds/water/footprints filter Rapier arrival, reject spawn cash/completion/car kept; restore no collider/mission/vehicle, progress≠audio key.
+- Modal Escape/focus unless map/wheel/workshop; pause reset inputs/clock loops frozen, voices pause/resume volume; Exit dispose, reset confirm delete progress title no trailing write.
+- F064 pointer capability not UA; capture stick/button IDs one-shot queue suspend/cancel/visibility/resize/context clear; analog axes keyboard fallback; pedals car semantics pause modal, interior walking layer, host layout only desktop same.
+
+### F105 storefronts / F106 deck / F107 waterfront
+- F105 Sunline/Paradise F102 lots walls/signage/planters clipped connectors/solids pipelines, door metadata resident; room on-demand instanced boxes visuals independent solid physics, F077 staff+visitor budget same, leave release transition, no purchases/recordings.
+- F106 elevations×2 ramps×2 southern parcel visual/collision clipped tiles; upper cutaway visibility Rapier same; arcade chassis ramp support lower independent, elevated exit clearance floor, road exits same; saves ground checkpoints only no unchecked below; public not garage.
+- F107 park exit curb crossing asphalt/lanes same, parkway/promenade/lookout shoreline breaks; over-water grade only no duplicate collider, rails/planters/furniture clipped collision, lantern window finish no lights/passes, beach tips, no services/boat/revision/budget.
+
+## F110 construction (R011,R045,R075) / F112 bus stops (R011,R045,R075;D-138)
+- F110 parcels×2 ground/fence/fixtures/inspection, rural entrance pre-sidewalk city gate behind; frame/hoarding/lumber/rack/cabin clipped no pass; soil/rubble/crane18.55 m mast-base solid jib/ties/hook/cab scenic.
+- Cache forklift/barrier/arm static private bay; rig pool worker/site caps/models/packages/save same; `start=construction-city/rural` normal gates not benchmark.
+- F112 bindings×4 map/paint, shelters×14 pads beyond sidewalk aligned bridge verges island, target/path same; curbward directed lane planner endpoint/junction reject, D-138 unsafe scenic.
+- Admission favour existing slot upcoming stop no cap/clearance/lane bypass, through lane; approach/dwell3.8 s/release contact progress/speed gate, missed/obstructed/displaced no latch, headway/junction departure; `bus-boulevard/downtown` production not FPS.
+
+## Cross-cutting contracts (consolidated)
+- Caps: resident tiles 16 (40 m), traffic 6, residents 6, ambient site rigs 3, interactive props 3, police cruiser 1 + officer 1, traffic audio voices 3, night lights High 5/4/4.
+- Quality: High shadows + night pool + ground detail both scales + SSR wet WebGPU; Balanced no shadow pass, reduced night/ground, no SSR; Low additionally 75% buffer, no night pool, flat ground. Collision/core scenery/functional signal+damage art all tiers.
+- Streaming protection order: player/occupied vehicle/police collision > whole actor footprints > wanted view tiles > decoration/litter/ambient; protection never truncated, lower actors deferred/retired instead.
+- Ownership rule everywhere: creator disposes, transfer explicit, stale async results disposed never installed, shared caches bounded + scene-owned, instance removal never frees borrowed/shared resources.
+- Save (V1, F074): cash, completion/credit IDs, stored car (+fuel/title), charter access, fishing catch, safe exterior checkpoint; never live bodies/poses/mission attempts/actors; audio + graphics preferences separate keys.
+- Playthrough vs scene: money/completion/health/theft/audio settings survive interior transfer; scene restart resets progress; pause freezes sim + outdoor clock indoors.
+- Determinism: seed + stable IDs decide placement/identity; load order, frame rate, tile residency must not change authored layout, identities, or outcomes; fixed-step serials make credits unique.
+- Fallbacks: missing/broken model art → original shell/proxy/capsule, gameplay/collision unchanged; missing backend → recorded skip, never fake pass; worker failure → local prep; SSR unavailable → sky reflection.
+- Comparison switches kept working: `backend=webgl2`, `inspect=1`, `shadows=original`, `scenery=original`, `scenery-batches=original`, `actor-visibility=original`, `tile-prep=sync`, `reflections=off|fast`, `coast=original`, `foundations=original`, `police=1`, `signals=1`.
+- Evidence rule: diagnostics/benchmarks report counts, intervals, GPU samples as labelled; software rendering, synthetic events, uniform counts never prove device FPS, bfcache, or acceptance.
+- New feature checklist: owner module, typed contract, caps/budgets, streaming protection, cleanup path, save impact, quality-tier behaviour, fallback art, inspection start, tests; record decision + requirement IDs.
+
+## Open / proposed
+- **Open:** target hardware/resolution/budgets, thresholds, camera tuning, F041 D-071 laptop, night/shadow iGPU, F095 listening/legacy deletion, tire patches/traction, left turns, import enforcement.
+- **Proposed only:** future vehicle strategies, mission streaming protection, interiors beyond built rooms, CI beyond current.
+- Above implemented = current contract; evidence/history pre-cleanup + PROGRESS.md.

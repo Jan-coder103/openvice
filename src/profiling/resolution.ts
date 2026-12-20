@@ -5,13 +5,15 @@ import { DRIVE_STEPS, DRIVE_TARGET_MPS, driveLaneError } from './resolution-rout
 
 export const RESOLUTION_MODE = 'resolution';
 export const UPSCALING_DRIVE_MODE = 'upscaling-drive';
-type Scale = 1 | .75;
+export type BenchmarkRenderScale = 1 | .75 | .5;
 const native = { scale: 1, fsr: false, label: '100% native' } as const;
 const normal = { scale: .75, fsr: false, label: '75% normal' } as const;
 const fsr = { scale: .75, fsr: true, label: '75% FSR 1' } as const;
-const variants = [native, normal, fsr] as const;
+const half = { scale: .5, fsr: false, label: '50% normal' } as const;
+const halfFsr = { scale: .5, fsr: true, label: '50% FSR 1' } as const;
+const variants = [native, normal, fsr, half, halfFsr] as const;
 const baseOrder = [native, normal, normal, native] as const;
-export const upscalingDriveOrder = [native, normal, fsr, fsr, normal, native] as const;
+export const upscalingDriveOrder = [...variants, ...[...variants].reverse()];
 type Size = { width: number; height: number };
 
 const warmupMs = 2500, sampleMs = 6000, drainMs = 500, driveLimitMs = 45_000;
@@ -39,7 +41,7 @@ export function resolutionMetrics(frames: Sample['frames']) {
 }
 
 export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceTrace,
-  setScale: (scale: Scale, upscaling?: boolean) => void, readView: () => View, canvas: HTMLCanvasElement,
+  setScale: (scale: BenchmarkRenderScale, upscaling?: boolean) => void, readView: () => View, canvas: HTMLCanvasElement,
   restartDrive?: () => void, upscaling?: { supported: boolean; sourceSize: () => Size }) {
   const compareUpscaling = upscaling !== undefined;
   const order = compareUpscaling ? upscalingDriveOrder : baseOrder;
@@ -53,7 +55,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   heading.textContent = title;
   const instructions = page.createElement('p');
   instructions.textContent = compareUpscaling
-    ? 'Automatic Downtown drive, High and shadows on. Six fresh runs. Keep this tab focused and its size fixed.'
+    ? 'Automatic Downtown drive, High and shadows on. Ten fresh runs. Keep this tab focused and its size fixed.'
     : restartDrive
     ? 'Automatic Downtown drive, High and shadows on. Four fresh runs. Keep this tab focused and its size fixed.'
     : 'Downtown, fixed camera, High and shadows on. Four short runs. Keep this tab focused and its size fixed.';
@@ -75,7 +77,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   let index = 0, since: number | undefined;
   let phase: 'loading' | 'warmup' | 'recording' | 'settling' | 'complete' | 'cancelled' = 'warmup';
   const runs: Array<{
-    scale: Scale; fsr?: boolean; sceneBuffer?: Size; drawingBuffer: { width: number; height: number }; backend: Sample['backend'];
+    scale: BenchmarkRenderScale; fsr?: boolean; sceneBuffer?: Size; drawingBuffer: { width: number; height: number }; backend: Sample['backend'];
     elapsedMs: number; timing: Sample['gpuTiming']; shadows: Sample['shadowRefreshes']; frames: Sample['frames']; events: Sample['events'];
     route?: { steps: number; maxLaneError: number; tiles: string[]; checkpoints: RoutePoint[]; chunkActivations: number; collisionWaitFrames: number };
   }> = [];
@@ -141,7 +143,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
       shadowsEnabled: true, viewport: initial, backend: runs[0]!.backend, userAgent: win.navigator.userAgent,
       scales, runs: runs.map(({ frames, events: _events, ...run }) => ({ ...run, ...metrics(frames) })),
       notes: [restartDrive ? 'Same car and eastbound lane with live traffic and residents disabled; each run starts a fresh scene. Tile streaming stays active.'
-        : 'Same stationary view, with live traffic and residents disabled.', compareUpscaling ? 'Order: 100% native, 75% normal, 75% FSR 1, 75% FSR 1, 75% normal, 100% native.'
+        : 'Same stationary view, with live traffic and residents disabled.', compareUpscaling ? 'Order: ' + upscalingDriveOrder.map(variant => variant.label).join(', ') + '.'
           : 'The order is 100%, 75%, 75%, 100%.',
         ...(compareUpscaling ? ['drawingBuffer is canvas size; sceneBuffer is the internal render size.',
           'GPU main plus post-processing sums the world and any reconstruction/output passes from the same sample; excludes shadows.'] : []),

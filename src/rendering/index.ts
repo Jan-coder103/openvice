@@ -1,3 +1,4 @@
+import type { BenchmarkRenderScale } from '../profiling/resolution.ts';
 import type { DriveUpscaling } from './drive-upscaling.ts';
 import { ActorVisibilityPipeline } from './actor-visibility.ts';
 import { PUBLIC_PARKING } from '../world/public-parking.ts';
@@ -211,7 +212,7 @@ export interface MainScene {
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
   readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
-  setBenchmarkRenderScale(scale: 1 | .75, upscaling?: boolean): void;
+  setBenchmarkRenderScale(scale: BenchmarkRenderScale, upscaling?: boolean): void;
   benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
@@ -667,7 +668,7 @@ export async function createMainScene(
   let width = 0;
   let height = 0;
   let pixelRatio = 1;
-  let benchmarkRenderScale: 1 | .75 = 1;
+  let benchmarkRenderScale: BenchmarkRenderScale = 1;
   let qualityTier: QualityTier = 'high';
   const resize = (): void => {
     if (disposed) return;
@@ -919,6 +920,7 @@ export async function createMainScene(
           : gpuTiming.diagnostics,
       setBenchmarkRenderScale(scale, upscaling = false) {
         upscaleDrive = upscaling && driveUpscaling !== undefined;
+        if (upscaleDrive) driveUpscaling?.setSourceScale(scale);
         benchmarkRenderScale = upscaleDrive ? 1 : scale;
         resize();
       },

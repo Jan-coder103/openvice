@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDriveDetail } from '../src/profiling/drive-detail.ts';
+import { upscalingDriveOrder } from '../src/profiling/resolution.ts';
 import { createPerformanceTrace } from '../src/profiling/trace.ts';
 import { measureRender } from '../src/rendering/render-timing.ts';
 
@@ -76,4 +77,18 @@ test('the driving capture can extend its deadline without changing the trace def
   trace.start();
   now = 75_000; trace.beginFrame(now, 'high');
   assert.equal(trace.active(), false);
+});
+
+test('the upscaling drive measures five mirrored modes and keeps each route group separate', () => {
+  const keys = upscalingDriveOrder.map(({scale, fsr}) => [scale, fsr]);
+  const variants = [[1,false],[.75,false],[.75,true],[.5,false],[.5,true]];
+  assert.deepEqual(keys, [...variants, ...[...variants].reverse()]);
+  const detail = buildDriveDetail(upscalingDriveOrder.map(({scale, fsr}, i) => ({
+    scale, fsr, events: [],
+    frames: [{index: 0, driveStep: 1, startMs: 0, nextFrameMs: 17 + i,
+      gpuMs: {mainMs: i + 1}, cpuMs: {}, collisionWait: false}],
+  })));
+  assert.deepEqual(detail.map(({scale, fsr}) => [scale, fsr]), variants);
+  assert.deepEqual(detail.map(entry => entry.sections[0].frames), [2,2,2,2,2]);
+  assert.deepEqual(detail.map(entry => entry.sections[0].gpuMainMs.max), [10,9,8,7,6]);
 });

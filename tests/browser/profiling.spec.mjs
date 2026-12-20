@@ -177,11 +177,12 @@ test('driving upscaling comparison clearly rejects WebGL 2 without a mislabeled 
   await expect(panel.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
 });
 
-test('driving upscaling comparison exports six matched runs with a low-resolution FSR source', async ({page}, testInfo) => {
+test('driving upscaling comparison exports ten matched runs with both low-resolution FSR sources', async ({page}, testInfo) => {
   test.skip(process.env.OPENVICE_RESOLUTION_WEBGPU !== '1', 'Run with a WebGPU-capable browser.');
-  test.setTimeout(360_000);
+  test.setTimeout(550_000);
   const viewport = {width: 480, height: 360};
   const source = {width: 360, height: 270};
+  const halfSource = {width: 240, height: 180};
   await page.setViewportSize(viewport);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -190,17 +191,18 @@ test('driving upscaling comparison exports six matched runs with a low-resolutio
   await requireGraphics(page, testInfo, false, 30_000);
   const panel = page.getByRole('region', {name:'Driving upscaling benchmark'});
   const status = panel.locator('#profiling-status');
-  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 300_000});
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 500_000});
   expect(await status.textContent()).toContain('Comparison complete');
   const result = await downloadReport(page, testInfo, 'upscaling-drive');
   expect(result.format).toBe('openvice-upscaling-drive-v1');
   expect(result.backend).toBe('webgpu');
   expect(result.runs.map(r => [r.scale, r.fsr])).toEqual([
-    [1, false], [.75, false], [.75, true], [.75, true], [.75, false], [1, false],
+    [1, false], [.75, false], [.75, true], [.5, false], [.5, true],
+    [.5, true], [.5, false], [.75, true], [.75, false], [1, false],
   ]);
-  expect(result.scales.map(s => s.sceneBuffer)).toEqual([viewport, source, source]);
-  expect(result.scales.map(s => s.drawingBuffer)).toEqual([viewport, source, viewport]);
-  expect(result.driveDetail.map(s => [s.scale, s.fsr])).toEqual([[1,false],[.75,false],[.75,true]]);
+  expect(result.scales.map(s => s.sceneBuffer)).toEqual([viewport, source, source, halfSource, halfSource]);
+  expect(result.scales.map(s => s.drawingBuffer)).toEqual([viewport, source, viewport, halfSource, viewport]);
+  expect(result.driveDetail.map(s => [s.scale, s.fsr])).toEqual([[1,false],[.75,false],[.75,true],[.5,false],[.5,true]]);
   for (const [i, run] of result.runs.entries()) {
     expect(run.route.steps).toBe(480);
     expect(run.route.tiles.length).toBeGreaterThanOrEqual(3);

@@ -1,6 +1,24 @@
 # Open problems
 
-F013 driving upscaling (D-147): the owner laptop measured 14.3 ms native, 9.4 ms plain 75%, and 13.8 ms 75% FSR 1 for median GPU world plus post-processing, excluding shadows. The new 50% modes still need a native capture and visual review of road markings, fences and foliage in motion. Pass timestamps can be unavailable; software-browser route validation is not owner-device performance evidence.
+## F013: Downtown FSR 1 baseline (D-147)
+
+**Setup (2026-12-20).** Owner's laptop, Ubuntu / Firefox 162.0, WebGPU, High, shadows on, 1735 × 801 viewport at DPR 1. Use **Test modes → Driving upscaling comparison** (`?profile=upscaling-drive`) and download one `openvice-upscaling-drive-v1` JSON. Reference fixture: [PR #135](https://github.com/Jan-coder103/openvice/pull/135), merged at [`956b3b1`](https://github.com/Jan-coder103/openvice/commit/956b3b1f73358a1b0f2b7472a75a5a7517d6fd0f). Run order: native 100%, plain 75%, 75% FSR 1, plain 50%, 50% FSR 1, then the reverse. All runs used the dry Downtown eastbound boulevard and the same camera and 480 fixed simulation steps (target 17 m/s). Route checkpoints matched exactly, with 10 chunk activations and zero collision waits in every run. Live traffic and residents are off in this fixture.
+
+| Mode | Scene → canvas pixels | FPS by run | Pooled FPS | Frame p95 / p99 (ms) | Intervals ≥25 ms | GPU world + post p50 / p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 100% native | 1735 × 801 → 1735 × 801 | 54.60 / 57.99 | 56.30 | 33 / 34 | 5.0% | 14.29 / 21.17 (n=96) |
+| 75% plain | 1301 × 600 → 1301 × 600 | 58.24 / 59.25 | 58.75 | 17 / 33 | 2.1% | 8.99 / 15.59 (n=103) |
+| 75% FSR 1 | 1301 × 600 → 1735 × 801 | 59.12 / 59.13 | 59.12 | 17 / 33 | 1.5% | 13.70 / 15.09 (n=104) |
+| 50% plain | 867 × 400 → 867 × 400 | 53.73 / 58.88 | 56.30 | 17 / 50 | 4.2% | 7.34 / 12.67 (n=98) |
+| 50% FSR 1 | 867 × 400 → 1735 × 801 | 59.24 / 59.74 | 59.49 | 17 / 17 | 0.7% | 9.55 / 13.53 (n=106) |
+
+FPS counts animation callbacks, not displayed frames. GPU timings are sparse, exclude shadows, and sum the world and post-processing passes per sampled frame before calculating percentiles. FSR post-processing alone took about 5.7 ms at either input scale.
+
+**Decision.** Leave graphics defaults and the benchmark unchanged. Relative to native, 50% FSR saved about 4.7 ms of median GPU work but gained only 3.2 FPS in this fixture near 60 FPS. Plain 50% had the lowest GPU cost but varied from 53.73 to 58.88 FPS, including a 133 ms callback interval without an identified cause. That is not evidence that FSR removes hitches. The earlier six-run capture (PR #134) yielded 56.93 / 58.75 / 57.35 FPS and 14.29 / 9.44 / 13.76 ms median GPU world + post for native / plain 75% / 75% FSR 1, respectively. It is a separate capture, not part of this table. Motion image quality was not assessed from the traces.
+
+**Retest once the world is denser.** Repeat the ten-run comparison on the same laptop, with the tab focused, the same viewport, backend, quality and shadows. Record the deployed commit, keep a separate JSON, and compare the two repeats, GPU samples and long intervals as well as mean FPS. Check road markings, fences and foliage in motion. If fullness comes from more pedestrians and traffic rather than new scenery visible on the route, also record a separate matched live-play pass with those systems enabled. The fixed benchmark does not measure that extra load.
+
+## Other open problems
 
 F056 follow-up (D-146): the resident detail levels only reduce geometry and vertex work. Check whether switching is visible while moving in live play, and run the paired Level 2/Level 3 test on target hardware before increasing populations or claiming more FPS.
 

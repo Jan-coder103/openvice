@@ -49,6 +49,10 @@ export function createMarinaCharterView(
     'Rent · $' + MARINA_PRICES.rent, 'Rent boat for $' + MARINA_PRICES.rent);
   const release = row('return', 'End rental', 'Dock and disembark before returning. No refund.',
     'Return', 'Return rental');
+  const jetSki = row('rent-jet-ski', 'Rent a jet ski', 'Fast and agile. South end of the private finger.',
+    'Rent · $' + MARINA_PRICES.jetSkiRent, 'Rent jet ski for $' + MARINA_PRICES.jetSkiRent);
+  const jetSkiRelease = row('return-jet-ski', 'End jet ski rental', 'Dock and disembark before returning. No refund.',
+    'Return', 'Return jet ski rental');
 
   panel.addEventListener('close', reset);
   panel.append(header, status, list, feedback, close);
@@ -60,7 +64,8 @@ export function createMarinaCharterView(
 
   return {
     isOpen: () => panel.open,
-    update(cash: number, charter: MarinaCharter | null, canReturn: boolean) {
+    update(cash: number, charter: MarinaCharter | null, canReturn: boolean,
+      jetSkiRented = false, canReturnJetSki = false) {
       status.textContent = 'Cash $' + cash + ' · ' + (charter === 'owned'
         ? 'You own the boat at the private berth.'
         : charter === 'rented'
@@ -71,6 +76,13 @@ export function createMarinaCharterView(
       buy.button.disabled = charter !== null || cash < MARINA_PRICES.buy;
       rent.button.disabled = charter !== null || cash < MARINA_PRICES.rent;
       release.button.disabled = charter !== 'rented' || !canReturn;
+      jetSki.item.hidden = jetSkiRented;
+      jetSkiRelease.item.hidden = !jetSkiRented;
+      jetSki.button.disabled = jetSkiRented || cash < MARINA_PRICES.jetSkiRent;
+      jetSkiRelease.button.disabled = !jetSkiRented || !canReturnJetSki;
+      if (jetSkiRented) status.textContent += canReturnJetSki
+        ? ' Jet ski rental active. Ready to return.'
+        : ' Jet ski rental active. Bring it back to the finger to return it.';
     },
     open() { if (!panel.open) { notice(''); reset(); panel.showModal(); } },
     close() { if (panel.open) panel.close(); },

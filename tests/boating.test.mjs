@@ -111,3 +111,32 @@ test('boat model retains reviewed bytes and matches authored dimensions', async 
   scene.traverse(mesh=>{if(mesh.isMesh){mesh.geometry.dispose();mesh.material.dispose();}});
   assert.equal(BOAT_PLACEMENT.model,FISHING_BOAT.model);
 });
+
+test('F115 jet ski profile is faster and keener than the fishing boat', async () => {
+  const { JET_SKI_TUNING } = await import('../src/vehicles/boating.ts');
+  const run = tuning => {
+    let craft = initialDrivingState(0);
+    for (let i = 0; i < 600; i++) craft = stepBoating(craft, { throttle: 1, brake: 0, steer: 0 }, 1 / 60, tuning);
+    return craft.vz;
+  };
+  const boatSpeed = run(undefined), jetSpeed = run(JET_SKI_TUNING);
+  assert(jetSpeed > boatSpeed * 1.5, `jet ${jetSpeed} vs boat ${boatSpeed}`);
+  assert(jetSpeed < JET_SKI_TUNING.topSpeed);
+  let turning = { ...initialDrivingState(0), vz: 8 };
+  for (let i = 0; i < 60; i++) turning = stepBoating(turning, { throttle: 1, brake: 0, steer: 1 }, 1 / 60, JET_SKI_TUNING);
+  assert(turning.yawRate > .8, `yawRate ${turning.yawRate}`);
+  let reverse = initialDrivingState(0);
+  for (let i = 0; i < 300; i++) reverse = stepBoating(reverse, { throttle: 0, brake: 1, steer: 0 }, 1 / 60, JET_SKI_TUNING);
+  assert(reverse.vz > -JET_SKI_TUNING.reverseSpeed && reverse.vz < -1);
+});
+
+test('F115 jet ski berth is water beside the charter finger, boarding on deck', async () => {
+  const { JET_SKI_SITE, CHARTER_BOAT } = await import('../src/world/boating.ts');
+  assert.equal(surfaceAt(JET_SKI_SITE.berth), 'water');
+  assert.equal(surfaceAt(JET_SKI_SITE.boarding), 'wood');
+  assert.equal(canDockBoat(JET_SKI_SITE.berth, Math.PI, stopped, JET_SKI_SITE.berth), true);
+  // Hulls must not overlap the charter boat at rest.
+  const gap = (CHARTER_BOAT.berth.z - CHARTER_BOAT.half.z) - (JET_SKI_SITE.berth.z + JET_SKI_SITE.half.z);
+  assert(gap > 0, `gap ${gap}`);
+  assert.equal(JET_SKI_SITE.definition.model, 'codex-jet-ski');
+});

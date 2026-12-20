@@ -178,3 +178,55 @@ test('F084 a purchased charter survives reload as one boat and is not returnable
   expect(state.boating).not.toBeNull(); // Public skiff still exists independently.
   expect(errors).toEqual([]);
 });
+
+test('F115 rents, boards, drives and returns the jet ski', async ({ page }) => {
+  test.setTimeout(150000);
+  const { read, advance, walk, errors } = await setup(page, 90);
+  const dialog = page.getByRole('dialog', { name: 'Harbor Charters' });
+  await advance(2, ['KeyE']);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Rent jet ski for $40' }).click();
+  await advance(4);
+  let state = await read();
+  expect(state.marina.jetSkiRented).toBe(true);
+  expect(state.wallet.balance).toBe(50);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await walk('x', 321.35);
+  await walk('z', -240.6);
+  await expect(page.locator('#vehicle-hint')).toContainText('Board jet ski');
+  await advance(2, ['KeyE']);
+  state = await read();
+  expect(state.interaction.mounted).toBe('jet-ski:charter');
+  const origin = state.marina.jetSki.pose.position;
+  await advance(24, ['KeyW'], 100);
+  state = await read();
+  const launched = state.marina.jetSki.pose.position;
+  expect(Math.hypot(launched.x - origin.x, launched.z - origin.z)).toBeGreaterThan(4);
+  for (let i = 0; i < 160; i++) {
+    state = await read();
+    if (state.marina.jetSki.dockable) break;
+    const { pose, vx, vz } = state.marina.jetSki;
+    const yaw = 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
+    const forward = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    const distance = (pose.position.x - origin.x) * forward.x + (pose.position.z - origin.z) * forward.z;
+    const desired = Math.max(-1.6, Math.min(1.6, -distance * 1.1));
+    await advance(1, [vx * forward.x + vz * forward.z < desired ? 'KeyW' : 'KeyS'], 100);
+  }
+  state = await read();
+  expect(state.marina.jetSki.dockable, JSON.stringify(state.marina.jetSki)).toBe(true);
+  await advance(2, ['KeyE']);
+  state = await read();
+  expect(state.interaction.mounted).toBeNull();
+  expect(state.player.groundSurface).toBe('wood');
+  await walk('z', -227.6);
+  await walk('x', 318.9);
+  await advance(2, ['KeyE']);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Return jet ski rental' }).click();
+  await advance(4);
+  state = await read();
+  expect(state.marina.jetSkiRented).toBe(false);
+  expect(state.wallet.balance).toBe(50);
+  expect(errors).toEqual([]);
+});

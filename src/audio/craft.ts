@@ -11,7 +11,7 @@ import type {
   EngineAudioContext, EngineAudioNode, EngineGain, EngineOscillator, NoiseBufferHolder,
 } from './engine-voice.ts';
 
-export type CraftKind = 'boat' | 'plane' | 'helicopter';
+export type CraftKind = 'boat' | 'jet-ski' | 'plane' | 'helicopter';
 
 export interface CraftInput {
   readonly kind: CraftKind;
@@ -36,6 +36,7 @@ const clamp = (value: number, low: number, high: number): number =>
 
 const PROFILES = {
   boat: { idleHz: 34, maxHz: 82, engine: .5, water: .16, wind: .025, speedScale: 11 },
+  'jet-ski': { idleHz: 52, maxHz: 138, engine: .46, water: .22, wind: .05, speedScale: 19 },
   plane: { idleHz: 46, maxHz: 118, engine: .42, water: 0, wind: .11, speedScale: 34 },
   helicopter: { idleHz: 28, maxHz: 64, engine: .46, water: 0, wind: .07, speedScale: 16 },
 } as const;
@@ -85,7 +86,7 @@ export function createCraftVoice(
 
   const dull = context.createBiquadFilter();
   dull.type = 'lowpass';
-  dull.frequency.value = kind === 'boat' ? 520 : 760;
+  dull.frequency.value = kind === 'boat' ? 520 : kind === 'jet-ski' ? 980 : 760;
   dull.Q.value = .55;
   dull.connect(voiceGain);
 
@@ -107,14 +108,14 @@ export function createCraftVoice(
   // F095 retains the legacy engine behind an explicit route, with only
   // hull/wind layers active alongside the supplied player sample engine.
   const parts = options.environmentOnly ? [] : [
-    addOscillator(kind === 'boat' ? 'triangle' : 'sawtooth', 1, .62),
+    addOscillator(kind === 'boat' ? 'triangle' : 'sawtooth', 1, kind === 'jet-ski' ? .5 : .62),
     addOscillator('sine', .5, .5),
     addOscillator('square', kind === 'helicopter' ? 3.02 : 2.03, .07),
   ];
 
   // Rotor/propeller chop: an amplitude LFO on the engine bus.
   let chopDepth: EngineGain | null = null;
-  if (!options.environmentOnly && kind !== 'boat') {
+  if (!options.environmentOnly && kind !== 'boat' && kind !== 'jet-ski') {
     const chop = context.createOscillator();
     chop.type = 'sine';
     chop.frequency.value = kind === 'helicopter' ? 11 : 23;
@@ -174,7 +175,7 @@ export function createCraftVoice(
         part.oscillator.frequency.setTargetAtTime(levels.pulseHz * part.ratio, time, .09);
       }
       dull.frequency.setTargetAtTime(
-        (kind === 'boat' ? 460 : 680) + levels.pulseHz * 3.2, time, .12);
+        (kind === 'boat' ? 460 : kind === 'jet-ski' ? 820 : 680) + levels.pulseHz * 3.2, time, .12);
       voiceGain.gain.setTargetAtTime(options.environmentOnly ? 0 : levels.engine * .34, time, .1);
       chopDepth?.gain.setTargetAtTime(levels.engine * .035, time, .12);
       water.filter.frequency.setTargetAtTime(300 + Math.abs(input.speed) * 36, time, .14);

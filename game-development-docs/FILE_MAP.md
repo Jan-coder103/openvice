@@ -369,6 +369,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/health.ts | Presents player health meter |
 | src/ui/health.css | Styles compact health footer |
 | src/rendering/combat-art.ts | Renders equipment and effects |
+| src/rendering/jet-spray.ts | Renders bounded jet spray |
 
 ## Automated checks
 

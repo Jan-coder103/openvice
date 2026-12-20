@@ -134,10 +134,10 @@ import type { WheelVehicleState } from './vehicles/wheel-physics';
 import { motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
-import { stepBoating } from './vehicles/boating';
-import { BOAT_ID, BOAT_BOARDING, BOAT_HALF, CHARTER_BOAT, CHARTER_BOAT_ID, FISHING_BOAT, PUBLIC_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
+import { BOAT_TUNING, JET_SKI_TUNING, stepBoating } from './vehicles/boating';
+import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PUBLIC_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
-import { applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
+import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
 import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
@@ -423,7 +423,8 @@ async function start(): Promise<void> {
   const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection);
   const landmarks = [
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
-    ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const }] : []),
+    ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const },
+      { ...JET_SKI_SITE.boarding, label: 'JS' as const }] : []),
     { ...LIGHTHOUSE.center, label: 'L' as const },
     { ...PRISON.center, label: 'P' as const },
     { ...FARM.center, label: 'FM' as const },
@@ -486,7 +487,7 @@ async function start(): Promise<void> {
     const garage = wallet && workshopEnabled ? createGarage(wallet.spend) : null;
     if (saved?.garage) garage?.store(saved.garage.source, saved.garage);
     return {
-      wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
+      wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, jetSkiRented: saved?.jetSkiRented === true, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
       place: validPlace(saved?.place) ? saved!.place : null as SavedPlace | null,
       paints: new Map<string, Paint>(),
       health: !overview && !benchmarkLike ? createPlayerHealth() : null,
@@ -509,6 +510,7 @@ async function start(): Promise<void> {
       garage: progress.garage?.persistentSlot() ?? null,
       ...(progress.fishCaught ? {fishCaught:progress.fishCaught} : {}),
       ...(progress.marinaCharter ? { marinaCharter:progress.marinaCharter } : {}),
+      ...(progress.jetSkiRented ? { jetSkiRented:true as const } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -836,7 +838,7 @@ async function start(): Promise<void> {
       if (passenger) return passenger;
       if (aboard && boat) {
         const pose = physics.getPose(boat.body, alpha);
-        return { ...pose, position: { ...pose.position, y: .92 } };
+        return { ...pose, position: { ...pose.position, y: boat.site.seatY } };
       }
       if (!mounted) return player.getPose(alpha);
       const car = driven.get(mounted.site.id);
@@ -844,7 +846,7 @@ async function start(): Promise<void> {
     };
     const boatPose = (craft: Boat, alpha?: number) => {
       const pose = physics.getPose(craft.body, alpha);
-      return { ...pose, position: { ...pose.position, y: pose.position.y - BOAT_HALF.y } };
+      return { ...pose, position: { ...pose.position, y: pose.position.y - craft.site.half.y } };
     };
     function docked(craft: Boat): boolean {
       const pose = boatPose(craft);
@@ -860,7 +862,7 @@ async function start(): Promise<void> {
     function updateBoats(): void {
       if (!includeScenery) return;
       const viewer = getPlayerPose().position;
-      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT] : [PUBLIC_BOAT]) {
+      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT, JET_SKI_SITE] : [PUBLIC_BOAT]) {
         const { berth, placement, id } = site;
         const distance = Math.hypot(viewer.x - berth.x, viewer.z - berth.z);
         const craft = boats.get(id);
@@ -872,16 +874,16 @@ async function start(): Promise<void> {
           }
           continue;
         }
-        if (distance > 60 || id === CHARTER_BOAT_ID && !streaming.isReady(tilesIn(around(berth, 4)))) continue;
-        const body = physics.createDrivingBody({ position: { ...berth, y: berth.y + BOAT_HALF.y },
-          halfExtents: BOAT_HALF, yaw: placement.yaw, mass: 1100 });
+        if (distance > 60 || id !== BOAT_ID && !streaming.isReady(tilesIn(around(berth, 4)))) continue;
+        const body = physics.createDrivingBody({ position: { ...berth, y: berth.y + site.half.y },
+          halfExtents: site.half, yaw: placement.yaw, mass: site.massKg });
         let art: Boat['art'] | undefined;
         try {
           physics.setDrivingActive(body, false);
-          art = scene.addVehicle(placement, FISHING_BOAT.size);
+          art = scene.addVehicle(placement, site.definition.size);
           if (site.color) scene.paintVehicle(id, site.color);
           boats.set(id, { site, body, art, motor: initialDrivingState(placement.yaw),
-            vehicle: createVehicleInstance(id, FISHING_BOAT, { position:placement.position, yaw:placement.yaw }) });
+            vehicle: createVehicleInstance(id, site.definition, { position:placement.position, yaw:placement.yaw }) });
         } catch (error) {
           art?.dispose();
           physics.removeBody(body);
@@ -1603,6 +1605,7 @@ async function start(): Promise<void> {
       const swimming = player.getSnapshot().locomotion === 'swimming';
       for (const craft of boats.values()) {
         if (craft.site.id === CHARTER_BOAT_ID && !progress.marinaCharter) continue;
+        if (craft.site.id === JET_SKI_ID && !progress.jetSkiRented) continue;
         if (swimming) {
           const pose = boatPose(craft);
           if (canLeaveBoat(physics.getDrivingVelocity(craft.body))
@@ -1614,7 +1617,7 @@ async function start(): Promise<void> {
     }
     function boatWaterCandidates(craft: Boat) {
       const pose = boatPose(craft);
-      return vehicleExitCandidates(FISHING_BOAT,
+      return vehicleExitCandidates(craft.site.definition,
         { position: [pose.position.x, pose.position.y, pose.position.z], yaw: yawOf(pose) }, 1);
     }
     const flightReady = (x: number, z: number, radius: number) => streaming.isReady(tilesIn(around({ x, z }, radius)));
@@ -1863,10 +1866,31 @@ async function start(): Promise<void> {
       const craft = boats.get(CHARTER_BOAT_ID);
       return !!craft && craft !== boat && docked(craft);
     };
-    const refreshMarina = () => marinaView?.update(wallet?.snapshot().balance ?? 0, progress.marinaCharter, charterDocked());
+    const jetSkiDocked = () => {
+      const craft = boats.get(JET_SKI_ID);
+      return !!craft && craft !== boat && docked(craft);
+    };
+    const refreshMarina = () => marinaView?.update(wallet?.snapshot().balance ?? 0, progress.marinaCharter,
+      charterDocked(), progress.jetSkiRented, jetSkiDocked());
     function runMarinaAction(action: MarinaAction) {
       if (!marinaView?.isOpen() || !wallet || !atMarina(player.getPose().position)) return;
       if (action === 'return' && !charterDocked()) return;
+      if (action === 'return-jet-ski' && !jetSkiDocked()) return;
+      if (action === 'rent-jet-ski' || action === 'return-jet-ski') {
+        const jet = applyJetSkiAction(progress.jetSkiRented, action, wallet.spend);
+        if (jet.ok) {
+          progress.jetSkiRented = jet.rented;
+          progress.markSave();
+          capturePlace();
+          savePlaythrough(progress);
+          marinaView.notice(action === 'return-jet-ski' ? 'Jet ski returned.'
+            : 'Jet ski rented. Follow the finger to its south end.');
+        } else {
+          marinaView.notice(jet.reason === 'unaffordable' ? 'Insufficient cash.' : 'This option is no longer available.');
+        }
+        refreshMarina();
+        return;
+      }
       const result = applyMarinaAction(progress.marinaCharter, action, wallet.spend);
       if (result.ok) {
         progress.marinaCharter = result.charter;
@@ -2260,12 +2284,12 @@ async function start(): Promise<void> {
         boat.motor = stepBoating({ ...boat.motor, ...physics.getDrivingVelocity(boat.body), yaw: yawOf(boatPose(boat)) }, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
           steer,
-        }, PHYSICS_STEP_SECONDS);
+        }, PHYSICS_STEP_SECONDS, boat.site.kind === 'jet-ski' ? JET_SKI_TUNING : BOAT_TUNING);
         physics.setDrivingVelocity(boat.body, boat.motor);
         if (audio) {
           const yaw = yawOf(boatPose(boat));
           audio.updateCraft({
-            kind: 'boat',
+            kind: boat.site.kind,
             speed: boat.motor.vx * Math.sin(yaw) + boat.motor.vz * Math.cos(yaw),
             throttle: Number(actions.moveUp) - Number(actions.moveDown),
           }, PHYSICS_STEP_SECONDS);
@@ -2765,7 +2789,8 @@ async function start(): Promise<void> {
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
-        ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)) } } : {}),
+        ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
+          jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
           kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
@@ -2821,8 +2846,10 @@ async function start(): Promise<void> {
         : taxiDestination === 'arrived' ? 'Taxi · Arrived · E to exit'
         : taxiDestination === 'en-route' ? 'Taxi · En route · E to stop early' : 'Taxi passenger · E to request a stop'
         : flight.hint(pose.position, canBoardOnFoot(), noSafeExit) ?? (aboard ? noSafeExit ? 'Slow down · Find clear water or return alongside the dock'
+        : boat?.site.kind === 'jet-ski' ? 'WASD · Jet ski · S brake/reverse · E dock/swim'
         : 'WASD · Boat · S reverse thrust · E dock/swim'
-        : boardingBoat ? boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat' : 'E · Board boat'
+        : boardingBoat ? boardingBoat.site.id === JET_SKI_ID ? 'E · Board jet ski'
+          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat' : 'E · Board boat'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
         : noSafeExit ? 'Engine disabled · No safe place to exit' : 'Engine disabled · E · Exit vehicle'
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
@@ -2852,8 +2879,9 @@ async function start(): Promise<void> {
         else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
         else if (taxiAction === 'board') label = 'Board taxi';
         else if (!roadNearby && !takeover && taxiAction === 'hail') label = 'Hail taxi';
-        else if (aboard) label = 'Exit boat';
-        else if (boardingBoat) label = boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat' : 'Board boat';
+        else if (aboard) label = boat?.site.kind === 'jet-ski' ? 'Exit jet ski' : 'Exit boat';
+        else if (boardingBoat) label = boardingBoat.site.id === JET_SKI_ID ? 'Board jet ski'
+          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat' : 'Board boat';
         else if (mounted || advanced) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
@@ -2908,6 +2936,12 @@ async function start(): Promise<void> {
         const pose = boatPose(boat,timing.alpha);
         scene.moveVehicle(boat.site.id, [pose.position.x, pose.position.y, pose.position.z], yawOf(pose));
       }
+      scene.setJetSpray(aboard && boat?.site.kind === 'jet-ski' ? (() => {
+        const pose = boatPose(boat, timing.alpha), yaw = yawOf(pose);
+        const velocity = physics.getDrivingVelocity(boat.body);
+        return { x: pose.position.x, z: pose.position.z, yaw,
+          speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw) };
+      })() : null, Math.max(timing.steps, 1) * PHYSICS_STEP_SECONDS);
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
       if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,scene.getGroundViewBounds())
@@ -2926,7 +2960,7 @@ async function start(): Promise<void> {
         for (const car of driven.values()) outlines.push({ id: car.site.id,
           halfExtents: car.halfExtents, pose: physics.getPose(car.body, timing.alpha) });
         for (const craft of boats.values()) outlines.push({ id:craft.site.id,
-          halfExtents:BOAT_HALF, pose:physics.getPose(craft.body,timing.alpha) });
+          halfExtents:craft.site.half, pose:physics.getPose(craft.body,timing.alpha) });
         scene.setVehicleHitboxes(outlines.concat(flight.hitboxes(timing.alpha), traffic?.hitboxes(timing.alpha) ?? [], police?.hitboxes(timing.alpha)??[]));
       }
       const actorStart = (residents || wildlife || actorStress) && performanceTrace?.hasFrame() ? performance.now() : undefined;

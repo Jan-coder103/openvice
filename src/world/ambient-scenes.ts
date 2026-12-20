@@ -1,4 +1,5 @@
 import { BEACH_LIFE_SITES, type BeachUmbrella } from './beach-life.ts';
+import { MOTEL, motelPoint } from './motel.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -114,4 +115,36 @@ export const FIXED_AMBIENT_SITES = [
       ];
     };
   }),
+  // F116 Palms Motel: night clerk, a pool guest, a courtyard stroller and
+  // the cleaner. Scenic only; buying and the suite live in main.ts.
+  {
+    id: 'palms-motel', anchor: MOTEL.center, bounds: MOTEL.bounds, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const clerkAt = motelPoint(-8.95, .5);
+      const clerk: FixedAmbientActor = { id: 'palms-motel:clerk', role: 'vendor',
+        pose: { ...clerkAt, yaw: Math.atan2(.9397, -.3420), seconds, motion: 'idle', shopPose: 'serve' } };
+      if (phase === 'night') return [clerk];
+      const poolAt = motelPoint(-5.6, -.35);
+      const cleanerAt = motelPoint(-4.9, 4.35);
+      // Rectangular courtyard loop east of the pool, in motel-local coords.
+      const loop = 2 * (7.5 + 11.8), travelled = (seconds * 1.15) % loop;
+      const leg = travelled < 7.5 ? [ .5 + travelled, -9.3, 1, 0 ]
+        : travelled < 19.3 ? [ 8, -9.3 + travelled - 7.5, 0, 1 ]
+        : travelled < 26.8 ? [ 8 - (travelled - 19.3), 2.5, -1, 0 ]
+        : [ .5, 2.5 - (travelled - 26.8), 0, -1 ];
+      const strollerAt = motelPoint(leg[0]!, leg[1]!);
+      const dirX = leg[2]! * .9397 + leg[3]! * .3420;
+      const dirZ = leg[2]! * -.3420 + leg[3]! * .9397;
+      return [
+        clerk,
+        ...(conditions?.raining ? [] : [{ id: 'palms-motel:pool-guest', role: 'beachgoer' as const,
+          pose: { ...poolAt, yaw: Math.PI, seconds: seconds + 2, motion: 'idle' as const, ambientPose: 'picnic' as const } }]),
+        { id: 'palms-motel:stroller', role: 'shopper' as const,
+          pose: { ...strollerAt, yaw: Math.atan2(dirX, dirZ), seconds, motion: 'walk' as const } },
+        { id: 'palms-motel:cleaner', role: 'listener' as const,
+          pose: { ...cleanerAt, yaw: Math.atan2(.9397, -.3420), seconds: seconds + 4, motion: 'idle' as const } },
+      ];
+    },
+  },
 ] as const;

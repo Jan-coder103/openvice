@@ -17,6 +17,14 @@ export function createPlayerHealth() {
       if (lost > 0) state = Object.freeze({ current, max: MAX_PLAYER_HEALTH });
       return lost;
     },
+    /** Returns the health actually restored, capped at the maximum. */
+    heal(amount: number): number {
+      if (!Number.isFinite(amount) || amount <= 0) return 0;
+      const current = Math.min(MAX_PLAYER_HEALTH, state.current + amount);
+      const healed = current - state.current;
+      if (healed > 0) state = Object.freeze({ current, max: MAX_PLAYER_HEALTH });
+      return healed;
+    },
     snapshot: () => state,
   };
 }

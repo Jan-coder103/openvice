@@ -114,3 +114,42 @@ test('F116 motel ownership persists in the save and old saves stay valid', async
   assert.throws(() => decodeProgress(JSON.stringify({ ...base, motelOwned: 'owned' })),
     /Invalid motel ownership/);
 });
+
+test('F116 bed skips dusk and night to morning and naps by day', async () => {
+  const { sleepAdvance } = await import('../src/gameplay/motel.ts');
+  // Day cycle: dawn 0-120, day 120-240, dusk 240-360, night 360-480.
+  assert.deepEqual(sleepAdvance(360), { seconds: 140, kind: 'night' });
+  assert.deepEqual(sleepAdvance(479), { seconds: 21, kind: 'night' });
+  assert.deepEqual(sleepAdvance(240), { seconds: 260, kind: 'night' });
+  assert.deepEqual(sleepAdvance(0), { seconds: 60, kind: 'nap' });
+  assert.deepEqual(sleepAdvance(180), { seconds: 60, kind: 'nap' });
+  assert.deepEqual(sleepAdvance(480 + 400), { seconds: 100, kind: 'night' });
+  assert.throws(() => sleepAdvance(Number.NaN), /Invalid sleep time/);
+});
+
+test('F116 suite interior is authored with clear action points', async () => {
+  const { getIslandInterior, ISLAND_INTERIOR_DOORS, MOTEL_SUITE_POINTS } =
+    await import('../src/world/island-interiors.ts');
+  const suite = getIslandInterior('motel-suite');
+  assert.ok(suite && suite.boxes.length >= 80, 'detailed suite');
+  assert.deepEqual(suite.entrance, MOTEL.suiteDoor);
+  assert.ok(ISLAND_INTERIOR_DOORS.some(door => door.id === 'motel-suite'));
+  for (const point of [suite.spawn, suite.exit, ...Object.values(MOTEL_SUITE_POINTS)]) {
+    assert.ok(!suite.boxes.some(box => box.solid && box.position.y > 0 &&
+      Math.abs(point.x - box.position.x) < box.halfExtents.x + .3 &&
+      Math.abs(point.z - box.position.z) < box.halfExtents.z + .3),
+      `clear point ${point.x},${point.z}`);
+  }
+});
+
+test('F116 healing restores health up to the maximum', async () => {
+  const { createPlayerHealth } = await import('../src/player/health.ts');
+  const health = createPlayerHealth();
+  health.damage(60);
+  assert.equal(health.heal(25), 25);
+  assert.equal(health.snapshot().current, 65);
+  assert.equal(health.heal(100), 35);
+  assert.equal(health.snapshot().current, 100);
+  assert.equal(health.heal(-5), 0);
+  assert.equal(health.heal(Number.NaN), 0);
+});

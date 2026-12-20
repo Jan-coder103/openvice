@@ -15,6 +15,7 @@ import { CONSTRUCTION, constructionPreview } from './world/construction.ts';
 import { FARM } from './world/farm.ts';
 import { LIFEGUARD } from './world/lifeguard.ts';
 import { MOTEL } from './world/motel.ts';
+import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
@@ -140,7 +141,7 @@ import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
 import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
 import { createMarinaCharterView } from './ui/marina-charter.ts';
-import { applyMotelPurchase } from './gameplay/motel.ts';
+import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
@@ -392,7 +393,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || inspectionStart === 'dealer');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -418,7 +419,7 @@ async function start(): Promise<void> {
   const dayNightClock = fixedDiagnostic ? chooseDayNight(new URLSearchParams('time=day'), true, false)
     : chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
   const allowInteriors = !overview && !benchmarkLike &&
-    (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1');
+    (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1' || motelInspection || motelOwnedInspection);
   const retailEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
   const fixedAmbientEnabled = includeScenery && !benchmarkLike &&
@@ -448,7 +449,7 @@ async function start(): Promise<void> {
     ...(dealerEnabled ? [{ ...DEALERSHIP.anchor, label: 'D' as const }] : []),
     ...(flightEnabled ? [...HELIPADS.map(p => ({ ...p, label: 'H' as const })),
       { ...AIRPORT.tower, label: 'A' as const }] : []),
-    ...(allowInteriors ? ISLAND_INTERIORS.map(room => ({ ...room.entrance, label: room.id === CAFE_RETAIL.id ? 'C' as const : 'IN' as const })) : []),
+    ...(allowInteriors ? ISLAND_INTERIORS.filter(room => room.id !== 'motel-suite').map(room => ({ ...room.entrance, label: room.id === CAFE_RETAIL.id ? 'C' as const : 'IN' as const })) : []),
     ...(allowInteriors ? DOWNTOWN_RETAIL.map(shop => ({ ...shop.anchor, label:'IN' as const })) : []),
     ...(retailEnabled ? ROADSIDE_FIXTURES.map(fixture => ({ ...fixture.anchor, label: 'F' as const })) : []),
   ];
@@ -654,9 +655,34 @@ async function start(): Promise<void> {
     const retailGap = (shop: RetailSite) => retailRoutineGap(routinePhase, shop.id);
     if (currentRoom) {
       const shop = retailEnabled ? ISLAND_RETAIL.find(shop => shop.id === currentRoom?.room.id) : undefined;
+      let showerUsed = false, tvOn = true;
+      const suiteActions = currentRoom.room.id === 'motel-suite' ? [
+        { point: MOTEL_SUITE_POINTS.bed, label: 'Sleep', action: () => {
+          const sleep = sleepAdvance((dayNightClock?.offset ?? 0) + progress.daylight);
+          progress.daylight += sleep.seconds;
+          progress.health?.heal(sleep.kind === 'night' ? 100 : 25);
+          progress.place = { ...MOTEL.spawn, worldRevision: worldDefinition.revision };
+          progress.markSave();
+          savePlaythrough(progress);
+          return sleep.kind === 'night'
+            ? 'You sleep until morning. Health restored.'
+            : 'You nap for a while. Sleep at dusk or night to skip to morning.';
+        } },
+        { point: MOTEL_SUITE_POINTS.shower, label: 'Shower', action: () => {
+          if (showerUsed) return 'You are already fresh.';
+          showerUsed = true;
+          progress.health?.heal(25);
+          return 'A hot shower. Health restored a little.';
+        } },
+        { point: MOTEL_SUITE_POINTS.tv, label: 'Watch TV', action: () => {
+          tvOn = !tvOn;
+          return tvOn ? 'Local weather: sunshine over the bay.' : 'TV off.';
+        } },
+      ] : undefined;
       const interior = await createInteriorSession({
       host, room: currentRoom.room, assets,
-      ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap(shop) } } : {}), health: progress.health, wallet: progress.wallet,
+      ...(shop ? { retail: { site: shop, clock: progress.retail, gap: retailGap(shop) } } : {}),
+      ...(suiteActions ? { interactables: suiteActions } : {}), health: progress.health, wallet: progress.wallet,
       forceWebGL: query.get('backend') === 'webgl2', quality: qualityTier,
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
@@ -1647,6 +1673,8 @@ async function start(): Promise<void> {
     }
     const doorBlocked = () => deliveries?.objective()?.kind === 'dropoff' || !!vehicleJobs?.active() ||
       (police?.snapshot().stars ?? 0) > 0;
+    const suiteLocked = (room: { id: string } | undefined) =>
+      room?.id === 'motel-suite' && !progress.motelOwned;
     function nearbyDelivery(position: PhysicsPose['position']) {
       if (!deliveries || vehicleJobs?.active() || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
       const nearby=deliveries.nearby(position);
@@ -2606,7 +2634,7 @@ async function start(): Promise<void> {
             showWorkshop(activeGarageBay()!);
             resetInputs();
             workshopView.open();
-          } else if (room && !doorBlocked()) {
+          } else if (room && !doorBlocked() && !suiteLocked(room)) {
             const returnTo = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
             const interior = returnTo && getIslandInterior(room.id);
             if (returnTo && interior) {
@@ -2906,7 +2934,8 @@ async function start(): Promise<void> {
         : workshopReady ?
           mounted ? workshopReady === 'motel' ? 'E · Motel garage · Shift+E · Exit car'
             : 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
-        : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
+        : room ? suiteLocked(room) ? 'Palms Motel suite · Buy the motel at reception'
+          : doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
           ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
           : 'E · Enter ' + room.name
         : taxiPose() ? taxiExitBlocked ? 'No safe place to exit · E to try again'
@@ -2944,6 +2973,7 @@ async function start(): Promise<void> {
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up delivery' : 'Hand over delivery';
         else if (fuelReady) label = 'Refuel';
         else if (workshopReady) label = mounted ? workshopReady === 'motel' ? 'Motel garage' : 'Workshop' : 'Open garage';
+        else if (room && suiteLocked(room)) label = 'Locked suite';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;
         else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
         else if (taxiAction === 'board') label = 'Board taxi';
@@ -2963,7 +2993,7 @@ async function start(): Promise<void> {
         else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
-        else if (room && doorBlocked()) hint = message;
+        else if (room && (doorBlocked() || suiteLocked(room))) hint = message;
         else if (label === 'Interact' && message.includes('WASD · Swim')) hint = 'Swim toward the beach to walk ashore';
         else hint = '';
       }

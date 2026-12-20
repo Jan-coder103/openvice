@@ -14,6 +14,7 @@ import { PRISON } from './world/prison.ts';
 import { CONSTRUCTION, constructionPreview } from './world/construction.ts';
 import { FARM } from './world/farm.ts';
 import { LIFEGUARD } from './world/lifeguard.ts';
+import { MOTEL } from './world/motel.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
@@ -139,6 +140,8 @@ import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
 import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
 import { createMarinaCharterView } from './ui/marina-charter.ts';
+import { applyMotelPurchase } from './gameplay/motel.ts';
+import { createMotelView } from './ui/motel.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
@@ -302,6 +305,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...FARM.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'lifeguard') {
     playerSpawn = { ...LIFEGUARD.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'motel') {
+    playerSpawn = { ...MOTEL.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
     playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
@@ -358,6 +363,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...start, y: ISLAND_SPAWN.y };
   }
   const marinaInspection = inspectionStart === 'marina-charter';
+  const motelInspection = inspectionStart === 'motel';
+  const motelOwnedInspection = query.get('inspect') === '1' && query.get('motel') === 'owned';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';
   if (fishingInspection) playerSpawn={...FISHING_SPOTS[0]!.stand,y:ISLAND_SPAWN.y};
@@ -385,7 +392,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || inspectionStart === 'dealer');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || inspectionStart === 'dealer');
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -420,6 +427,7 @@ async function start(): Promise<void> {
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
+  const motelEnabled = economyEnabled && (query.get('inspect') !== '1' || motelInspection || query.get('motel') === '1' || motelOwnedInspection);
   const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection);
   const landmarks = [
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
@@ -431,6 +439,7 @@ async function start(): Promise<void> {
     ...CONSTRUCTION.map(site=>({...site.center,label:'CS' as const})),
     ...BUS_STOPS.map(({x,z})=>({x,z,label:'BS' as const})),
     { ...LIFEGUARD.center, label: 'LG' as const },
+    ...(motelEnabled ? [{ ...MOTEL.center, label: 'MT' as const }] : []),
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -487,7 +496,7 @@ async function start(): Promise<void> {
     const garage = wallet && workshopEnabled ? createGarage(wallet.spend) : null;
     if (saved?.garage) garage?.store(saved.garage.source, saved.garage);
     return {
-      wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, jetSkiRented: saved?.jetSkiRented === true, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
+      wallet, garage, fishCaught:saved?.fishCaught ?? 0, marinaCharter: saved?.marinaCharter ?? null as MarinaCharter | null, jetSkiRented: saved?.jetSkiRented === true, motelOwned: saved?.motelOwned === true || motelOwnedInspection, markSave, get dirty() { return saveDirty; }, clean() { saveDirty = false; },
       place: validPlace(saved?.place) ? saved!.place : null as SavedPlace | null,
       paints: new Map<string, Paint>(),
       health: !overview && !benchmarkLike ? createPlayerHealth() : null,
@@ -511,6 +520,7 @@ async function start(): Promise<void> {
       ...(progress.fishCaught ? {fishCaught:progress.fishCaught} : {}),
       ...(progress.marinaCharter ? { marinaCharter:progress.marinaCharter } : {}),
       ...(progress.jetSkiRented ? { jetSkiRented:true as const } : {}),
+      ...(progress.motelOwned && !motelOwnedInspection ? { motelOwned:true as const } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -655,7 +665,9 @@ async function start(): Promise<void> {
     }
     const resumePlace = !returnPoint ? progress.place : null;
     if (startupSplash?.visible()) startupSplash.show('Preparing graphics and physics…');
-    const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y } : initialSpawn);
+    const playerSpawn = returnPoint ?? (resumePlace ? { ...resumePlace, y: ISLAND_SPAWN.y }
+      : progress.motelOwned && query.get('inspect') !== '1' && !overview && !benchmarkLike
+        ? { ...MOTEL.spawn, y: ISLAND_SPAWN.y } : initialSpawn);
     let performanceTrace: PerformanceTrace | undefined;
     const scene = await createMainScene(host, {
       trace: () => performanceTrace,
@@ -1471,7 +1483,8 @@ async function start(): Promise<void> {
     let fuelView: ReturnType<typeof createFuelView> | null = null;
     let dealerView: ReturnType<typeof createDealerView> | null = null;
     let marinaView: ReturnType<typeof createMarinaCharterView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!fuelView?.isOpen() ||
+    let motelView: ReturnType<typeof createMotelView> | null = null;
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
@@ -1480,9 +1493,10 @@ async function start(): Promise<void> {
       ISLAND_BOUNDS, getIslandMapLayers(), [
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
         PUBLIC_PARKING.deck,
+        MOTEL.bounds,
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
         ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
-      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen());
+      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     function theftWitness(position:PhysicsPose['position']) {
@@ -1507,7 +1521,7 @@ async function start(): Promise<void> {
       savePlaythrough(progress);
     }) : null;
     let playerFishingArt:ReturnType<typeof scene.addLineFishing> | undefined;
-    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs,combat.reload);
@@ -1846,6 +1860,7 @@ async function start(): Promise<void> {
       }
     }
     let workshopAction: WorkshopAction | null = null;
+    let garageBay: 'workshop' | 'motel' = 'workshop';
     let workshopNoticeUntil = 0;
     workshopView = garage ? createWorkshopView(host, action => { workshopAction = action; }, input.reset) : null;
     let dealerAction: DealerModel | null = null;
@@ -1859,6 +1874,26 @@ async function start(): Promise<void> {
     }
     let marinaAction: MarinaAction | null = null;
     marinaView = marinaEnabled && wallet ? createMarinaCharterView(host, action => { marinaAction = action; }, resetInputs) : null;
+    let motelBuyQueued = false;
+    motelView = motelEnabled && wallet ? createMotelView(host, () => { motelBuyQueued = true; }, resetInputs) : null;
+    const atMotelReception = (p: Point) => canBoardOnFoot() && !transfer.active(animationTime()) &&
+      Math.hypot(p.x - MOTEL.reception.x, p.z - MOTEL.reception.z) < 1.7 &&
+      flightReady(MOTEL.reception.x, MOTEL.reception.z, .5);
+    const refreshMotel = () => motelView?.update(wallet?.snapshot().balance ?? 0, progress.motelOwned);
+    function runMotelPurchase() {
+      if (!motelView?.isOpen() || !wallet || !atMotelReception(player.getPose().position)) return;
+      const result = applyMotelPurchase(progress.motelOwned, wallet.spend);
+      if (result.ok) {
+        progress.motelOwned = true;
+        progress.markSave();
+        capturePlace();
+        savePlaythrough(progress);
+        motelView.notice('Palms Motel purchased. Your suite is the east ground-floor unit.');
+      } else {
+        motelView.notice(result.reason === 'unaffordable' ? 'Insufficient cash.' : 'You already own the Palms Motel.');
+      }
+      refreshMotel();
+    }
     const atMarina = (p: Point) => marinaPresent && canBoardOnFoot() && !transfer.active(animationTime()) &&
       p.z < CHARTER_PIER.counter.z &&
       Math.hypot(p.x - CHARTER_PIER.customer.x, p.z - CHARTER_PIER.customer.z) < 1.45;
@@ -1926,25 +1961,45 @@ async function start(): Promise<void> {
       dealerView.update(wallet.snapshot().balance, Boolean(garage.snapshot().slot));
     }
     const atWorkshop = (p: { x:number; z:number }, radius: number) => Math.hypot(p.x - WORKSHOP.x, p.z - WORKSHOP.z) <= radius;
-    const workshopCar = () => {
+    // F116: the motel garage is a second access point to the same stored
+    // car slot; repair and repaint stay workshop services.
+    const bayPose = (bay: 'workshop' | 'motel') => bay === 'motel'
+      ? { x: MOTEL.garageBay.x, z: MOTEL.garageBay.z, yaw: MOTEL.garageBay.yaw }
+      : { x: WORKSHOP.x, z: WORKSHOP.z, yaw: WORKSHOP.yaw };
+    const workshopCar = (bay: 'workshop' | 'motel' = 'workshop') => {
       const current = mounted && driven.get(mounted.site.id);
-      if (!current || current.site.definition.id === 'sport-bike' ||
-        !atWorkshop(drivenPose(current).position, WORKSHOP.radius) ||
-        Math.abs(drivenPose(current).position.x - WORKSHOP.x) >= 2.75) return null;
+      if (!current || current.site.definition.id === 'sport-bike') return null;
+      const at = drivenPose(current).position;
+      const inBay = bay === 'motel'
+        ? progress.motelOwned && Math.hypot(at.x - MOTEL.garageBay.x, at.z - MOTEL.garageBay.z) <= 2.3
+        : atWorkshop(at, WORKSHOP.radius) && Math.abs(at.x - WORKSHOP.x) < 2.75;
+      if (!inBay) return null;
       const { vx, vz, yawRate } = physics.getDrivingVelocity(current.body);
       return Math.hypot(vx, vz) <= .85 && Math.abs(yawRate) <= .35 ? current : null;
     };
     const garageBlocked = () => !!vehicleJobs?.active() || deliveries?.objective()?.kind === 'dropoff';
-    const workshopOnFoot = () => canBoardOnFoot() && !transfer.active(animationTime()) &&
-      atWorkshop(player.getPose().position, 4.65) && garage?.snapshot().slot && !garage.snapshot().checkedOut;
-    function summonGarageCar(): boolean {
+    const workshopOnFoot = (bay: 'workshop' | 'motel' = 'workshop') => canBoardOnFoot() &&
+      !transfer.active(animationTime()) && garage?.snapshot().slot && !garage.snapshot().checkedOut &&
+      (bay === 'motel'
+        ? progress.motelOwned && Math.hypot(player.getPose().position.x - MOTEL.garageFront.x,
+            player.getPose().position.z - MOTEL.garageFront.z) <= 2.6
+        : atWorkshop(player.getPose().position, 4.65));
+    const motelGarageOnFoot = () => progress.motelOwned && canBoardOnFoot() &&
+      !transfer.active(animationTime()) &&
+      Math.hypot(player.getPose().position.x - MOTEL.garageFront.x,
+        player.getPose().position.z - MOTEL.garageFront.z) <= 2.6;
+    const activeGarageBay = (): 'workshop' | 'motel' | null =>
+      workshopCar() || workshopOnFoot() ? 'workshop'
+        : workshopCar('motel') || motelGarageOnFoot() ? 'motel' : null;
+    function summonGarageCar(bay: 'workshop' | 'motel' = 'workshop'): boolean {
+      const home = bayPose(bay);
       return garage?.retrieve(record => {
-        if (adopted.size >= maxAdopted || !flightReady(WORKSHOP.x, WORKSHOP.z, 3.65)) return false;
+        if (adopted.size >= maxAdopted || !flightReady(home.x, home.z, 3.65)) return false;
         const definition = LAND_CARS.find(car => car.id === record.definition)!;
         const scale = record.scale;
         const [width, height, length] = definition.size.map(d => d * scale) as [number, number, number];
-        const pose = { position: [WORKSHOP.x, .027, WORKSHOP.z] as const, yaw: WORKSHOP.yaw };
-        const position = { x: WORKSHOP.x, y: .027 + height/2, z: WORKSHOP.z };
+        const pose = { position: [home.x, .027, home.z] as const, yaw: home.yaw };
+        const position = { x: home.x, y: .027 + height/2, z: home.z };
         if (!physics.isRoadSpawnClear(position, { x:width/2+.1, y:height/2, z:length/2+.1 }, pose.yaw)) return false;
         const id = GARAGE_VEHICLE_ID;
         const site = { id, definition, pose, scale };
@@ -1972,16 +2027,17 @@ async function start(): Promise<void> {
         }
       }) ?? false;
     }
-    function runWorkshop(action: WorkshopAction): string {
-      if (!garage || garageBlocked() || (police?.snapshot().stars ?? 0) > 0) return 'Workshop unavailable during a job or wanted response.';
+    function runWorkshop(action: WorkshopAction, bay: 'workshop' | 'motel' = 'workshop'): string {
+      if (!garage || garageBlocked() || (police?.snapshot().stars ?? 0) > 0) return 'Garage unavailable during a job or wanted response.';
+      if (bay === 'motel' && !progress.motelOwned) return 'Buy the Palms Motel first.';
       if (action === 'retrieve') {
-        if (!workshopOnFoot() || !summonGarageCar()) return 'Keep the delivery bay clear and try again.';
+        if (!workshopOnFoot(bay) || !summonGarageCar(bay)) return 'Keep the garage bay clear and try again.';
         progress.markSave();
         workshopView?.close();
         return 'Car ready in the bay';
       }
-      const car = workshopCar(), owner = mounted?.vehicle;
-      if (!car || !owner) return 'Stop your car in the service bay first.';
+      const car = workshopCar(bay), owner = mounted?.vehicle;
+      if (!car || !owner) return 'Stop your car in the garage bay first.';
       const { id, definition, scale } = car.site;
       if (definition.id === 'sport-bike') return 'This bay services cars and vans.';
       if (action === 'store') {
@@ -2006,6 +2062,7 @@ async function start(): Promise<void> {
         workshopView?.close();
         return 'Car stored in your garage';
       }
+      if (bay === 'motel') return 'Repair and paint are workshop services.';
       if (action === 'repair') return garage.repair(owner.getDamage(), owner.repair)
         ? 'Car repaired · $100' : 'Repair not needed or insufficient cash';
       const next = PAINTS.find(choice => choice.id === action);
@@ -2015,16 +2072,21 @@ async function start(): Promise<void> {
         scene.paintVehicle(id,next.color);
       }) ? next.label + ' applied · $50' : 'Paint unchanged or insufficient cash';
     }
-    function showWorkshop() {
+    function showWorkshop(bay: 'workshop' | 'motel' = 'workshop') {
       if (!workshopView || !garage) return;
-      const car = workshopCar(), owner = mounted?.vehicle;
+      garageBay = bay;
+      workshopView.setTitle(bay === 'motel' ? 'Palms Motel Garage' : 'Beachside Workshop');
+      const car = workshopCar(bay), owner = mounted?.vehicle;
       const balance = wallet?.snapshot().balance ?? 0;
       if (car && owner) {
-        workshopView.update({ repair: owner.getDamage().integrity < 1 && balance >= SERVICE_PRICES.repair,
-          ...Object.fromEntries(PAINTS.map(p => [p.id, p.id !== paints.get(car.site.id) && balance >= SERVICE_PRICES.paint])),
-          store: garage.canStore(car.site.id) }, 'Cash $' + balance + ' · Vehicle condition ' + Math.round(owner.getDamage().integrity * 100) + '%');
+        workshopView.update(bay === 'motel'
+          ? { store: garage.canStore(car.site.id) }
+          : { repair: owner.getDamage().integrity < 1 && balance >= SERVICE_PRICES.repair,
+            ...Object.fromEntries(PAINTS.map(p => [p.id, p.id !== paints.get(car.site.id) && balance >= SERVICE_PRICES.paint])),
+            store: garage.canStore(car.site.id) },
+          'Cash $' + balance + ' · Vehicle condition ' + Math.round(owner.getDamage().integrity * 100) + '%');
       } else {
-        workshopView.update({ retrieve: !!workshopOnFoot() }, 'Garage · ' + (garage.snapshot().slot?.definition ?? 'Empty'));
+        workshopView.update({ retrieve: !!workshopOnFoot(bay) }, 'Garage · ' + (garage.snapshot().slot?.definition ?? 'Empty'));
       }
     }
     let pendingFuel: FuelQuote | null = null;
@@ -2503,9 +2565,9 @@ async function start(): Promise<void> {
         const action = workshopAction;
         workshopAction = null;
         if (workshopView?.isOpen()) {
-          workshopView.notice(runWorkshop(action));
+          workshopView.notice(runWorkshop(action, garageBay));
           workshopNoticeUntil = stepped + 180;
-          if (workshopView.isOpen()) showWorkshop();
+          if (workshopView.isOpen()) showWorkshop(garageBay);
         }
       }
       if (fuelView?.isOpen() && !fuelCar()) { fuelView.close(); pendingFuel = null; }
@@ -2517,6 +2579,7 @@ async function start(): Promise<void> {
         purchaseAtDealer(model);
       }
       if (marinaAction) { const action = marinaAction; marinaAction = null; runMarinaAction(action); }
+      if (motelBuyQueued) { motelBuyQueued = false; runMotelPurchase(); }
       const cancelled=cancelDelivery;
       if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
       const tap = touch?.takeCommand();
@@ -2530,6 +2593,7 @@ async function start(): Promise<void> {
         else if (playerFishing && canBoardOnFoot() && !transfer.active(animationTime()) &&
           playerFishing.interact(fishingSpotAt(point),point,point.y)) { combatInput?.clear(); }
         else if (marinaView && atMarina(point)) { refreshMarina(); marinaView.open(); }
+        else if (motelView && atMotelReception(point)) { refreshMotel(); motelView.open(); }
         else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
@@ -2537,9 +2601,9 @@ async function start(): Promise<void> {
           const pumpCar = fuelCar();
           if (pumpCar && (!keyInteract || !('sprint' in actions && actions.sprint))) {
             openFuel(pumpCar);
-          } else if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && (workshopCar() || workshopOnFoot()) &&
+          } else if (workshopView && (!keyInteract || !('sprint' in actions && actions.sprint)) && activeGarageBay() &&
             !garageBlocked() && (police?.snapshot().stars ?? 0) === 0) {
-            showWorkshop();
+            showWorkshop(activeGarageBay()!);
             resetInputs();
             workshopView.open();
           } else if (room && !doorBlocked()) {
@@ -2791,6 +2855,7 @@ async function start(): Promise<void> {
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
+        ...(motelEnabled ? { motel:{ owned:progress.motelOwned } } : {}),
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
           kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
@@ -2819,9 +2884,10 @@ async function start(): Promise<void> {
       const fuelReady = !!fuelCar();
       const atDealer = dealerView && dealerNearby(pose.position);
       const marinaReady = marinaView && atMarina(pose.position);
+      const motelReady = motelView && atMotelReception(pose.position);
       const boardingBoat = nearbyBoat();
-      const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0 &&
-        (workshopCar() || workshopOnFoot());
+      const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0
+        ? activeGarageBay() : null;
       const roadNearby = canBoardOnFoot() && !overview && !benchmarkLike && nearbyVehicle();
       const orangeAction = canBoardOnFoot() ? orangeSpill?.action(pose.position) : undefined;
       const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
@@ -2832,12 +2898,14 @@ async function start(): Promise<void> {
       const message = fishingHint || (orangeAction ? 'E · ' + orangeMessage[orangeAction] : orangeThanks ? orangeMessage.thanks
         : readyHandover ? noSafeExit ? 'Move to a clear spot in the drop-off area' : 'E · Deliver vehicle'
         : marinaReady ? 'E · Harbor Charters'
+        : motelReady ? progress.motelOwned ? 'E · Palms Motel office' : 'E · Palms Motel'
         : atDealer ? 'E · Browse cars'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up delivery' : 'E · Hand over delivery'
         : fuelReady ? 'E · Refuel · Shift+E · Exit car'
         : workshopReady ?
-          mounted ? 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
+          mounted ? workshopReady === 'motel' ? 'E · Motel garage · Shift+E · Exit car'
+            : 'E · Workshop · Shift+E · Exit car' : 'E · Open garage'
         : room ? doorBlocked() ? (police?.snapshot().stars ?? 0) > 0
           ? 'Lose your wanted level before entering' : 'Finish or cancel the active job before entering'
           : 'E · Enter ' + room.name
@@ -2870,11 +2938,12 @@ async function start(): Promise<void> {
         else if (orangeAction) label = orangeMessage[orangeAction];
         else if (readyHandover) label = 'Deliver vehicle';
         else if (marinaReady) label = 'Harbor Charters';
+        else if (motelReady) label = 'Palms Motel';
         else if (atDealer) label = 'Browse cars';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up delivery' : 'Hand over delivery';
         else if (fuelReady) label = 'Refuel';
-        else if (workshopReady) label = mounted ? 'Workshop' : 'Open garage';
+        else if (workshopReady) label = mounted ? workshopReady === 'motel' ? 'Motel garage' : 'Workshop' : 'Open garage';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;
         else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
         else if (taxiAction === 'board') label = 'Board taxi';
@@ -3208,7 +3277,7 @@ async function start(): Promise<void> {
       onError: failScene,
     });
     const controls: Runtime = {
-      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
@@ -3238,6 +3307,7 @@ async function start(): Promise<void> {
         dealerView?.dispose();
         playerFishingArt?.dispose();
         marinaView?.dispose();
+        motelView?.dispose();
         deliveryView?.dispose();
         wantedView?.dispose();
         minimap?.dispose();

@@ -89,3 +89,28 @@ test('F116 ambient cast staffs the motel by day and thins out at night', () => {
     assert.ok(!insideMotelSolid(stroller.pose, .3), `stroller t=${t}`);
   }
 });
+
+test('F116 motel purchase charges once and cannot be repeated', async () => {
+  const { applyMotelPurchase, MOTEL_PRICE } = await import('../src/gameplay/motel.ts');
+  const { createWallet } = await import('../src/gameplay/wallet.ts');
+  const wallet = createWallet(MOTEL_PRICE * 2);
+  assert.deepEqual(applyMotelPurchase(false, wallet.spend), { ok: true, owned: true });
+  assert.equal(wallet.snapshot().balance, MOTEL_PRICE);
+  const noSpend = () => { throw Error('Repeat purchase must not touch the wallet'); };
+  assert.deepEqual(applyMotelPurchase(true, noSpend), { ok: false, reason: 'unavailable' });
+  const poor = createWallet(MOTEL_PRICE - 1);
+  assert.deepEqual(applyMotelPurchase(false, poor.spend), { ok: false, reason: 'unaffordable' });
+  assert.equal(poor.snapshot().balance, MOTEL_PRICE - 1);
+});
+
+test('F116 motel ownership persists in the save and old saves stay valid', async () => {
+  const { decodeProgress } = await import('../src/gameplay/local-save.ts');
+  const base = { version: 1, place: null, balance: 10, completedDeliveries: [],
+    vehicleDeliveries: 0, garage: null };
+  assert.equal(decodeProgress(JSON.stringify(base)).motelOwned, undefined);
+  assert.equal(decodeProgress(JSON.stringify({ ...base, motelOwned: true })).motelOwned, true);
+  assert.throws(() => decodeProgress(JSON.stringify({ ...base, motelOwned: false })),
+    /Invalid motel ownership/);
+  assert.throws(() => decodeProgress(JSON.stringify({ ...base, motelOwned: 'owned' })),
+    /Invalid motel ownership/);
+});

@@ -1,0 +1,29 @@
+.motel-panel {
+  width: min(29rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(.85rem, 3vw, 1.35rem);
+  background: #10232b;
+  color: #eef6ee;
+  border: 1px solid #6c9895;
+  border-top: 4px solid #d96a57;
+  border-radius: .75rem;
+}
+.motel-panel::backdrop { background: #09171b91; }
+.motel-panel header small { color: #f0a08e; letter-spacing: .12em; font-weight: 700; }
+.motel-panel h2 { margin: .18rem 0 .4rem; }
+.motel-panel p { margin: .55rem 0; line-height: 1.4; }
+.motel-panel ul { list-style: none; padding: 0; margin: .75rem 0; }
+.motel-panel li:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .55rem;
+  padding: .5rem 0;
+  border-top: 1px solid #345057;
+}
+.motel-panel li small { display: block; color: #bed0d1; margin-top: .13rem; }
+.motel-panel button { min-height: 2.45rem; padding: .35rem .65rem; }
+.motel-panel button:focus-visible { outline: 2px solid #ffce9d; }
+.motel-panel__notice { color: #efcf97; font-weight: 700; }

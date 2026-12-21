@@ -6,7 +6,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - TypeScript, Three.js, desktop web first, no required hosted server. Modularity, ownership, stable typed interfaces primary.
 - No new dependency/version without recorded rationale + compatibility check.
 - D-023–D-030: Rapier 3D (official Dimforge JS/WASM), Three `WebGPURenderer` + automatic WebGL 2 fallback.
-- F001 pins Three 0.187.0, `@dimforge/rapier3d-compat` 0.21.0; checks D-031/PROGRESS.md.
+- Three runtime pinned 0.188.0; declarations 0.187.0 until matching release. Rapier 0.21.0; F001 checks D-031/PROGRESS.md.
 - Prefer TSL shaders both backends; backend ownership only `physics`/`rendering`.
 - Designed roads/landmarks + fixed-seed rule-based houses/gardens/vegetation; first island ~800 m (300 m width unconfirmed); larger urban expansion deferred.
 
@@ -92,7 +92,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 
 ## F003 smoke/CI (R024,R032,R060,R061)
 - Disposable probe `smoke=auto|webgl2`, plain backend/counter/pixel evidence, canvas never DOM.
-- Three 0.187.0 failed-init renderer disposal rejects: dispose backend directly, preserve error.
+- Three failed-init renderer disposal safeguard: dispose backend directly, preserve error.
 - Playwright production preview Firefox/Chrome, forced/auto backend, red pixel, missing GPU; neither backend skip capability evidence; software ≠ native GPU evidence.
 
 ## F004 assets gate (R002,R020)
@@ -365,7 +365,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - D-139 envelope/per-shower seed stable spots boulevard film; radius High36/Balanced31/Low25 m ease6 m; signed ribbon runoff no decal/mesh/reflection/contact/pass; hold30 s fade3 s drying independent, reduced-motion highlight freeze, no save.
 - SSR default wet High WebGPU Settings toggle no restart, origin preference progress-independent; off/unsupported sky, `reflections=off`, Rain comparison `reflections=fast` equal workload, scene `inspect=1&start=crossing&time=day&weather=drying`.
 - WebGPU byte MRT normals+coverage beauty/depth, r187 mirror half-res quality.125 blur1 max8 m, no temporal/denoiser/TAA, full-res dry gate; dry/low/WebGL2 regular no post, targets teardown.
-- Dry GPU timestamps, SSR untimed; panorama/gradient same, compositor matrices/mask/sky hit; miss/border/WebGL2/off sky, ocean never.
+- Dry GPU timestamps, SSR untimed; same panorama/gradient. r188 premultiplied hit RGB + alpha coverage; replace only covered sky contribution. Miss/border/WebGL2/off sky; ocean never.
 - F089 clock fog episodes/lightning subset delayed thunder mixer cap, pause/indoor frozen; stable uniforms terrain output no pass; centre/tint/density/far/flash shared group stale-material guard.
 - Pixel fixture activation/focus/clear/flash/reduced-motion static meshes; clear12 m player tier, reduced flash off timing same.
 

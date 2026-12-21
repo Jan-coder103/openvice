@@ -318,7 +318,6 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
-  const wireframeView = createWireframeView(scene, renderer, () => sun.shadow);
   const rain = options.outdoorWeather ? createRainLayer(scene) : undefined;
   const atmosphere = options.outdoorWeather ? createAtmosphereLayer(scene) : undefined;
   const reducedMotion = options.outdoorWeather ? host.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
@@ -372,6 +371,9 @@ export async function createMainScene(
     ? createSunShadow(sun, lighting.direction, () => renderer.shadowMap.enabled, cycle !== undefined) : undefined;
   renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS.high.shadows;
   if (shadows) scene.add(sun.target);
+  // Uniform grey faces darkened only by shadow visibility, triangle lines over.
+  const wireframeView = createWireframeView(scene, renderer, () => sun.shadow,
+    shadows?.visibility, shadows ? material => shadows.receive(material) : undefined);
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
   const authoredCoasts = options.authoredCoasts === true && !options.overview;
@@ -998,7 +1000,14 @@ export async function createMainScene(
       getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
         ? shadowCasterBounds(view, sample?.direction ?? lighting.direction) : null,
       setPuddleReflections(enabled) { puddleReflectionsEnabled = enabled; },
-      setWireframeView(enabled) { wireframeView.setEnabled(enabled); },
+      setWireframeView(enabled) {
+        wireframeView.setEnabled(enabled);
+        // Inspection view always casts real shadows, whatever the quality tier;
+        // leaving it restores the tier's own shadow setting.
+        renderer.shadowMap.enabled = Boolean(shadows)
+          && (enabled || QUALITY_SETTINGS[qualityTier].shadows);
+        shadows?.invalidate(true);
+      },
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -1007,7 +1016,8 @@ export async function createMainScene(
         nightLights?.setQualityTier(tier);
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         // The renderer rebuilds affected pipelines from its per-draw cache key.
-        renderer.shadowMap.enabled = Boolean(shadows) && QUALITY_SETTINGS[tier].shadows;
+        renderer.shadowMap.enabled = Boolean(shadows)
+          && (wireframeView.snapshot().enabled || QUALITY_SETTINGS[tier].shadows);
         shadows?.invalidate(true);
         resize();
       },

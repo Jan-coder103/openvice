@@ -228,13 +228,7 @@ export function createSceneryPlan(seed: string) {
     position: [LIFEGUARD.center.x, .012, LIFEGUARD.center.z], scale: [1, 1, 1],
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
   props.push(...CONSTRUCTION.flatMap(site=>site.placements));
-  // F117 parked ambulance under the hospital bay canopy; solid via
-  // island.ts, streamed with its tile, not driveable until F118.
-  props.push({ id: 'hospital:ambulance', model: 'ambulance-van-29919a',
-    position: [HOSPITAL.ambulance.x, .027, HOSPITAL.ambulance.z], scale: [.84, .84, .84],
-    yaw: HOSPITAL.ambulance.yaw,
-    bounds: bounds(HOSPITAL.ambulance.x - 1.2, HOSPITAL.ambulance.x + 1.2,
-      HOSPITAL.ambulance.z - 2.6, HOSPITAL.ambulance.z + 2.6) });
+  // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.
   const shelters: SceneryPlacement[] = BUS_SHELTERS.map((stop,i) => {

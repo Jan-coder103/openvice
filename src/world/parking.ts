@@ -21,6 +21,8 @@ export const SERVICE_VEHICLES = [
   { id: 'bicycle', medium: 'land', model: 'city-bicycle-5b67d1', size: [.6, 1.1, 1.8], seats },
 ] as const satisfies readonly VehicleDefinition<'land'>[];
 export const TRAFFIC_VEHICLES = [...LAND_CARS, ...SERVICE_VEHICLES] as const;
+/** F118: the hospital ambulance is a driveable mission vehicle. */
+export const AMBULANCE = SERVICE_VEHICLES[2];
 type Car = typeof LAND_CARS[number] | typeof SPORT_BIKE;
 export type ParkingModel = Car['model'];
 type Point = { readonly x: number; readonly z: number };

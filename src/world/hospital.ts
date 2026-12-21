@@ -42,9 +42,7 @@ const solids: readonly HospitalSolid[] = [
   solid(264.2, 270.8, 4.8, 12.6, 3.75, 3.4),
   solid(264.5, 264.85, 5.2, 5.55, 3.4), solid(270.15, 270.5, 5.2, 5.55, 3.4),
   solid(264.5, 264.85, 11.6, 11.95, 3.4), solid(270.15, 270.5, 11.6, 11.95, 3.4),
-  // The parked ambulance under its bay canopy (scenery model, solid here
-  // so nobody walks or drives through it; F118 makes it a mission car).
-  solid(266.35, 268.65, 6.15, 11.25, 2.45),
+  // F118: ambulance bay stays empty here; the mission vehicle is dynamic.
   ...hedgeRuns.map(({ a, b }) => ({
     corners: rect(Math.min(a[0], b[0]) - .32, Math.max(a[0], b[0]) + .32,
       Math.min(a[1], b[1]) - .32, Math.max(a[1], b[1]) + .32),
@@ -69,7 +67,7 @@ export const HOSPITAL = {
   entrance: { x: 254, z: 27.6 },
   /** Where the player wakes up after death, south of the canopy. */
   respawn: { x: 254, z: 30.4 },
-  /** Parked ambulance pose; the nose points north out of the bay. */
+  /** Ambulance bay pose; the nose points north out of the bay. */
   ambulance: { x: 267.5, z: 8.7, yaw: Math.PI },
   preview: { x: 254, z: 33.5 },
   surfaces: [

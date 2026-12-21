@@ -128,7 +128,7 @@ import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapL
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
-import { createParkingPlan, LAND_CARS } from './world/parking';
+import { AMBULANCE, createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance, explosionPlayerDamage } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
@@ -146,6 +146,7 @@ import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
 import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
+import { AMBULANCE_HOME, AMBULANCE_ID } from './world/emergency.ts';
 import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
@@ -759,7 +760,8 @@ async function start(): Promise<void> {
     if (vehicleCamera) scene.setCameraTarget(playerSpawn, vehicleCamera.yaw);
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
-    type DriveSite = Pick<ParkingSite,'id'|'definition'|'pose'|'scale'>;
+    type DriveSite = Readonly<{ id: string; definition: ParkingSite['definition'] | typeof AMBULANCE;
+      pose: ParkingSite['pose']; scale: number }>;
     const residentParking = new Map<string, DriveSite>();
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
@@ -773,6 +775,7 @@ async function start(): Promise<void> {
       motor: DrivingState; art: { dispose(): void } };
     const boats = new Map<string, Boat>();
     let boat: Boat | null = null;
+    let ambulanceArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
     let physics: ReturnType<typeof createPhysicsSimulation>;
@@ -881,7 +884,7 @@ async function start(): Promise<void> {
     }
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260 })[site.definition.id];
+    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -953,6 +956,51 @@ async function start(): Promise<void> {
           physics.removeBody(body);
           throw error;
         }
+      }
+    }
+    // F118: the hospital ambulance is a dynamic mission vehicle, spawned
+    // near its bay like the boats and released (reset home, repaired)
+    // only once far away and unseen, so abandoning it never softlocks.
+    function updateAmbulance(): void {
+      if (!includeScenery || !hospitalEnabled) return;
+      const viewer = getPlayerPose().position;
+      const car = driven.get(AMBULANCE_ID);
+      if (car) {
+        if (mounted?.site.id === AMBULANCE_ID) return;
+        const live = drivenPose(car).position;
+        if (Math.hypot(viewer.x - live.x, viewer.z - live.z) > 90 &&
+            !isPropInView(live, scene.getGroundViewBounds())) {
+          ambulanceArt?.dispose(); ambulanceArt = null;
+          physics.removeBody(car.body); driven.delete(AMBULANCE_ID);
+          parked.get(AMBULANCE_ID)?.dispose(); parked.delete(AMBULANCE_ID);
+          residentParking.delete(AMBULANCE_ID);
+        }
+        return;
+      }
+      const home = AMBULANCE_HOME.pose.position;
+      if (Math.hypot(viewer.x - home[0], viewer.z - home[2]) > 75 ||
+          !streaming.isReady(tilesIn(around({ x: home[0], z: home[2] }, 4)))) return;
+      const site: DriveSite = { id: AMBULANCE_ID, definition: AMBULANCE,
+        pose: AMBULANCE_HOME.pose, scale: AMBULANCE_HOME.scale };
+      const size = AMBULANCE.size.map(n => n * site.scale) as [number, number, number];
+      const art = scene.addVehicle({ id: site.id, model: AMBULANCE.model,
+        position: site.pose.position, yaw: site.pose.yaw,
+        scale: [site.scale, site.scale, site.scale],
+        bounds: around({ x: home[0], z: home[2] }, 4) }, size);
+      try {
+        const owner = createVehicleInstance(site.id, site.definition, site.pose);
+        residentParking.set(site.id, site);
+        parked.set(site.id, owner);
+        const spawned = startDriving(site);
+        physics.setDrivingActive(spawned.body, false);
+        ambulanceArt = art;
+      } catch (error) {
+        art.dispose();
+        residentParking.delete(site.id);
+        parked.get(site.id)?.dispose(); parked.delete(site.id);
+        const spawned = driven.get(site.id);
+        if (spawned) { physics.removeBody(spawned.body); driven.delete(site.id); }
+        throw error;
       }
     }
     function startDriving(site: DriveSite): Driven {
@@ -1902,7 +1950,7 @@ async function start(): Promise<void> {
       if (!vehicle?.occupy('driver', VEHICLE_DRIVER)) return;
       try {
         const position=player.getPose().position;
-        const firstEntry=police&&site.id!==GARAGE_VEHICLE_ID&&!stolen.has(site.id);
+        const firstEntry=police&&site.id!==GARAGE_VEHICLE_ID&&site.id!==AMBULANCE_ID&&!stolen.has(site.id);
         const witnessed=firstEntry&&theftWitness(position);
         const car = startDriving(site);
         mounted = { site, vehicle, pose: mountedPose(car) };
@@ -2050,7 +2098,7 @@ async function start(): Promise<void> {
       : { x: WORKSHOP.x, z: WORKSHOP.z, yaw: WORKSHOP.yaw };
     const workshopCar = (bay: 'workshop' | 'motel' = 'workshop') => {
       const current = mounted && driven.get(mounted.site.id);
-      if (!current || current.site.definition.id === 'sport-bike') return null;
+      if (!current || current.site.definition.id === 'sport-bike' || current.site.definition.id === 'ambulance') return null;
       const at = drivenPose(current).position;
       const inBay = bay === 'motel'
         ? progress.motelOwned && Math.hypot(at.x - MOTEL.garageBay.x, at.z - MOTEL.garageBay.z) <= 2.3
@@ -2122,6 +2170,7 @@ async function start(): Promise<void> {
       if (!car || !owner) return 'Stop your car in the garage bay first.';
       const { id, definition, scale } = car.site;
       if (definition.id === 'sport-bike') return 'This bay services cars and vans.';
+      if (definition.id === 'ambulance') return 'The ambulance stays at the hospital.';
       if (action === 'store') {
         if (!garage.canStore(id)) return 'Your garage slot is already occupied.';
         observeSeatChange(() => interactWithVehicle());
@@ -3239,6 +3288,7 @@ async function start(): Promise<void> {
       scene.setCameraTarget(oceanComparison ? oceanComparison.camera() : flight.active() ? { ...target, y: target.y * .72 } : vehicleCamera ? initialSpawn : target,
         oceanComparison ? Math.PI : vehicleCamera?.yaw ?? cameraHeading.getYaw(timing.alpha));
       updateBoats();
+      updateAmbulance();
       const manualZoom = cameraZoom?.percent();
       const lensZoom = cameraLens.getZoom(timing.alpha);
       const requestedZoom = oceanComparison ? 100 : cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;

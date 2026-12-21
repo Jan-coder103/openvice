@@ -12,8 +12,9 @@ test('wireframe view draws grey faces then lines and restores the scene', () => 
   const line = new Line(new BufferGeometry(), new MeshBasicMaterial({ color: 0x00ff00 }));
   const sun = new DirectionalLight(0xffd0a1, 2);
   scene.add(mesh, line, sun);
-  const renderer = { autoClear: true, shadowMap: { autoUpdate: true } };
-  const view = createWireframeView(scene, renderer);
+  const renderer = { autoClear: true };
+  const shadow = { autoUpdate: true };
+  const view = createWireframeView(scene, renderer, () => shadow);
 
   const passes = [];
   view.render(() => passes.push('normal'));
@@ -32,7 +33,7 @@ test('wireframe view draws grey faces then lines and restores the scene', () => 
       receiveShadow: mesh.receiveShadow,
       sun: sun.color.getHexString(),
       autoClear: renderer.autoClear,
-      shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+      shadowAutoUpdate: shadow.autoUpdate,
     });
   });
   const [, faces, lines] = passes;
@@ -58,6 +59,6 @@ test('wireframe view draws grey faces then lines and restores the scene', () => 
   assert.equal(mesh.receiveShadow, false);
   assert.equal(sun.color.getHexString(), 'ffd0a1');
   assert.equal(renderer.autoClear, true);
-  assert.equal(renderer.shadowMap.autoUpdate, true);
+  assert.equal(shadow.autoUpdate, true);
   view.dispose();
 });

@@ -53,6 +53,7 @@ import { createTerrainLight, FACE_ATTRIBUTE, terrainFacing, WATER_ATTRIBUTE } fr
 import { loadCoastalSky } from './coastal-sky.ts';
 import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
+import { createWireframeView } from './wireframe-view.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -172,6 +173,7 @@ export interface MainSceneSnapshot {
   readonly drawCalls: number;
   readonly rainStreaks: number;
   readonly rainReflections?: 'active' | 'idle' | 'fallback';
+  readonly wireframe: boolean;
   readonly rainPuddles?: ReturnType<ReturnType<typeof createRainPuddles>['snapshot']>;
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
@@ -229,6 +231,7 @@ export interface MainScene {
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   setRainStyle(revised: boolean): void;
   setPuddleReflections(enabled: boolean): void;
+  setWireframeView(enabled: boolean): void;
   rainShelterAt(point: PhysicsPose['position']): boolean;
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
@@ -315,6 +318,7 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
+  const wireframeView = createWireframeView(scene, renderer, () => sun.shadow);
   const rain = options.outdoorWeather ? createRainLayer(scene) : undefined;
   const atmosphere = options.outdoorWeather ? createAtmosphereLayer(scene) : undefined;
   const reducedMotion = options.outdoorWeather ? host.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
@@ -766,6 +770,7 @@ export async function createMainScene(
       renderer.shadowMap.enabled = false;
       shadows?.dispose();
       surfaceMaterial.dispose();
+      wireframeView.dispose();
       finishes?.dispose();
       for (const batch of landmarkBatches.values()) batch.dispose();
       obstacleGeometry.dispose();
@@ -799,7 +804,7 @@ export async function createMainScene(
       const { createDriveUpscaling } = await import('./drive-upscaling.ts');
       driveUpscaling = createDriveUpscaling(renderer, scene, camera);
     }
-    const reflectionsActive = () => puddleReflectionsEnabled && rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
+    const reflectionsActive = () => !wireframeView.snapshot().enabled && puddleReflectionsEnabled && rainReflections !== undefined && qualityTier === 'high' && puddles?.visible() === true;
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
       ? createWebGlTiming((renderer.backend as unknown as { getContext(): WebGL2RenderingContext }).getContext()) : undefined;
@@ -820,7 +825,7 @@ export async function createMainScene(
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
-    const renderDirect = () => renderer.render(scene, overviewMesh ? overviewCamera : camera);
+    const renderDirect = () => wireframeView.render(() => renderer.render(scene, overviewMesh ? overviewCamera : camera));
     const renderFrame = (playerPose?: PhysicsPose, walkerVisible = true,
       gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
@@ -909,7 +914,7 @@ export async function createMainScene(
         water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
         coastalSky?.update(sample, precipitation);
       }
-      const render = upscaleDrive && driveUpscaling ? driveUpscaling.render : renderDirect;
+      const render = upscaleDrive && driveUpscaling && !wireframeView.snapshot().enabled ? driveUpscaling.render : renderDirect;
       if (reflectionsActive()) {
         const submissionStart = trace ? performance.now() : undefined;
         if (trace && gpuTiming.available) trace.setGpuDiagnostics({
@@ -993,6 +998,7 @@ export async function createMainScene(
       getShadowCasterBounds: view => shadows && renderer.shadowMap.enabled
         ? shadowCasterBounds(view, sample?.direction ?? lighting.direction) : null,
       setPuddleReflections(enabled) { puddleReflectionsEnabled = enabled; },
+      setWireframeView(enabled) { wireframeView.setEnabled(enabled); },
       setQualityTier(tier) {
         if (disposed || tier === qualityTier) return;
         qualityTier = tier;
@@ -1299,7 +1305,7 @@ export async function createMainScene(
         return {x:cast.x,z:cast.z};
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
-      getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier,
+      getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier, wireframe: wireframeView.snapshot().enabled,
         gpuBytes: renderer.info.memory.total, signalArt: signalArt?.snapshot() ?? null, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,

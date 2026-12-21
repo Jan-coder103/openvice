@@ -61,7 +61,7 @@ export type EmergencyObjective = Readonly<{
 export function createEmergencyCalls(
   definitions: readonly EmergencyCall[],
   credit: (reward: Reward) => boolean,
-  restored: Partial<EmergencyStats> = {},
+  restored: { completed?: number | undefined; bestChain?: number | undefined } = {},
 ) {
   const ids = new Set<string>();
   const calls = definitions.map(call => {

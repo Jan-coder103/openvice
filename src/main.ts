@@ -146,7 +146,8 @@ import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
 import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
-import { AMBULANCE_HOME, AMBULANCE_ID } from './world/emergency.ts';
+import { AMBULANCE_HOME, AMBULANCE_ID, EMERGENCY_CALLS } from './world/emergency.ts';
+import { createEmergencyCalls } from './gameplay/emergency.ts';
 import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
@@ -519,6 +520,8 @@ async function start(): Promise<void> {
       paints: new Map<string, Paint>(),
       health: !overview && !benchmarkLike ? createPlayerHealth() : null,
       deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit, saved?.completedDeliveries) : null,
+      emergency: wallet && hospitalEnabled ? createEmergencyCalls(EMERGENCY_CALLS, wallet.credit,
+        { completed: saved?.emergencyCompleted, bestChain: saved?.emergencyBestChain }) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
         ? createVehicleJobs(jobRoutes, wallet.credit, saved?.vehicleDeliveries) : null,
       stolen: new Set<string>(),
@@ -539,6 +542,8 @@ async function start(): Promise<void> {
       ...(progress.marinaCharter ? { marinaCharter:progress.marinaCharter } : {}),
       ...(progress.jetSkiRented ? { jetSkiRented:true as const } : {}),
       ...(progress.motelOwned && !motelOwnedInspection ? { motelOwned:true as const } : {}),
+      ...(progress.emergency?.snapshot().completed ? { emergencyCompleted:progress.emergency.snapshot().completed } : {}),
+      ...(progress.emergency?.snapshot().bestChain ? { emergencyBestChain:progress.emergency.snapshot().bestChain } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -1601,6 +1606,7 @@ async function start(): Promise<void> {
       ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
+    const emergency = progress.emergency;
     function theftWitness(position:PhysicsPose['position']) {
       if(!police)return false;
       const playerBody=player.physicsBody();
@@ -1613,6 +1619,8 @@ async function start(): Promise<void> {
     if (wallet && walletView) walletView.update(wallet.snapshot());
     let cancelDelivery = false;
     const deliveryView = deliveries ? createDeliveryView(host,()=>{ cancelDelivery=true; }) : null;
+    let patientArt: ReturnType<typeof scene.addResident> | null = null;
+    let patientCallId: string | null = null;
     let healthCooldown=0;
     const combat = combatEnabled ? createCombatSession() : null;
     const combatView = combat ? createCombatView(host,slot=>combatInput?.choose(slot),touchLayout ? () => combatInput?.closeWheel() : undefined) : null;
@@ -1747,19 +1755,19 @@ async function start(): Promise<void> {
       if (!room || physics.traceSight(position, { ...room.entrance, y: position.y }, [player.physicsBody()])) return;
       return room;
     }
-    const doorBlocked = () => deliveries?.objective()?.kind === 'dropoff' || !!vehicleJobs?.active() ||
+    const doorBlocked = () => deliveries?.objective()?.kind === 'dropoff' || !!vehicleJobs?.active() || !!emergency?.objective() ||
       (police?.snapshot().stars ?? 0) > 0;
     const suiteLocked = (room: { id: string } | undefined) =>
       room?.id === 'motel-suite' && !progress.motelOwned;
     function nearbyDelivery(position: PhysicsPose['position']) {
-      if (!deliveries || vehicleJobs?.active() || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
+      if (!deliveries || vehicleJobs?.active() || emergency?.objective() || !canBoardOnFoot() || (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false)) return null;
       const nearby=deliveries.nearby(position);
       if (!nearby || !flightReady(nearby.stop.x,nearby.stop.z,.4) ||
         physics.traceSight(position,{ ...nearby.stop,y:position.y },[player.physicsBody()])) return null;
       return nearby;
     }
     function vehicleOffer(point: { x:number; z:number }) {
-      if (!vehicleJobs || vehicleJobs.active() || deliveries?.objective()?.kind === 'dropoff') return;
+      if (!vehicleJobs || vehicleJobs.active() || emergency?.objective() || deliveries?.objective()?.kind === 'dropoff') return;
       return vehicleJobs.nearest(point,job=>!garage?.suppresses(job.siteId) && !driven.has(job.siteId) &&
         !parked.get(job.siteId)?.getDamage().disabled);
     }
@@ -1955,6 +1963,7 @@ async function start(): Promise<void> {
         const car = startDriving(site);
         mounted = { site, vehicle, pose: mountedPose(car) };
         vehicleJobs?.boarded(site.id,car.body.id);
+        if (site.id === AMBULANCE_ID && !vehicleJobs?.active() && deliveries?.objective()?.kind !== 'dropoff') emergency?.start();
         if(firstEntry)stolen.add(site.id);
         if(witnessed)police?.wanted.report('witnessed-theft',position);
         player.dispose();
@@ -2107,7 +2116,7 @@ async function start(): Promise<void> {
       const { vx, vz, yawRate } = physics.getDrivingVelocity(current.body);
       return Math.hypot(vx, vz) <= .85 && Math.abs(yawRate) <= .35 ? current : null;
     };
-    const garageBlocked = () => !!vehicleJobs?.active() || deliveries?.objective()?.kind === 'dropoff';
+    const garageBlocked = () => !!vehicleJobs?.active() || !!emergency?.objective() || deliveries?.objective()?.kind === 'dropoff';
     const workshopOnFoot = (bay: 'workshop' | 'motel' = 'workshop') => canBoardOnFoot() &&
       !transfer.active(animationTime()) && garage?.snapshot().slot && !garage.snapshot().checkedOut &&
       (bay === 'motel'
@@ -2691,6 +2700,21 @@ async function start(): Promise<void> {
       }
       vehicleJobs?.step(PHYSICS_STEP_SECONDS);
       deliveries?.step(PHYSICS_STEP_SECONDS);
+      if (emergency?.objective()) {
+        emergency.step(PHYSICS_STEP_SECONDS);
+        const ambulanceDamage = parked.get(AMBULANCE_ID)?.getDamage();
+        if (ambulanceDamage?.disabled || ambulanceDamage?.exploded) {
+          emergency.fail('Ambulance disabled. Shift ended; a fresh ambulance waits at the hospital.');
+        } else if (mounted?.site.id === AMBULANCE_ID) {
+          const car = driven.get(AMBULANCE_ID);
+          if (car) {
+            const pose = drivenPose(car).position;
+            const { vx, vz } = physics.getDrivingVelocity(car.body);
+            const result = emergency.interact(pose, Math.hypot(vx, vz));
+            if (result === 'delivered') { progress.markSave(); capturePlace(); savePlaythrough(progress); }
+          }
+        }
+      }
       // A cancellation and a queued E in the same step must not re-open the job.
       if (workshopAction) {
         const action = workshopAction;
@@ -2713,7 +2737,7 @@ async function start(): Promise<void> {
       if (motelBuyQueued) { motelBuyQueued = false; runMotelPurchase(); }
       if (hospitalTreatQueued) { hospitalTreatQueued = false; runHospitalTreatment(); }
       const cancelled=cancelDelivery;
-      if (cancelled) { if (!vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
+      if (cancelled) { if (!emergency?.cancel() && !vehicleJobs?.cancel()) deliveries?.cancel(); cancelDelivery=false; }
       const tap = touch?.takeCommand();
       const keyInteract = input.takeInteract();
       if (tap === 'exit' && !keyInteract && (mounted || aboard) && !cancelled) {
@@ -2827,7 +2851,8 @@ async function start(): Promise<void> {
             ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance))
             : 0;
           audio.updateSiren({ distance, pan });
-        } else audio.updateSiren(null);
+        } else if (emergency?.objective() && mounted?.site.id === AMBULANCE_ID) audio.updateSiren({ distance: 6, pan: 0 });
+        else audio.updateSiren(null);
         ambienceRefresh -= PHYSICS_STEP_SECONDS;
         if (ambienceRefresh <= 0) {
           ambienceRefresh = .5;
@@ -2989,6 +3014,7 @@ async function start(): Promise<void> {
         ...(dealerEnabled ? { dealer: { present: dealerLeaseCount > 0, display: dealerLeaseCount ? DEALER_DISPLAYS.map(d=>d.placement.id) : [] } } : {}),
         ...(flightEnabled ? { airport: { present: airportLeaseCount > 0, parkedPlane: airportLeaseCount ? 'airport:parked-plane' : null } } : {}),
         deliveries: deliveries?.snapshot() ?? null,
+        emergency: emergency?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
@@ -3070,6 +3096,7 @@ async function start(): Promise<void> {
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : taxiAction === 'board' ? 'E · Ride as taxi passenger' + (takeoverTaxi ? ' · Shift+E · Take over' : '')
+        : roadNearby && roadNearby.id === AMBULANCE_ID ? 'E · Drive ambulance · start emergency shift'
         : roadNearby ? 'E · Enter vehicle'
         : takeover ? takeoverDenied ? 'No safe room for driver exit' : 'E · Take over vehicle'
         : taxiAction === 'waiting' ? 'Taxi is stopping · Approach to board'
@@ -3237,6 +3264,31 @@ async function start(): Promise<void> {
         playerFishingArt??=scene.addLineFishing();
         playerFishingArt.update(lineFishing);
       } else if(playerFishingArt) { playerFishingArt.dispose();playerFishingArt=undefined; }
+      {
+        const call = emergency?.objective();
+        const showPatient = call?.kind === 'emergency-pickup' &&
+          Math.hypot(pose.position.x - call.stop.x, pose.position.z - call.stop.z) < 70 &&
+          flightReady(call.stop.x, call.stop.z, .5);
+        if (showPatient && patientCallId !== call.call.id) {
+          patientArt?.dispose();
+          patientArt = scene.addResident('emergency:patient');
+          patientCallId = call.call.id;
+        } else if (!showPatient && patientArt) {
+          patientArt.dispose(); patientArt = null; patientCallId = null;
+        }
+        if (showPatient && patientArt) {
+          patientArt.move({ x: call.stop.x, z: call.stop.z, yaw: 0, motion: 'idle',
+            seconds, reaction: { stage: 'fall', progress: 1 } });
+        }
+        const ambulanceCar = driven.get(AMBULANCE_ID);
+        const lightsOn = Boolean(call && mounted?.site.id === AMBULANCE_ID && ambulanceCar);
+        if (lightsOn && ambulanceCar) {
+          const carPose = drivenPose(ambulanceCar, timing.alpha);
+          scene.setEmergencyLights({ position: { ...carPose.position,
+            y: carPose.position.y + AMBULANCE.size[1] * AMBULANCE_HOME.scale + .06 },
+            yaw: yawOf(carPose) }, seconds);
+        } else scene.setEmergencyLights(null, seconds);
+      }
       scene.renderFrame(oceanComparison ? undefined : pose, !seated() && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
         motion: playerMotion, yaw: lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
@@ -3261,12 +3313,25 @@ async function start(): Promise<void> {
           Math.hypot(pose.position.x-objective.stop.x,pose.position.z-objective.stop.z));
         const showCar=job || choosingVehicle;
         const notice=vehicleJobs?.notice();
-        if (job) deliveryView?.update({kind:boarded?'vehicle-dropoff':'vehicle-pickup',title:job.job.title,
+        const call=emergency?.objective();
+        const clock=(value:number)=>{const total=Math.ceil(value);return `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;};
+        const inAmbulance=mounted?.site.id===AMBULANCE_ID;
+        if (call) deliveryView?.update({kind:call.kind,title:'Emergency callout',cancelLabel:'End shift',
+          message:!inAmbulance ? `Return to the ambulance · ${call.call.patient} waiting at ${call.call.pickup.name}`
+            : call.kind==='emergency-pickup'
+              ? `${call.call.patient} at ${call.stop.name} · stop beside them · $${call.reward} + $${call.bonus} bonus · ${clock(call.bonusLeft)} bonus time · chain ${call.chain}`
+              : `Patient onboard · stop in the hospital bay · $${call.reward}${call.bonusLeft>0?` + $${call.bonus} bonus · ${clock(call.bonusLeft)} left`:' (bonus expired)'} · chain ${call.chain}`});
+        else if (emergency?.notice() && inAmbulance) deliveryView?.update({kind:'emergency-offer',
+          title:'Emergency shift',message:emergency.notice()!});
+        else if (job) deliveryView?.update({kind:boarded?'vehicle-dropoff':'vehicle-pickup',title:job.job.title,
           message:boarded?'Stop in the marked area and press E to deliver.':assigned?'Return to the assigned vehicle.':'Get into the marked vehicle.'});
         else if (notice) deliveryView?.update({kind:'vehicle-offer',title:'Job ended',message:notice});
         else if (offer && choosingVehicle) deliveryView?.update({kind:'vehicle-offer',title:offer.title,message:`Accept vehicle job · $${offer.reward}`});
         else deliveryView?.update(objective);
-        const stop=showCar?objectiveStop:objective?.stop;
+        const ambulanceCar=driven.get(AMBULANCE_ID);
+        const stop=call ? inAmbulance || !ambulanceCar ? call.stop
+          : { ...drivenPose(ambulanceCar).position, name:'Ambulance' }
+          : showCar?objectiveStop:objective?.stop;
         minimap?.setMissionPoint(stop ?? null, stop?.name);
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
       }
@@ -3470,6 +3535,7 @@ async function start(): Promise<void> {
         motelView?.dispose();
         hospitalView?.dispose();
         deliveryView?.dispose();
+        patientArt?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
         touch?.dispose();
@@ -3512,6 +3578,7 @@ async function start(): Promise<void> {
     progress.health?.heal(100);
     progress.deliveries?.cancel();
     progress.vehicleJobs?.cancel();
+    progress.emergency?.cancel();
     progress.stolen.clear();
     progress.daylight += 60;
     progress.place = { ...HOSPITAL.respawn, worldRevision: worldDefinition.revision };

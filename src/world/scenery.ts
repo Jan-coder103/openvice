@@ -7,7 +7,6 @@ import { createVegetationPlanner } from './vegetation.ts';
 import { CONSTRUCTION } from './construction.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
-import { HOSPITAL } from './hospital.ts';
 import type { Bounds } from './island.ts';
 import type { BuildingPlot } from './district.ts';
 

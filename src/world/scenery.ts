@@ -5,6 +5,7 @@ import type { ParkingModel } from './parking.ts';
 import { CURB_HEIGHT, DISTRICT_BUILDINGS, DOCK, PROMENADE, curbHeightAt, getTrafficLanePaths, isInsideBuildingSolid, sampleIsland, surfaceAt, isVegetationFootprintClear, ISLAND_PLACEMENT_GRID_SIZE } from './island.ts';
 import { createVegetationPlanner } from './vegetation.ts';
 import { CONSTRUCTION } from './construction.ts';
+import { PORTSIDE_PLACEMENTS } from './portside.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
 import type { Bounds } from './island.ts';
@@ -20,7 +21,8 @@ const models = {
 export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | FoodModel | 'small-fishing-boat-4ac0e3' | 'codex-jet-ski' | 'bottle-ca0f79' | 'coffee-cup-90be67' | 'helicopter-9d1986' | 'single-engine-light-aircraft-24478f' | 'police-cruiser-a2d25e' | 'traffic-light-5e5ae6' | 'food-truck-3c4e0e' | 'garbage-truck-a7ffbf' | 'city-bus-49fd97'
   | 'ambulance-van-29919a' | 'city-bicycle-5b67d1' | 'park-bench-dc8b62' | 'fire-hydrant-b68b17'
   | 'bus-shelter-f786b4' | 'lifeguard-tower-183c37'
-  | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343';
+  | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343'
+  | 'boxy-delivery-van-a3ceae' | 'suburban-pickup-truck-d15ea2';
 type Trim = 'deck';
 export interface SceneryPlacement {
   readonly id: string;
@@ -227,6 +229,7 @@ export function createSceneryPlan(seed: string) {
     position: [LIFEGUARD.center.x, .012, LIFEGUARD.center.z], scale: [1, 1, 1],
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
   props.push(...CONSTRUCTION.flatMap(site=>site.placements));
+  props.push(...PORTSIDE_PLACEMENTS);
   // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.

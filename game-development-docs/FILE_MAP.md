@@ -58,6 +58,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/assets/coastal-sky.jpg | Supplies directional cloud panorama |
 | asset-licenses/2026-12-20-coastal-sky.md | Records owner panorama permission |
 | src/rendering/ground.ts | Shades procedural ground texture |
+| src/rendering/golden-palm-art.ts | Draws floating golden palms |
 | src/world/foundation-verges.ts | Generates soft foundation verges |
 | tests/foundation-verges.test.mjs | Checks verges and seams |
 | tests/browser/foundation-verges.spec.mjs | Compares batched building verges |
@@ -76,6 +77,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/fuel.ts | Owns fuel transaction rules |
+| src/gameplay/golden-palms.ts | Owns golden palm collection |
 | src/world/fuel-station.ts | Defines forecourt and cutaway |
 | src/ui/fuel.ts | Renders fuel gauge dialog |
 | src/ui/fuel.css | Styles fuel display controls |
@@ -236,6 +238,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |
 | src/world/lifeguard.ts | Authors lifeguard beach post |
 | src/world/motel.ts | Authors Palms Motel site |
+| src/world/market.ts | Authors weekly market layout |
 | src/world/hospital.ts | Authors Town Hospital site |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
@@ -253,12 +256,15 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/airport.ts | Authors Palm Field airport |
 | src/rendering/airport-lights.ts | Draws night airfield lighting |
 | src/gameplay/marina-charter.ts | Owns private charter transactions |
+| src/gameplay/market.ts | Owns market schedule, food |
 | src/gameplay/motel.ts | Owns motel purchase, sleep |
 | src/gameplay/hospital.ts | Owns treatment, death bill |
 | src/ui/marina-charter.ts | Presents marina checkout choices |
+| src/ui/market.ts | Presents market food choices |
 | src/ui/motel.ts | Presents motel purchase choices |
 | src/ui/hospital.ts | Presents hospital treatment choices |
 | src/ui/marina-charter.css | Styles marina charter controls |
+| src/ui/market.css | Styles market food controls |
 | src/ui/motel.css | Styles motel purchase controls |
 | src/ui/hospital.css | Styles hospital treatment controls |
 | src/world/swimming.ts | Classifies safe swimming access |
@@ -322,6 +328,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/profiling/resolution-route.ts | Defines automated Downtown driving |
 | src/profiling/trace.ts | Records bounded performance timelines |
 | src/rendering/gpu-timing.ts | Samples supported GPU passes |
+| src/rendering/market-art.ts | Draws leased market stalls |
 | src/rendering/render-timing.ts | Measures render submission scopes |
 | src/rendering/webgl-timing.ts | Samples whole WebGL renders |
 | src/profiling/index.ts | Profiles main world performance |

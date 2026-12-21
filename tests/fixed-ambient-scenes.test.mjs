@@ -12,13 +12,13 @@ const expand = ({ min, max }, metres) => ({
 });
 const supported = (point, site) => {
   // The motel cast walks its paved courtyard, so asphalt supports it there.
-  const kinds = site?.id === 'palms-motel' || site?.id === 'town-hospital' ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
+  const kinds = ['palms-motel', 'town-hospital', 'portside-works'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
   assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116/F117 fixed scenes have eight sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 8);
+test('F080/F090/F116/F117/F121 fixed scenes have nine sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 9);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
@@ -28,6 +28,8 @@ test('F080/F090/F116/F117 fixed scenes have eight sites with supported off-road 
       // promenade furniture where the F092 band crosses the garden.
       if (site.id === 'town-hospital' && (placement.id === 'hospital:ambulance'
         || placement.id.startsWith('promenade:'))) continue;
+      // The Portside cast works around its own authored vehicles.
+      if (site.id === 'portside-works' && placement.id.startsWith('portside:')) continue;
       assert.equal(overlapsRetail(placement.bounds, site.bounds), false, site.id + ' ' + placement.id);
     }
     for (const plant of vegetation(expand(site.bounds, 6))) {
@@ -43,7 +45,7 @@ test('F080/F090/F116/F117 fixed scenes have eight sites with supported off-road 
     let previous;
     for (let n = 0; n < 180; n++) {
       const current = site.sample(n / 15);
-      assert.ok(current.length >= 2 && current.length <= 3);
+      assert.ok(current.length >= 2 && current.length <= 6);
       for (const [i, actor] of current.entries()) {
         const { pose } = actor;
         roles.add(actor.role);

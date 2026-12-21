@@ -5,11 +5,15 @@
 
 ## Now / next
 
-- Latest (2026-12-20): F115 jet ski, F116 motel, F117 hospital built; road corners fixed; coastal optics + layered rain + puddle-reflection setting landed.
-- Open owner checks: F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
+- Latest (2026-12-21): F118 emergency callouts built; F115 jet ski, F116 motel, F117 hospital built; road corners fixed.
+- Open owner checks: F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
 - Older still open: F064 touch extras, F067 infill re-check, F078 night, F086 airport, F087 deliveries, F091 water, F092 promenade, F093 curb/body motion, F094 ground, F095 engine listening, F098–F103/F105–F107 visual/device, F113 food visuals.
-- Queue, assignment only: F118 emergency → F119 golden palms → F120 market → F121 industry, F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
+- Queue, assignment only: F119 golden palms → F120 market → F121 industry, F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
 - Target device: owner Pixel 10a. Old laptop: best effort, not gate (D-118).
+
+## 2026-12-21
+
+- F118 emergency callouts (D-153; R011,R045,R076): hospital ambulance driveable, boarding starts shift, 8 patients nearest-first, stop-to-load/bay handover, base + speed bonus, chain escalation, HUD/marker/minimap, lying patient, red lights + siren, cancel/fail/death ends chain, completed/best-chain saved. Typecheck, assets 109/28, build, 599 Node pass; browser case not run (no Playwright browser). Pixel acceptance open.
 
 ## 2026-12-20
 

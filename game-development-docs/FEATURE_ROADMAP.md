@@ -5,7 +5,7 @@
 - Default dependency: preceding unfinished entry; deviations need owner approval. Phases/granularity proposed, no deadline/fixed count. Broad features may split into linked child tasks. Preserve all requirements.
 - Before starting: present next feature, paths, dependencies, verification plan; wait explicit approval (D-012). Recording ≠ approval.
 - F013 baseline Firefox only, Chrome deferred D-045/P-002. Earlier in-progress F041/F067/F056 kept ownership/criteria through reorders (F041/F056 later closed D-118); reorder never closes work or makes it prerequisite for F072.
-- Next pending in table order: F114 (in progress per D-145), then F118–F129, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
+- Next pending in table order: F114 (in progress per D-145), then F119–F129, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
 |---|---|---|---|---|---|
@@ -122,7 +122,7 @@
 | [~] | F115 | 15 | Jet ski rental | R011,R045,R076 | In progress (D-148, owner 2026-12-20): $40 Harbor Charters rental, south charter finger, agile profile stern spray, docked return like rented boats, no races; owner Pixel play/listening open. |
 | [~] | F116 | 15 | Motel safehouse | R036,R064,R076 | Palms Motel first island: buy $1500 reception, ownership save, owner suite bed skips dusk/night morning + heals, garage shared stored-car slot, restart spawn no resume place, MT marker; owner Pixel acceptance open (D-149). |
 | [~] | F117 | 15 | Hospital and respawn | R036,R045,R076 | Hospital marked entrance; death respawn there not default spawn; landmark/respawn first, no interior treatment sim; prerequisite F118; built detail + treatment/death rules D-150, owner Pixel acceptance open. |
-| [ ] | F118 | 15 | Emergency callouts | R011,R045,R076 | Ambulance driver earn: collect injured, deliver F117 hospital readable timer, pay like F087 base + speed bonus, no fail softlock; ambulance model + mission flow; needs F117. |
+| [~] | F118 | 15 | Emergency callouts | R011,R045,R076 | Board hospital ambulance = shift; collect injured, deliver bay, readable bonus timer, base + speed bonus, chain escalation, no fail softlock; built detail D-153, owner Pixel acceptance open. |
 | [ ] | F119 | 15 | Golden palm collectibles | R036,R064,R076 | ~20 small gilded palms float glowing notable places both islands; each cash + save count, exploration reward; no markers uncollected. |
 | [ ] | F120 | 15 | Weekly market at the civic square | R036,R045,R067,R076 | Set day phases fruit/fish stalls + ~3 food trucks F104 civic square visitors; buyable food healing or short sprint-stamina; reuse food props/routines caps. |
 | [ ] | F121 | 16 | Industrial district Portside Works | R011,R045,R077 | Portside Works: 2–3 factories halls/tanks/chimneys/loading yard near harbor or before downtown, original Florida; F087 destinations possible, truck traffic believable; static tiles, no factory sim. |

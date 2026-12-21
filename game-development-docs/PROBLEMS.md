@@ -28,6 +28,7 @@
 
 ## Recent open follow-ups
 
+- F118 (D-153): Pixel play acceptance open: shift feel, timer/bonus, siren/light, patient load/bay stop.
 - F115/F116/F117 (D-148/D-149/D-150): Pixel play acceptance open. F117 death/treatment feel + price; F116 suite/bed/garage/spawn; F115 steering/spray/engine listening.
 - Road corners 2026-12-20: screenshots approved; in-game Pixel check open.
 - F056 detail levels (D-146): geometry/vertex saving only. Check visible switching moving live play; paired Level 2/3 target hardware before population increase/FPS claim.

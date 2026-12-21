@@ -317,6 +317,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...MOTEL.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'hospital') {
     playerSpawn = { ...HOSPITAL.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'emergency') {
+    playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
     playerSpawn = { ...(inspectionStart === 'prison' ? PRISON.entry : PRISON.yard), y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'airport') {
@@ -374,7 +376,7 @@ async function start(): Promise<void> {
   }
   const marinaInspection = inspectionStart === 'marina-charter';
   const motelInspection = inspectionStart === 'motel';
-  const hospitalInspection = inspectionStart === 'hospital';
+  const hospitalInspection = inspectionStart === 'hospital' || inspectionStart === 'emergency';
   const motelOwnedInspection = query.get('inspect') === '1' && query.get('motel') === 'owned';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
   const fishingInspection = inspectionStart === 'fishing';

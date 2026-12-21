@@ -17,6 +17,7 @@ import { FARM } from './world/farm.ts';
 import { LIFEGUARD } from './world/lifeguard.ts';
 import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
+import { PORTSIDE } from './world/portside.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -321,6 +322,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...MOTEL.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'hospital') {
     playerSpawn = { ...HOSPITAL.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'portside') {
+    playerSpawn = { ...PORTSIDE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -464,6 +467,7 @@ async function start(): Promise<void> {
     { ...LIFEGUARD.center, label: 'LG' as const },
     ...(motelEnabled ? [{ ...MOTEL.center, label: 'MT' as const }] : []),
     ...(hospitalEnabled ? [{ ...HOSPITAL.center, label: 'HS' as const }] : []),
+    { ...PORTSIDE.center, label: 'PW' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -3004,6 +3008,12 @@ async function start(): Promise<void> {
           audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
           const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
           audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+          // F121: factory hum fades in over the last 55 m to the yard,
+          // quieter on the night skeleton shift.
+          const portsideDistance = Math.hypot(position.x - PORTSIDE.center.x,
+            position.z - PORTSIDE.center.z);
+          audio.setIndustrialHum(Math.max(0, 1 - portsideDistance / 55)
+            * (phase === 'night' ? .45 : 1));
           if (weatherEnabled) {
             const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
             audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,
@@ -3420,6 +3430,7 @@ async function start(): Promise<void> {
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
       if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds, ambientPhase, weather.precipitation);
+      scene.setPortsideSmoke(seconds, pose.position, ambientPhase);
       const lineFishing=playerFishing?.state();
       if(lineFishing) {
         playerFishingArt??=scene.addLineFishing();

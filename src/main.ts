@@ -731,7 +731,7 @@ async function start(): Promise<void> {
         : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
         : npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
-      trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled || hospitalEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled,
       outdoorWeather: weatherEnabled,
       benchmarkUpscaling: upscalingDrive,

@@ -23,9 +23,9 @@ export type HospitalSolid = Readonly<{ corners: readonly Point[]; height: number
 const solid = (l: number, r: number, n: number, s: number, height: number, base = 0): HospitalSolid =>
   ({ corners: rect(l, r, n, s), height, ...(base ? { base } : {}) });
 
-// Perimeter hedge: driveway gap north, promenade gap east.
+// Perimeter hedge: driveway + ambulance-bay gaps north, promenade gap east.
 const hedgeRuns = [
-  { a: [236.4, 9.6], b: [247.6, 9.6] }, { a: [260.4, 9.6], b: [271.6, 9.6] },
+  { a: [236.4, 9.6], b: [247.6, 9.6] }, { a: [260.4, 9.6], b: [263.6, 9.6] },
   { a: [236.4, 9.6], b: [236.4, 37.6] },
   { a: [271.6, 9.6], b: [271.6, 22.8] }, { a: [271.6, 26.8], b: [271.6, 37.6] },
   { a: [236.4, 37.6], b: [271.6, 37.6] },

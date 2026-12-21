@@ -37,6 +37,8 @@ test('F117 buildings and canopies are solid, ambulance bay and grounds stay clea
   assert.ok(isInsideBuildingSolid({ x: 254, z: 19 }, 0), 'main block');
   assert.ok(isInsideBuildingSolid({ x: 267, z: 19 }, 0), 'emergency annex');
   assert.ok(!insideHospitalSolid(HOSPITAL.ambulance, .4), 'F118 dynamic ambulance bay clear');
+  for (let z = 3; z <= 13; z += .5)
+    assert.ok(!insideHospitalSolid({ x: HOSPITAL.ambulance.x, z }, .4), `bay lane clear z=${z}`);
   assert.ok(insideHospitalSolid({ x: 245.2, z: 7.5 }, 0), 'sign pylon');
   for (const point of [HOSPITAL.entrance, HOSPITAL.respawn, HOSPITAL.preview,
     { x: 254, z: 8 }, { x: 244, z: 30 }, { x: 262, z: 27 }])

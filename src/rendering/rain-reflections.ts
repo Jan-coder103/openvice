@@ -34,7 +34,6 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   reflected.maxDistance.value = FAST_RAIN_SSR.maxDistance;
   reflected.thickness.value = FAST_RAIN_SSR.thickness;
   reflected.intensity.value = FAST_RAIN_SSR.intensity;
-  reflected.screenEdgeFadeBlack = true;
 
   // Low-resolution rays must not brighten adjacent dry pixels at their edges.
   const gate = mask.a.greaterThan(0).select(1, 0);
@@ -46,12 +45,11 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   const ray = getViewPosition(screenUV, float(.5), sceneInverseProjection).normalize();
   const view = sceneWorld.mul(vec4(ray.negate(), 0)).xyz;
   const skyLight = sky.reflection(mask.a, view);
-  // r187 stores positive hit distance in alpha (zero on a miss). Fade the
-  // handoff near screen borders rather than replacing sky with black.
+  // r188 returns premultiplied reflected RGB and coverage in alpha.
+  // Replace only the covered portion of the sky; misses retain the sky.
   const border = screenUV.min(screenUV.oneMinus());
   const edge = smoothstep(0, .12, border.x.min(border.y));
-  const hit = smoothstep(.015, .30, reflected.a).mul(edge).mul(gate);
-  const combined = color.rgb.add(reflected.rgb.sub(skyLight).mul(hit));
+  const combined = color.rgb.add(reflected.rgb.sub(skyLight.mul(reflected.a)).mul(edge).mul(gate));
   const pipeline = new RenderPipeline(renderer, vec4(combined.max(0), color.a));
   return {
     render() {

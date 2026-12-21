@@ -6,6 +6,8 @@
 
 ## Current baselines
 
+- Three r188 migration: native Firefox/Pixel frame time and visual acceptance pending. Matched High WebGPU/WebGL 2, same viewport and route, dry + wet SSR checked separately; software results are not hardware FPS. Align Three declarations when published. Two F041 browser assertions (extra resident tiles; exact collider count after tier change) fail identically on r187 and r188 in software Chromium; not a new acceptance gate.
+
 - F091/F073 coastal/rain laptop (D-151/D-152): Firefox/WebGPU High 1735×801 DPR1. Dry Ocean 59.6→59.3 FPS; median GPU main 11.9→13.4 ms. Fixed gas-station Rain pooled FPS SSR off→on: original 53.0→46.6, revised 52.1→48.6. Revised+SSR: CPU render-call mean 4.4→6.6 ms; intervals ≥25 ms 14%→23%. No GPU timestamps SSR path. Short, no live traffic/agents/audio; repeat full gameplay; no Pixel inference.
 
 ## F013: Downtown FSR 1 baseline (D-147)

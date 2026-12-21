@@ -13,6 +13,8 @@
 
 ## 2026-12-21
 
+- Wireframe view (D-154; R003,R023): Settings checkbox + V, persistent default off; uniform unlit grey faces darkened only by real cast shadow (no normal/sun/fill shading), dark triangle lines over, no color/texture/sky; HUD normal; SSR/upscaling bypassed while on. Shadow map forced on every tier while on, shadow intensity 1 (cast shadow dark grey), instance colours detached (strictly colourless). Typecheck, assets 109/28, build, 601 Node pass; oblique mesh render with CPU shadow cast (no in-game shot: Playwright/Firefox version mismatch, headless stops at loading). Pixel acceptance open.
+
 - F118 emergency callouts (D-153; R011,R045,R076): hospital ambulance driveable, boarding starts shift, 8 patients nearest-first, stop-to-load/bay handover, base + speed bonus, chain escalation, HUD/marker/minimap, lying patient, red lights + siren, cancel/fail/death ends chain, completed/best-chain saved. Typecheck, assets 109/28, build, 599 Node pass; browser case not run (no Playwright browser). Pixel acceptance open.
 
 ## 2026-12-20

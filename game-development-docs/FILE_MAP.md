@@ -240,6 +240,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/motel.ts | Authors Palms Motel site |
 | src/world/market.ts | Authors weekly market layout |
 | src/world/hospital.ts | Authors Town Hospital site |
+| src/world/portside.ts | Authors Portside Works district |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
@@ -396,6 +397,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/ui/health.css | Styles compact health footer |
 | src/rendering/combat-art.ts | Renders equipment and effects |
 | src/rendering/jet-spray.ts | Renders bounded jet spray |
+| src/rendering/portside-smoke.ts | Renders bounded chimney smoke |
 
 ## Automated checks
 
@@ -428,10 +430,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/marina-charter.test.mjs | Verifies charter transaction invariants |
 | tests/motel.test.mjs | Verifies motel safehouse invariants |
 | tests/hospital.test.mjs | Verifies hospital respawn invariants |
+| tests/portside.test.mjs | Verifies Portside Works invariants |
 | tests/emergency.test.mjs | Verifies emergency callout rules |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/motel.spec.mjs | Exercises motel purchase, suite |
 | tests/browser/hospital.spec.mjs | Exercises treatment, death respawn |
+| tests/browser/portside.spec.mjs | Exercises Portside Works start |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |

@@ -29,6 +29,8 @@ import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
 import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
+import { createPortsideSmoke } from './portside-smoke.ts';
+import { PORTSIDE } from '../world/portside.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
 import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
@@ -266,6 +268,8 @@ export interface MainScene {
   paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setJetSpray(pose: JetSprayPose | null, dt: number): void;
+  /** F121: chimney smoke, distance-culled inside the layer. */
+  setPortsideSmoke(seconds: number, point: { readonly x: number; readonly z: number }, phase?: LightPhase): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
@@ -333,6 +337,7 @@ export async function createMainScene(
   const emergencyLights = options.overview ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const jetSpray = options.overview ? undefined : createJetSpray(scene);
+  const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -746,6 +751,7 @@ export async function createMainScene(
       vehicleDamage.dispose();
       combatArt?.dispose();
       jetSpray?.dispose();
+      portsideSmoke?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
       deliveryMarker?.dispose();
@@ -893,7 +899,11 @@ export async function createMainScene(
         let changed=false;
         for(const [id,group] of skylineUpperMeshes){
           const deck=PUBLIC_PARKING.deck;
-          const hidden=id==='public-parking'
+          const hall=PORTSIDE.warehouse;
+          const hidden=id==='portside-warehouse'
+            ? target.x>=hall.min.x && target.x<=hall.max.x
+              && target.z>=hall.min.z && target.z<=hall.max.z
+            : id==='public-parking'
             ? playerPose.position.y < PUBLIC_PARKING.height-.45
               && target.x>=deck.min.x-.7 && target.x<=deck.max.x+.7
               && target.z>=deck.min.z-.8 && target.z<=deck.max.z+.7
@@ -1196,6 +1206,7 @@ export async function createMainScene(
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
       setJetSpray: (pose, dt) => jetSpray?.update(pose, dt),
+      setPortsideSmoke: (seconds, point, phase) => portsideSmoke?.update(seconds, point, phase),
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;
         const resident = new Set(placements.map(p => p.id));

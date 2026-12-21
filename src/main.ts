@@ -149,6 +149,7 @@ import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
 import { AMBULANCE_HOME, AMBULANCE_ID, EMERGENCY_CALLS } from './world/emergency.ts';
 import { createEmergencyCalls } from './gameplay/emergency.ts';
 import { createHospitalView } from './ui/hospital.ts';
+import { createGoldenPalms, GOLDEN_PALMS } from './gameplay/golden-palms.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
@@ -376,6 +377,8 @@ async function start(): Promise<void> {
   }
   const marinaInspection = inspectionStart === 'marina-charter';
   const motelInspection = inspectionStart === 'motel';
+  const goldenPalmInspection = inspectionStart === 'golden-palm';
+  if (goldenPalmInspection) playerSpawn = { x: GOLDEN_PALMS[7]!.x - 3, z: GOLDEN_PALMS[7]!.z, y: ISLAND_SPAWN.y };
   const hospitalInspection = inspectionStart === 'hospital' || inspectionStart === 'emergency';
   const motelOwnedInspection = query.get('inspect') === '1' && query.get('motel') === 'owned';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
@@ -406,7 +409,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer');
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer' || goldenPalmInspection);
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -526,6 +529,7 @@ async function start(): Promise<void> {
       paints: new Map<string, Paint>(),
       health: !overview && !benchmarkLike ? createPlayerHealth() : null,
       deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit, saved?.completedDeliveries) : null,
+      goldenPalms: wallet ? createGoldenPalms(wallet.credit, saved?.goldenPalms) : null,
       emergency: wallet && hospitalEnabled ? createEmergencyCalls(EMERGENCY_CALLS, wallet.credit,
         { completed: saved?.emergencyCompleted, bestChain: saved?.emergencyBestChain }) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
@@ -550,6 +554,7 @@ async function start(): Promise<void> {
       ...(progress.motelOwned && !motelOwnedInspection ? { motelOwned:true as const } : {}),
       ...(progress.emergency?.snapshot().completed ? { emergencyCompleted:progress.emergency.snapshot().completed } : {}),
       ...(progress.emergency?.snapshot().bestChain ? { emergencyBestChain:progress.emergency.snapshot().bestChain } : {}),
+      ...(progress.goldenPalms?.snapshot().collected.length ? { goldenPalms:progress.goldenPalms.snapshot().collected } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -753,7 +758,7 @@ async function start(): Promise<void> {
         : npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
       trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled || hospitalEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
-      deliveries: economyEnabled,
+      deliveries: economyEnabled, goldenPalms: economyEnabled && !overview,
       outdoorWeather: weatherEnabled,
       benchmarkUpscaling: upscalingDrive,
       originalOcean: oceanComparisonMode,
@@ -2900,6 +2905,12 @@ async function start(): Promise<void> {
         }
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
+      if (progress.goldenPalms && canBoardOnFoot()
+        && progress.goldenPalms.collect(getPlayerPose().position)) {
+        progress.markSave();
+        capturePlace();
+        savePlaythrough(progress);
+      }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
         suspended() || benchmarkLike ? 0 : input.cameraOrbit());
       const carBody = mounted ? driven.get(mounted.site.id)?.body : undefined;
@@ -3039,6 +3050,7 @@ async function start(): Promise<void> {
         ...(flightEnabled ? { airport: { present: airportLeaseCount > 0, parkedPlane: airportLeaseCount ? 'airport:parked-plane' : null } } : {}),
         deliveries: deliveries?.snapshot() ?? null,
         emergency: emergency?.snapshot() ?? null,
+        goldenPalms: progress.goldenPalms?.snapshot() ?? null,
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
@@ -3358,6 +3370,8 @@ async function start(): Promise<void> {
           : showCar?objectiveStop:objective?.stop;
         minimap?.setMissionPoint(stop ?? null, stop?.name);
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
+        scene.updateGoldenPalms(animationTime(timing.alpha), pose.position,
+          progress.goldenPalms?.snapshot().collected ?? []);
       }
     };
     // Measure the raw footprint, not the capped streaming plan. Candidate

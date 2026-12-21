@@ -44,6 +44,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/promenade.spec.mjs | Exercises harbor promenade visit |
 | tests/street-lights.test.mjs | Verifies street light placement |
 | src/rendering/props.ts | Renders rigid prop poses |
+| src/rendering/wireframe-view.ts | Renders grey triangle wireframe |
+| tests/wireframe-view.test.mjs | Checks wireframe pass restore |
 | src/rendering/material-warmup.ts | Queues targeted material preparation |
 | src/props/index.ts | Registers interactive prop definitions |
 | src/main.ts | Wires main application lifecycle |

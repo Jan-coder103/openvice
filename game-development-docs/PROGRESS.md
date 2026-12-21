@@ -13,6 +13,8 @@
 
 ## 2026-12-21
 
+- Wireframe view (D-154; R003,R023): Settings checkbox + V, persistent default off; grey lit faces + dark triangle lines, shadow dark grey, no color/texture/sky; HUD normal; SSR/upscaling bypassed while on. Typecheck, assets 109/28, build, 601 Node pass; top-down mesh render before/after (no in-game shot: Playwright/Firefox version mismatch). Pixel acceptance open.
+
 - F118 emergency callouts (D-153; R011,R045,R076): hospital ambulance driveable, boarding starts shift, 8 patients nearest-first, stop-to-load/bay handover, base + speed bonus, chain escalation, HUD/marker/minimap, lying patient, red lights + siren, cancel/fail/death ends chain, completed/best-chain saved. Typecheck, assets 109/28, build, 599 Node pass; browser case not run (no Playwright browser). Pixel acceptance open.
 
 ## 2026-12-20

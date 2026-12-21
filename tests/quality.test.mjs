@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_QUALITY, parseQualityTier, QUALITY_SETTINGS_KEY, QUALITY_TIERS, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections } from '../src/quality/index.ts';
+import { DEFAULT_QUALITY, parseQualityTier, QUALITY_SETTINGS_KEY, QUALITY_TIERS, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections, WIREFRAME_VIEW_KEY, readWireframeView, saveWireframeView } from '../src/quality/index.ts';
 
 test('only the three fixed graphics presets are accepted', () => {
   for (const tier of QUALITY_TIERS) assert.equal(parseQualityTier(tier), tier);
@@ -41,4 +41,18 @@ test('puddle SSR defaults on and stores its opt-out separately from quality and 
   const blocked = () => { throw new Error('Storage disabled'); };
   assert.equal(readPuddleReflections(blocked), true);
   assert.doesNotThrow(() => savePuddleReflections(blocked, false));
+});
+
+test('wireframe view defaults off and persists separately', () => {
+  const values = new Map();
+  const storage = () => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) });
+  assert.equal(readWireframeView(storage), false);
+  saveWireframeView(storage, true);
+  assert.equal(values.get(WIREFRAME_VIEW_KEY), 'on');
+  assert.equal(readWireframeView(storage), true);
+  saveWireframeView(storage, false);
+  assert.equal(readWireframeView(storage), false);
+  const blocked = () => { throw new Error('Storage disabled'); };
+  assert.equal(readWireframeView(blocked), false);
+  assert.doesNotThrow(() => saveWireframeView(blocked, true));
 });

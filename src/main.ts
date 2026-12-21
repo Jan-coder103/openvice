@@ -152,7 +152,7 @@ import { createHospitalView } from './ui/hospital.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
-import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections } from './quality/index';
+import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections, WIREFRAME_VIEW_KEY, readWireframeView, saveWireframeView } from './quality/index';
 import type { QualityTier } from './quality/index';
 import { createAudioControls } from './ui/audio';
 import './style.css';
@@ -484,6 +484,10 @@ async function start(): Promise<void> {
   let puddleReflections = fixedDiagnostic ? requestedReflections === 'fast'
     : requestedReflections === 'off' ? false : requestedReflections === 'fast' ? true
       : !useQualityStorage || readPuddleReflections(storage, reflectionsKey);
+  const wireframeKey = inspection ? WIREFRAME_VIEW_KEY + '.inspection' : WIREFRAME_VIEW_KEY;
+  let wireframeView = query.get('wireframe') === '1' ? true
+    : query.get('wireframe') === '0' ? false
+      : useQualityStorage && readWireframeView(storage, wireframeKey);
   const requestedQuality = parseQualityTier(query.get('quality'));
   let qualityTier = fixedDiagnostic ? 'high' as const : overview ? DEFAULT_QUALITY : requestedQuality ??
     (useQualityStorage ? readGraphicsQuality(storage, qualityKey) : DEFAULT_QUALITY);
@@ -554,7 +558,7 @@ async function start(): Promise<void> {
   }
   let paused = false, running = false, titleShown = false, restarting = false;
   type Runtime = { resetInput(): void; setPaused?(paused: boolean): void;
-    setAudio?(settings: SavedAudio): void; setQuality?(tier: QualityTier): void; setPuddleReflections?(enabled: boolean): void; blocked?(): boolean; capturePlace?(): void };
+    setAudio?(settings: SavedAudio): void; setQuality?(tier: QualityTier): void; setPuddleReflections?(enabled: boolean): void; setWireframeView?(enabled: boolean): void; blocked?(): boolean; capturePlace?(): void };
   let runtime: Runtime | null = null;
   const setAudioSettings = (settings: SavedAudio) => {
     audioSettings = settings;
@@ -618,13 +622,29 @@ async function start(): Promise<void> {
   toolsLauncher.textContent = 'Test modes';
   toolsLauncher.addEventListener('click', openTestModes);
   developerMenu?.querySelector('.scene-controls')?.append(toolsLauncher);
+  const setWireframeView = (enabled: boolean): void => {
+    wireframeView = enabled;
+    if (useQualityStorage) saveWireframeView(storage, enabled, wireframeKey);
+    runtime?.setWireframeView?.(enabled);
+    pauseMenu?.syncWireframe(enabled);
+  };
+  const wireframeKeydown = (event: KeyboardEvent): void => {
+    if (event.code !== 'KeyV' || event.repeat || event.defaultPrevented || event.isComposing
+      || event.ctrlKey || event.altKey || event.metaKey || !running || paused || titleShown) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable]')) return;
+    event.preventDefault();
+    setWireframeView(!wireframeView);
+  };
+  window.addEventListener('keydown', wireframeKeydown);
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
-    version: gameVersion, settings: audioSettings, quality: qualityTier, puddleReflections, resetEnabled: saveEnabled,
+    version: gameVersion, settings: audioSettings, quality: qualityTier, puddleReflections, wireframeView, resetEnabled: saveEnabled,
     onPuddleReflections(enabled) {
       puddleReflections = enabled;
       if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
       runtime?.setPuddleReflections?.(enabled);
     },
+    onWireframeView: setWireframeView,
     onQuality(next) {
       if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
       if (next === qualityTier) return;
@@ -717,7 +737,8 @@ async function start(): Promise<void> {
       touch: touchLayout, paused: () => paused, suspended: () => changingWorld || paused, onExit: () => { void changeWorld(null); }, onError: failScene,
       ...(query.get('inspect') === '1' ? { inspect: data => view.showSceneDiagnostics(JSON.stringify(data)) } : {}),
       });
-      return { ...interior, runtime: { resetInput: interior.resetInput, setQuality: interior.setQuality } satisfies Runtime };
+      interior.setWireframeView(wireframeView);
+      return { ...interior, runtime: { resetInput: interior.resetInput, setQuality: interior.setQuality, setWireframeView: interior.setWireframeView } satisfies Runtime };
     }
     const resumePlace = !returnPoint ? progress.place : null;
     if (startupSplash?.visible()) startupSplash.show('Preparing graphics and physics…');
@@ -753,6 +774,7 @@ async function start(): Promise<void> {
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
     });
     scene.setPuddleReflections(puddleReflections);
+    scene.setWireframeView(wireframeView);
     scene.setRainStyle(query.get('rain-style') !== 'original');
     if (oceanComparisonMode) scene.setCameraTarget(oceanCamera(0), Math.PI);
     if (!overview && (!benchmarkLike || fixedDiagnostic)) {
@@ -3508,6 +3530,7 @@ async function start(): Promise<void> {
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },
       setQuality: applyQuality,
       setPuddleReflections: scene.setPuddleReflections,
+      setWireframeView: scene.setWireframeView,
       capturePlace,
     };
     return {
@@ -3744,6 +3767,7 @@ async function start(): Promise<void> {
     document.removeEventListener('visibilitychange', saveIfHidden);
     window.removeEventListener('pagehide', pageHide);
     window.removeEventListener('pageshow', pageShow);
+    window.removeEventListener('keydown', wireframeKeydown);
     void mapModes?.close().catch(error=>console.error('Custom map teardown failed:',error));
     void lifecycle.dispose().catch(error => console.error('Openvice teardown failed:', error));
   });

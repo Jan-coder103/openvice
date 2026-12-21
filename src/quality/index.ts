@@ -38,3 +38,15 @@ export function savePuddleReflections(storage: QualityStorage, enabled: boolean,
   try { storage().setItem(key, enabled ? 'on' : 'off'); }
   catch { /* The selection still applies for this page session. */ }
 }
+
+export const WIREFRAME_VIEW_KEY = 'openvice.wireframe-view';
+
+export function readWireframeView(storage: QualityStorage, key = WIREFRAME_VIEW_KEY): boolean {
+  try { return storage().getItem(key) === 'on'; }
+  catch { return false; }
+}
+
+export function saveWireframeView(storage: QualityStorage, enabled: boolean, key = WIREFRAME_VIEW_KEY): void {
+  try { storage().setItem(key, enabled ? 'on' : 'off'); }
+  catch { /* The selection still applies for this page session. */ }
+}

@@ -11,6 +11,7 @@ interface PauseMenuOptions {
   readonly settings: PauseSettings;
   readonly quality: QualityTier;
   readonly puddleReflections: boolean;
+  readonly wireframeView: boolean;
   readonly resetEnabled: boolean;
   onPause(paused: boolean): void;
   onExit(): void;
@@ -21,6 +22,7 @@ interface PauseMenuOptions {
   onCustomMap?(): void;
   onQuality(tier: QualityTier): void;
   onPuddleReflections(enabled: boolean): void;
+  onWireframeView(enabled: boolean): void;
   onSettings(settings: PauseSettings): void;
   onReset(): void;
   blocked(): boolean;
@@ -131,6 +133,18 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   reflectionsHelp.id = 'pause-menu-reflections-help';
   reflectionsHelp.textContent = 'Screen-space reflections on High with WebGPU. Puddles keep their simpler sky reflections when off.';
 
+  const wireframeLabel = page.createElement('label');
+  wireframeLabel.className = 'pause-menu__toggle';
+  const wireframe = page.createElement('input');
+  wireframe.type = 'checkbox';
+  wireframe.checked = options.wireframeView;
+  wireframe.setAttribute('aria-describedby', 'pause-menu-wireframe-help');
+  wireframe.addEventListener('change', () => options.onWireframeView(wireframe.checked));
+  wireframeLabel.append(wireframe, 'Wireframe view (V)');
+  const wireframeHelp = page.createElement('small');
+  wireframeHelp.id = 'pause-menu-wireframe-help';
+  wireframeHelp.textContent = 'Every triangle as a dark wireframe over grey faces shaded only by light and shadow. No colors or textures; HUD stays normal.';
+
   const volumeLabel = page.createElement('label');
   volumeLabel.className = 'pause-menu__volume';
   volumeLabel.textContent = 'Volume';
@@ -219,7 +233,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   sync(current);
   actions.append(resume, exit, settingsButton);
   if (testModes) actions.append(testModes);
-  settings.append(qualityLabelElement, reflectionsLabel, reflectionsHelp, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
+  settings.append(qualityLabelElement, reflectionsLabel, reflectionsHelp, wireframeLabel, wireframeHelp, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);
@@ -234,6 +248,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   return {
     sync,
+    syncWireframe(enabled: boolean) { wireframe.checked = enabled; },
     open,
     showStorageStatus(text: string) {
       if (storageStatus.textContent !== text) storageStatus.textContent = text;

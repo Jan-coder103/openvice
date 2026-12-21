@@ -1,7 +1,7 @@
 import type { createDeliveries } from '../gameplay/deliveries.ts';
 import './delivery.css';
 type Parcel = NonNullable<ReturnType<ReturnType<typeof createDeliveries>['objective']>>;
-type Vehicle = Readonly<{ kind:'vehicle-offer'|'vehicle-pickup'|'vehicle-dropoff'; title:string; message:string }>;
+type Vehicle = Readonly<{ kind:'vehicle-offer'|'vehicle-pickup'|'vehicle-dropoff'|'emergency-pickup'|'emergency-hospital'|'emergency-offer'; title:string; message:string; cancelLabel?:string }>;
 type Objective = Parcel | Vehicle | null;
 
 export function createDeliveryView(host: HTMLElement, requestCancel: () => void) {
@@ -38,7 +38,8 @@ export function createDeliveryView(host: HTMLElement, requestCancel: () => void)
       panel.dataset.stage=objective.kind;
       heading.textContent=title;
       goal.textContent=message;
-      cancel.hidden=!['dropoff','vehicle-pickup','vehicle-dropoff'].includes(objective.kind);
+      cancel.hidden=!['dropoff','vehicle-pickup','vehicle-dropoff','emergency-pickup','emergency-hospital'].includes(objective.kind);
+      cancel.textContent=objective && 'cancelLabel' in objective && objective.cancelLabel ? objective.cancelLabel : 'Cancel delivery';
     },
     dispose() { cancel.removeEventListener('click',requestCancel); panel.remove(); },
   };

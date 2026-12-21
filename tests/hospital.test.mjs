@@ -33,10 +33,12 @@ test('F117 hospital lot sits south of the outer-south road clear of neighbours',
     'east hedge gap lets the promenade through');
 });
 
-test('F117 buildings, canopies and the ambulance are solid, grounds stay walkable', () => {
+test('F117 buildings and canopies are solid, ambulance bay and grounds stay clear', () => {
   assert.ok(isInsideBuildingSolid({ x: 254, z: 19 }, 0), 'main block');
   assert.ok(isInsideBuildingSolid({ x: 267, z: 19 }, 0), 'emergency annex');
-  assert.ok(insideHospitalSolid(HOSPITAL.ambulance, 0), 'parked ambulance');
+  assert.ok(!insideHospitalSolid(HOSPITAL.ambulance, .4), 'F118 dynamic ambulance bay clear');
+  for (let z = 3; z <= 13; z += .5)
+    assert.ok(!insideHospitalSolid({ x: HOSPITAL.ambulance.x, z }, .4), `bay lane clear z=${z}`);
   assert.ok(insideHospitalSolid({ x: 245.2, z: 7.5 }, 0), 'sign pylon');
   for (const point of [HOSPITAL.entrance, HOSPITAL.respawn, HOSPITAL.preview,
     { x: 254, z: 8 }, { x: 244, z: 30 }, { x: 262, z: 27 }])
@@ -55,9 +57,7 @@ test('F117 authored surfaces block vegetation and props on the lot', () => {
   assert.ok(!plants.some(plant => intersects(plant.clearance, HOSPITAL.bounds)));
   const ambulance = createSceneryPlan('island-v1').placements
     .find(placement => placement.id === 'hospital:ambulance');
-  assert.ok(ambulance, 'parked ambulance placement');
-  assert.equal(ambulance.model, 'ambulance-van-29919a');
-  assert.deepEqual(ambulance.position, [HOSPITAL.ambulance.x, .027, HOSPITAL.ambulance.z]);
+  assert.equal(ambulance, undefined, 'F118 ambulance is dynamic, not scenery');
 });
 
 test('F117 hospital tiles clip visual vertices and colliders to their boundaries', () => {

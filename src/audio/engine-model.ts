@@ -7,7 +7,7 @@
  * allocating in the hot loop (the state object is mutated in place).
  */
 
-export type EngineVehicleId = 'minivan' | 'pickup' | 'delivery-van' | 'sport-bike' | 'taxi';
+export type EngineVehicleId = 'minivan' | 'pickup' | 'delivery-van' | 'sport-bike' | 'taxi' | 'ambulance';
 
 export interface EngineProfile {
   readonly id: EngineVehicleId;
@@ -46,6 +46,11 @@ export const ENGINE_PROFILES: Readonly<Record<EngineVehicleId, EngineProfile>> =
     id: 'delivery-van', cylinders: 4, idleRpm: 750, redlineRpm: 4200,
     gearTopSpeeds: [9, 14, 20, 26, 32], pops: false, gain: .46,
     filterMinHz: 260, filterMaxHz: 1300,
+  }),
+  ambulance: Object.freeze({
+    id: 'ambulance', cylinders: 6, idleRpm: 720, redlineRpm: 4800,
+    gearTopSpeeds: [10, 16, 22, 29, 35], pops: false, gain: .46,
+    filterMinHz: 280, filterMaxHz: 1500,
   }),
   'sport-bike': Object.freeze({
     id: 'sport-bike', cylinders: 4, idleRpm: 1300, redlineRpm: 11500,

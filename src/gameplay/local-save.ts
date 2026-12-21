@@ -22,6 +22,8 @@ export type SavedProgress = Readonly<{
   marinaCharter?: MarinaCharter;
   jetSkiRented?: true;
   motelOwned?: true;
+  emergencyCompleted?: number;
+  emergencyBestChain?: number;
 }>;
 export type SavedAudio = AudioSettings;
 export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false, channels: DEFAULT_CHANNEL_VOLUMES });
@@ -62,12 +64,16 @@ export function decodeProgress(raw: string): SavedProgress {
   if (charter !== undefined && !isMarinaCharter(charter)) throw Error('Invalid marina charter.');
   if (value.jetSkiRented !== undefined && value.jetSkiRented !== true) throw Error('Invalid jet ski rental.');
   if (value.motelOwned !== undefined && value.motelOwned !== true) throw Error('Invalid motel ownership.');
+  if (value.emergencyCompleted !== undefined && !money(value.emergencyCompleted)) throw Error('Invalid emergency count.');
+  if (value.emergencyBestChain !== undefined && !money(value.emergencyBestChain)) throw Error('Invalid emergency chain.');
   const fishCaught=value.fishCaught;
   if(fishCaught!==undefined && !isCatchCount(fishCaught)) throw Error('Invalid catch count.');
   return {version:SAVE_VERSION, place, ...(fishCaught===undefined?{}:{fishCaught}), balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
     vehicleDeliveries:value.vehicleDeliveries, garage, ...(charter === undefined ? {} : { marinaCharter:charter }),
     ...(value.jetSkiRented === true ? { jetSkiRented:true as const } : {}),
-    ...(value.motelOwned === true ? { motelOwned:true as const } : {})};
+    ...(value.motelOwned === true ? { motelOwned:true as const } : {}),
+    ...(money(value.emergencyCompleted) && value.emergencyCompleted ? { emergencyCompleted:value.emergencyCompleted } : {}),
+    ...(money(value.emergencyBestChain) && value.emergencyBestChain ? { emergencyBestChain:value.emergencyBestChain } : {})};
 }
 
 /** Unknown/corrupt formats are never replaced until the user explicitly resets. */

@@ -19,6 +19,8 @@ import { createNightLights } from './night-lights.ts';
 import type { NightLights, NightVehicleState } from './night-lights.ts';
 import type { AtmosphereSample, SurfaceWaterSample, WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
+import { createEmergencyLights } from './emergency-lights.ts';
+import type { EmergencyLightPose } from './emergency-lights.ts';
 import { createSignalArt } from './signals.ts';
 import type { SignalVisual } from '../traffic/signals';
 import { createPoliceArt } from './police-art.ts';
@@ -260,6 +262,7 @@ export interface MainScene {
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
+  setEmergencyLights(pose: EmergencyLightPose | null, seconds: number): void;
   setTrafficSignals(heads: readonly SignalVisual[]): void;
   vehicleHitboxesEnabled(): boolean;
   shadowsEnabled(): boolean;
@@ -319,6 +322,7 @@ export async function createMainScene(
   const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
+  const emergencyLights = options.overview ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const jetSpray = options.overview ? undefined : createJetSpray(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
@@ -732,6 +736,7 @@ export async function createMainScene(
       combatArt?.dispose();
       jetSpray?.dispose();
       policeArt?.dispose();
+      emergencyLights?.dispose();
       deliveryMarker?.dispose();
       signalArt?.dispose();
       airfield?.dispose();
@@ -936,6 +941,7 @@ export async function createMainScene(
     return {
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       setPoliceVisuals: art=>policeArt?.update(art),
+      setEmergencyLights: (pose, seconds)=>emergencyLights?.update(pose, seconds),
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
       setOceanStyle,

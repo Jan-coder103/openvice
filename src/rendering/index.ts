@@ -20,6 +20,7 @@ import type { NightLights, NightVehicleState } from './night-lights.ts';
 import type { AtmosphereSample, SurfaceWaterSample, WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
 import { createGoldenPalmArt } from './golden-palm-art.ts';
+import { createMarketArt } from './market-art.ts';
 import { createEmergencyLights } from './emergency-lights.ts';
 import type { EmergencyLightPose } from './emergency-lights.ts';
 import { createSignalArt } from './signals.ts';
@@ -230,6 +231,7 @@ export interface MainScene {
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
   updateGoldenPalms(seconds:number, focus:{x:number;z:number}, collected:readonly string[]):void;
+  addMarketArt(): ReturnType<typeof createMarketArt>;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   setRainStyle(revised: boolean): void;
   setPuddleReflections(enabled: boolean): void;
@@ -952,6 +954,7 @@ export async function createMainScene(
     return {
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       updateGoldenPalms: (seconds, focus, collected)=>goldenPalmArt?.update(seconds, focus, collected),
+      addMarketArt: () => createMarketArt(scene),
       setPoliceVisuals: art=>policeArt?.update(art),
       setEmergencyLights: (pose, seconds)=>emergencyLights?.update(pose, seconds),
       setTrafficSignals: heads=>signalArt?.update(heads),

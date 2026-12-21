@@ -26,6 +26,7 @@ export type SavedProgress = Readonly<{
   emergencyCompleted?: number;
   emergencyBestChain?: number;
   goldenPalms?: readonly string[];
+  worldDay?: number;
 }>;
 export type SavedAudio = AudioSettings;
 export const DEFAULT_AUDIO: SavedAudio = Object.freeze({ volume: .65, muted: false, channels: DEFAULT_CHANNEL_VOLUMES });
@@ -71,6 +72,7 @@ export function decodeProgress(raw: string): SavedProgress {
   if (value.goldenPalms !== undefined && (!Array.isArray(value.goldenPalms) ||
     value.goldenPalms.length > GOLDEN_PALMS.length ||
     !value.goldenPalms.every(isGoldenPalmId))) throw Error('Invalid golden palms.');
+  if (value.worldDay !== undefined && !money(value.worldDay)) throw Error('Invalid world day.');
   const fishCaught=value.fishCaught;
   if(fishCaught!==undefined && !isCatchCount(fishCaught)) throw Error('Invalid catch count.');
   return {version:SAVE_VERSION, place, ...(fishCaught===undefined?{}:{fishCaught}), balance:value.balance, completedDeliveries:[...new Set<string>(value.completedDeliveries)],
@@ -80,7 +82,8 @@ export function decodeProgress(raw: string): SavedProgress {
     ...(money(value.emergencyCompleted) && value.emergencyCompleted ? { emergencyCompleted:value.emergencyCompleted } : {}),
     ...(money(value.emergencyBestChain) && value.emergencyBestChain ? { emergencyBestChain:value.emergencyBestChain } : {}),
     ...(Array.isArray(value.goldenPalms) && value.goldenPalms.length
-      ? { goldenPalms:[...new Set<string>(value.goldenPalms)] } : {})};
+      ? { goldenPalms:[...new Set<string>(value.goldenPalms)] } : {}),
+    ...(money(value.worldDay) && value.worldDay ? { worldDay:value.worldDay } : {})};
 }
 
 /** Unknown/corrupt formats are never replaced until the user explicitly resets. */

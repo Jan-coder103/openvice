@@ -150,6 +150,9 @@ import { AMBULANCE_HOME, AMBULANCE_ID, EMERGENCY_CALLS } from './world/emergency
 import { createEmergencyCalls } from './gameplay/emergency.ts';
 import { createHospitalView } from './ui/hospital.ts';
 import { createGoldenPalms, GOLDEN_PALMS } from './gameplay/golden-palms.ts';
+import { createMarket, marketSchedule, sampleMarketCast, MARKET_VENDORS } from './gameplay/market.ts';
+import { insideMarketFootprint, MARKET, MARKET_STALLS, MARKET_TRUCKS } from './world/market.ts';
+import { createMarketView } from './ui/market.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
 import { createSceneryPlan } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
@@ -378,7 +381,9 @@ async function start(): Promise<void> {
   const marinaInspection = inspectionStart === 'marina-charter';
   const motelInspection = inspectionStart === 'motel';
   const goldenPalmInspection = inspectionStart === 'golden-palm';
+  const marketInspection = inspectionStart === 'market';
   if (goldenPalmInspection) playerSpawn = { x: GOLDEN_PALMS[7]!.x - 3, z: GOLDEN_PALMS[7]!.z, y: ISLAND_SPAWN.y };
+  if (marketInspection) playerSpawn = { ...MARKET.preview, y: ISLAND_SPAWN.y };
   const hospitalInspection = inspectionStart === 'hospital' || inspectionStart === 'emergency';
   const motelOwnedInspection = query.get('inspect') === '1' && query.get('motel') === 'owned';
   if (marinaInspection) playerSpawn = { ...CHARTER_PIER.customer, y: ISLAND_SPAWN.y };
@@ -409,7 +414,7 @@ async function start(): Promise<void> {
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
   const profileMode = overview ? null : query.get('profile');
   const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer' || goldenPalmInspection);
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer' || goldenPalmInspection || marketInspection);
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -530,6 +535,7 @@ async function start(): Promise<void> {
       health: !overview && !benchmarkLike ? createPlayerHealth() : null,
       deliveries: wallet ? createDeliveries(ISLAND_DELIVERIES, wallet.credit, saved?.completedDeliveries) : null,
       goldenPalms: wallet ? createGoldenPalms(wallet.credit, saved?.goldenPalms) : null,
+      worldDay: saved?.worldDay ?? 0,
       emergency: wallet && hospitalEnabled ? createEmergencyCalls(EMERGENCY_CALLS, wallet.credit,
         { completed: saved?.emergencyCompleted, bestChain: saved?.emergencyBestChain }) : null,
       vehicleJobs: wallet && (query.get('inspect') !== '1' || inspectionStart === 'vehicle-job')
@@ -555,6 +561,7 @@ async function start(): Promise<void> {
       ...(progress.emergency?.snapshot().completed ? { emergencyCompleted:progress.emergency.snapshot().completed } : {}),
       ...(progress.emergency?.snapshot().bestChain ? { emergencyBestChain:progress.emergency.snapshot().bestChain } : {}),
       ...(progress.goldenPalms?.snapshot().collected.length ? { goldenPalms:progress.goldenPalms.snapshot().collected } : {}),
+      ...(progress.worldDay ? { worldDay:progress.worldDay } : {}),
     };
     checkpoint = next; // Exit/Resume retain the live session even if browser storage fails.
     progress.clean();
@@ -757,7 +764,7 @@ async function start(): Promise<void> {
         : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
         : npcStressMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: npcCameraDistance } }
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
-      trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled || hospitalEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
+      trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled || hospitalEnabled || economyEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled, goldenPalms: economyEnabled && !overview,
       outdoorWeather: weatherEnabled,
       benchmarkUpscaling: upscalingDrive,
@@ -1619,7 +1626,8 @@ async function start(): Promise<void> {
     let marinaView: ReturnType<typeof createMarinaCharterView> | null = null;
     let motelView: ReturnType<typeof createMotelView> | null = null;
     let hospitalView: ReturnType<typeof createHospitalView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!fuelView?.isOpen() ||
+    let marketView: ReturnType<typeof createMarketView> | null = null;
+    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
@@ -1632,7 +1640,7 @@ async function start(): Promise<void> {
         HOSPITAL.bounds,
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
         ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
-      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen());
+      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !marketView?.isOpen());
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     const emergency = progress.emergency;
@@ -1660,7 +1668,7 @@ async function start(): Promise<void> {
       savePlaythrough(progress);
     }) : null;
     let playerFishingArt:ReturnType<typeof scene.addLineFishing> | undefined;
-    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
+    const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !marketView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
       && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs,combat.reload);
@@ -2062,6 +2070,99 @@ async function start(): Promise<void> {
       }
       refreshHospital();
     }
+
+    // F120: weekly market lease. Stalls, trucks, collision and cast exist
+    // only while the market stands and the player is near the square;
+    // collision leases in only while the player is clear of footprints.
+    let marketBuyQueued: string | null = null;
+    marketView = economyEnabled && wallet && health
+      ? createMarketView(host, itemId => { marketBuyQueued = itemId; }, resetInputs) : null;
+    const market = wallet && health ? createMarket(wallet.spend, amount => health.heal(amount)) : null;
+    const marketPhase = () => dayNightClock
+      ? sampleDayNight(dayNightClock.offset + progress.daylight).phase : 'day' as const;
+    const marketForced = marketInspection || query.get('market') === '1';
+    const scheduleNow = () => marketForced
+      ? { weekday: 'Saturday', marketDay: true, open: true, nextMarketInDays: 0 }
+      : marketSchedule(progress.worldDay, marketPhase());
+    let marketLease: { dispose(): void } | null = null;
+    let marketCast: { id: string; visual: ReturnType<typeof scene.addResident> }[] = [];
+    const marketSnapshot = () => ({ ...scheduleNow(), worldDay: progress.worldDay,
+      present: marketLease !== null });
+    function updateMarketLease() {
+      const point = getPlayerPose().position;
+      const near = Math.hypot(point.x - MARKET.center.x, point.z - MARKET.center.z) < 95;
+      const desired = economyEnabled && scheduleNow().open && near;
+      if (desired && !marketLease) {
+        if (insideMarketFootprint(point, .5)) return;
+        const bodies: ReturnType<typeof physics.createCuboid>[] = [];
+        const art: { dispose(): void }[] = [];
+        try {
+          for (const site of [...MARKET_STALLS, ...MARKET_TRUCKS]) {
+            const height = 'kind' in site ? 1.2 : 2.96;
+            bodies.push(physics.createCuboid({ kind: 'fixed',
+              position: { x: (site.bounds.min.x + site.bounds.max.x) / 2, y: height / 2,
+                z: (site.bounds.min.z + site.bounds.max.z) / 2 },
+              halfExtents: { x: (site.bounds.max.x - site.bounds.min.x) / 2, y: height / 2,
+                z: (site.bounds.max.z - site.bounds.min.z) / 2 } }));
+          }
+          art.push(scene.addMarketArt());
+          for (const truck of MARKET_TRUCKS)
+            art.push(scene.addVehicle({ id: truck.id, model: 'food-truck-3c4e0e',
+              position: [truck.center.x, .035, truck.center.z], yaw: -Math.PI / 2,
+              scale: [.9, .9, .9], bounds: truck.bounds }, [3.42, 2.96, 5.92]));
+          marketCast = sampleMarketCast(0).map(actor => ({
+            id: actor.id,
+            visual: scene.addResident(actor.id, actor.vendor ? 'retail' : undefined),
+          }));
+        } catch (error) {
+          for (const actor of marketCast) actor.visual.dispose();
+          marketCast = [];
+          try { for (const handle of art) handle.dispose(); }
+          finally { for (const body of bodies) physics.removeBody(body); }
+          throw error;
+        }
+        marketLease = { dispose() {
+          for (const actor of marketCast) actor.visual.dispose();
+          marketCast = [];
+          try { for (const handle of art) handle.dispose(); }
+          finally { for (const body of bodies) physics.removeBody(body); }
+        } };
+      } else if (!desired && marketLease) {
+        marketLease.dispose();
+        marketLease = null;
+        if (marketView?.isOpen() && marketView.vendor()) marketView.close();
+      }
+    }
+    const nearbyMarketVendor = (p: Point) => {
+      if (!marketLease || !canBoardOnFoot() || !scheduleNow().open) return null;
+      return MARKET_VENDORS.find(vendor =>
+        Math.hypot(p.x - vendor.counter.x, p.z - vendor.counter.z) < 2.3) ?? null;
+    };
+    const atMarketSign = (p: Point) => economyEnabled && canBoardOnFoot()
+      && !transfer.active(animationTime())
+      && Math.hypot(p.x - MARKET.sign.x, p.z - MARKET.sign.z) < 2.4
+      && flightReady(MARKET.sign.x, MARKET.sign.z, .5);
+    const refreshMarket = () => {
+      const snapshot = health?.snapshot();
+      marketView?.update(wallet?.snapshot().balance ?? 0, snapshot?.current ?? 0,
+        snapshot?.max ?? 100, scheduleNow());
+    };
+    function runMarketBuy(itemId: string) {
+      if (!marketView?.isOpen() || !market || !health) return;
+      const result = market.buy(itemId, health.snapshot());
+      if (result.ok) {
+        healthView?.update(health.snapshot());
+        progress.markSave();
+        capturePlace();
+        savePlaythrough(progress);
+        marketView.notice(`${result.item.name} eaten. +${result.healed} health.`);
+      } else {
+        marketView.notice(result.reason === 'unaffordable'
+          ? 'Insufficient cash.' : result.reason === 'full'
+            ? 'You are in perfect health.' : 'That is no longer available.');
+      }
+      refreshMarket();
+    }
     const atMarina = (p: Point) => marinaPresent && canBoardOnFoot() && !transfer.active(animationTime()) &&
       p.z < CHARTER_PIER.counter.z &&
       Math.hypot(p.x - CHARTER_PIER.customer.x, p.z - CHARTER_PIER.customer.z) < 1.45;
@@ -2395,6 +2496,7 @@ async function start(): Promise<void> {
     let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
     const sampleAtmosphere = () => outdoorAtmosphere(weatherInspection, weatherPreset, progress.outdoorSeconds);
     let atmosphere = weatherEnabled ? sampleAtmosphere() : CLEAR_ATMOSPHERE;
+    let marketCycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
       waitingForCollision = !streaming.isReady(criticalTiles());
@@ -2783,6 +2885,12 @@ async function start(): Promise<void> {
           refreshHospital(); hospitalView.open();
           if (deathNotice) { hospitalView.notice(deathNotice); deathNotice = null; }
         }
+        else if (marketView && nearbyMarketVendor(point)) {
+          marketView.open(nearbyMarketVendor(point)!.id); refreshMarket();
+        }
+        else if (marketView && atMarketSign(point) && !scheduleNow().open) {
+          marketView.open(null); refreshMarket();
+        }
         else if (dealerView && dealerNearby(point)) openDealer();
         else if (offer && vehicleJobs?.accept(offer,point)) { /* The next E boards normally. */ }
         else if (!(nearbyDelivery(point) && deliveries?.interact(point))) {
@@ -2905,12 +3013,22 @@ async function start(): Promise<void> {
         }
       }
       wallet?.step(PHYSICS_STEP_SECONDS);
+      {
+        const cycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
+        if (cycle > marketCycle) {
+          progress.worldDay += cycle - marketCycle;
+          marketCycle = cycle;
+          progress.markSave();
+        }
+      }
+      updateMarketLease();
       if (progress.goldenPalms && canBoardOnFoot()
         && progress.goldenPalms.collect(getPlayerPose().position)) {
         progress.markSave();
         capturePlace();
         savePlaythrough(progress);
       }
+      if (marketBuyQueued) { const itemId = marketBuyQueued; marketBuyQueued = null; runMarketBuy(itemId); }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
         suspended() || benchmarkLike ? 0 : input.cameraOrbit());
       const carBody = mounted ? driven.get(mounted.site.id)?.body : undefined;
@@ -3051,6 +3169,7 @@ async function start(): Promise<void> {
         deliveries: deliveries?.snapshot() ?? null,
         emergency: emergency?.snapshot() ?? null,
         goldenPalms: progress.goldenPalms?.snapshot() ?? null,
+        market: marketSnapshot(),
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
@@ -3092,6 +3211,8 @@ async function start(): Promise<void> {
       const marinaReady = marinaView && atMarina(pose.position);
       const motelReady = motelView && atMotelReception(pose.position);
       const hospitalReady = hospitalView && atHospitalEntrance(pose.position);
+      const marketVendor = marketView ? nearbyMarketVendor(pose.position) : null;
+      const marketSignReady = marketView && !scheduleNow().open && atMarketSign(pose.position);
       const boardingBoat = nearbyBoat();
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0
         ? activeGarageBay() : null;
@@ -3107,6 +3228,8 @@ async function start(): Promise<void> {
         : marinaReady ? 'E · Harbor Charters'
         : motelReady ? progress.motelOwned ? 'E · Palms Motel office' : 'E · Palms Motel'
         : hospitalReady ? 'E · Town Hospital'
+        : marketVendor ? 'E · ' + marketVendor.name
+        : marketSignReady ? 'E · Weekly market sign'
         : atDealer ? 'E · Browse cars'
         : offer ? 'E · Accept vehicle job'
         : delivery ? delivery.kind === 'pickup' ? 'E · Pick up delivery' : 'E · Hand over delivery'
@@ -3150,6 +3273,8 @@ async function start(): Promise<void> {
         else if (marinaReady) label = 'Harbor Charters';
         else if (motelReady) label = 'Palms Motel';
         else if (hospitalReady) label = 'Town Hospital';
+        else if (marketVendor) label = marketVendor.name;
+        else if (marketSignReady) label = 'Weekly market';
         else if (atDealer) label = 'Browse cars';
         else if (offer) label = 'Accept job';
         else if (delivery) label = delivery.kind === 'pickup' ? 'Pick up delivery' : 'Hand over delivery';
@@ -3372,6 +3497,13 @@ async function start(): Promise<void> {
         scene.setDeliveryMarker(stop && flightReady(stop.x,stop.z,.4) ? stop : null);
         scene.updateGoldenPalms(animationTime(timing.alpha), pose.position,
           progress.goldenPalms?.snapshot().collected ?? []);
+        if (marketLease) {
+          const cast = sampleMarketCast(animationTime(timing.alpha));
+          for (const actor of marketCast) {
+            const pose2 = cast.find(candidate => candidate.id === actor.id)?.pose;
+            if (pose2) actor.visual.move(pose2);
+          }
+        }
       }
     };
     // Measure the raw footprint, not the capped streaming plan. Candidate
@@ -3538,7 +3670,7 @@ async function start(): Promise<void> {
       onError: failScene,
     });
     const controls: Runtime = {
-      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
+      blocked: () => !!fuelView?.isOpen() || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!minimap?.isOpen() || !!combatInput?.wheelOpen(),
       resetInput() { resetInputs(); combatInput?.clear(); clock.reset(); previousFrame = undefined; },
       setPaused(next) { audio?.setPaused(next); },
       setAudio(settings) { audio?.setMuted(settings.muted); audio?.setVolume(settings.volume); audio?.setChannelVolumes(settings.channels); audioControls?.sync(); },

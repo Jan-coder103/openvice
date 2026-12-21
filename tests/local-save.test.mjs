@@ -91,3 +91,16 @@ test('F096 audio preferences preserve old master settings and default invalid ca
   writeAudioSettings(() => store, next);
   assert.deepEqual(readAudioSettings(() => store), next);
 });
+
+test('F119/F120 golden palm IDs and world day round-trip, invalid rejected', () => {
+  const base = { version: 1, place: null, balance: 10, completedDeliveries: [],
+    vehicleDeliveries: 0, garage: null };
+  assert.equal(decodeProgress(JSON.stringify(base)).goldenPalms, undefined);
+  const saved = decodeProgress(JSON.stringify({ ...base,
+    goldenPalms: ['lifeguard', 'civic-square', 'lifeguard'], worldDay: 9 }));
+  assert.deepEqual(saved.goldenPalms, ['lifeguard', 'civic-square']);
+  assert.equal(saved.worldDay, 9);
+  assert.throws(() => decodeProgress(JSON.stringify({ ...base, goldenPalms: ['nope'] })));
+  assert.throws(() => decodeProgress(JSON.stringify({ ...base, goldenPalms: 'lifeguard' })));
+  assert.throws(() => decodeProgress(JSON.stringify({ ...base, worldDay: -1 })));
+});

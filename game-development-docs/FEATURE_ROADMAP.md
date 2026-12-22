@@ -21,7 +21,7 @@
 | [x] | F009 | 1 | Fixed walking camera | R035,R055 | Elevated downward perspective, narrow configurable FOV; fixed north-up walking. |
 | [x] | F010 | 1 | World context and tile identity | R005,R048 | Stable IDs; future context separation documented. |
 | [x] | F011 | 1 | Tile streaming lifecycle | R005,R042 | Bounded load/unload, safe collision. |
-| [x] | F012 | 1 | F3 diagnostic overlay | R023 | FPS/triangles/draw calls/tile+actor counts/collision toggles work. |
+| [x] | F012 | 1 | F3 diagnostic overlay | R023 | FPS/triangles/draw calls/tile+actor counts/collision toggles work; D-159 optional traffic arrows. |
 | [x] | F013 | 1 | Opt-in profiling and benchmark route | R016,R023,R059,R061 | Profiler works; owner Firefox baseline hardware/resolution/backend/frame times; Chrome deferred D-045/P-002, no Chrome/native-WebGPU claim; exact budgets open. |
 | [x] | F014 | 2 | Island layout and bridges | R004,R011,R033,R036,R057,R058 | Designed roads across tiles, ~800 m Florida Keys island; bridge approaches + quay safe; owner layout feedback applied. |
 | [x] | F015 | 2 | Roads sidewalks and surface types | R036,R040 | Asphalt/dirt consistent across tiles. |

@@ -166,3 +166,10 @@ export function laneAt(lane: Lane, metres: number) {
   const t=Math.max(0,Math.min(1,(metres-lane.offsets[i-1]!)/(lane.offsets[i]!-lane.offsets[i-1]!||1)));
   return {...mix(a,b,t),yaw:Math.atan2(b.x-a.x,b.z-a.z)};
 }
+
+/** At a junction, prefer onward links; reverse only at a dead end. */
+export function outgoingTrafficLanes(network: RoadNetwork, lane: Lane): readonly Lane[] {
+  const outgoing = network.next.get(lane.to) ?? [];
+  const choices = outgoing.filter(route => route.to !== lane.from);
+  return choices.length ? choices : outgoing;
+}

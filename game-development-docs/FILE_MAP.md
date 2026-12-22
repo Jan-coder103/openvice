@@ -316,6 +316,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/core/index.ts | Coordinates simulation session lifecycles |
 | src/debug/index.ts | Presents opt-in scene diagnostics |
 | src/debug/chunks.ts | Draws live chunk overview |
+| src/debug/traffic-arrows.ts | Builds directed traffic overlays |
 | src/debug/chunks.css | Styles chunk diagnostic map |
 | src/debug/zoom.ts | Controls optional camera zoom |
 | src/debug/zoom.css | Styles camera zoom controls |
@@ -498,9 +499,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/touch.spec.mjs | Plays touch island interactions |
 | tests/browser/minimap.spec.mjs | Verifies minimap and orbit |
 | tests/debug.test.mjs | Verifies diagnostic cadence sampling |
+| tests/traffic-arrows.test.mjs | Verifies directed overlay geometry |
 | tests/profiling.test.mjs | Verifies bounded profiling samples |
 | tests/streaming-tiles.test.mjs | Verifies streaming tile budget |
 | tests/browser/debug.spec.mjs | Verifies gameplay diagnostic controls |
+| tests/browser/traffic-arrows.spec.mjs | Verifies traffic overlay lifecycle |
 | tests/debug-zoom.test.mjs | Verifies bounded zoom fallback |
 | tests/debug-chunks.test.mjs | Verifies chunk map projection |
 | tests/drive-detail.test.mjs | Checks route draw attribution |

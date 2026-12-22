@@ -37,6 +37,11 @@ let navigationGraph: ReturnType<typeof createNavigationGraph> | undefined;
 let rejoinIndex: ReturnType<typeof createRejoinIndex> | undefined;
 let crossingBins: Map<string,Point[]> | undefined;
 let busRoutes: ReturnType<typeof planBusStops> | undefined;
+/** Same immutable graph for ambient traffic and its opt-in diagnostic view. */
+export function getTrafficNavigation() {
+  const graph = lanes ??= createLaneGraph();
+  return { lanes: graph.lanes, navigation: navigationGraph ??= createNavigationGraph(navigationPlans ??= createJunctionPlans(graph,false,true)) };
+}
 const plansForIsland = () => intersectionPlans ??= createJunctionPlans(lanes ??= createLaneGraph());
 export const getJunctionInspection = () => createJunctionInspection(plansForIsland());
 export function getSignalInspection(region: true | 'downtown' = true) {
@@ -118,7 +123,7 @@ export function createLocalTraffic(
   const heads = signals ? createSignalHeads(lanes!,plans) : [];
   const control = createJunctionControl(a => signals?.allows(a.gate.id,a.movement ?? 'main') ?? true);
   const dynamic = !inspection && taxiMode !== 'inspection' && !takeoverInspection && !signalInspection && !busInspection;
-  const navigation = dynamic ? (navigationGraph ??= createNavigationGraph(navigationPlans ??= createJunctionPlans(lanes!,false,true))) : undefined;
+  const navigation = dynamic ? getTrafficNavigation().navigation : undefined;
   const rejoin = dynamic ? (rejoinIndex ??= createRejoinIndex(lanes!.lanes, plans)) : undefined;
   if(dynamic&&!crossingBins){
     crossingBins=new Map();

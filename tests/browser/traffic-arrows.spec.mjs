@@ -1,0 +1,32 @@
+import {test, expect} from '@playwright/test';
+
+test('traffic arrows stay visible when F3 closes, then release on disable and restart', async ({page}) => {
+  const errors=[];page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({width:1150,height:770});
+  await page.goto('/?inspect=1&start=crossing&routines=1&time=day&quality=low&backend=webgl2');
+  const status=page.locator('#scene-status');
+  await expect(status).toHaveAttribute('data-state',/^(running|failed)$/,{timeout:30000});
+  if(await status.getAttribute('data-state')==='failed')test.skip(!await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2')),'No usable WebGL 2');
+  await expect(status).toHaveAttribute('data-state','running');
+  const read=()=>page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
+  await expect.poll(async()=> (await read()).trafficArrowTriangles).toBe(0);
+  await page.keyboard.press('F3');
+  const toggle=page.getByLabel(/Traffic arrows/);
+  await toggle.check();
+  await expect.poll(async()=> (await read()).trafficArrowTriangles).toBeGreaterThan(100);
+  await page.keyboard.press('F3');
+  await expect(page.locator('#game-diagnostics')).toBeHidden();
+  await expect.poll(async()=> (await read()).trafficArrowTriangles).toBeGreaterThan(100);
+  if(process.env.OPENVICE_ARROW_SHOT)await page.locator('#world-view').screenshot({path:process.env.OPENVICE_ARROW_SHOT});
+  await page.keyboard.press('F3'); await toggle.uncheck();
+  await expect.poll(async()=> (await read()).trafficArrowTriangles).toBe(0);
+  await toggle.check();
+  await page.keyboard.press('F3');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Exit',exact:true}).click();
+  await page.getByRole('button',{name:'Start game',exact:true}).click();
+  await expect(status).toHaveAttribute('data-state','running');
+  await expect.poll(async()=> (await read()).trafficArrowTriangles).toBe(0);
+  await page.keyboard.press('F3');await expect(page.getByLabel(/Traffic arrows/)).not.toBeChecked();
+  expect(errors).toEqual([]);
+});

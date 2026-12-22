@@ -5,11 +5,15 @@
 
 ## Now / next
 
-- Latest (2026-12-21): F121 Portside Works built; F119 golden palms + F120 weekly market built; F118 emergency, F115 jet ski, F116 motel, F117 hospital built; road corners fixed.
-- Open owner checks: F121 Portside yard/warehouse/deliveries Pixel play; F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
+- Latest (2026-12-22): world bugfix bundle points 1/2/3/5/8 built locally (solid benches/shelters, curb stepping, worn side-street paint, dead-end turning circles + turnaround routes, local-frame sidewalk slabs); F121 Portside Works built; F119 golden palms + F120 weekly market built.
+- Open owner checks: bugfix bundle Pixel play (bench/shelter collision, curb step feel, paint/slab look, NPC turnaround); F121 Portside yard/warehouse/deliveries Pixel play; F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
 - Older still open: F064 touch extras, F067 infill re-check, F078 night, F086 airport, F087 deliveries, F091 water, F092 promenade, F093 curb/body motion, F094 ground, F095 engine listening, F098–F103/F105–F107 visual/device, F113 food visuals.
 - Queue, assignment only: F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
 - Target device: owner Pixel 10a. Old laptop: best effort, not gate (D-118).
+
+## 2026-12-22
+
+- World bugfix bundle 1/2/3/5/8: benches + bus shelters solid (shelter entrance open, never optional-hidden, tile-refcounted cuboids); player/NPC/officer feet step onto raised sidewalks (.172 top, physics datum stays 0, car curb model unchanged); faded worn centre/edge paint with gaps on all local/rural/downtown/connector roads, junction mouths unpainted; turning circles at all 32 side-street dead ends (local/rural/downtown avenues + cross ends + dirt courts; outer ends link-connected, 5th court absorbed by Portside) with NPC turnaround routes on the 16 traffic ends; sidewalk slabs in local along/across frame (3 m transverse joints, edge joints, radial pads), shader + CPU mirror. Tile-mesh before/after renders, no in-game shot. Pixel acceptance open.
 
 ## 2026-12-21
 

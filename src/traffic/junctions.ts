@@ -196,6 +196,9 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
   return plans;
 }
 
+/** Request early enough to stop at the line with normal 3 m/s^2 braking. */
+export const GATE_REQUEST_DISTANCE = 28;
+
 export type JunctionApproach = {
   readonly actor: string;
   readonly serial: number;
@@ -219,14 +222,14 @@ export function createJunctionControl(mayEnter: (approach: JunctionApproach) => 
         const progress=active.get(owner.actor);
         const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
           (!mayEnter(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !mayEnter(a))));
-        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-31 || blockedBeforeEntry) {
+        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) {
           owners.delete(id);
           if(progress!==undefined&&progress>owner.gate.exit+3)cleared++;
         }
       }
       const waiting=new Map<string,JunctionApproach[]>();
       for(const a of approaches) {
-        if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>19)continue;
+        if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>GATE_REQUEST_DISTANCE)continue;
         if(requestTime.get(a.actor)?.gate!==a.gate.id)requestTime.set(a.actor,{gate:a.gate.id,time});
         if(!a.exitOpen||!mayEnter(a)||owners.has(a.gate.id))continue;
         const line=waiting.get(a.gate.id)??[];

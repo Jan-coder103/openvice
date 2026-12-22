@@ -293,7 +293,8 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
         return !physics.traceSight(origin,{x:origin.x+axis.x*length,y:origin.y,z:origin.z+axis.z*length},[a.body]);
       });
       const signed=Math.max(0,actual.vx*axis.x+actual.vz*axis.z);
-      const speed=clear?clamp(desired,Math.max(0,signed-9*dt),signed+4.4*dt):0;
+      // Blocked or arriving: brake at the hard 4.5 m/s^2 rate, never instantly.
+      const speed=clamp(clear?desired:0,Math.max(0,signed-4.5*dt),signed+4.4*dt);
       if(speed<.35&&Math.abs(turn)<.9&&ready(next,POLICE_FOOTPRINT))a.stalled+=dt; else a.stalled=0;
       physics.setDrivingVelocity(a.body,{vx:axis.x*speed,vz:axis.z*speed,yawRate:clamp(turn*4,-2.05,2.05)});
     },

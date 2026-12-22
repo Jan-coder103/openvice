@@ -85,8 +85,12 @@ test('F112 only a true stop starts a dwell, and departure uses the old obstacle 
 test('F112 late or blocked arrivals and pushed buses never hold a stop indefinitely',()=>{
   const s=routes.get('boulevard:west:1');
   const late=createBusService(s);
-  assert.equal(late.step(s.progress-.3,s.target,6,.1),undefined);
+  // speed^2/6 normal braking: 8 m is too late at 7 m/s.
+  assert.equal(late.step(s.progress-8,s.target,7,.1),undefined);
   assert.equal(late.snapshot().phase,'skipped');
+  const later=createBusService(s);
+  assert.equal(later.step(s.progress-.3,s.target,6,.1),undefined);
+  assert.equal(later.snapshot().phase,'skipped');
   const stalled=createBusService(s);
   stalled.step(s.progress-8,s.target,0,.1);
   assert.equal(stalled.step(s.progress-8,s.target,0,24),undefined);

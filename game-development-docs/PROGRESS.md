@@ -14,6 +14,7 @@
 ## 2026-12-22
 
 - World bugfix bundle 1/2/3/5/8: benches + bus shelters solid (shelter entrance open, never optional-hidden, tile-refcounted cuboids); player/NPC/officer feet step onto raised sidewalks (.172 top, physics datum stays 0, car curb model unchanged); faded worn centre/edge paint with gaps on all local/rural/downtown/connector roads, junction mouths unpainted; turning circles at all 32 side-street dead ends (local/rural/downtown avenues + cross ends + dirt courts; outer ends link-connected, 5th court absorbed by Portside) with NPC turnaround routes on the 16 traffic ends; sidewalk slabs in local along/across frame (3 m transverse joints, edge joints, radial pads), shader + CPU mirror. Tile-mesh before/after renders, no in-game shot. Pixel acceptance open.
+- Traffic braking: no instant stops; normal 3 m/s² profile, hard 4.5 m/s² cut-in/emergency clamp, 34 m obstacle detection, 28 m junction-gate requests, taxi/bus/destination braking distance speed²/6, police clamp 4.5 m/s². Pixel acceptance open.
 
 ## 2026-12-21
 

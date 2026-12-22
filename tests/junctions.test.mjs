@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
-import {createJunctionPlans,createJunctionControl,createJunctionInspection,junctionExitIsOpen} from '../src/traffic/junctions.ts';
+import {createJunctionPlans,createJunctionControl,createJunctionInspection,junctionExitIsOpen,GATE_REQUEST_DISTANCE} from '../src/traffic/junctions.ts';
 import {surfaceAt} from '../src/world/island.ts';
 
 test('F037 planned trips make paved right turns and share conflict gates with through cars',()=>{
@@ -118,4 +118,12 @@ test('every traffic dead end has a turning circle and a turnaround route', async
     // No route-spanning gate from revisiting junctions on later legs.
     for (const gate of plan.gates) assert.ok(gate.exit - gate.enter < 60, end.id);
   }
+test('gate requests start 28 m out so normal braking can reach the stop line',()=>{
+ assert.equal(GATE_REQUEST_DISTANCE,28);
+ const far=createJunctionControl(),active=new Map([['a',gate.enter-28.1]]);
+ far.step([request('a',1,1,gate.enter-28.1)],active,1/60);
+ assert.equal(far.snapshot().owners.length,0);
+ const near=createJunctionControl();active.set('a',gate.enter-28);
+ near.step([request('a',1,1,gate.enter-28)],active,1/60);
+ assert(near.owns('a','junction'));
 });

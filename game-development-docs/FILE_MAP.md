@@ -303,6 +303,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/bus-service.spec.mjs | Exercises real bus stops |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/junctions.ts | Plans and gates intersections |
+| src/traffic/connections.ts | Indexes and selects connections |
+| src/traffic/navigation.ts | Builds local route choices |
 | src/traffic/signals.ts | Times and places signals |
 | src/rendering/signals.ts | Renders streamed signal indicators |
 | src/traffic/traffic.ts | Plans local traffic motion |
@@ -416,6 +418,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/junctions.test.mjs | Verifies junction reservation policy |
+| tests/navigation.test.mjs | Verifies dynamic route continuity |
+| tests/browser/navigation.spec.mjs | Exercises live junction choices |
 | tests/signals.test.mjs | Verifies signal admission safety |
 | tests/signal-art.test.mjs | Verifies signal visual ownership |
 | tests/browser/signals.spec.mjs | Verifies playable signal behavior |

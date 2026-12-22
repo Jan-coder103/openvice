@@ -136,7 +136,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - JSON known fields only, reject unsupported/oversized; bounded undo/redo editor-local; separate storage key.
 - Shared Bézier ribbons/lanes editor+sandbox; invalid support/grade roads excluded; endpoint snap; crossings split connected graph.
 - Shore/vegetation colliders/vehicle support custom-local; terrain+Rapier same triangles; seeded lasso reproducible import.
-- Capped traffic preview paths/blocked check, no original signal/taxi topology.
+- Custom traffic shares the directed connection index and seeded choice with F037; its existing capped collision-checked preview paths, no original signal/taxi topology.
 - Title modes lazy load after original stop; Escape test→draft/title-custom→menu; secondary resources released; original island/save/missions unchanged.
 
 ## F070 events (R018,R042,R045) / F081 reactions (R018,R051,R067) / F080 sites (R018,R045,R067)
@@ -271,9 +271,9 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 
 ## Traffic F035/F036 (R013,R039) F037 junctions (R013) F068 signals (R013,R020,R045;D-087)
 - Lane centrelines island profiles split grid axes/seam vertices/crossing index geometry not priority; through boulevard/local, connectors mapped unrouted initially.
-- ≤6 vehicles post-F069 independent parked/seat; offscreen preselect spatial index ≤2 warm neighbourhoods budget, ground/clearance/ready admission; Rapier cursor 60 Hz headway vehicles/walker no teleport.
+- ≤10 vehicles post-F069 independent parked/seat; offscreen preselect spatial index ≤2 warm neighbourhoods budget, ground/clearance/ready admission; Rapier cursor 60 Hz headway vehicles/walker no teleport.
 - Chassis collision retained, distant/off-view release; shared caches instance disposal; `start=traffic`, inspections/benchmark workloads kept.
-- F037 corridor conflict zones merge insufficient stopping; through + right turns×4 cubic tangent island paths, Rapier poses; no lights/left rules then.
+- F037 corridor conflict zones merge insufficient stopping; D-157: directed choice graphs (authored junction positions / custom endpoints), seeded once per decision, straight + paved left/right connections + turnaround. Local curves use same source/destination samples; rebase distance only after clearance, retain physics body. Shared conflict IDs, signal reservation/clear exit, fixed bus/taxi/inspection paths. No off-road recovery/overtaking yet.
 - One passage/zone through priority bounded age anti-starvation, queue head only, exit room admission, withdraw pre-entry, owner rear-clear/session; braking/collision separate; `start=junction` staged verification.
 - F068 pure module heads×8 x≈218/301, gates stop lines/opposite connectors, verge reject pavement/sidewalk/buildings; no road/lane/grid/cap/collider change, bars 2.9 m ahead centre.
 - Clocks side 8/amber2/all-red≥1/main12/amber2/all-red≥1 s; green request only clear-exit/head mandatory, predicate+commit margin injected.

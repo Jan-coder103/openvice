@@ -1,3 +1,4 @@
+import { indexOutgoing } from '../traffic/connections.ts';
 import type { Point } from '../world/island.ts';
 import { heightOnLand } from './map.ts';
 import type { IslandDraft, MapRoad, RoadKind } from './map.ts';
@@ -154,11 +155,7 @@ export function buildRoadNetwork(map: IslandDraft): RoadNetwork {
       edge++;
     }
   }
-  const next = new Map<string,Lane[]>();
-  for(const lane of lanes){
-    const list=next.get(lane.from);
-    if(list)list.push(lane);else next.set(lane.from,[lane]);
-  }
+  const next = indexOutgoing(lanes,lane=>lane.from);
   return {roads,lanes,loose:[...ends.values()].filter(x=>x.degree===1).map(x=>x.at),next};
 }
 

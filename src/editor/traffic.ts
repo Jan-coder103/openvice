@@ -1,3 +1,4 @@
+import { chooseConnection } from '../traffic/connections.ts';
 import type { MainScene } from '../rendering/index.ts';
 import type { PhysicsSimulation } from '../physics/index.ts';
 import type { Point } from '../world/island.ts';
@@ -44,7 +45,7 @@ export function createCustomTraffic(map:IslandDraft, network:RoadNetwork, physic
         if(!current&&car.at>=car.lane.length-.001){
           const outgoing=network.next.get(car.lane.to)??[];
           const choices=outgoing.filter(route=>route.to!==car.lane.from);
-          const next=(choices.length?choices:outgoing)[(car.hops+index)%Math.max(1,(choices.length?choices:outgoing).length)];
+          const next=chooseConnection(choices.length?choices:outgoing,index,car.hops);
           if(!next)continue;
           const a=laneAt(car.lane,car.lane.length),b=laneAt(next,0);
           car.link={a,b,distance:Math.max(.15,Math.hypot(a.x-b.x,a.z-b.z)),at:0,next};car.hops++;

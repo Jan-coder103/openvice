@@ -41,8 +41,8 @@ for(const missing of [false,true]) test(`F035/F036 local traffic ${missing?'keep
   for(const car of state.traffic.live){
    const {x,z}=car.pose.position, tile=`${Math.floor(x/20)},${Math.floor(z/20)}`;
    const first=seen.get(car.id);
-   if(!first){seen.set(car.id,{tile,progress:car.progress});continue;}
-   if(first.tile!==tile && car.progress-first.progress>14) crossing=car;
+   if(!first){seen.set(car.id,{tile,progress:car.navigation?.travelled??car.progress});continue;}
+   if(first.tile!==tile && (car.navigation?.travelled??car.progress)-first.progress>14) crossing=car;
   }
   if(peakTraffic>4 && crossing && (missing ? state.scenery.fallbackPieces>0 : state.scenery.placed.some(id=>id.startsWith('traffic:')))) break;
  }

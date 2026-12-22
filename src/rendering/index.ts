@@ -41,7 +41,8 @@ import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE, FRAME_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { NpcDetail } from './resident-detail.ts';
-import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
+import type { ResidentMotion, ResidentReactionPose, ResidentVisual } from '../pedestrians/index';
+import { sampleResidentReaction } from './resident-reaction.ts';
 import { createPropVisual, createStreetLampArt } from './props.ts';
 import { createMaterialWarmup } from './material-warmup.ts';
 import type { PropDefinition } from '../props/index';
@@ -148,6 +149,7 @@ const shadowless: ShadowSnapshot = Object.freeze({ enabled: false, mapWidth: 0, 
 
 interface PlayerGait {
   fishingLift?:number;
+  readonly reaction?: ResidentReactionPose;
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
   readonly riding?: { readonly lean: number };
@@ -167,7 +169,7 @@ export interface MainSceneSnapshot {
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
   readonly disposed: boolean;
-  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean; readonly transfer: VehicleTransferSample | null };
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean; readonly transfer: VehicleTransferSample | null; readonly reaction: ResidentReactionPose | null };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -365,6 +367,7 @@ export async function createMainScene(
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
+  let playerReaction: ResidentReactionPose | null = null;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.originalMaterialPreparation
@@ -853,6 +856,7 @@ export async function createMainScene(
         playerTransfer = handoff ?? null;
         playerVisible = (walkerVisible || gait.riding !== undefined || handoff !== undefined) && !overviewMesh;
         playerMotion = handoff ? 'idle' : gait.motion;
+        playerReaction = handoff ? null : gait.reaction ?? null;
         playerSwimming = gait.swimming ?? false;
         playerYaw = handoff?.yaw ?? gait.yaw;
         const avatarSwimming = !handoff && playerSwimming;
@@ -878,8 +882,12 @@ export async function createMainScene(
         const halfHeight = options.player!.halfExtents.y;
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
         // Physics ground is y=0, pavement top .032 (sidewalk .172 with the
-        // curb lift already in position.y): feet rest on the pavement.
-        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight + .032);
+        // curb lift already in position.y): feet rest on the pavement. A
+        // prone capsule center sits lower; the rig anchors at the feet.
+        const prone = playerReaction !== null &&
+          (playerReaction.stage === 'get-up' || playerReaction.progress >= .5);
+        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1
+          : prone ? position.y - (options.player!.halfExtents.x + .08) + .032 : position.y - halfHeight + .032);
         playerRig?.setVisible(playerVisible);
         const actorStart = trace && playerRig ? performance.now() : undefined;
         playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
@@ -890,8 +898,9 @@ export async function createMainScene(
         const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
         const scaleY = riding ? .68 : 1 - .34 * (fallbackPose?.bend ?? 0);
         player.scale.set(1, scaleY, 1);
-        player.rotation.set(avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
-          avatarSwimming || handoff || riding ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
+        player.rotation.set(playerReaction ? sampleResidentReaction(playerReaction).pitch
+            : avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
+          avatarSwimming || handoff || riding || playerReaction ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
         player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y + (avatarSwimming ? 0 : .032), z);
         player.visible = playerVisible && playerRig?.state() !== 'ready';
         playerAnchor.visible = walkerVisible && !overviewMesh;
@@ -1344,7 +1353,7 @@ export async function createMainScene(
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
-          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed,
+          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed, reaction: playerReaction,
           transfer: disposed ? null : playerTransfer },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,

@@ -85,6 +85,7 @@ import { createAudioSession, propImpactMaterial } from './audio/index.ts';
 import type { AudioSession, TireSurface } from './audio/index.ts';
 import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
+import { createPlayerKnockdown } from './player/knockdown.ts';
 import { createHealthView } from './ui/health.ts';
 import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
 import { createCombatInput } from './input/combat.ts';
@@ -828,11 +829,14 @@ async function start(): Promise<void> {
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
     const flight = createFlightSession(physics, scene, airframes);
     let player: ReturnType<typeof createWalkingController>;
-    const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
-      createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
+    const playerKnockdown = createPlayerKnockdown();
+    const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) => {
+      playerKnockdown.reset();
+      return createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
         curbHeightAt, isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
         isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
       });
+    };
     try {
       if (garage) for (const box of WORKSHOP_BOXES) {
         if (box.solid) physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents });
@@ -1703,7 +1707,7 @@ async function start(): Promise<void> {
     }) : null;
     let playerFishingArt:ReturnType<typeof scene.addLineFishing> | undefined;
     const canUseCombat = () => !playerFishing?.state() && !paused && !changingWorld && !workshopView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !marketView?.isOpen() && !document.hidden && !seated() && !(minimap?.isOpen() ?? false)
-      && player.getSnapshot().locomotion === 'walking' && !transfer.active(animationTime());
+      && player.getSnapshot().locomotion === 'walking' && !playerKnockdown.active() && !transfer.active(animationTime());
     const gameCanvas=host.querySelector<HTMLCanvasElement>('canvas');
     if(combat && combatView && gameCanvas) combatInput=createCombatInput(gameCanvas,combatView,canUseCombat,combat.select,resetInputs,combat.reload);
     const combatCast: Parameters<NonNullable<typeof combat>['step']>[1] = (from,to,knock) =>
@@ -1795,7 +1799,7 @@ async function start(): Promise<void> {
       return nearest;
     }
     function nearbyBoat(): Boat | undefined {
-      if (seated()) return;
+      if (seated() || playerKnockdown.active()) return;
       const p = player.getPose().position;
       const swimming = player.getSnapshot().locomotion === 'swimming';
       for (const craft of boats.values()) {
@@ -1817,7 +1821,7 @@ async function start(): Promise<void> {
     }
     const flightReady = (x: number, z: number, radius: number) => streaming.isReady(tilesIn(around({ x, z }, radius)));
     function canBoardOnFoot(): boolean {
-      return !seated() && player.getSnapshot().locomotion === 'walking';
+      return !seated() && !playerKnockdown.active() && player.getSnapshot().locomotion === 'walking';
     }
     function nearbyInterior(position: PhysicsPose['position']) {
       if (!allowInteriors || !canBoardOnFoot() || transfer.active(animationTime()) ||
@@ -1905,6 +1909,7 @@ async function start(): Promise<void> {
     }
 
     function interactWithVehicle(explicitTakeover = false, touchOnly = false): void {
+      if (!seated() && playerKnockdown.active()) return;
       if (taxiPose()) {
         taxiExitBlocked = false;
         traffic?.requestTaxiExit();
@@ -2663,7 +2668,23 @@ async function start(): Promise<void> {
         }
       } else if (!mounted && !taxiPose()) {
         for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
-        player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
+        if (playerKnockdown.active() && surfaceAt(player.getPose().position) === 'water') {
+          // Knocked into water: hand control back to the swimming controller.
+          playerKnockdown.reset();
+          physics.setCharacterProne(player.physicsBody(), false);
+        }
+        if (playerKnockdown.active()) {
+          // Movement input is ignored while down; recovery waits for room
+          // to stand, and the capsule follows the reaction's prone phase.
+          const away = playerKnockdown.snapshot().away;
+          const down = playerKnockdown.step(PHYSICS_STEP_SECONDS,
+            () => physics.canCharacterStand(player.physicsBody(), away));
+          physics.setCharacterProne(player.physicsBody(), down.prone, away);
+          physics.setCharacterVelocity(player.physicsBody(), { x: 0, z: 0 });
+          playerYaw = down.yaw;
+        } else {
+          player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
+        }
       }
       if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
@@ -2703,11 +2724,16 @@ async function start(): Promise<void> {
           if(residentDown || officerDown)police.wanted.report('run-over',position);
         }
       }
+      const roadImpact=walkingFrom && player.getSnapshot().locomotion==='walking'
+        ? physics.getWalkerRoadImpact(player.physicsBody()) : null;
+      if(roadImpact && playerKnockdown.trigger(roadImpact)){
+        playerYaw=playerKnockdown.snapshot().yaw;
+        combatInput?.clear();
+      }
       if(health){
         healthCooldown=Math.max(0,healthCooldown-PHYSICS_STEP_SECONDS);
         if(healthCooldown===0){
-          const impact=car ? physics.getDrivingImpact(car.body).speed
-            : walkingFrom && player.getSnapshot().locomotion==='walking' ? physics.getWalkerRoadImpact(player.physicsBody()) : 0;
+          const impact=car ? physics.getDrivingImpact(car.body).speed : roadImpact?.speed ?? 0;
           const healthLost=health.damage(impactHealthCost(impact,Boolean(car)));
           if(healthLost>0){
             audio?.playPlayerHurt(healthLost);
@@ -2748,7 +2774,8 @@ async function start(): Promise<void> {
         }
       }
       playerMotion = 'idle';
-      if (walkingFrom) {
+      if (playerKnockdown.active()) playerYaw = playerKnockdown.snapshot().yaw;
+      else if (walkingFrom) {
         const position = player.getPose().position;
         const dx = position.x - walkingFrom.x, dz = position.z - walkingFrom.z;
         if (Math.hypot(dx, dz) > .005) {
@@ -2787,7 +2814,7 @@ async function start(): Promise<void> {
       }
       if (taxiPose()) leaveTaxiWhenStopped();
       if (residents) {
-        const walker = walkingFrom && player.getSnapshot().locomotion === 'walking' ? (() => {
+        const walker = walkingFrom && !playerKnockdown.active() && player.getSnapshot().locomotion === 'walking' ? (() => {
           const {right,up}=scene.getGroundDirections();
           const { horizontal: across, forward: along } = walkingAxes;
           return { ...player.getPose().position, dx: across*right.x+along*up.x, dz: across*right.z+along*up.z,
@@ -3226,6 +3253,7 @@ async function start(): Promise<void> {
           kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
           lean: car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(drivenPose(car))) : 0 })),
         player: { locomotion: seated() ? 'seated' : player.getSnapshot().locomotion, disposed: !seated() && player.getSnapshot().disposed,
+          knockdown: playerKnockdown.snapshot(),
           groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
           renderedPose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
@@ -3491,9 +3519,11 @@ async function start(): Promise<void> {
             yaw: yawOf(carPose) }, seconds);
         } else scene.setEmergencyLights(null, seconds);
       }
+      const knockdown = playerKnockdown.snapshot();
       scene.renderFrame(oceanComparison ? undefined : pose, !seated() && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
-        motion: playerMotion, yaw: lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
+        ...(knockdown.reaction ? { reaction: knockdown.reaction } : {}),
+        motion: knockdown.active ? 'idle' : playerMotion, yaw: knockdown.active ? knockdown.yaw : lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),

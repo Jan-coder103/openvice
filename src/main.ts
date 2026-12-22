@@ -155,7 +155,7 @@ import { createMarket, marketSchedule, sampleMarketCast, MARKET_VENDORS } from '
 import { insideMarketFootprint, MARKET, MARKET_STALLS, MARKET_TRUCKS } from './world/market.ts';
 import { createMarketView } from './ui/market.ts';
 import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
-import { createSceneryPlan } from './world/scenery';
+import { createSceneryPlan, scenerySolidBoxes } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections, WIREFRAME_VIEW_KEY, readWireframeView, saveWireframeView } from './quality/index';
 import type { QualityTier } from './quality/index';
@@ -1211,6 +1211,30 @@ async function start(): Promise<void> {
       };
     }
     let shorelineBarrierCount = 0, treeColliderCount = 0;
+    // Bench/shelter solids follow their scenery placement: one set of
+    // fixed cuboids per placement, reference-counted across the tiles
+    // whose bounds overlap it, released with the last referencing tile.
+    const scenerySolids = new Map<string, { bodies: ReturnType<typeof physics.createCuboid>[]; refs: number }>();
+    const retainScenerySolids = (placements: ReturnType<NonNullable<typeof scenery>['inTile']>) => {
+      const held = placements.filter(placement => placement.solids?.length);
+      for (const placement of held) {
+        const entry = scenerySolids.get(placement.id);
+        if (entry) entry.refs++;
+        else scenerySolids.set(placement.id, {
+          bodies: scenerySolidBoxes(placement).map(box =>
+            physics.createCuboid({ kind: 'fixed', ...box })),
+          refs: 1,
+        });
+      }
+      return () => {
+        for (const placement of held) {
+          const entry = scenerySolids.get(placement.id);
+          if (!entry || --entry.refs > 0) continue;
+          scenerySolids.delete(placement.id);
+          for (const body of entry.bodies) physics.removeBody(body);
+        }
+      };
+    };
     // F097/D-137: 40 m tiles keep the resident world area of the former
     // 64-tile 20 m budget, so residency caps at 16 with one load per update.
     const tileBudget = 16;
@@ -1250,6 +1274,8 @@ async function start(): Promise<void> {
             let visual: ReturnType<typeof scene.addIslandTile>;
             const retailBodies: ReturnType<typeof physics.createCuboid>[] = [];
             const retailArt: { dispose(): void }[] = [];
+            const tileScenery = scenery?.inTile(tile.bounds) ?? [];
+            const releaseScenerySolids = retainScenerySolids(tileScenery);
             const releaseRetail = () => {
               try { for (const handle of retailArt) handle.dispose(); }
               finally { for (const fixtureBody of retailBodies) physics.removeBody(fixtureBody); }
@@ -1278,7 +1304,7 @@ async function start(): Promise<void> {
                 restoreParkedHull(id);
               }
               visual = scene.addIslandTile(tile.id, data, retailPlants, [
-                ...(scenery?.inTile(tile.bounds) ?? []),
+                ...tileScenery,
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
                   yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
               ]);
@@ -1292,6 +1318,7 @@ async function start(): Promise<void> {
                 }
               }
             } catch (error: unknown) {
+              releaseScenerySolids();
               releaseRetail();
               for (const { id } of carSites) { removeParkedHull(id); parkedHullShapes.delete(id); }
               if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
@@ -1327,7 +1354,7 @@ async function start(): Promise<void> {
               try {
                 if (vehicleBarrier) { physics.removeBody(vehicleBarrier); shorelineBarrierCount--; }
                 if (body) { physics.removeBody(body); treeColliderCount -= trunks.length; }
-              } finally { try { releaseRetail(); } finally { visual.dispose(); } }
+              } finally { try { releaseRetail(); } finally { releaseScenerySolids(); visual.dispose(); } }
               if (unloadSpan) performanceTrace?.event('chunk-unload', tile.id, unloadSpan);
             } };
           },

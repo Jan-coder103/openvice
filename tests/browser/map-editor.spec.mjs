@@ -95,6 +95,18 @@ test('F075 authors, exports, imports and plays a custom island without changing 
   if(process.env.OPENVICE_EDITOR_SHOTS)await page.getByLabel('Main world view').screenshot({path:process.env.OPENVICE_EDITOR_SHOTS+'/custom-map.png'});
   expect(start.lanes).toBeGreaterThanOrEqual(6);
   expect(start.invalidRoads).toBe(0);
+  expect(start.trafficArrowTriangles).toBe(0);
+  await page.keyboard.press('F3');
+  await page.getByLabel(/Traffic arrows/).check();
+  await page.keyboard.press('F3');
+  await advance(2);
+  expect((await stats()).trafficArrowTriangles).toBeGreaterThan(0);
+  if(process.env.OPENVICE_EDITOR_SHOTS)await page.getByLabel('Main world view').screenshot({path:process.env.OPENVICE_EDITOR_SHOTS+'/custom-arrows.png'});
+  await page.keyboard.press('F3');
+  await page.getByLabel(/Traffic arrows/).uncheck();
+  await page.keyboard.press('F3');
+  await advance(1);
+  expect((await stats()).trafficArrowTriangles).toBe(0);
   expect(start.plantCount).toBeGreaterThan(0);
   expect(start.traffic.length).toBeGreaterThan(0);
   await advance(18);

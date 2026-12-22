@@ -85,7 +85,7 @@ import {
   UnsignedByteType, CapsuleGeometry, Vector3,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight, InstancedMesh, Object3D,
   EdgesGeometry, WireframeGeometry, LineBasicMaterial, LineSegments, Group, BufferGeometry, BufferAttribute,
-  MeshBasicNodeMaterial,
+  MeshBasicNodeMaterial, DoubleSide,
 } from 'three/webgpu';
 import { diffuseColor, vec4 } from 'three/tsl';
 
@@ -190,6 +190,7 @@ export interface MainSceneSnapshot {
   readonly fuelCanopyTranslucent?: boolean;
   readonly skylineCrownHidden?: boolean;
   readonly skylineHiddenUpper?: readonly string[];
+  readonly trafficArrowTriangles: number;
   readonly collisionVisuals: number;
   readonly hitboxVisuals: number;
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
@@ -274,6 +275,7 @@ export interface MainScene {
   /** F121: chimney smoke, distance-culled inside the layer. */
   setPortsideSmoke(seconds: number, point: { readonly x: number; readonly z: number }, phase?: LightPhase): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
+  setTrafficArrows(data: { readonly positions: Float32Array; readonly colors: Float32Array } | null): void;
   setDebugVisibility(visibility: { readonly collisions: boolean; readonly hitboxes: boolean }): void;
   setPoliceVisuals(art: PoliceVisuals): void;
   setEmergencyLights(pose: EmergencyLightPose | null, seconds: number): void;
@@ -616,6 +618,23 @@ export async function createMainScene(
     lines.scale.set(box.halfExtents.x * 2, box.halfExtents.y * 2, box.halfExtents.z * 2);
     return lines;
   };
+  let trafficArrows: Mesh<BufferGeometry, MeshBasicMaterial> | undefined;
+  const setTrafficArrows: MainScene['setTrafficArrows'] = data => {
+    if (trafficArrows) {
+      trafficArrows.removeFromParent();
+      trafficArrows.geometry.dispose();
+      trafficArrows.material.dispose();
+      trafficArrows = undefined;
+    }
+    if (!data || !data.positions.length || disposed) return;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
+    geometry.setAttribute('color', new BufferAttribute(data.colors, 3));
+    const material = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, depthWrite: false, toneMapped: false });
+    trafficArrows = new Mesh(geometry, material);
+    trafficArrows.renderOrder = 2;
+    scene.add(trafficArrows);
+  };
   const disposeCollisions = (): void => {
     if (!collisionLayer) return;
     collisionLayer.group.removeFromParent().clear();
@@ -746,6 +765,7 @@ export async function createMainScene(
     window.removeEventListener('resize', resize);
     disposal = (async () => {
       if (materialWarmup) await materialWarmup.stop();
+      setTrafficArrows(null);
       disposeCollisions();
       disposeHitboxes();
       wildlifeLayer?.dispose();
@@ -982,7 +1002,7 @@ export async function createMainScene(
       setPoliceVisuals: art=>policeArt?.update(art),
       setEmergencyLights: (pose, seconds)=>emergencyLights?.update(pose, seconds),
       setTrafficSignals: heads=>signalArt?.update(heads),
-      backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes,
+      backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes, setTrafficArrows,
       setOceanStyle,
       gpuTimingAvailable: gpuTiming.available,
       gpuTimingDiagnostics: backend === 'webgl2'
@@ -1368,6 +1388,7 @@ export async function createMainScene(
         ...(atmosphere ? { atmosphere: atmosphere.snapshot() } : {}),
         ...(water ? { water: water.snapshot() } : {}),
         ...(finishes ? { ground: finishes.groundSnapshot() } : {}),
+        trafficArrowTriangles: (trafficArrows?.geometry.getAttribute('position').count ?? 0) / 3,
         collisionVisuals: collisionLayer?.group.children.length ?? 0,
         hitboxVisuals: hitboxLayer ? hitboxLayer.lines.filter(line => line.parent?.visible).length + hitboxLayer.vehicles.size : 0,
         vehicleHitboxes: Object.fromEntries([...hitboxLayer?.vehicles ?? []].map(([id, entry]) =>

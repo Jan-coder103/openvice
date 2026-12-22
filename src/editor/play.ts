@@ -1,3 +1,5 @@
+import { createDebugOverlay } from '../debug/index.ts';
+import { buildArrowGeometry, customArrowPaths } from '../debug/traffic-arrows.ts';
 import type { QualityTier } from '../quality/index.ts';
 import './editor.css';
 import type { AssetRegistry } from '../assets/index.ts';
@@ -74,6 +76,12 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
     }
     const traffic=createCustomTraffic(map,roads,physics,scene);
     cleanups.push(traffic.dispose);
+    const debug = createDebugOverlay(host, scene.setDebugVisibility);
+    if (touch) debug.mountTouchLauncher();
+    debug.addOption('Traffic arrows (cyan lanes / amber turns / pink turnarounds)', enabled => {
+      scene.setTrafficArrows(enabled ? buildArrowGeometry(customArrowPaths(roads), p => heightOnLand(map,p)) : null);
+    });
+    cleanups.push(debug.dispose);
     const newPlayer=(position:PhysicsPose['position'])=>createWalkingController(physics,scene.getGroundDirections(),dt,position);
     let player=newPlayer(spawn), driving:Drive|undefined, heading=Math.PI, gait:'idle'|'walk'|'run'='idle';
     cleanups.push(()=>player.dispose());
@@ -158,7 +166,9 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
       return true;
     });
     function render(time:number){
+      const simStart = debug.active() ? performance.now() : undefined;
       const {alpha}=clock.advance(time);
+      const physicsMs = simStart === undefined ? 0 : performance.now() - simStart;
       for(const car of cars){
         const pose=physics.getPose(car.body,alpha), {x,y,z}=pose.position;
         scene.moveVehicle(car.id,[x,y-car.halfY,z],yawOf(pose));
@@ -170,7 +180,13 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
       if(hint.textContent!==text)hint.textContent=text;
       controls?.update(driving?'drive':'walk',driving?'Exit vehicle':nearby?'Enter vehicle':'Interact',!!driving);
       scene.renderFrame(pose,!driving,{ motion:gait,yaw:heading,seconds:physics.getStepCount()*dt });
+      if (debug.active()) debug.update(time, () => {
+        const r = scene.getRenderCounts();
+        return { backend: scene.backend, triangles: r.triangles, drawCalls: r.drawCalls,
+          activeTiles: 1, pendingLoads: 0, actors: physics.getSnapshot().characters, physicsMs, quality };
+      });
       if(inspect) diagnostics.textContent=JSON.stringify({
+        trafficArrowTriangles:scene.getSnapshot().trafficArrowTriangles,
         position:pose.position,driving:driving?.id??null,traffic:traffic.snapshot(),lanes:roads.lanes.length,
         invalidRoads:roads.roads.filter(r=>r.error).length,plantCount:plants.length,props:cars.length,
       });

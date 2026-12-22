@@ -108,7 +108,7 @@ import { initializeApplication, startFrameLoop, createSessionLifecycle, createFi
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createStreetLightSites } from './world/street-lights';
-import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection, getTrafficReactionInspection } from './traffic/residency';
+import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection, getTrafficReactionInspection, getTrafficNavigation } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -120,6 +120,7 @@ import { buildMinimapImage, createMinimap, createStartupView } from './ui/index'
 import './debug/zoom.css';
 import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './debug/zoom.ts';
 import { createDebugOverlay } from './debug/index';
+import { authoredArrowPaths, buildArrowGeometry } from './debug/traffic-arrows';
 import { createChunkOverview } from './debug/chunks';
 import './debug/chunks.css';
 import { createProfilingView, routeMovement, BENCHMARK_ROUTE_STEPS } from './profiling/index';
@@ -1724,6 +1725,11 @@ async function start(): Promise<void> {
     if (touchLayout && query.get('debug') === '1') debug.mountTouchLauncher();
     const cameraZoom = !overview && !benchmarkLike ? createCameraZoomControls(host) : null;
     if (cameraZoom) debug.addOption('Camera zoom controls', cameraZoom.setEnabled);
+    if (!overview && !benchmarkLike) debug.addOption('Traffic arrows (cyan lanes / amber turns / pink turnarounds)', enabled => {
+      if (!enabled) return scene.setTrafficArrows(null);
+      const { lanes, navigation } = getTrafficNavigation();
+      scene.setTrafficArrows(buildArrowGeometry(authoredArrowPaths(lanes, navigation), () => .06));
+    });
     const chunks = !overview && minimapImage ? createChunkOverview(document, ISLAND_BOUNDS, tileSize, minimapImage) : null;
     if (chunks) debug.addPanelContent(chunks.element);
     const performancePanel = performanceTrace && !fixedDiagnostic ? createPerformancePanel(host.ownerDocument, performanceTrace) : undefined;

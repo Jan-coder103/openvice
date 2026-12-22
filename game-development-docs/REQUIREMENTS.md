@@ -29,7 +29,7 @@
 | R020 | N14 | Later texture/material upgrades initial models | F004, F040, F068 |
 | R021 | N15 | Fixed graphics presets Settings-selected, saved independent progress; frame timing never switches preset (D-143 supersedes N15 auto) | F022 |
 | R022 | N15 | High speed defer small detail; lazy load slow/stopped | F023 |
-| R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional camera calibration, chunk overview, performance trace | F012, F013 |
+| R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional camera calibration, chunk overview, directed traffic arrows, performance trace | F012, F013 |
 | R024 | N17 | Develop main world; no endless test worlds | AGENTS.md, F003 |
 | R025 | N18 | Phased plan, short progress log, unresolved problems log | Operational documents |
 | R026 | N18 | File overview, four-word descriptions, efficient agent navigation | FILE_MAP.md |

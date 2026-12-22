@@ -7,7 +7,7 @@ import type { Point } from '../world/island.ts';
 import { LAND_CARS } from '../world/parking.ts';
 import { heightOnLand } from './map.ts';
 import type { IslandDraft } from './map.ts';
-import { laneAt, closestRoadPoint, ROAD_WIDTH } from './roads.ts';
+import { laneAt, closestRoadPoint, ROAD_WIDTH, outgoingTrafficLanes } from './roads.ts';
 import type { Lane, RoadNetwork } from './roads.ts';
 import { PROP_SIZES } from './terrain.ts';
 
@@ -74,9 +74,7 @@ export function createCustomTraffic(map:IslandDraft, network:RoadNetwork, physic
         const current=car.link;
         let nextAt=current ? current.at+nextStep : Math.min(car.at+nextStep,car.lane.length);
         if(!current&&car.at>=car.lane.length-.001){
-          const outgoing=network.next.get(car.lane.to)??[];
-          const choices=outgoing.filter(route=>route.to!==car.lane.from);
-          const next=chooseConnection(choices.length?choices:outgoing,index,car.hops);
+          const next=chooseConnection(outgoingTrafficLanes(network,car.lane),index,car.hops);
           if(!next)continue;
           const a=laneAt(car.lane,car.lane.length),b=laneAt(next,0);
           car.link={a,b,distance:Math.max(.15,Math.hypot(a.x-b.x,a.z-b.z)),at:0,next};car.hops++;

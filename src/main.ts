@@ -114,7 +114,7 @@ import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
 import { initializePhysicsDependency, createPhysicsSimulation } from './physics/index';
 import { checkRenderingDependency, smokeRenderingBackend, createMainScene, createCameraHeading, DEFAULT_WALKING_CAMERA } from './rendering/index';
-import { createCameraLens } from './rendering/camera.ts';
+import { combineCameraOrbit, createCameraLens } from './rendering/camera.ts';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
 import './debug/zoom.css';
@@ -3097,7 +3097,7 @@ async function start(): Promise<void> {
       }
       if (marketBuyQueued) { const itemId = marketBuyQueued; marketBuyQueued = null; runMarketBuy(itemId); }
       cameraHeading.step(seated() ? yawOf(getPlayerPose()) : null, PHYSICS_STEP_SECONDS,
-        suspended() || benchmarkLike ? 0 : input.cameraOrbit());
+        suspended() || benchmarkLike ? 0 : combineCameraOrbit(input.cameraOrbit(), touch?.cameraOrbit() ?? 0));
       const carBody = mounted ? driven.get(mounted.site.id)?.body : undefined;
       const carVelocity = calibratedCamera && carBody ? physics.getDrivingVelocity(carBody) : undefined;
       const close = menuEnabled && !suspended() && !debug.active() && !document.hidden &&
@@ -3240,6 +3240,7 @@ async function start(): Promise<void> {
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
+        touch: touch ? { cameraOrbit:touch.cameraOrbit(), suspended:suspended() } : null,
         interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),

@@ -63,7 +63,7 @@
 - F083 dealer: one garage slot; no resale/trade-in/financing/second slot. Device validation separate Chromium.
 - F082 fuel: consumption/reserve/prices provisional. Native/device feel unmeasured.
 - F067 infill: owner too sparse first pass; denser 458→540 plants re-check Pixel open. East oceanfront x≈305..347 open by design, shallow standard houses. `north-back-2` ranch reference never placed, harmless; clean if F066 revisited. Spec pinned `&shadows=original`.
-- F064 touch: Pixel joystick good; button margin fix re-check open. Boat/flight controls, touch aim/fire, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
+- F064 touch: Pixel joystick good; button margin + camera-button feel re-check open. Boat/flight controls, touch aim/fire, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
 - F075 editor v1: one local slot (JSON retain more), 192 m workspace, top-down, same-grade roads, sandbox. No bridge/tunnel, original-island edit, swim/aircraft, imports, missions, published maps. Device editor/play perf + advanced traffic policies open; D-118 covers original island, not editor.
 - F070 events: breakdown ambient idle non-blocking driver; no help/tow/burglary. D-116 supermarket/pier/café separate. Pacing feedback open. Pixel FPS evidence D-118 city/coast 60.
 - F077 shops: staff/customers non-blocking scripted local, no full navigation/purchase. Placement/pacing playtest open; no laptop/phone perf claim. Events F070 separate.

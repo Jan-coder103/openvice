@@ -24,6 +24,19 @@ export function createCameraHeading() {
   };
 }
 
+/** Touch camera buttons turn the view itself: holding "right" looks right.
+ * Positive orbit yaws the view left (the camera position orbits right, as
+ * ArrowRight does), so the right button contributes -1. Both held cancel. */
+export function cameraOrbitFromButtons(left: boolean, right: boolean): number {
+  return Number(left) - Number(right);
+}
+
+/** Keyboard arrows and touch buttons share the heading's -1..1 orbit input. */
+export function combineCameraOrbit(first: number, second: number): number {
+  if (!Number.isFinite(first) || !Number.isFinite(second)) return 0;
+  return Math.max(-1, Math.min(1, first + second));
+}
+
 export const CLOSE_CAMERA_ZOOM = 275;
 const REFERENCE_ZOOM = 100;
 const LENS = {

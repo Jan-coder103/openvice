@@ -1,10 +1,11 @@
 import { movementAxes, NEUTRAL_AXES, stickAxes } from '../input/movement.ts';
+import { cameraOrbitFromButtons } from '../rendering/camera.ts';
 import type { Axes, Movement } from '../input/movement.ts';
 import './touch-controls.css';
 
 type Mode = 'walk' | 'drive' | 'other';
 type Command = 'interact' | 'exit';
-type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom';
+type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom' | 'camera-left' | 'camera-right';
 
 export function createTouchPause(host: HTMLElement, open: () => void) {
   const button = host.ownerDocument.createElement('button');
@@ -85,6 +86,16 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   stick.append(knob);
   const buttons = page.createElement('div');
   buttons.className = 'touch-controls__actions';
+  const row = () => {
+    const item = page.createElement('div');
+    item.className = 'touch-controls__row';
+    buttons.append(item);
+    return item;
+  };
+  // Right-thumb cluster, top to bottom: camera, context, base actions.
+  // Rows keep every button right-aligned when contextual ones hide, so the
+  // remaining targets never move under a resting thumb.
+  const cameraRow = row(), contextRow = row(), baseRow = row();
   layer.append(stick,buttons);
   host.append(layer);
 
@@ -145,7 +156,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   },options);
   stick.addEventListener('pointermove',motion,options);
   bindRelease(stick);
-  function button(label: string, key: Hold | Command) {
+  function button(label: string, key: Hold | Command, parent: HTMLElement = baseRow) {
     const item = page.createElement('button');
     item.type = 'button';
     item.className = 'touch-controls__button';
@@ -163,15 +174,21 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     },options);
     else holdButtons.set(key,item);
     bindRelease(item);
-    buttons.append(item);
+    parent.append(item);
     return item;
   }
+  const cameraLeft = button('◀ Cam','camera-left',cameraRow);
+  cameraLeft.setAttribute('aria-label','Hold to turn camera left');
+  cameraLeft.title = 'Hold to turn camera left';
+  const cameraRight = button('Cam ▶','camera-right',cameraRow);
+  cameraRight.setAttribute('aria-label','Hold to turn camera right');
+  cameraRight.title = 'Hold to turn camera right';
   button('Sprint','sprint');
   button('Gas','throttle');
   button('Brake / reverse','brake');
-  const alternate = button('Exit car','exit');
+  const alternate = button('Exit car','exit',contextRow);
   alternate.hidden = true;
-  const action = button('Interact','interact');
+  const action = button('Interact','interact',contextRow);
   if (closeZoom) {
     const zoom = button('','zoom');
     zoom.setAttribute('aria-label','Hold to zoom in');
@@ -188,7 +205,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     loadout.setAttribute('aria-haspopup','dialog');
     loadout.hidden = true;
     loadout.addEventListener('click',()=>{ if (!suspended()) openWheel?.(); },options);
-    buttons.append(loadout);
+    baseRow.prepend(loadout);
   }
   screen.addEventListener('blur',reset,options);
   screen.addEventListener('pagehide',reset,options);
@@ -198,6 +215,10 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   return {
     reset,
     zoomHeld: () => !suspended() && holdButtons.get('zoom')?.dataset.held === 'true',
+    /** Held camera buttons as heading orbit input; separate pointers, so
+     * they combine with the stick and pedals instead of stealing them. */
+    cameraOrbit: () => suspended() ? 0 : cameraOrbitFromButtons(
+      [...held.values()].includes('camera-left'), [...held.values()].includes('camera-right')),
     showLoadout(visible: boolean) { if (loadout && loadout.hidden === visible) loadout.hidden = !visible; },
     update(nextMode: Mode, label: string, showExit = false) {
       if (nextMode !== mode) {

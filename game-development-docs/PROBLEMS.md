@@ -6,7 +6,9 @@
 
 ## Current baselines
 
-- P-D157: original fixed junction browser fixture player walk reaches x=298.4, expected <297, identical on unchanged 6696b91 and D-157 with 30 s startup allowance; not a new navigation regression; re-check the raised-sidewalk path separately. D-157 dynamic traffic: native test through Downtown and rural turnarounds, cross-traffic queues, stop-line alignment. Bounded short connections skip invalid curves or unsafe gate spacing; if no legal link, keep straight/stop. Custom Maps retain collision-checked kinematic motion (no authored signal/taxi rules). No bypass/rejoin logic until separate follow-up; no native FPS result.
+- D-158: no bypass or off-lane rejoin across unreserved junctions; no clear path → wait/retry, very severe displacement beyond 18 m not recovered. Test native blocker near narrow road, oncoming traffic, collision onto dry verge; timing and native FPS not yet measured. Custom NPCs remain kinematic (no physical ram displacement).
+
+- P-D157: original fixed junction browser fixture player walk reaches x=298.4, expected <297, identical on unchanged 6696b91 and D-157 with 30 s startup allowance; not a new navigation regression; re-check the raised-sidewalk path separately. D-157 dynamic traffic: native test through Downtown and rural turnarounds, cross-traffic queues, stop-line alignment. Bounded short connections skip invalid curves or unsafe gate spacing; if no legal link, keep straight/stop. Custom Maps retain collision-checked kinematic motion (no authored signal/taxi rules). D-158 safe local bypass/rejoin added; no native FPS result.
 
 - Three r188 migration: native Firefox/Pixel frame time and visual acceptance pending. Matched High WebGPU/WebGL 2, same viewport and route, dry + wet SSR checked separately; software results are not hardware FPS. Align Three declarations when published. Two F041 browser assertions (extra resident tiles; exact collider count after tier change) fail identically on r187 and r188 in software Chromium; not a new acceptance gate.
 

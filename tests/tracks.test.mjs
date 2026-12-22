@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Group, FrontSide } from 'three/webgpu';
 import {
-  TrackRing, trackLife, tyreIntensity, TRACK_BUDGET, NPC_FOOT_RADIUS,
+  createTracks, TrackRing, trackLife, tyreIntensity, TRACK_BUDGET, NPC_FOOT_RADIUS,
 } from '../src/rendering/tracks.ts';
 import { surfaceInfoAt, surfaceAt } from '../src/world/island.ts';
 
@@ -49,4 +50,43 @@ test('surfaceInfoAt agrees with surfaceAt and carries a height', () => {
     assert.equal(info.kind, surfaceAt(point));
     assert.ok(Number.isFinite(info.y));
   }
+});
+
+
+test('emitted player, NPC and forward/reverse tyre quads face the camera without changing UVs', () => {
+  const parent = new Group();
+  const tracks = createTracks(parent);
+  try {
+    const focus = { x: 285, z: 24 };
+    for (let heading = 0; heading < 4; heading++) {
+      const yaw = heading * Math.PI / 2;
+      for (let step = 0; step < 2; step++) {
+        const x = 285 + step * .8, z = 24;
+        tracks.update({ focus, player: { id: 'player', x, z, yaw, motion: 'walk' },
+          npcs: [{ id: 'npc', x, z: z + 1, yaw, motion: 'walk' }], vehicles: [] }, 1 / 60);
+      }
+      // Reset the accumulated stride without adding a footprint between headings.
+      tracks.update({ focus, player: { id: 'player', ...focus, yaw, motion: 'idle' }, npcs: [], vehicles: [] }, 1 / 60);
+    }
+    for (const [i, x] of [285, 285.5, 286, 285.5, 285].entries()) {
+      tracks.update({ focus, player: null, npcs: [], vehicles: [{ id: 'car', x, z: 26, yaw: Math.PI / 2,
+        speed: i < 3 ? 5 : -5, halfWidth: 1, halfLength: 2, wheels: [{ a: 0, b: 0 }] }] }, 1 / 60);
+    }
+    const snapshot = tracks.snapshot();
+    assert.equal(snapshot.feetSpawned, 8);
+    assert.equal(snapshot.tyresSpawned, 3);
+    const { geometry, material } = parent.children[0];
+    assert.equal(material.side, FrontSide);
+    const indices = geometry.index.array, positions = geometry.attributes.position.array, uv = geometry.attributes.uv.array;
+    function checkQuad(slot) {
+      for (let i = slot * 6; i < (slot + 1) * 6; i += 3) {
+        const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]].map(index => positions.slice(index * 3, index * 3 + 3));
+        const normalY = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        assert.ok(normalY > 0, `slot ${slot}, triangle ${i}: normal Y = ${normalY}`);
+      }
+      assert.deepEqual([...uv.slice(slot * 8, slot * 8 + 8)], [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+    for (let slot = 0; slot < snapshot.feetSpawned; slot++) checkQuad(slot);
+    for (let slot = 0; slot < snapshot.tyresSpawned; slot++) checkQuad(TRACK_BUDGET.high.feet + slot);
+  } finally { tracks.dispose(); }
 });

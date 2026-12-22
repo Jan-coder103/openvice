@@ -6,6 +6,8 @@
 
 ## Current baselines
 
+- F130: footprint winding/undefined mask edges fixed; tested actual track layer on software WebGL 2 + WebGPU and authored beach walk. Native Pixel appearance, rain fade and real frame cost still unverified; no performance changes.
+
 - D-159: native Pixel/Firefox traffic-arrow readability open. Overlay depicts permitted topology, not current signals/reservations, live individual routes or temporary bypass paths.
 
 - D-158: no bypass or off-lane rejoin across unreserved junctions; no clear path → wait/retry, very severe displacement beyond 18 m not recovered. Test native blocker near narrow road, oncoming traffic, collision onto dry verge; timing and native FPS not yet measured. Custom NPCs remain kinematic (no physical ram displacement).

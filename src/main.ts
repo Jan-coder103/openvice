@@ -108,7 +108,7 @@ import { initializeApplication, startFrameLoop, createSessionLifecycle, createFi
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
 import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
 import { createStreetLightSites } from './world/street-lights';
-import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection } from './traffic/residency';
+import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection, getTrafficReactionInspection } from './traffic/residency';
 import { createPropRegistry } from './props/index';
 import { loadAssetRegistry } from './assets/index';
 import type { AssetRegistry } from './assets/index';
@@ -263,13 +263,16 @@ async function start(): Promise<void> {
   const busInspection = inspectionStart === 'bus-downtown' ? 'downtown' : inspectionStart === 'bus-boulevard' ? 'boulevard' : null;
   const taxiInspection = inspectionStart === 'taxi';
   const takeoverInspection = inspectionStart === 'takeover';
+  const trafficReactionInspection = inspectionStart === 'traffic-reactions';
   const takeoverPreview = takeoverInspection ? getTakeoverInspection() : undefined;
   const witnessPath=inspectionStart==='police-witness' ? getResidentPaths().find(path=>String(path.id)==='40') : undefined;
   const reactionInspection = inspectionStart === 'pedestrian-reactions' ? getResidentReactionInspection()
     : witnessPath && parkingPreview ? {path:witnessPath,progress:46,player:parkingPreview.approach} : undefined;
   const streetReactionPreview = query.get('inspect') === '1' && inspectionStart === 'pedestrian-reactions'
     ? query.get('street-reaction') : null;
-  if (busInspection) {
+  if (trafficReactionInspection) {
+    playerSpawn = { ...getTrafficReactionInspection().player, y: ISLAND_SPAWN.y };
+  } else if (busInspection) {
     playerSpawn = { ...getBusInspection(busInspection).player, y: ISLAND_SPAWN.y };
   } else if (taxiInspection) {
     playerSpawn = { ...getTaxiInspection().player, y: ISLAND_SPAWN.y };
@@ -430,7 +433,7 @@ async function start(): Promise<void> {
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1');
   const trafficEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || inspectionStart === 'pedestrians' || junctionInspection !== null || busInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
+    (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || trafficReactionInspection || inspectionStart === 'pedestrians' || junctionInspection !== null || busInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || busInspection !== null || query.get('signals') === '1');
   const residentsEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'pedestrians' || reactionInspection !== undefined || takeoverInspection);
@@ -879,7 +882,7 @@ async function start(): Promise<void> {
     }) : null;
     const wildlife = wildlifeEnabled ? createWildlife(scene.addWildlife, scene.prepareWildlife) : null;
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
-      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection) : null;
+      taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection,trafficReactionInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
     const propSites=includeScenery ? [...createPropSites(worldDefinition.seed,props.get), ...createStreetLightSites(props.get)] : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
@@ -1485,10 +1488,10 @@ async function start(): Promise<void> {
     }, orangeInspection || anglerInspection ? { firstDelay: 1.25 } : { firstDelay: 6 + Math.random() * 18 }) : null;
     const around = (position: { x: number; z: number }, radius: number): Bounds => ({
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
-    const trafficBlockers = (includeOvernight = true) => {
+    const trafficBlockers = (includeOvernight = true, includeMotion = false) => {
       const player = getPlayerPose().position;
       return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5, honk: true }]),
-        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6, honk: true })),
+        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6, honk: true, ...(includeMotion?physics.getDrivingVelocity(car.body):{}) })),
         ...(includeOvernight ? [...overnight.values()].map(({site}) => ({
           x: site.pose.position[0], z: site.pose.position[2],
           halfWidth: (site.bounds.max.x-site.bounds.min.x)/2, halfLength: (site.bounds.max.z-site.bounds.min.z)/2,
@@ -2686,7 +2689,7 @@ async function start(): Promise<void> {
           player.step(walkingHeading ? { ...actions, axes: walkingAxes } : actions, aiming ? AIM_PACE : 1);
         }
       }
-      if (traffic) traffic.beforeStep(trafficBlockers().concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
+      if (traffic) traffic.beforeStep(trafficBlockers(true,true).concat(police?.blockers()??[]), PHYSICS_STEP_SECONDS);
       police?.beforeStep(PHYSICS_STEP_SECONDS,(point,radius)=>flightReady(point.x,point.z,radius));
       const physicsStart = performanceTrace?.active() ? performance.now() : undefined;
       physics.step();

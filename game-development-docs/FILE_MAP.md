@@ -305,6 +305,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/connections.ts | Indexes and selects connections |
 | src/traffic/navigation.ts | Builds local route choices |
+| src/traffic/reactions.ts | Plans bounded reactive maneuvers |
+| src/traffic/rejoin.ts | Indexes reachable lane entries |
 | src/traffic/signals.ts | Times and places signals |
 | src/rendering/signals.ts | Renders streamed signal indicators |
 | src/traffic/traffic.ts | Plans local traffic motion |
@@ -419,6 +421,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/junctions.test.mjs | Verifies junction reservation policy |
 | tests/navigation.test.mjs | Verifies dynamic route continuity |
+| tests/traffic-reactions.test.mjs | Verifies physical traffic reactions |
+| tests/browser/traffic-reactions.spec.mjs | Exercises real blocked traffic |
 | tests/browser/navigation.spec.mjs | Exercises live junction choices |
 | tests/signals.test.mjs | Verifies signal admission safety |
 | tests/signal-art.test.mjs | Verifies signal visual ownership |

@@ -49,7 +49,7 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
     if(terrain.vehicleBarrier)physics.createStaticTriangleMesh(terrain.vehicleBarrier);
     const geo=scene.addIslandTile('custom-island',terrain,plants);
     cleanups.push(geo.dispose);
-    type Drive = { id:string; body:ReturnType<typeof physics.createDrivingBody>; halfY:number; width:number;
+    type Drive = { id:string; body:ReturnType<typeof physics.createDrivingBody>; halfY:number; width:number; length:number;
       motor:ReturnType<typeof initialDrivingState> };
     const cars:Drive[]=[];
     for(const [i,prop] of map.props.entries()){
@@ -70,7 +70,7 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
       const body=physics.createDrivingBody({position:{...prop.point,y:h+half.y+.04},halfExtents:half,
         yaw:prop.yaw,mass:1500,collisionGroups:CUSTOM_CAR_GROUPS});
       physics.setDrivingActive(body,false);
-      cars.push({id,body,halfY:half.y,width,motor:initialDrivingState(prop.yaw)});
+      cars.push({id,body,halfY:half.y,width,length,motor:initialDrivingState(prop.yaw)});
     }
     const traffic=createCustomTraffic(map,roads,physics,scene);
     cleanups.push(traffic.dispose);
@@ -139,7 +139,10 @@ export async function playCustomIsland({host,assets,map,prepared,forceWebGL,insp
         driving.motor=moving;physics.setDrivingVelocity(driving.body,moving);
       }else player.step(actions);
       const old=driving?null:player.getPose().position;
-      traffic.step(dt);
+      const blockedBy=driving?{...physics.getPose(driving.body).position,halfWidth:driving.width/2,
+        halfLength:driving.length/2,honk:true,...physics.getDrivingVelocity(driving.body)}
+        : {...player.getPose().position,halfWidth:PLAYER_HALF_EXTENTS.x,halfLength:PLAYER_HALF_EXTENTS.z,honk:true};
+      traffic.step(dt,blockedBy);
       physics.step();
       if(driving){
         const pose=physics.getPose(driving.body), y=heightOnLand(map,pose.position);

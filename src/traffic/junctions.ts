@@ -264,6 +264,12 @@ export function createJunctionControl(mayEnter: (approach: JunctionApproach) => 
   }
   return {
     releasePassed,
+    /** A displaced vehicle can give up an unentered grant only after its
+     * caller confirms the physical body is clear of the junction. */
+    releaseUnentered(actor:string, progress:number) {
+      for(const [id,owner] of owners)
+        if(owner.actor===actor&&progress<owner.gate.enter-(owner.commitDistance??2))owners.delete(id);
+    },
     step(approaches:readonly JunctionApproach[], active:ReadonlyMap<string,number>, dt:number) {
       time+=dt;
       releasePassed(active);

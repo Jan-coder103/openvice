@@ -130,6 +130,8 @@ export interface AudioSession {
   /** A key identifies a single idempotent loop that can be updated or stopped. */
   setLoop(key: string, clip: AudioClip | null, gain?: number): void;
   setShelteredRain(strength: number): void;
+  /** F121: procedural low industrial hum, strength 0..1 by distance. */
+  setIndustrialHum(strength: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's engine voice; idles until stopped. */
@@ -223,6 +225,7 @@ export function createAudioSession(options: {
 
   // F076 procedural engine voices, owned by this session like the clips.
   let roofRain: { level: EngineGain; stop(fade?:boolean):void } | undefined;
+  let industrialHum: { level: EngineGain; stop(fade?:boolean):void } | undefined;
   let engineContext: EngineAudioContext | null = null;
   let engineMaster: EngineGain | null = null;
   let engineFailed = false;
@@ -541,6 +544,31 @@ export function createAudioSession(options: {
       }
       roofRain.level.gain.setTargetAtTime(level*.22,engineContext.currentTime,.11);
     },
+    setIndustrialHum(strength) {
+      if (disposed || !Number.isFinite(strength)) return;
+      const level = clamp(strength);
+      if (level <= .01) { industrialHum?.stop(true); industrialHum=undefined; return; }
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (!industrialHum) {
+        const context=engineContext;
+        const source=context.createBufferSource(), tone=context.createBiquadFilter(), gain=context.createGain();
+        source.buffer=engineNoise.buffer ??= createNoiseBuffer(context);
+        source.loop=true;
+        tone.type='lowpass'; tone.frequency.value=130; tone.Q.value=.6;
+        gain.gain.value=0;
+        source.connect(tone); tone.connect(gain); gain.connect(engineMaster);
+        source.start();
+        const disconnect=()=>{ source.disconnect(); tone.disconnect(); gain.disconnect(); };
+        industrialHum={level:gain,stop(fade){
+          if (fade) {
+            gain.gain.setTargetAtTime(0,context.currentTime,.09);
+            source.onended=disconnect;
+            source.stop(context.currentTime+.4);
+          } else { source.stop(); disconnect(); }
+        }};
+      }
+      industrialHum.level.gain.setTargetAtTime(level*.15,engineContext.currentTime,.14);
+    },
     setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
@@ -809,6 +837,7 @@ export function createAudioSession(options: {
       playerFeedbackTracker.reset();
       thunderVoice?.stop();
       roofRain?.stop(); roofRain=undefined;
+      industrialHum?.stop(); industrialHum=undefined;
       for (const bus of channelBuses.values()) bus.disconnect();
       channelBuses.clear();
       engineMaster?.disconnect();

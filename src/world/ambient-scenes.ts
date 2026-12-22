@@ -1,6 +1,7 @@
 import { BEACH_LIFE_SITES, type BeachUmbrella } from './beach-life.ts';
 import { MOTEL, motelPoint } from './motel.ts';
 import { HOSPITAL } from './hospital.ts';
+import { PORTSIDE } from './portside.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -143,6 +144,48 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'palms-motel:stroller', role: 'shopper' as const,
           pose: { ...strollerAt, yaw: Math.atan2(dirX, dirZ), seconds, motion: 'walk' as const } },
       ];
+    },
+  },
+  // F121 Portside Works: gate guard around the clock, dock and factory
+  // hands, a yard walker and a warehouse picker by day; the yard
+  // thins to the guard and one walker at night. Scenic only; the
+  // delivery handover points live in world/deliveries.ts.
+  {
+    id: 'portside-works', anchor: PORTSIDE.center, bounds: PORTSIDE.bounds, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const guard: FixedAmbientActor = { id: 'portside-works:guard', role: 'vendor',
+        pose: { x: 259.4, z: -172.8, yaw: Math.PI, seconds, motion: 'idle', shopPose: 'serve' } };
+      const loop = (x1: number, z1: number, x2: number, z2: number, speed: number,
+        offset: number) => {
+        const w = x2 - x1, d = z2 - z1, total = 2 * (w + d);
+        const travelled = (seconds * speed + offset) % total;
+        const leg = travelled < w ? [x1 + travelled, z1, 1, 0]
+          : travelled < w + d ? [x2, z1 + travelled - w, 0, 1]
+          : travelled < 2 * w + d ? [x2 - (travelled - w - d), z2, -1, 0]
+          : [x1, z2 - (travelled - 2 * w - d), 0, -1];
+        return { x: leg[0]!, z: leg[1]!, yaw: Math.atan2(leg[2]!, leg[3]!) };
+      };
+      const yard = loop(260, -148.6, 272, -145.4, phase === 'night' ? .8 : 1.25, 0);
+      const yardWalker: FixedAmbientActor = { id: 'portside-works:yard-walker',
+        role: 'shopper', pose: { ...yard, seconds: seconds + 1, motion: 'walk' } };
+      if (phase === 'night') return [guard, yardWalker];
+      const pickerAt = loop(258.5, -162.8, 266.2, -159.8, 1.05, 7);
+      const cast: FixedAmbientActor[] = [
+        guard, yardWalker,
+        { id: 'portside-works:dock-hand', role: 'vendor',
+          pose: { x: 266.1, z: -154.7, yaw: Math.PI, seconds: seconds + 2,
+            motion: 'idle', shopPose: 'serve' } },
+        { id: 'portside-works:picker', role: 'shopper',
+          pose: { ...pickerAt, seconds: seconds + 3, motion: 'walk' } },
+      ];
+      if (phase === 'day' && !conditions?.raining) cast.push(
+        { id: 'portside-works:factory-hand', role: 'vendor',
+          pose: { x: 291.2, z: -160.5, yaw: 0, seconds: seconds + 4,
+            motion: 'idle', shopPose: 'serve' } },
+        { id: 'portside-works:office-clerk', role: 'shopper',
+          pose: { x: 284.7, z: -156.9, yaw: 0, seconds: seconds + 5, motion: 'idle' } });
+      return cast;
     },
   },
   // F117 town hospital: a paramedic at the entrance desk around the

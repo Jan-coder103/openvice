@@ -5,13 +5,15 @@
 
 ## Now / next
 
-- Latest (2026-12-21): F119 golden palms + F120 weekly market built; F118 emergency, F115 jet ski, F116 motel, F117 hospital built; road corners fixed.
-- Open owner checks: F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
+- Latest (2026-12-21): F121 Portside Works built; F119 golden palms + F120 weekly market built; F118 emergency, F115 jet ski, F116 motel, F117 hospital built; road corners fixed.
+- Open owner checks: F121 Portside yard/warehouse/deliveries Pixel play; F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
 - Older still open: F064 touch extras, F067 infill re-check, F078 night, F086 airport, F087 deliveries, F091 water, F092 promenade, F093 curb/body motion, F094 ground, F095 engine listening, F098–F103/F105–F107 visual/device, F113 food visuals.
-- Queue, assignment only: F121 industry, F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
+- Queue, assignment only: F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
 - Target device: owner Pixel 10a. Old laptop: best effort, not gate (D-118).
 
 ## 2026-12-21
+
+- F121 Portside Works (D-156; R011,R045,R077): industrial district on the harbor block, truck gate on the old court drive, foot gate to boulevard. Marlin Freight walk-in warehouse (racks, office corner, roof cutaway), Heron Bay Packing factory + office annex + 2 smoking chimneys, Bayshore Tanks (4 tanks, 2 silos, bund, pipe rack), container stacks, rail siding + 2 static wagons, parked trucks/forklifts, 6-worker cast (night guard+walker), PW marker, `?inspect=1&start=portside`, distance hum. F087 rotation + dock/office destinations. No save fields/assets. Pixel acceptance open; F122 only on assignment.
 
 - F119 golden palms + F120 weekly market (D-155; R036,R045,R064,R067,R076): 20 floating gilded palms (10/island, notable places), walk-through on foot, $100 each, IDs saved, no markers uncollected. Market: world-day counter = week (day 0 Saturday, every 7th day), dawn+day; 2 fruit + 2 fish stalls, 3 food trucks, 7 vendors + 6 visitors leased near/open only, collision leased player-clear; food $5–16 heals 12–48, full-health refused; sign dialog when closed. Test starts `?inspect=1&start=golden-palm`, `?inspect=1&start=market`. Pixel acceptance open.
 

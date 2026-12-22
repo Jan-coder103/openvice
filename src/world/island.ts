@@ -17,6 +17,7 @@ import { emitFarm, FARM, insideFarmSolid } from './farm.ts';
 import { LIFEGUARD, insideLifeguardSolid } from './lifeguard.ts';
 import { emitMotel, insideMotelSolid, MOTEL } from './motel.ts';
 import { emitHospital, HOSPITAL, insideHospitalSolid } from './hospital.ts';
+import { emitPortside, insidePortsideSolid, PORTSIDE } from './portside.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -836,6 +837,9 @@ for (const surface of MOTEL.surfaces)
 // F117 hospital lot, driveway and forecourt join the authored surfaces.
 for (const surface of HOSPITAL.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// F121 Portside Works yard, truck drive, aprons and rail ballast.
+for (const surface of PORTSIDE.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
@@ -1051,7 +1055,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
@@ -1155,6 +1159,19 @@ emitHospital((a,b,c,hex,finish)=>{
   for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
     const list=hospitalDetails.get(band);
     if(list) list.push(face); else hospitalDetails.set(band,[face]);
+  }
+});
+const portsideDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const portsideColors = new Map<string, number[]>();
+emitPortside((a,b,c,hex,finish,upper)=>{
+  let color=portsideColors.get(hex);
+  if (!color) { color=linearColor(hex); portsideColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish}),
+    ...(upper?{slot:'skyline-upper:portside-warehouse'}:{})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=portsideDetails.get(band);
+    if(list) list.push(face); else portsideDetails.set(band,[face]);
   }
 });
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
@@ -1273,7 +1290,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1587,6 +1604,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height,base} of HOSPITAL.solids) appendSolid(corners,height,base);
+  }
+  if (intersects(bounds,PORTSIDE.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of portsideDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height,base} of PORTSIDE.solids) appendSolid(corners,height,base);
   }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {

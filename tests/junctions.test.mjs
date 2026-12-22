@@ -12,10 +12,15 @@ test('F037 planned trips make paved right turns and share conflict gates with th
  assert(turns.length>=4);
  for(const {lane,turn,gates} of turns){
   for(let d=turn.start;d<=turn.end;d+=.3)assert.equal(surfaceAt(sampleLane(lane,d)),'asphalt',lane.id);
-  assert(gates.some(g=>g.enter<=turn.start&&g.exit>=turn.start));
-  const before=sampleLane(lane,turn.start-1);
-  const later=sampleLane(lane,turn.start+13);
-  assert(Math.abs(before.dx*later.dz-before.dz*later.dx)>.3,lane.id);
+  // Junction turns share a conflict gate; dead-end turnarounds have
+  // no junction at the turning circle, so no gate covers their loop.
+  if(!lane.id.startsWith('turnaround:'))
+   assert(gates.some(g=>g.enter<=turn.start&&g.exit>=turn.start),lane.id);
+  if(!lane.id.startsWith('turnaround:')){
+   const before=sampleLane(lane,turn.start-1);
+   const later=sampleLane(lane,turn.start+13);
+   assert(Math.abs(before.dx*later.dz-before.dz*later.dx)>.3,lane.id);
+  }
  }
  for(const p of plans.values())for(let i=1;i<p.gates.length;i++)assert(p.gates[i-1].exit+3<p.gates[i].enter,p.lane.id);
  const [straight,turner]=fixture.candidates;
@@ -69,4 +74,48 @@ test('F037 a freshly blocked exit withdraws only an unentered grant',()=>{
  active.set('a',25);
  c.step([request('a',1,1,25,false)],active,1/60);
  assert(c.owns('a','junction'));
+});
+
+test('every traffic dead end has a turning circle and a turnaround route', async () => {
+  const { DEAD_ENDS, curbHeightAt, isInsideBuildingSolid } = await import('../src/world/island.ts');
+  assert.equal(DEAD_ENDS.length, 32);
+  const byKind = kind => DEAD_ENDS.filter(end => end.kind === kind);
+  assert.equal(byKind('local').length, 4);
+  assert.equal(byKind('rural').length, 4);
+  assert.equal(byKind('downtown').length, 20);
+  assert.equal(byKind('court').length, 4);
+  for (const end of DEAD_ENDS) {
+    assert.ok(end.radius >= 6, `${end.id} turning radius`);
+    // Asphalt/dirt loop with a raised sidewalk ring, clear of water
+    // and building solids.
+    for (let i = 0; i < 16; i++) {
+      const angle = i / 16 * 2 * Math.PI;
+      const rim = { x: end.center.x + Math.cos(angle) * (end.radius - .5),
+        z: end.center.z + Math.sin(angle) * (end.radius - .5) };
+      assert.ok(['asphalt', 'dirt'].includes(surfaceAt(rim)), `${end.id} rim paved`);
+      assert.ok(!isInsideBuildingSolid(rim, 0), `${end.id} rim clear`);
+      if (end.kind !== 'court') {
+        const ring = { x: end.center.x + Math.cos(angle) * (end.radius + .8),
+          z: end.center.z + Math.sin(angle) * (end.radius + .8) };
+        assert.ok(curbHeightAt(ring) > 0 || surfaceAt(ring) === 'asphalt',
+          `${end.id} sidewalk ring`);
+      }
+    }
+  }
+  const plans = createJunctionPlans(createLaneGraph());
+  for (const end of DEAD_ENDS.filter(candidate => candidate.approach)) {
+    const plan = plans.get(`turnaround:${end.approach}`);
+    assert.ok(plan, `${end.id} turnaround plan`);
+    assert.equal(plan.turn.approach, end.approach);
+    assert.equal(plan.slow.length, 2, `${end.id} loops at both ends`);
+    // The loop itself is paved and reverses the heading.
+    for (let d = plan.turn.start; d <= plan.turn.end; d += .3)
+      assert.equal(surfaceAt(sampleLane(plan.lane, d)), 'asphalt', end.id);
+    const before = sampleLane(plan.lane, plan.turn.start - 1);
+    const after = sampleLane(plan.lane, plan.turn.end + 1);
+    assert.ok(before.dx * after.dx + before.dz * after.dz < -.9,
+      `${end.id} heading reversed`);
+    // No route-spanning gate from revisiting junctions on later legs.
+    for (const gate of plan.gates) assert.ok(gate.exit - gate.enter < 60, end.id);
+  }
 });

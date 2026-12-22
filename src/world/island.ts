@@ -448,13 +448,15 @@ const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
   [[347,outerNorth],[358,northRoad],2],
   [[347,outerSouth],[356,southRoad],3],
 ];
-function court(from: StreetEnd, end: Point, bend: number): void {
+function court(from: StreetEnd, end: Point, bend: number, radius = 6.2): void {
   const a = endPoint(from);
   localRibbon(cubic(a, p(a.x + bend, lerp(a.z, end.z, .20)),
     p(end.x - bend, lerp(a.z, end.z, .72)), end), 2.1, .023, 'dirt');
-  const polygon = Array.from({ length: 14 }, (_, i) => {
-    const angle = i * 2 * Math.PI / 14;
-    return p(end.x + Math.cos(angle) * 3.9, end.z + Math.sin(angle) * 3.9);
+  // Dirt turning circle wide enough for a car to loop without
+  // reversing onto the grass (was a 3.9 m pad).
+  const polygon = Array.from({ length: 20 }, (_, i) => {
+    const angle = i * 2 * Math.PI / 20;
+    return p(end.x + Math.cos(angle) * radius, end.z + Math.sin(angle) * radius);
   });
   surfaces.push({ polygon, shade: 'dirt', y: .0235 });
 }
@@ -615,7 +617,9 @@ court([-201,northRoad],p(-181,-9),-5);
 court([-188,southRoad],p(-169,131),7);
 court([-19,northRoad],p(-12,-79),-10);
 court([69,southRoad],p(90,37),6);
-court([267,northRoad],p(254,-154),8);
+// The fifth court drive was absorbed by Portside Works (F121 truck
+// gate); its end is inside the yard, not a dead end any more.
+court([267,northRoad],p(254,-154),8,3.9);
 wornPaintRoad(-350, 368, northRoad, 3.2, 11,
   [...crossings.map(j => j.north[0]), 165, 253, 300, 358, -201, -19, 267]);
 wornPaintRoad(-350, 368, southRoad, 3.2, 23,
@@ -725,6 +729,56 @@ for (const { x, path } of ruralCrossings)
   for(const [i,pad] of DOWNTOWN.blocks.entries())
     rect(pad.min.x,pad.max.x,pad.min.z,pad.max.z,i%2?'meadow':'pasture',.007);
 }
+// Every side-street dead end gets a turning circle: 6 m asphalt disc
+// with a raised sidewalk ring (cornerPad), centred 2 m past the road
+// end so the loop fits inside it. Inventory (checked 2026-12-22):
+// west local north/south both ends (4), rural north/south start+end
+// (4) and downtown avenues west+east (8) carry ambient traffic and
+// get turnaround lane plans (traffic/junctions.ts); downtown cross
+// streets north+south ends (12) and the four dirt courts are geometry
+// only (no ambient route reaches them). Outer north/south ends are
+// not dead ends: link connectors join them to the inner roads. The
+// boulevard ends keep their bridge cap / east turnaround disc.
+export interface DeadEnd {
+  readonly id: string;
+  readonly center: Point;
+  readonly radius: number;
+  readonly kind: 'local' | 'rural' | 'downtown' | 'court';
+  readonly approach?: string;
+  readonly exit?: string;
+}
+const deadEnd = (id: string, center: Point, kind: DeadEnd['kind'],
+  approach?: string, exit?: string): DeadEnd =>
+  ({ id, center, radius: 6, kind, ...(approach ? { approach, exit: exit! } : {}) });
+export const DEAD_ENDS: readonly DeadEnd[] = [
+  deadEnd('north-west', p(-352, northRoad(-350)), 'local', 'north:west', 'north:east'),
+  deadEnd('north-east', p(370, northRoad(368)), 'local', 'north:east', 'north:west'),
+  deadEnd('south-west', p(-352, southRoad(-350)), 'local', 'south:west', 'south:east'),
+  deadEnd('south-east', p(370, southRoad(368)), 'local', 'south:east', 'south:west'),
+  deadEnd('rural-north-start', p(RURAL_ROADS.start - 2, ruralRoadCenter(RURAL_ROADS.start, -1)),
+    'rural', 'rural-north:west', 'rural-north:east'),
+  deadEnd('rural-north-end', p(RURAL_ROADS.end + 2, ruralRoadCenter(RURAL_ROADS.end, -1)),
+    'rural', 'rural-north:east', 'rural-north:west'),
+  deadEnd('rural-south-start', p(RURAL_ROADS.start - 2, ruralRoadCenter(RURAL_ROADS.start, 1)),
+    'rural', 'rural-south:west', 'rural-south:east'),
+  deadEnd('rural-south-end', p(RURAL_ROADS.end + 2, ruralRoadCenter(RURAL_ROADS.end, 1)),
+    'rural', 'rural-south:east', 'rural-south:west'),
+  ...DOWNTOWN.avenues.flatMap(avenue => [
+    deadEnd(`${avenue.id}-west`, p(DOWNTOWN.west - 2, avenue.z), 'downtown',
+      `${avenue.id}:west`, `${avenue.id}:east`),
+    deadEnd(`${avenue.id}-east`, p(DOWNTOWN.east + 2, avenue.z), 'downtown',
+      `${avenue.id}:east`, `${avenue.id}:west`),
+  ]),
+  ...DOWNTOWN.crossStreets.flatMap(x => [
+    deadEnd(`downtown-cross:${x}-north`, p(x, DOWNTOWN.northEnd - 2), 'downtown'),
+    deadEnd(`downtown-cross:${x}-south`, p(x, DOWNTOWN.southEnd + 2), 'downtown'),
+  ]),
+  ...([[-181, -9], [-169, 131], [-12, -79], [90, 37]] as const)
+    .map(([x, z], i) => ({ id: `court:${i}`, center: p(x, z), radius: 6.2,
+      kind: 'court' as const })),
+];
+for (const end of DEAD_ENDS) if (end.kind !== 'court') cornerPad(end.center, end.radius);
+
 // Large uneven fields beyond the frontage, clear of the future prison site.
 for (const [lo,hi,side] of [[679,757,1],[797,847,-1],[798,849,1],[881,952,1],[974,1017,1]] as const) {
   const verge = (x: number) => ruralRoadCenter(x,side)+side*(28+4*Math.sin(x*.021));

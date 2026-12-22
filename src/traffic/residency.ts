@@ -107,7 +107,11 @@ export function createLocalTraffic(
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
     const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
-      plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110);
+      plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110)
+      // No junction turn ahead: adopt the dead-end turnaround route so
+      // the car loops in the turning circle instead of stopping there.
+      ?? turns.find(plan=>plan.lane.id===`turnaround:${site.lane.id}` &&
+        plan.turn!.start-site.progress>=20);
     return plan && site.variant!==0 && site.variant!==BUS_VARIANT ? {...site,lane:plan.lane} : site;
   }
   const planFor = (site:TrafficCandidate) => plans.get(site.lane.id);
@@ -350,7 +354,9 @@ export function createLocalTraffic(
       });
       control.step(requests,active,dt);
       for(const {actor,pose,gate,plan,obstacles} of inputs){
-        const slow=plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
+        const slow=plan?.slow
+          ? plan.slow.some(([start,end])=>actor.progress>=start-9 && actor.progress<=end+3)
+          : plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
         const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
         const taxiStop=actor.taxi?.stop() ?? undefined;
         const velocity = physics.getDrivingVelocity(actor.body);

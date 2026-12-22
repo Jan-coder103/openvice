@@ -874,7 +874,9 @@ export async function createMainScene(
         }
         const halfHeight = options.player!.halfExtents.y;
         const x = handoff?.x ?? position.x, z = handoff?.z ?? position.z;
-        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight);
+        // Physics ground is y=0, pavement top .032 (sidewalk .172 with the
+        // curb lift already in position.y): feet rest on the pavement.
+        const footY = handoff?.y ?? (riding ? position.y - halfHeight - .22 : avatarSwimming ? position.y - .1 : position.y - halfHeight + .032);
         playerRig?.setVisible(playerVisible);
         const actorStart = trace && playerRig ? performance.now() : undefined;
         playerRig?.move({ ...gait, x, z, yaw: playerYaw, swimming: avatarSwimming,
@@ -887,7 +889,7 @@ export async function createMainScene(
         player.scale.set(1, scaleY, 1);
         player.rotation.set(avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
           avatarSwimming || handoff || riding ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
-        player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y, z);
+        player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y + (avatarSwimming ? 0 : .032), z);
         player.visible = playerVisible && playerRig?.state() !== 'ready';
         playerAnchor.visible = walkerVisible && !overviewMesh;
         playerAnchor.position.set(position.x, position.y, position.z);

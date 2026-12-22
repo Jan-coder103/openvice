@@ -37,6 +37,7 @@ export interface PhysicsSimulation {
   moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
   residentTouchesPlayer(body: PhysicsBody): boolean;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
+  shiftCharacter(body: PhysicsBody, dy: number): void;
   setCharacterSwimming(body: PhysicsBody, swimming: boolean, surfaceY: number): void;
   isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
@@ -271,6 +272,18 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (![velocity.x, velocity.z].every(Number.isFinite)) throw new Error('Invalid character velocity.');
       const current = entry.body.linvel();
       entry.body.setLinvel({ x: velocity.x, y: current.y, z: velocity.z }, true);
+    },
+    shiftCharacter(id, dy) {
+      const entry = entryFor(id);
+      if (!entry.character) throw new Error('Body is not a character.');
+      if (!Number.isFinite(dy)) throw new Error('Invalid character shift.');
+      if (dy === 0) return;
+      const { x, y, z } = entry.body.translation();
+      entry.body.setTranslation({ x, y: y + dy, z }, true);
+      // A curb step up must not keep the fall speed gravity built up
+      // while the capsule was unsupported above the sidewalk.
+      const velocity = entry.body.linvel();
+      if (dy > 0 && velocity.y < 0) entry.body.setLinvel({ ...velocity, y: 0 }, true);
     },
     setCharacterSwimming(id, swimming, surfaceY) {
       const entry = entryFor(id);

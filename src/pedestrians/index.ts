@@ -1,6 +1,6 @@
 import { civicPlazaRoutineArea, civicVisitWalks, residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
-import { samplePedestrianWalks, surfaceAt } from '../world/island.ts';
+import { approachCurbLift, curbHeightAt, PAVEMENT_Y, samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
 export const RESIDENT_CAP = 15;
@@ -109,7 +109,7 @@ type Actor = { id: string; path: ResidentPath | null; position: ResidentPose; pr
   cooldown?: number; fixture?: boolean; returning?: boolean;
   plazaDwellUntil?: number; nextPlazaDwell?: number;
   scoldSince?: number; phoneSince?: number; hopSince?: number;
-  pull?: { from: Point & { footY: number }; since: number } };
+  pull?: { from: Point & { footY: number }; since: number }; curbLift?: number };
 type Site = {path: ResidentPath; progress:number; p:Point};
 let index: ReadonlyMap<string,readonly Site[]> | undefined;
 const cell = (x:number) => Math.floor(x/64);
@@ -331,6 +331,11 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
       for(const a of actors.values()){
         a.previous=a.position;
         advance(a,dt,hazards,ready,threats);
+        // Step onto/off raised sidewalks: visual footY and the body
+        // floor (main.ts reads footY) share this smoothed lift.
+        a.curbLift = approachCurbLift(a.curbLift ?? curbHeightAt(a.position),
+          curbHeightAt(a.position), dt);
+        a.position = { ...a.position, footY: PAVEMENT_Y + a.curbLift };
         a.body?.move(a.position);
       }
     },
@@ -395,16 +400,18 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
             const eased=t*t*(3-2*t);
             x=a.pull.from.x+(x-a.pull.from.x)*eased;
             z=a.pull.from.z+(z-a.pull.from.z)*eased;
-            footY=.026+a.pull.from.footY*(1-eased);
+            footY=PAVEMENT_Y+(a.pull.from.footY-PAVEMENT_Y)*(1-eased);
           }
         }
         const scold=a.scoldSince!==undefined && seconds-a.scoldSince<1.7;
         const phoneElapsed=a.phoneSince===undefined ? 0 : seconds-a.phoneSince;
         const phoneRaise=a.phoneSince===undefined ? undefined : Math.max(0,Math.min(1,phoneElapsed/.42,(3.6-phoneElapsed)/.48));
         const hop=(seconds-(a.hopSince??-1))/.4;
-        if(hop>=0 && hop<1 && distance(p,q)>.001 && footY===undefined) footY=.026+Math.sin(Math.PI*hop)*.31;
+        if(hop>=0 && hop<1 && distance(p,q)>.001 && footY===undefined) footY=(q.footY??PAVEMENT_Y)+Math.sin(Math.PI*hop)*.31;
+        const stepFootY = footY ?? ((p.footY ?? PAVEMENT_Y)
+          + ((q.footY ?? PAVEMENT_Y) - (p.footY ?? PAVEMENT_Y)) * alpha);
         a.visual.move({...q,x,z,scold,...(phoneRaise===undefined?{}:{phoneRaise}),seconds:p.seconds+(q.seconds-p.seconds)*alpha,
-          ...(footY===undefined?{}:{footY}),...(reaction ? { reaction } : {})});
+          footY: stepFootY,...(reaction ? { reaction } : {})});
       }
     },
     collisionActors: () => [...actors.values()].map(actor => ({

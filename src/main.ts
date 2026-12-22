@@ -830,7 +830,7 @@ async function start(): Promise<void> {
     let player: ReturnType<typeof createWalkingController>;
     const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
       createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
-        isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
+        curbHeightAt, isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
         isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
       });
     try {
@@ -858,7 +858,10 @@ async function start(): Promise<void> {
           token:body,
           move(pose) {
             const prone = pose.reaction !== undefined && (pose.reaction.stage === 'get-up' || pose.reaction.progress >= .5);
-            physics.moveResidentBody(body,{x:pose.x,y:floor+(prone?RESIDENT_RADIUS+.08:RESIDENT_HALF_HEIGHT),z:pose.z},prone);
+            // Body floor follows the visual curb lift (footY .032 at
+            // grade, .172 on a raised sidewalk).
+            const lift = Math.max(0, (pose.footY ?? .032) - .032);
+            physics.moveResidentBody(body,{x:pose.x,y:floor+lift+(prone?RESIDENT_RADIUS+.08:RESIDENT_HALF_HEIGHT),z:pose.z},prone);
           },
           clear(p) {
             const next=physics.findCharacterStand(p,residentHalf,body,false);

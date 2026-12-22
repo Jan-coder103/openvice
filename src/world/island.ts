@@ -99,6 +99,20 @@ export const SIDEWALK_WIDTH = 1.65;
  * can still mount it and NPC traffic paths stay untouched. Dropped
  * sections at crossings, driveways and parking pads stay at grade. */
 export const CURB_HEIGHT = .14;
+/** Visual pavement top; the physics ground datum stays y=0 and wheels
+ * sample CURB_HEIGHT analytically, so figures add the curb lift on top
+ * of their at-grade capsule instead of a Rapier sidewalk wall. */
+export const PAVEMENT_Y = .032;
+export const SIDEWALK_TOP_Y = PAVEMENT_Y + CURB_HEIGHT;
+/** Feet height on pavement: .032 on the carriageway, .172 on a sidewalk. */
+export function footHeightAt(point: Point): number {
+  return PAVEMENT_Y + curbHeightAt(point);
+}
+/** One fixed step of a figure stepping up/down a curb (no popping). */
+export function approachCurbLift(current: number, target: number, dt: number): number {
+  const maxDelta = 1.75 * dt;
+  return current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
+}
 const p = (x: number, z: number): Point => ({ x, z });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ordered = (a: Point, b: Point, c: Point, d: Point) => [a,b,c,d];
@@ -491,7 +505,7 @@ for (const center of [outerNorth,outerSouth]) {
   strip(TOWN.west,TOWN.east,offset(center,-2.7),offset(center,2.7),'local',0.024,undefined,true);
 }
 streetWalks(...BOULEVARD_GUTTERS.west,spine,BOULEVARD_HALF_WIDTH);
-const pavementHeight = .032;
+const pavementHeight = PAVEMENT_Y;
 strip(-400,400,offset(spine,-BOULEVARD_HALF_WIDTH),offset(spine,BOULEVARD_HALF_WIDTH),'shoulder',pavementHeight,undefined,true);
 strip(-400,400,offset(spine,-8.9),offset(spine,8.9),'road',0.039,undefined,true);
 function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {

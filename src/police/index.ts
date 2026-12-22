@@ -4,7 +4,7 @@ import { createPoliceRoutes, policeOffscreen } from './routes.ts';
 import { RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS, RESIDENT_GET_UP_SECONDS,
   RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
 import type { ResidentReactionPose } from '../pedestrians/index.ts';
-import { surfaceAt } from '../world/island.ts';
+import { curbHeightAt, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { PhysicsBody, PhysicsSimulation } from '../physics/index.ts';
 import type { MainScene } from '../rendering/index.ts';
@@ -81,8 +81,9 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       const next={x:p.x+side*1.52*Math.cos(yaw),z:p.z-side*1.52*Math.sin(yaw)};
       const surface=surfaceAt(next);
       if(!ready(next,.55) || surface==='water')continue;
-      const stand=physics.findCharacterStand(next,FOOT);
-      if(!stand)continue;
+      const found=physics.findCharacterStand(next,FOOT);
+      if(!found)continue;
+      const stand={...found,y:found.y+curbHeightAt(next)};
       const body=physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
       try{
         const visual=scene.addResident('police:officer','police');
@@ -105,7 +106,9 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     return actors;
   }
   function stand(p:Point,ready:Readiness,body:PhysicsBody,sweep=false){
-    return ready(p,.44)&&surfaceAt(p)!=='water' ? physics.findCharacterStand(p,FOOT,body,sweep) : null;
+    // Officer visual + body floor step onto raised sidewalks too.
+    const found=ready(p,.44)&&surfaceAt(p)!=='water' ? physics.findCharacterStand(p,FOOT,body,sweep) : null;
+    return found ? {...found,y:found.y+curbHeightAt(p)} : null;
   }
   /** Short, local dry-ground detours. Searches are lazy and capped. */
   function footRoute(o:Officer,goal:Point3,ready:Readiness){

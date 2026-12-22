@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createResidents,getResidentPaths,sampleResident,RESIDENT_CAP} from '../src/pedestrians/index.ts';
-import {surfaceAt} from '../src/world/island.ts';
+import {curbHeightAt,footHeightAt,surfaceAt} from '../src/world/island.ts';
 
 test('F038 routes stay on real concrete and terminate at asphalt gaps',()=>{
  const paths=getResidentPaths();
@@ -33,6 +33,10 @@ test('F038 spawns only after ready and releases offscreen; F039 jogs with determ
   residents.render(.5);
   assert(art.size<=RESIDENT_CAP);
  }
+ // NPC feet ride the raised sidewalk (.172), not the physics datum.
+ for(const actor of residents.snapshot().live)
+  assert.ok(Math.abs(actor.footY-footHeightAt(actor))<.02,
+   `${actor.id} footY ${actor.footY} curb ${curbHeightAt(actor)}`);
  const spawned = art.size;
  assert(spawned >= 6, 'The fixture should populate its available sidewalks');
  assert(states.has('walk')&&states.has('run'));

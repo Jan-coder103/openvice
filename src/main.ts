@@ -87,7 +87,7 @@ import { createWantedView } from './ui/wanted.ts';
 import { createPlayerHealth, impactHealthCost } from './player/health.ts';
 import { createPlayerKnockdown } from './player/knockdown.ts';
 import { createHealthView } from './ui/health.ts';
-import { AIM_PACE, createCombatSession, pointerHeading } from './combat/index.ts';
+import { AIM_PACE, createCombatSession, pointerHeading, touchAimTarget } from './combat/index.ts';
 import { createCombatInput } from './input/combat.ts';
 import { createCombatView } from './ui/combat.ts';
 import { chooseDayNight, sampleDayNight } from './rendering/day-night.ts';
@@ -2471,7 +2471,7 @@ async function start(): Promise<void> {
     }
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
-    let playerMotion: ResidentMotion = 'idle', playerYaw = 0;
+    let playerMotion: ResidentMotion = 'idle', playerYaw = 0, touchAimLocked = false;
     let audio: AudioSession | null = null;
     let audioControls: ReturnType<typeof createAudioControls> | null = null;
     let doorCloseAtStep = 0, engineStartAtStep = 0;
@@ -2787,24 +2787,37 @@ async function start(): Promise<void> {
         combat.step(PHYSICS_STEP_SECONDS,combatCast);
         for (const event of combat.drainEvents())
           if (event === 'reload-started') audio?.play('gunReload', .5);
+        if(touch?.takeReload() && canUseCombat())combat.reload();
         if(walkingFrom && canUseCombat()){
-          const aim=resolveAim(player.getPose().position);
+          const position=player.getPose().position;
+          const fireAt=(ground:{x:number;z:number},aimed:boolean)=>{
+            if(!combat.fire(position,ground,aimed,combatCast))return;
+            playerYaw=pointerHeading(position,ground)??playerYaw;
+            if (combat.slot() === 'pistol') {
+              audio?.play('gunShot', .58);
+              const lastShot = combat.snapshot().last;
+              if (lastShot?.blocked) audio?.playBulletImpact(spatialAudio(lastShot.end));
+            }
+            if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
+          };
+          const aim=resolveAim(position);
           if(aim!==null)playerYaw=aim;
           const trigger=combatInput.takeShot();
           const ground=trigger && scene.pickGround(trigger.point.x,trigger.point.y);
-          if(trigger && ground){
-            const position=player.getPose().position;
-            if(combat.fire(position,ground,trigger.aiming,combatCast)){
-              playerYaw=pointerHeading(position,ground)??playerYaw;
-              if (combat.slot() === 'pistol') {
-                audio?.play('gunShot', .58);
-                const lastShot = combat.snapshot().last;
-                if (lastShot?.blocked) audio?.playBulletImpact(spatialAudio(lastShot.end));
-              }
-              if(police&&combat.slot()==='pistol')police.wanted.pistol(position,combat.snapshot().last?.npc===true);
-            }
-          }
-        }
+          if(trigger && ground)fireAt(ground,trigger.aiming);
+          // Touch fire shoots along the camera heading with a soft lock on
+          // people in the cone; holding Fire repeats at the weapon's pace.
+          if(touch && combat.slot()!=='hands'){
+            const officer=police?.snapshot().officer;
+            const candidates=[...(residents?.snapshot().live.filter(actor=>!actor.driver) ?? []),
+              ...(officer?[officer.position]:[])];
+            const target=touchAimTarget(position,cameraHeading.getYaw(),candidates,aiming,
+              combat.slot()==='snowball'?10:18);
+            touchAimLocked=target.locked;
+            if(aiming||touch.fireHeld())playerYaw=target.heading;
+            if(touch.fireHeld())fireAt(target.point,aiming);
+          }else touchAimLocked=false;
+        }else touchAimLocked=false;
       }
       traffic?.afterStep();
       if (audio && traffic) {
@@ -3240,7 +3253,7 @@ async function start(): Promise<void> {
         vehicleJobs: vehicleJobs?.snapshot() ?? null,
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
-        touch: touch ? { cameraOrbit:touch.cameraOrbit(), suspended:suspended() } : null,
+        touch: touch ? { cameraOrbit:touch.cameraOrbit(), suspended:suspended(), aim:touch.aimActive(), fire:touch.fireHeld(), locked:touchAimLocked } : null,
         interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
@@ -3361,7 +3374,15 @@ async function start(): Promise<void> {
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
         touch.update(advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
-        touch.showLoadout(!!combatInput && canUseCombat());
+        const combatUsable=!!combatInput && canUseCombat();
+        touch.showLoadout(combatUsable);
+        const combatSnap=combat?.snapshot();
+        touch.setCombat({ fire:combatUsable && combat?.slot()!=='hands',
+          aim:combatUsable && combat?.slot()==='pistol',
+          reload:combatUsable && combat?.slot()==='pistol',
+          reloadReady:!!combatSnap && combatSnap.ammo<combatSnap.magazineSize && !combatSnap.reloading });
+        combatInput?.setTouchReticle(combatUsable && combat?.slot()!=='hands',
+          touch.aimActive(), touchAimLocked);
         if (cast) hint=cast.stage==='bite' ? 'Bite! Tap Reel in' : fishingHint;
         else if (orangeThanks) hint = orangeMessage.thanks;
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'

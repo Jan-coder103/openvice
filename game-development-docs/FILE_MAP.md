@@ -389,7 +389,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/assets/index.ts | Validates reviewed model metadata |
 
 | src/combat/index.ts | Advances arcade loadout actions |
-| src/input/combat.ts | Owns pointer and wheel |
+| src/input/combat.ts | Owns pointer, wheel, touch |
 | src/ui/combat.ts | Presents wheel and crosshair |
 | src/ui/combat.css | Styles original loadout overlay |
 | src/player/health.ts | Owns session player health |

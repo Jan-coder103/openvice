@@ -91,3 +91,33 @@ test('F114 manual reload tops up, full magazine and slot switch cancel it',()=>{
   for(let n=0;n<120;n++)combat.step(1/60,miss);
   assert.equal(combat.snapshot().ammo,12);
 });
+
+test('touch aim follows the camera heading and soft-locks people in the cone',async()=>{
+  const { cameraAimHeading, touchAimTarget, TOUCH_AIM } = await import('../src/combat/index.ts');
+  const player={x:0,z:0};
+  // Camera yaw 0 looks north (-Z): heading PI, fallback point due north.
+  assert.equal(cameraAimHeading(0),Math.PI);
+  const north=touchAimTarget(player,0,[],false,18);
+  assert.equal(north.locked,false);
+  assert.ok(Math.abs(north.point.x)<1e-9 && Math.abs(north.point.z+18)<1e-9);
+  // Camera turned right (yaw -PI/2) looks east (+X).
+  const east=touchAimTarget(player,-Math.PI/2,[],true,18);
+  assert.ok(Math.abs(east.point.x-18)<1e-9 && Math.abs(east.point.z)<1e-9);
+  // Person slightly off-centre locks; behind, too close and too far do not.
+  const near={x:2,z:-10}, behind={x:0,z:8}, close={x:0,z:-.5}, far={x:0,z:-TOUCH_AIM.range-1};
+  const locked=touchAimTarget(player,0,[behind,close,far,near],false,18);
+  assert.equal(locked.locked,true);
+  assert.deepEqual(locked.point,near);
+  assert.equal(touchAimTarget(player,0,[behind,close,far],true,18).locked,false);
+  // Hip cone is stricter than the aim cone.
+  const edge={x:Math.sin(.4)*12,z:-Math.cos(.4)*12};
+  assert.equal(touchAimTarget(player,0,[edge],false,18).locked,false);
+  assert.equal(touchAimTarget(player,0,[edge],true,18).locked,true);
+  // Centre-most person wins over a nearer one at the cone edge.
+  const centred={x:.5,z:-20}, edgy={x:Math.sin(.28)*6,z:-Math.cos(.28)*6};
+  assert.deepEqual(touchAimTarget(player,0,[edgy,centred],true,18).point,centred);
+  // Non-finite candidates and fallback distances stay safe.
+  const safe=touchAimTarget(player,0,[{x:NaN,z:-5}],false,NaN);
+  assert.equal(safe.locked,false);
+  assert.ok(Number.isFinite(safe.point.x)&&Number.isFinite(safe.point.z));
+});

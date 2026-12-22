@@ -136,3 +136,26 @@ test('playtest lens uses calibrated walking and smooth speed-dependent car endpo
   }
   assert.equal(createCameraLens(true, false).getZoom(), 100);
 });
+
+test('touch camera buttons turn the view toward the arrow and cancel together', async () => {
+  const { cameraOrbitFromButtons, combineCameraOrbit, createCameraHeading } =
+    await import('../src/rendering/camera.ts');
+  assert.equal(cameraOrbitFromButtons(false, false), 0);
+  assert.equal(cameraOrbitFromButtons(true, true), 0);
+  // View forward is (-sin yaw, -cos yaw): looking right (east of north)
+  // needs yaw to fall, so the right button contributes negative orbit.
+  assert.equal(cameraOrbitFromButtons(false, true), -1);
+  assert.equal(cameraOrbitFromButtons(true, false), 1);
+  assert.equal(combineCameraOrbit(1, 1), 1);
+  assert.equal(combineCameraOrbit(-1, 1), 0);
+  assert.equal(combineCameraOrbit(NaN, 1), 0);
+  const heading = createCameraHeading();
+  for (let i = 0; i < 30; i++) heading.step(null, 1 / 60, cameraOrbitFromButtons(false, true));
+  assert.ok(heading.getYaw() < -0.5, 'holding right turns the view right');
+  // Same orbit input while seated: offset rides on the vehicle heading.
+  const driving = createCameraHeading();
+  for (let i = 0; i < 30; i++) driving.step(0.4, 1 / 60, cameraOrbitFromButtons(true, false));
+  for (let i = 0; i < 240; i++) driving.step(0.4, 1 / 60);
+  const expected = Math.atan2(Math.sin(0.4 + Math.PI + 0.9), Math.cos(0.4 + Math.PI + 0.9));
+  assert.ok(Math.abs(driving.getYaw() - expected) < 0.05);
+});

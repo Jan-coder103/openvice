@@ -300,7 +300,7 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     const lift = reaction ? (actor.rig ? reaction.lift : reactionCapsuleLift(reaction.pitch)) : 0;
     const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
     const seat = !actor.rig ? 0 : pose.ambientPose === 'picnic' ? -.69 : pose.shopPose === 'sit' ? -.37 : 0;
-    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.026) + lift + seat,
+    actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.032) + lift + seat,
       pose.z - Math.cos(pose.yaw) * offset);
     if (pose.ambientScale !== undefined) actor.root.scale.setScalar(pose.ambientScale);
     actor.root.rotation.set(reaction?.pitch ?? (pose.swimming ? Math.PI / 2 : 0), pose.yaw, pose.riding?.lean ?? 0, 'YXZ');

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
+import {buildTrafficLane,createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
 import {createLocalTraffic} from '../src/traffic/residency.ts';
 import {createPhysicsSimulation,initializePhysicsDependency} from '../src/physics/index.ts';
-import {createTrafficCandidates,trafficCommand,isTrafficDistant,TRAFFIC_CAP} from '../src/traffic/traffic.ts';
+import {createTrafficCandidates,trafficCommand,isTrafficDistant,TRAFFIC_CAP,TRAFFIC_NORMAL_DECEL,TRAFFIC_HARD_DECEL,TRAFFIC_DETECTION_DISTANCE} from '../src/traffic/traffic.ts';
 
 const graph=createLaneGraph();
 const dt=1/60;
@@ -37,8 +37,42 @@ test('F036 lane following brakes for a close obstacle but not adjacent lanes',()
  const nominal=trafficCommand(lane,s,pose,yaw,stopped,[],dt);
  assert(Math.hypot(nominal.vx,nominal.vz)>0);
  assert.deepEqual(trafficCommand(lane,s,pose,yaw,stopped,[adjacent],dt),nominal);
- const brake=trafficCommand(lane,s,pose,yaw,{vx:5,vz:0},[blocker],dt);
- assert.equal(Math.hypot(brake.vx,brake.vz),0);
+ const brake=trafficCommand(lane,s,pose,yaw,{vx:5*pose.dx,vz:5*pose.dz},[blocker],dt);
+ // Emergency braking is hard but finite, never an instant stop.
+ assert.ok(Math.abs(Math.hypot(brake.vx,brake.vz)-(5-TRAFFIC_HARD_DECEL*dt))<.01);
+});
+
+
+test('traffic braking uses a normal profile, hard cut-in rate and 34 m detection',()=>{
+ const lane=buildTrafficLane({id:'braking',kind:'boulevard',points:[{x:0,z:0},{x:200,z:0}]});
+ const s=55, pose=sampleLane(lane,s), yaw=Math.atan2(pose.dx,pose.dz);
+ const at=(speed)=>({vx:speed*pose.dx,vz:speed*pose.dz});
+ const speedOf=(cmd)=>Math.hypot(cmd.vx,cmd.vz);
+ assert.equal(TRAFFIC_NORMAL_DECEL,3);assert.equal(TRAFFIC_HARD_DECEL,4.5);
+ assert.equal(TRAFFIC_DETECTION_DISTANCE,34);
+ // Planned stop on the normal profile: one step sheds exactly 3*dt.
+ const remaining=((11)**2-(TRAFFIC_NORMAL_DECEL*dt)**2)/(2*TRAFFIC_NORMAL_DECEL);
+ const planned=trafficCommand(lane,s,pose,yaw,at(11),[],dt,{stop:s+remaining});
+ assert.ok(Math.abs(speedOf(planned)-(11-TRAFFIC_NORMAL_DECEL*dt))<1e-6,speedOf(planned));
+ // A close cut-in sheds the hard rate, but does not stop instantly.
+ const cutIn={x:pose.x+4*pose.dx,z:pose.z+4*pose.dz,halfWidth:.45,halfLength:.5};
+ const hard=trafficCommand(lane,s,pose,yaw,at(11),[cutIn],dt);
+ assert.ok(Math.abs(speedOf(hard)-(11-TRAFFIC_HARD_DECEL*dt))<1e-9);
+ // Obstacles are seen at 34 m and ignored beyond it.
+ const long=(d)=>({x:pose.x+d*pose.dx,z:pose.z+d*pose.dz,halfWidth:.45,halfLength:12});
+ assert.ok(speedOf(trafficCommand(lane,s,pose,yaw,at(11),[long(33)],dt))<11);
+ assert.ok(Math.abs(speedOf(trafficCommand(lane,s,pose,yaw,at(11),[long(35)],dt))-11)<1e-9);
+ // Closed loop: cruise speed stops at the line within the normal rate.
+ let progress=s,speed=11,maxDecel=0;
+ for(let i=0;i<60*10&&speed>.01;i++){
+  const here=sampleLane(lane,progress);
+  const cmd=trafficCommand(lane,progress,here,Math.atan2(here.dx,here.dz),
+   {vx:speed*here.dx,vz:speed*here.dz},[],dt,{stop:s+30});
+  const next=speedOf(cmd);maxDecel=Math.max(maxDecel,(speed-next)/dt);
+  progress+=next*dt;speed=next;
+ }
+ assert.ok(maxDecel<=TRAFFIC_NORMAL_DECEL+.05,`maxDecel ${maxDecel}`);
+ assert.ok(Math.abs(progress-(s+30))<.35,`progress ${progress}`);
 });
 
 await initializePhysicsDependency();

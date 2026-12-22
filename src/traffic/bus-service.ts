@@ -44,7 +44,7 @@ export function createBusService(stop: BusStop) {
       if(phase==='cruise'){
         if(remaining>APPROACH)return;
         // A late spawn or impact must not demand an abrupt stop.
-        if(remaining<Math.max(.7,speed*speed/9+.45)){phase='skipped';return;}
+        if(remaining<Math.max(.7,speed*speed/6+.45)){phase='skipped';return;}
         phase='approach';
       }
       seconds+=dt;

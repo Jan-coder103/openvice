@@ -166,13 +166,14 @@ export function createCombatView(host: HTMLElement, onSelect: (slot: CombatSlot)
     },
     movePointer,
     confirmWheel,
-    setReticle(visible: boolean, aiming: boolean, clientX: number, clientY: number) {
+    setReticle(visible: boolean, aiming: boolean, clientX: number, clientY: number, locked = false) {
       wantsReticle = visible && Number.isFinite(clientX) && Number.isFinite(clientY);
       reticle.hidden = !wantsReticle || !wheel.hidden;
       if (!wantsReticle) return;
       reticle.style.left = `${clientX}px`;
       reticle.style.top = `${clientY}px`;
       reticle.classList.toggle('is-aiming', aiming);
+      reticle.classList.toggle('is-locked', locked);
     },
     setAmmo(text: string | null) {
       const hidden = text === null;

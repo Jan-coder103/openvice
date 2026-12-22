@@ -5,7 +5,7 @@ import type { LightPhase } from '../rendering/day-night.ts';
 import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
 import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
-import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen } from './junctions.ts';
+import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen, GATE_REQUEST_DISTANCE } from './junctions.ts';
 import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
 import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
@@ -107,7 +107,11 @@ export function createLocalTraffic(
     : inspection ? [...(getJunctionInspection()?.candidates??[])] : [];
   function withTurn(site:TrafficCandidate):TrafficCandidate {
     const plan=turns.find(plan=>plan.turn?.approach===site.lane.id &&
-      plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110);
+      plan.turn.start-site.progress>=20 && plan.turn.start-site.progress<=110)
+      // No junction turn ahead: adopt the dead-end turnaround route so
+      // the car loops in the turning circle instead of stopping there.
+      ?? turns.find(plan=>plan.lane.id===`turnaround:${site.lane.id}` &&
+        plan.turn!.start-site.progress>=20);
     return plan && site.variant!==0 && site.variant!==BUS_VARIANT ? {...site,lane:plan.lane} : site;
   }
   const planFor = (site:TrafficCandidate) => plans.get(site.lane.id);
@@ -334,7 +338,7 @@ export function createLocalTraffic(
           halfWidth:other.actor.halfWidth,halfLength:other.actor.halfLength});
         const gate=plan?.gates.find(g=>actor.progress<=g.exit+3);
         actor.gate=gate;
-        if(gate&&gate.enter-actor.progress<=19){
+        if(gate&&gate.enter-actor.progress<=GATE_REQUEST_DISTANCE){
           const line=sampleLane(actor.site.lane,actor.progress);
           const headOfLine=obstacles.every(o=>{
             const x=o.x-pose.position.x,z=o.z-pose.position.z;
@@ -350,7 +354,9 @@ export function createLocalTraffic(
       });
       control.step(requests,active,dt);
       for(const {actor,pose,gate,plan,obstacles} of inputs){
-        const slow=plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
+        const slow=plan?.slow
+          ? plan.slow.some(([start,end])=>actor.progress>=start-9 && actor.progress<=end+3)
+          : plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
         const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
         const taxiStop=actor.taxi?.stop() ?? undefined;
         const velocity = physics.getDrivingVelocity(actor.body);
@@ -416,7 +422,7 @@ export function createLocalTraffic(
         plan.turn!.approach===current.lane.id && plan.turn!.start > actor.progress+7)];
       const { vx, vz } = physics.getDrivingVelocity(actor.body);
       const speed = Math.hypot(vx,vz);
-      const target = nearestTaxiDestination(point,actor.progress+Math.max(1,speed*speed/8+.5),routes,sample=>
+      const target = nearestTaxiDestination(point,actor.progress+Math.max(1,speed*speed/6+.5),routes,sample=>
         surfaceAt(sample)==='asphalt' && fits({...sample,variant:0}));
       if (!target || !actor.taxi.selectDestination(target.progress)) return false;
       if (target.plan !== current) {

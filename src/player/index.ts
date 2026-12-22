@@ -2,12 +2,15 @@ import type { GroundDirections, PhysicsPose } from '../core/index';
 import { movementAxes } from '../input/movement.ts';
 import type { Movement } from '../input/movement.ts';
 import type { PhysicsSimulation } from '../physics/index';
+import { approachCurbLift } from '../world/island.ts';
 
 export const WALK_SPEED = 4;
 export const SPRINT_SPEED = 6.5;
 export const SWIM_SPEED = 2;
 export const SWIM_CENTER_Y = .35;
 export interface SwimmingEnvironment {
+  /** Raised-sidewalk height at a point (0 at grade); figures step onto it. */
+  curbHeightAt?(position: { readonly x: number; readonly z: number }): number;
   isWater(position: PhysicsPose['position']): boolean;
   isShore(position: { readonly x: number; readonly z: number }): boolean;
   isReady(position: { readonly x: number; readonly z: number }): boolean;
@@ -17,7 +20,7 @@ export const PLAYER_HALF_EXTENTS = Object.freeze({ x: 0.35, y: 0.9, z: 0.35 });
 
 /** R006/R035: player movement intent; collision implementation belongs to physics. */
 export function createWalkingController(
-  physics: Pick<PhysicsSimulation, 'createCharacter' | 'setCharacterVelocity' | 'getPose' | 'removeBody' | 'setCharacterSwimming' | 'findCharacterStand'>,
+  physics: Pick<PhysicsSimulation, 'createCharacter' | 'setCharacterVelocity' | 'getPose' | 'removeBody' | 'setCharacterSwimming' | 'findCharacterStand' | 'shiftCharacter'>,
   directions: GroundDirections,
   stepSeconds: number,
   position: PhysicsPose['position'],
@@ -37,6 +40,19 @@ export function createWalkingController(
     || Math.abs(right.x * up.x + right.z * up.z) > 1e-6) throw new Error('Invalid walking directions.');
   let body = physics.createCharacter(position, PLAYER_HALF_EXTENTS);
   let inWater = swimming?.initialSwimming ?? false;
+  // Additive curb lift on the at-grade capsule: stepping onto a raised
+  // sidewalk raises the whole figure (visual, camera, collision) by the
+  // curb height over a few fixed steps; elevated floors keep their own
+  // height because only the lift delta is ever applied.
+  const curbTarget = (at: PhysicsPose['position']) =>
+    !inWater && swimming?.curbHeightAt && at.y - curbLift < 1.8
+      ? swimming.curbHeightAt(at) : 0;
+  let curbLift = 0;
+  curbLift = curbTarget(position);
+  if (curbLift) physics.shiftCharacter(body, curbLift);
+  // At-grade capsule centre the lift is added to; refreshed while the
+  // figure rests at grade, so decks/ramps keep their own support.
+  let supportY = position.y, previousY = position.y + curbLift;
   let disposed = false;
   const assertActive = (): void => { if (disposed) throw new Error('Walking controller disposed.'); };
   return {
@@ -58,6 +74,10 @@ export function createWalkingController(
               physics.removeBody(body);
               body = next;
               inWater = false;
+              curbLift = curbTarget(stand);
+              supportY = stand.y;
+              previousY = stand.y + curbLift;
+              if (curbLift) physics.shiftCharacter(body, curbLift);
             }
           }
         }
@@ -67,6 +87,22 @@ export function createWalkingController(
         }
         physics.setCharacterSwimming(body, inWater, SWIM_CENTER_Y);
       }
+      if (swimming?.curbHeightAt) {
+        const at = physics.getPose(body).position;
+        if (curbLift === 0 && Math.abs(at.y - previousY) < .01) supportY = at.y;
+        const nextLift = approachCurbLift(curbLift, curbTarget(at), stepSeconds);
+        let dy = nextLift - curbLift;
+        // The physics floor stays at grade, so hold the capsule at
+        // support+lift while near it; gravity alone would sink it back
+        // through the visual sidewalk. Far above/below (falls, decks)
+        // the lift never teleports the figure.
+        const desiredY = supportY + nextLift;
+        if (supportY < 1.2 && at.y + dy < desiredY && at.y > desiredY - .3)
+          dy = desiredY - at.y;
+        if (dy !== 0) physics.shiftCharacter(body, dy);
+        curbLift = nextLift;
+        previousY = at.y + dy;
+      }
       const speed = inWater ? SWIM_SPEED : pace<1 ? WALK_SPEED*pace : actions.sprint ? SPRINT_SPEED : WALK_SPEED;
       physics.setCharacterVelocity(body, {
         x: dx * speed,
@@ -75,7 +111,7 @@ export function createWalkingController(
     },
     physicsBody(){assertActive();return body;},
     getPose(alpha) { assertActive(); return physics.getPose(body, alpha); },
-    getSnapshot: () => ({ disposed, locomotion: inWater ? 'swimming' : 'walking' }),
+    getSnapshot: () => ({ disposed, locomotion: inWater ? 'swimming' : 'walking', curbLift }),
     dispose() {
       if (disposed) return;
       disposed = true;

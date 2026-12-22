@@ -42,15 +42,18 @@ test('F053 Rapier reports an approaching road body, not the player jogging again
     sim.createCuboid({kind:'fixed',position:{x:0,y:-.5,z:0},halfExtents:{x:9,y:.5,z:9}});
     const actor=sim.createCharacter({x:0,y:.935,z:2},{x:.35,y:.9,z:.35});
     const car=sim.createDrivingBody({position:{x:0,y:.75,z:-3},halfExtents:{x:.85,y:.7,z:1.75},yaw:0,mass:1750});
-    let measured=0;
+    let measured={speed:0,away:{x:0,z:0}};
     for(let i=0;i<80;i++){
       sim.setDrivingVelocity(car,{vx:0,vz:moving?7:0,yawRate:0});
       sim.setCharacterVelocity(actor,{x:0,z:moving?0:-6});
       sim.step();
-      measured=Math.max(measured,sim.getWalkerRoadImpact(actor));
+      const impact=sim.getWalkerRoadImpact(actor);
+      if(impact.speed>measured.speed)measured=impact;
     }
     sim.dispose();return measured;
   };
-  assert.equal(run(false),0);
-  assert.ok(run(true)>3);
+  assert.deepEqual(run(false),{speed:0,away:{x:0,z:0}});
+  const hit=run(true);
+  assert.ok(hit.speed>3);
+  assert.ok(hit.away.z>.9,'knocked away from the approaching car');
 });

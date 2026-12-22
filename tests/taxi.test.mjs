@@ -35,7 +35,7 @@ test('F046 the driver remains an NPC during boarding, ride, and safe dropoff', (
 
 test('F046 taxi braking targets avoid junctions and unsafe-speed transfers', () => {
   const gates = [{enter:20,exit:25},{enter:33,exit:37}];
-  assert.equal(taxiStopTarget(4,4,80,gates),6.5);
+  assert.equal(taxiStopTarget(4,4,80,gates),4+16/6+.5); // speed^2/6 normal braking
   assert.equal(taxiStopTarget(13,5,80,gates),43);
   assert(!canStopTaxiAt(41,gates));
   assert(canStopTaxiAt(43,gates));

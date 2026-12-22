@@ -21,6 +21,38 @@ export function pointerHeading(from:GroundPoint,to:GroundPoint):number|null{
   return Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x,z)>.12 ? Math.atan2(x,z) : null;
 }
 
+/** Touch aim follows the camera: yaw 0 looks north (-Z), which is heading
+ * PI in the atan2(x,z) convention pointerHeading uses. */
+export function cameraAimHeading(cameraYaw:number):number{
+  return Math.atan2(Math.sin(cameraYaw+Math.PI),Math.cos(cameraYaw+Math.PI));
+}
+
+/** Soft lock for touch fire: nearest-to-centre person inside a cone around
+ * the camera heading. Aiming widens the cone; hip fire stays stricter so
+ * spraying past a crowd does not snap to bystanders. */
+export const TOUCH_AIM = Object.freeze({ hipCone:.30, aimCone:.48, range:30 });
+export interface TouchAimTarget { readonly point:GroundPoint; readonly heading:number; readonly locked:boolean }
+export function touchAimTarget(player:GroundPoint,cameraYaw:number,
+  candidates:readonly GroundPoint[],aiming:boolean,fallbackDistance:number):TouchAimTarget{
+  const heading=cameraAimHeading(cameraYaw);
+  const cone=aiming?TOUCH_AIM.aimCone:TOUCH_AIM.hipCone;
+  let best:GroundPoint|null=null,bestScore=Infinity;
+  for(const candidate of candidates){
+    if(!Number.isFinite(candidate.x)||!Number.isFinite(candidate.z))continue;
+    const dx=candidate.x-player.x,dz=candidate.z-player.z;
+    const distance=Math.hypot(dx,dz);
+    if(distance<1||distance>TOUCH_AIM.range)continue;
+    const diff=Math.atan2(Math.sin(Math.atan2(dx,dz)-heading),Math.cos(Math.atan2(dx,dz)-heading));
+    if(Math.abs(diff)>cone)continue;
+    const score=Math.abs(diff)+.08*distance/TOUCH_AIM.range;
+    if(score<bestScore){bestScore=score;best=candidate;}
+  }
+  if(best)return {point:{x:best.x,z:best.z},heading:pointerHeading(player,best)??heading,locked:true};
+  const distance=Number.isFinite(fallbackDistance)&&fallbackDistance>0?fallbackDistance:12;
+  return {point:{x:player.x+Math.sin(heading)*distance,z:player.z+Math.cos(heading)*distance},
+    heading,locked:false};
+}
+
 type Trace = { from:CombatPoint; to:CombatPoint; expires:number; prop:boolean; blocked:boolean };
 type Puff = { point:CombatPoint; expires:number; snow:boolean };
 type Ball = { from:CombatPoint; to:CombatPoint; point:CombatPoint; elapsed:number; duration:number };

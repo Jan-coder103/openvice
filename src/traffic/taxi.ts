@@ -23,7 +23,8 @@ export function canStopTaxiAt(progress: number, gates: readonly JunctionGate[]):
 /** Set a braking target beyond the conflict area, never a stop inside it. */
 export function taxiStopTarget(progress: number, speed: number, length: number, gates: readonly JunctionGate[]): number | null {
   const end = length - 3.4;
-  let stop = Math.min(end, progress + Math.max(.6, speed * speed / 8 + .5));
+  // Normal 3 m/s^2 braking distance is speed^2/(2*3), plus a small margin.
+  let stop = Math.min(end, progress + Math.max(.6, speed * speed / 6 + .5));
   // Junction gates are ordered along the lane; one margin can overlap the next.
   for (const gate of gates) {
     if (stop >= gate.enter - JUNCTION_MARGIN && stop <= gate.exit + JUNCTION_MARGIN) {

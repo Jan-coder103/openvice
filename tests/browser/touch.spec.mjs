@@ -234,3 +234,155 @@ test('Phone close zoom uses a held pointer and restores the calibrated camera on
   expect((await read()).interaction.mounted).toBe('parked:6');
   expect((await read()).camera.zoomPercent).toBe(125);
 });
+
+test('phone camera buttons hold-orbit the view on foot and in a car, beside the stick',async({page})=>{
+  test.setTimeout(120_000);
+  const {advance,read,errors}=await setup(page,'start=parking&camera=calibrated');
+  const controls=page.getByRole('region',{name:'Touch controls'});
+  const left=controls.getByRole('button',{name:'Hold to turn camera left'});
+  const right=controls.getByRole('button',{name:'Hold to turn camera right'});
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  const client=await page.context().newCDPSession(page);
+  const press=async(...points)=>client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+  const release=async()=>client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const orbitAngle=async()=>(await read()).camera.yaw;
+  const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+  // Fixed steps wait for streaming; orbit only counts once they run.
+  await expect.poll(async()=>{ await advance(2); return (await read()).physics.steps; },
+    {timeout:60_000}).toBeGreaterThan(60);
+  const start=await orbitAngle();
+  // Right button: view turns right, so the camera position orbits left.
+  await press(await center(right));
+  await expect(right).toHaveAttribute('data-held','true');
+  await advance(5);
+  await release();
+  await expect(right).not.toHaveAttribute('data-held');
+  await advance(4);
+  const turnedRight=wrap(await orbitAngle()-start);
+  expect(turnedRight).toBeLessThan(-.3);
+  // Released: offset holds instead of snapping back north.
+  const held=await orbitAngle();
+  await advance(3);
+  expect(Math.abs(wrap(await orbitAngle()-held))).toBeLessThan(.03);
+  // Both buttons together cancel; cancellation releases both pointers.
+  await press(await center(left,1),await center(right,2));
+  await advance(3);
+  await client.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await expect(left).not.toHaveAttribute('data-held');
+  await expect(right).not.toHaveAttribute('data-held');
+  await advance(3);
+  expect(Math.abs(wrap(await orbitAngle()-held))).toBeLessThan(.05);
+  // Driving keeps the buttons; orbit rides on the vehicle heading.
+  await press(await center(controls.getByRole('button',{name:'Enter vehicle'})));
+  await release();
+  await advance(4);
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  await expect(right).toBeVisible();
+  const driveStart=await orbitAngle();
+  await press(await center(right));
+  await advance(5);
+  await release();
+  await advance(4);
+  expect(Math.abs(wrap(await orbitAngle()-driveStart))).toBeGreaterThan(.25);
+  await press(await center(controls.getByRole('button',{name:'Exit vehicle'})));
+  await release();
+  await advance(4);
+  expect((await read()).interaction.mounted).toBeNull();
+  // Left button reverses; stick keeps its own pointer meanwhile.
+  const stick=controls.getByRole('img',{name:'Movement stick'});
+  const before=(await read()).player.pose.position;
+  const footStart=await orbitAngle();
+  await press(await center(stick,1,0,-30),await center(left,2));
+  await advance(5);
+  await release();
+  await advance(4);
+  expect(wrap(await orbitAngle()-footStart)).toBeGreaterThan(.3);
+  const after=(await read()).player.pose.position;
+  expect(Math.hypot(after.x-before.x,after.z-before.z)).toBeGreaterThan(.5);
+  expect(errors).toEqual([]);
+});
+
+test('phone aim toggle, hold fire, reload and snowball work on foot only',async({page})=>{
+  test.setTimeout(120_000);
+  const {advance,read,errors}=await setup(page,'start=parking&camera=calibrated');
+  const controls=page.getByRole('region',{name:'Touch controls'});
+  const aim=controls.getByRole('button',{name:'Toggle aim'});
+  const fire=controls.getByRole('button',{name:'Hold to fire'});
+  const reload=controls.getByRole('button',{name:'Reload pistol'});
+  await expect(fire).toBeHidden();
+  await expect.poll(async()=>{ await advance(2); return (await read()).physics.steps; },
+    {timeout:60_000}).toBeGreaterThan(60);
+  const client=await page.context().newCDPSession(page);
+  const press=async(...points)=>client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+  const release=async()=>client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const tapButton=async(button)=>{ await press(await center(button)); await release(); };
+  const wheel=page.getByRole('dialog',{name:'Weapon wheel'});
+  await controls.getByRole('button',{name:'Open weapon wheel'}).tap();
+  await wheel.getByRole('button',{name:'Pistol'}).tap();
+  await advance(2);
+  expect((await read()).combat).toMatchObject({slot:'pistol',ammo:12});
+  await expect(aim).toBeVisible();
+  await expect(fire).toBeVisible();
+  await expect(reload).toBeVisible();
+  await expect(reload).toBeDisabled();
+  await expect(page.locator('.combat-reticle')).toBeVisible();
+  // Ammo sits in the top-right column, clear of the action cluster.
+  const ammo=await page.locator('.combat-ammo').boundingBox();
+  const sprint=await controls.getByRole('button',{name:'Sprint'}).boundingBox();
+  expect(ammo.y+ammo.height).toBeLessThan(sprint.y);
+  // Aim toggles on and stays on while the thumb moves to Fire.
+  await tapButton(aim);
+  await expect(aim).toHaveAttribute('aria-pressed','true');
+  await advance(2);
+  expect((await read()).combat.aiming).toBe(true);
+  expect((await read()).touch.aim).toBe(true);
+  await expect(page.locator('.combat-reticle')).toHaveClass(/is-aiming/);
+  // Holding Fire repeats at the pistol pace, aimed along the camera.
+  await press(await center(fire));
+  await expect(fire).toHaveAttribute('data-held','true');
+  await advance(4);
+  await release();
+  await advance(1);
+  const shot=(await read()).combat;
+  expect(shot.launches).toBeGreaterThanOrEqual(2);
+  expect(shot.ammo).toBeLessThan(12);
+  expect(shot.last).toMatchObject({slot:'pistol',aimed:true});
+  const yaw=(await read()).camera.yaw;
+  const diff=Math.atan2(Math.sin(shot.last.heading-(yaw+Math.PI)),Math.cos(shot.last.heading-(yaw+Math.PI)));
+  expect(Math.abs(diff)).toBeLessThan(.65);
+  // Manual reload starts and locks the button while cycling.
+  await expect(reload).toBeEnabled();
+  await tapButton(reload);
+  await advance(2);
+  expect((await read()).combat.reloading).toBe(true);
+  await expect(reload).toBeDisabled();
+  await tapButton(aim);
+  await expect(aim).toHaveAttribute('aria-pressed','false');
+  await advance(2);
+  expect((await read()).combat.aiming).toBe(false);
+  // Snowball: Fire throws, no Aim/Reload row entries.
+  await controls.getByRole('button',{name:'Open weapon wheel'}).tap();
+  await wheel.getByRole('button',{name:'Snowball'}).tap();
+  await advance(2);
+  await expect(fire).toBeVisible();
+  await expect(aim).toBeHidden();
+  await expect(reload).toBeHidden();
+  const launches=(await read()).combat.launches;
+  await press(await center(fire));
+  await advance(3);
+  await release();
+  await advance(1);
+  expect((await read()).combat.launches).toBeGreaterThan(launches);
+  expect((await read()).combat.last.slot).toBe('snowball');
+  // In a car the weapon row hides; back on foot it returns.
+  await tapButton(controls.getByRole('button',{name:'Enter vehicle'}));
+  await advance(4);
+  expect((await read()).interaction.mounted).toBe('parked:6');
+  await expect(fire).toBeHidden();
+  await tapButton(controls.getByRole('button',{name:'Exit vehicle'}));
+  await advance(4);
+  expect((await read()).interaction.mounted).toBeNull();
+  await expect(fire).toBeVisible();
+  expect(errors).toEqual([]);
+});

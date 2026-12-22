@@ -156,3 +156,48 @@ test('sprint is faster while held, normalizes diagonals and releases to walk spe
     assert.equal(f.physics.getSnapshot().colliders, 2);
   } finally { f.dispose(); }
 });
+
+test('curb lift steps the figure onto a raised sidewalk and back down', async () => {
+  const { CURB_HEIGHT, SIDEWALK_TOP_Y, footHeightAt, approachCurbLift } =
+    await import('../src/world/island.ts');
+  assert.ok(Math.abs(SIDEWALK_TOP_Y - .172) < 1e-12);
+  assert.equal(approachCurbLift(0, CURB_HEIGHT, 1 / 60), 1.75 / 60);
+  assert.equal(approachCurbLift(.01, 0, 1), 0);
+  const physics = createPhysicsSimulation(dt);
+  try {
+    physics.createCuboid({ kind: 'fixed', position: { x: 0, y: -.5, z: 0 },
+      halfExtents: { x: 40, y: .5, z: 40 } });
+    // Sidewalk for x > 2, carriageway before it.
+    const curbHeightAt = p => p.x > 2 ? CURB_HEIGHT : 0;
+    assert.ok(Math.abs(footHeightAt({ x: 0, z: 11.8 }) - SIDEWALK_TOP_Y) < 1e-12, 'boulevard sidewalk');
+    assert.equal(footHeightAt({ x: 0, z: 0 }), .032, 'carriageway');
+    const player = createWalkingController(physics, basis, dt, { x: 0, y: .92, z: 0 },
+      { curbHeightAt, isWater: () => false, isShore: () => false, isReady: () => true });
+    const heights = [];
+    for (let i = 0; i < 90; i++) {
+      player.step({ ...neutral, moveRight: true }); physics.step();
+      heights.push(player.getPose().position.y);
+    }
+    const onSidewalk = player.getPose().position;
+    assert.ok(onSidewalk.x > 4, JSON.stringify(onSidewalk));
+    // Feet (center - half + pavement offset) rest on the .172 sidewalk top.
+    assert.ok(Math.abs(onSidewalk.y - .9 + .032 - SIDEWALK_TOP_Y) < .01,
+      JSON.stringify(onSidewalk));
+    assert.equal(player.getSnapshot().curbLift, CURB_HEIGHT);
+    // The rise is a step over several frames, never a single-frame pop.
+    const rises = heights.slice(1).map((y, i) => y - heights[i]);
+    assert.ok(Math.max(...rises) < .05, `max rise ${Math.max(...rises)}`);
+    for (let i = 0; i < 120; i++) {
+      player.step({ ...neutral, moveLeft: true }); physics.step();
+    }
+    const back = player.getPose().position;
+    assert.ok(back.x < 0 && Math.abs(back.y - .9) < .015, JSON.stringify(back));
+    assert.equal(player.getSnapshot().curbLift, 0);
+    player.dispose();
+    // Spawning on a sidewalk starts at sidewalk height immediately.
+    const spawned = createWalkingController(physics, basis, dt, { x: 5, y: .92, z: 0 },
+      { curbHeightAt, isWater: () => false, isShore: () => false, isReady: () => true });
+    assert.ok(Math.abs(spawned.getPose().position.y - (.92 + CURB_HEIGHT)) < 1e-6);
+    spawned.dispose();
+  } finally { physics.dispose(); }
+});

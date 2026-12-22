@@ -158,3 +158,69 @@ test('D-138 benches, hydrants and bus shelters stand on concrete sidewalks', asy
     }
   }
 });
+
+test('benches and bus shelters are solid and never optional-hidden', async () => {
+  const { scenerySolidBoxes } = await import('../src/world/scenery.ts');
+  const furniture = plan.placements.filter(p =>
+    ['park-bench-dc8b62', 'wooden-bench-661da4', 'bus-shelter-f786b4'].includes(p.model));
+  assert.ok(furniture.length >= 70, `bounded furniture ${furniture.length}`);
+  for (const p of furniture) {
+    assert.equal(p.optional, undefined, `${p.id} collision must stay visible`);
+    assert.ok(p.solids?.length, `${p.id} has solids`);
+    for (const box of scenerySolidBoxes(p)) {
+      assert.ok([box.position.x, box.position.y, box.position.z].every(Number.isFinite), p.id);
+      assert.ok(box.halfExtents.x > 0 && box.halfExtents.y > 0 && box.halfExtents.z > 0, p.id);
+    }
+  }
+  // Shelter: back/side walls solid, +Z entrance and interior open.
+  const inside = (p, u, v) => p.solids.some(s => s.base < 1
+    && Math.abs(u - s.offset[0]) <= s.halfExtents[0]
+    && Math.abs(v - s.offset[1]) <= s.halfExtents[1]);
+  for (const shelter of furniture.filter(p => p.model === 'bus-shelter-f786b4')) {
+    assert.ok(inside(shelter, 0, -.88), `${shelter.id} back wall`);
+    assert.ok(inside(shelter, -1.93, 0) && inside(shelter, 1.93, 0), `${shelter.id} side walls`);
+    assert.ok(!inside(shelter, 0, 0), `${shelter.id} interior open`);
+    assert.ok(!inside(shelter, 0, .95), `${shelter.id} entrance open`);
+    assert.ok(shelter.solids.some(s => s.base >= 2.3), `${shelter.id} roof solid`);
+  }
+  for (const bench of furniture.filter(p => p.model !== 'bus-shelter-f786b4'))
+    assert.ok(inside(bench, 0, 0), `${bench.id} seat blocked`);
+});
+
+test('bench and shelter solids block a walking capsule and a car body', async () => {
+  const { scenerySolidBoxes } = await import('../src/world/scenery.ts');
+  const { initializePhysicsDependency, createPhysicsSimulation } = await import('../src/physics/index.ts');
+  await initializePhysicsDependency();
+  const bench = plan.placements.find(p => p.model === 'park-bench-dc8b62');
+  const shelter = plan.placements.find(p => p.model === 'bus-shelter-f786b4');
+  const run = (placement, local) => {
+    const sim = createPhysicsSimulation(1 / 60);
+    try {
+      sim.createCuboid({ kind: 'fixed', position: { x: placement.position[0], y: -.5, z: placement.position[2] },
+        halfExtents: { x: 30, y: .5, z: 30 } });
+      for (const box of scenerySolidBoxes(placement))
+        sim.createCuboid({ kind: 'fixed', ...box });
+      const cos = Math.cos(placement.yaw), sin = Math.sin(placement.yaw);
+      const at = (u, v) => ({ x: placement.position[0] + u * cos + v * sin,
+        z: placement.position[2] - u * sin + v * cos });
+      // Walk into the solid from local +Z; the capsule must stop outside it.
+      const start = at(local.u, local.v + 2.2);
+      const walker = sim.createCharacter({ ...start, y: .92 }, { x: .35, y: .9, z: .35 });
+      const dir = at(local.u, local.v);
+      const dx = dir.x - start.x, dz = dir.z - start.z, len = Math.hypot(dx, dz);
+      for (let i = 0; i < 120; i++) {
+        sim.setCharacterVelocity(walker, { x: dx / len * 4, z: dz / len * 4 });
+        sim.step();
+      }
+      const end = sim.getPose(walker).position;
+      const travelled = Math.hypot(end.x - start.x, end.z - start.z);
+      assert.ok(travelled < 2.2 - .3, `${placement.id} stops walker after ${travelled.toFixed(2)} m`);
+      // A car-sized body resting against the same solid is not clear there.
+      const target = at(local.u, local.v);
+      assert.equal(sim.isRoadSpawnClear({ ...target, y: .8 },
+        { x: .9, y: .75, z: 2.2 }, placement.yaw), false, `${placement.id} blocks car footprint`);
+    } finally { sim.dispose(); }
+  };
+  run(bench, { u: 0, v: 0 });
+  run(shelter, { u: 0, v: -.88 });
+});

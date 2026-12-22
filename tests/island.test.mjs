@@ -433,3 +433,46 @@ test('tile mesh profiling follows five build phases without changing terrain or 
   assert.ok(expected.positions.length && expected.collider?.indices.length);
   assert.deepEqual(measured, expected);
 });
+
+test('worn side-street paint covers local, rural, downtown and connector roads with gaps', async () => {
+  const { WORN_PAINT, wornPaintPattern } = await import('../src/world/island.ts');
+  // Faded, not boulevard-bright; centre dashes mostly missing, edges broken.
+  assert.notEqual(WORN_PAINT.center, '#fff4dc');
+  let centre = 0, edge = 0;
+  for (let arc = 0; arc < 700; arc += .5) {
+    const [c, left, right] = wornPaintPattern(arc, 11);
+    if (c) centre++;
+    if (left || right) edge++;
+  }
+  assert.ok(centre / 1400 > .15 && centre / 1400 < .55, `centre coverage ${centre / 1400}`);
+  assert.ok(edge / 1400 > .4 && edge / 1400 < .95, `edge coverage ${edge / 1400}`);
+  const linear = hex => [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  });
+  const worn = [linear(WORN_PAINT.center), linear(WORN_PAINT.edge)];
+  const collect = bounds => {
+    const out = [];
+    for (let x = Math.floor(bounds.min.x / 40) * 40; x < bounds.max.x; x += 40)
+      for (let z = Math.floor(bounds.min.z / 40) * 40; z < bounds.max.z; z += 40) {
+        const mesh = buildIslandMesh({ min: { x, z }, max: { x: x + 40, z: z + 40 } });
+        for (let i = 0; i < mesh.positions.length; i += 9) {
+          const color = [mesh.colors[i], mesh.colors[i + 1], mesh.colors[i + 2]];
+          if (worn.some(w => w.every((v, k) => Math.abs(v - color[k]) < 1e-6)))
+            out.push([(mesh.positions[i] + mesh.positions[i + 3] + mesh.positions[i + 6]) / 3,
+              (mesh.positions[i + 2] + mesh.positions[i + 5] + mesh.positions[i + 8]) / 3]);
+        }
+      }
+    return out;
+  };
+  for (const [name, bounds] of Object.entries({
+    local: { min: { x: -60, z: -70 }, max: { x: -20, z: -30 } },
+    downtown: { min: { x: 1180, z: -270 }, max: { x: 1240, z: -210 } },
+    rural: { min: { x: 750, z: -280 }, max: { x: 830, z: -200 } },
+    connector: { min: { x: -90, z: -60 }, max: { x: -30, z: 0 } },
+  })) assert.ok(collect(bounds).length > 40, `${name} worn paint present`);
+  // No paint across the downtown junction box (cross 1206 x avenue -246).
+  const junction = collect({ min: { x: 1190, z: -262 }, max: { x: 1222, z: -230 } })
+    .filter(([x, z]) => Math.abs(x - 1206) < 6 && Math.abs(z + 246) < 6);
+  assert.equal(junction.length, 0, 'junction stays unpainted');
+});

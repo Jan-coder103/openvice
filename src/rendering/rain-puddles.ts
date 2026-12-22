@@ -39,7 +39,7 @@ export function createRainPuddles(exposure?: Node<'float'>) {
         const result = vec3(0).toVar();
         const p = positionWorld.xz;
         const asphalt = kind.equal(FINISH.asphalt);
-        const hard = asphalt.or(kind.equal(FINISH.concrete));
+        const hard = asphalt.or(kind.equal(FINISH.concrete)).or(kind.equal(FINISH.sidewalk));
         const suitable = hard.or(kind.equal(FINISH.dirt)).or(kind.equal(FINISH.grass));
         const distance = p.sub(focus).length();
         If(opacity.greaterThan(0).and(suitable).and(positionWorld.y.lessThan(.3)).and(distance.lessThan(radius)), () => {

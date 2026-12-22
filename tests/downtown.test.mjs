@@ -36,7 +36,7 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
       assert.equal(surfaceAt({x,z}),'asphalt',`${x}/${z}`);
   const shore=DOWNTOWN.waterfrontAccess;
   for(let z=shore.min.z;z<=shore.max.z;z+=2)
-    assert.ok(['grass','sand','concrete','wood'].includes(surfaceAt({x:(shore.min.x+shore.max.x)/2,z})));
+    assert.ok(['grass','sand','concrete','wood','asphalt'].includes(surfaceAt({x:(shore.min.x+shore.max.x)/2,z})));
   const links=graph.lanes.filter(l=>l.id.startsWith('downtown-'));
   assert.equal(links.length,20);
   for(const lane of links)

@@ -4,6 +4,10 @@ import type { Point, Bounds } from '../world/island.ts';
 
 // Keep density bounded while allowing more than the original four local cars.
 export const TRAFFIC_CAP = 10;
+/** Planned stops and early obstacle braking; cut-ins may use the hard rate. */
+export const TRAFFIC_NORMAL_DECEL = 3;
+export const TRAFFIC_HARD_DECEL = 4.5;
+export const TRAFFIC_DETECTION_DISTANCE = 34;
 const AREA_SIZE = 80;
 export type TrafficCandidate = {
   readonly lane: TrafficLane; readonly progress: number; readonly variant: number;
@@ -80,18 +84,26 @@ export function trafficCommand(lane: TrafficLane, progress: number, pose: Point,
   if (length < .05 || distance(center,pose)>2.8) return {vx:0,vz:0,yawRate:0};
   const dx = nx/length, dz = nz/length;
   const remaining = Math.max(0,Math.min(lane.length-3.4,policy?.stop??Infinity)-progress);
-  let speed = Math.min(policy?.speedCap ?? (policy?.slow ? 4.5 : lane.kind === 'boulevard' ? 11 : 7), Math.sqrt(8*remaining));
-  let emergency = remaining<.08;
+  // Exact one-step profile: braking at the normal rate from this speed
+  // lands on the same profile next step, so planned stops never pulse hard.
+  const profile = (distance: number) => Math.sqrt((TRAFFIC_NORMAL_DECEL*dt)**2 +
+    2*TRAFFIC_NORMAL_DECEL*Math.max(0,distance)) - TRAFFIC_NORMAL_DECEL*dt;
+  let speed = Math.min(policy?.speedCap ?? (policy?.slow ? 4.5 : lane.kind === 'boulevard' ? 11 : 7),
+    profile(remaining));
   for (const obstacle of obstacles) {
     const x = obstacle.x-pose.x, z = obstacle.z-pose.z;
     const longitudinal = x*center.dx+z*center.dz, lateral = Math.abs(x*center.dz-z*center.dx);
-    if (lateral > 1.12+obstacle.halfWidth || longitudinal < 0 || longitudinal > 20) continue;
+    if (lateral > 1.12+obstacle.halfWidth || longitudinal < 0 || longitudinal > TRAFFIC_DETECTION_DISTANCE) continue;
     const gap = longitudinal-obstacle.halfLength-(policy?.frontClearance??3.5);
-    emergency ||= gap < .2;
-    speed = Math.min(speed,Math.sqrt(12*Math.max(0,gap)));
+    speed = Math.min(speed,profile(gap));
   }
   const actual = Math.max(0,velocity.vx*dx+velocity.vz*dz);
-  const scaled = emergency ? 0 : clamp(speed,Math.max(0,actual-8*dt),actual+3*dt);
+  // Never command an instant stop: following the normal profile needs only
+  // the normal rate, while a target far below the actual speed (a cut-in or
+  // a late obstacle) may brake hard, still at a finite rate.
+  const decel = actual-speed > TRAFFIC_NORMAL_DECEL*dt+.02
+    ? TRAFFIC_HARD_DECEL : TRAFFIC_NORMAL_DECEL;
+  const scaled = clamp(speed,Math.max(0,actual-decel*dt),actual+3*dt);
   const angle = wrap(Math.atan2(dx,dz)-yaw);
   return {vx:dx*scaled,vz:dz*scaled,yawRate: clamp(angle*4,-1.7,1.7)};
 }

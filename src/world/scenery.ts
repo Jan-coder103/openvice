@@ -24,6 +24,14 @@ export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | F
   | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343'
   | 'boxy-delivery-van-a3ceae' | 'suburban-pickup-truck-d15ea2';
 type Trim = 'deck';
+/** Local-frame collision box: offset/half extents in model metres
+ * (u along local +X, v along local +Z), base/height above placement Y. */
+export interface ScenerySolid {
+  readonly offset: readonly [number, number];
+  readonly halfExtents: readonly [number, number];
+  readonly base: number;
+  readonly height: number;
+}
 export interface SceneryPlacement {
   readonly id: string;
   readonly model: SceneryModel;
@@ -35,6 +43,7 @@ export interface SceneryPlacement {
   readonly replaces?: true;
   readonly optional?: true;
   readonly staticBatch?: string;
+  readonly solids?: readonly ScenerySolid[];
 }
 type Triple = SceneryPlacement['position'];
 const bounds = (x1: number, x2: number, z1: number, z2: number): Bounds => ({
@@ -88,6 +97,43 @@ function dock(): SceneryPlacement[] {
 const prop = (id: string, model: SceneryModel, position: Triple, radius: number, yaw = 0): SceneryPlacement =>
   ({ id, model, position, yaw, scale: [1,1,1], bounds: around(position[0], position[2], radius) });
 
+// Collision-bearing street furniture is never `optional`: an invisible
+// bench or shelter on balanced/low tiers must not stay a solid wall.
+// Dimensions are the GLB bounds (park bench 1.8 x .74 x .93 m, wooden
+// bench 1.6 x .50 x .86 m, shelter 4 x 1.9 x 2.6 m, open side local +Z).
+const benchSolids = (model: SceneryModel): readonly ScenerySolid[] => [{
+  offset: [0, 0],
+  halfExtents: model === 'park-bench-dc8b62' ? [.88, .34] : [.78, .24],
+  base: 0, height: model === 'park-bench-dc8b62' ? .92 : .86,
+}];
+// Back wall, both side walls and the roof; the +Z entrance and the
+// interior stay walkable.
+const shelterSolids: readonly ScenerySolid[] = [
+  { offset: [0, -.88], halfExtents: [2, .07], base: 0, height: 2.6 },
+  { offset: [-1.93, 0], halfExtents: [.07, .95], base: 0, height: 2.6 },
+  { offset: [1.93, 0], halfExtents: [.07, .95], base: 0, height: 2.6 },
+  { offset: [0, 0], halfExtents: [2, .95], base: 2.35, height: .25 },
+];
+const withSolids = (placement: SceneryPlacement): SceneryPlacement =>
+  placement.model === 'bus-shelter-f786b4' ? { ...placement, solids: shelterSolids }
+    : placement.model === 'park-bench-dc8b62' || placement.model === models.bench
+      ? { ...placement, solids: benchSolids(placement.model) } : placement;
+
+/** World-space fixed cuboids for one placement's solids. */
+export function scenerySolidBoxes(placement: SceneryPlacement) {
+  const [x, y, z] = placement.position;
+  const cos = Math.cos(placement.yaw), sin = Math.sin(placement.yaw);
+  return (placement.solids ?? []).map(solid => ({
+    position: {
+      x: x + solid.offset[0] * cos + solid.offset[1] * sin,
+      y: y + solid.base + solid.height / 2,
+      z: z - solid.offset[0] * sin + solid.offset[1] * cos,
+    },
+    halfExtents: { x: solid.halfExtents[0], y: solid.height / 2, z: solid.halfExtents[1] },
+    yaw: placement.yaw,
+  }));
+}
+
 // Favor the largest group that actually shares a tile. The key partitions
 // rendering only: every intersecting tile still references its placements.
 function groupStaticScenery(placements: readonly SceneryPlacement[]): SceneryPlacement[] {
@@ -138,7 +184,7 @@ export function createSceneryPlan(seed: string) {
       const candidate = prop(lots.id, lots.model, [x, .012, z], lots.radius, .13);
       const near = planting(around(x, z, 5));
       if (!isVegetationFootprintClear(candidate.bounds) || near.some(p => overlap(p.clearance, candidate.bounds))) continue;
-      props.push(lots.model === models.bench ? { ...candidate, optional: true } : candidate);
+      props.push(withSolids(candidate));
       break;
     }
   }
@@ -148,7 +194,7 @@ export function createSceneryPlan(seed: string) {
     const bench = item.kind === 'bench';
     const placement = prop(item.id, bench ? models.bench : models.sign,
       [item.position.x, .012, item.position.z], bench ? 1.03 : .49, item.yaw);
-    props.push(bench ? { ...placement, optional: true } : placement);
+    props.push(withSolids(placement));
   }
   // F104 square and park benches face the fountain and paths; signs mark
   // the entrances. Lamps are street-light sites, not scenery.
@@ -157,7 +203,7 @@ export function createSceneryPlan(seed: string) {
     const benchItem = item.kind === 'bench';
     const placement = prop(item.id, benchItem ? models.bench : models.sign,
       [item.position.x, .012, item.position.z], benchItem ? 1.03 : .49, item.yaw);
-    props.push(benchItem ? { ...placement, optional: true } : placement);
+    props.push(withSolids(placement));
   }
   // D-138 street furniture: park benches, hydrants and bus shelters on
   // concrete sidewalk spots beside the lanes, spaced so tiles stay light.
@@ -213,8 +259,10 @@ export function createSceneryPlan(seed: string) {
             // Stand on the raised sidewalk top; quay/plaza concrete keeps
             // its authored grade.
             const groundY = curbHeightAt(at) > 0 ? .032 + CURB_HEIGHT : .07;
-            furniture.push({ ...prop(`${kind.id}:${placed++}`, kind.model, [at.x,groundY,at.z],
-              kind.radius, Math.atan2(dx,dz) + side * Math.PI / 2), optional: true });
+            const placedProp = prop(`${kind.id}:${placed++}`, kind.model, [at.x,groundY,at.z],
+              kind.radius, Math.atan2(dx,dz) + side * Math.PI / 2);
+            furniture.push(kind.id === 'street:bench' ? withSolids(placedProp)
+              : { ...placedProp, optional: true });
             break;
           }
           next += kind.spacing;
@@ -235,10 +283,9 @@ export function createSceneryPlan(seed: string) {
   // Shelters sit on their own pads behind the continuous sidewalk.
   const shelters: SceneryPlacement[] = BUS_SHELTERS.map((stop,i) => {
     const pad=busShelterPads[i]!;
-    return { ...prop(stop.id,'bus-shelter-f786b4',[stop.x,.032,stop.z],2.3,stop.yaw),
+    return { ...withSolids(prop(stop.id,'bus-shelter-f786b4',[stop.x,.032,stop.z],2.3,stop.yaw)),
       bounds:bounds(Math.min(...pad.map(p=>p.x)),Math.max(...pad.map(p=>p.x)),
         Math.min(...pad.map(p=>p.z)),Math.max(...pad.map(p=>p.z))),
-      ...(stop.served?{}:{optional:true as const}),
     };
   });
   const placements = groupStaticScenery([...DISTRICT_BUILDINGS.flatMap(building), ...dock(), ...props,

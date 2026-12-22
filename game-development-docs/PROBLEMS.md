@@ -63,7 +63,7 @@
 - F083 dealer: one garage slot; no resale/trade-in/financing/second slot. Device validation separate Chromium.
 - F082 fuel: consumption/reserve/prices provisional. Native/device feel unmeasured.
 - F067 infill: owner too sparse first pass; denser 458→540 plants re-check Pixel open. East oceanfront x≈305..347 open by design, shallow standard houses. `north-back-2` ranch reference never placed, harmless; clean if F066 revisited. Spec pinned `&shadows=original`.
-- F064 touch: Pixel joystick good; button margin fix re-check open. Boat/flight controls, touch aim/fire, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
+- F064 touch: Pixel joystick good; button margin, camera-button and aim/fire feel (toggle vs hold, soft-lock cone) re-check open. Boat/flight controls, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
 - F075 editor v1: one local slot (JSON retain more), 192 m workspace, top-down, same-grade roads, sandbox. No bridge/tunnel, original-island edit, swim/aircraft, imports, missions, published maps. Device editor/play perf + advanced traffic policies open; D-118 covers original island, not editor.
 - F070 events: breakdown ambient idle non-blocking driver; no help/tow/burglary. D-116 supermarket/pier/café separate. Pacing feedback open. Pixel FPS evidence D-118 city/coast 60.
 - F077 shops: staff/customers non-blocking scripted local, no full navigation/purchase. Placement/pacing playtest open; no laptop/phone perf claim. Events F070 separate.
@@ -122,7 +122,7 @@
 - F042 swimming (D-073): speed 2 m/s, float 0.35 m, prone idle rig provisional; no swim clip. Water walls session-owned. Verification 2026-12-10 Node/build/Chrome/Firefox pass; full suite/native/perf unclaimed.
 - F043/F044/F045/F046: D-074 superseded D-086 bike. Arcade motion/taxi stopping provisional; no native/integrated perf evidence.
 - F047 wildlife: alligator deferred D-077; crocodile land, crab sand. F048 transfer: no cabin clips/shared door, exact hands excluded. F050/F051: radii/prediction/panic provisional, ejected ≤2, may reject, no door art.
-- F052/F053 combat: spread/aim/health provisional; scenery only then, death later F117, mobile combat future. F054 police: paved+bounded detours, early officer deploy, no off-map/airborne; occlusion solid colliders.
+- F052/F053 combat: spread/aim/health provisional; scenery only then, death later F117, mobile combat via touch aim/fire, Pixel feel open. F054 police: paved+bounded detours, early officer deploy, no off-map/airborne; occlusion solid colliders.
 - F030: parked:8 4.56 m/s integrity 0.923 no smoke; parked:1 fixture resolved, rules unchanged.
 - F043 bike (D-086): 260 kg, accel/traction/turn/reverse/banking provisional; upright proxy, no suspension/balance/wheel rig. Owner feel/perf open.
 - F068 signals (D-087): 8/2/1/12/2/1 s + 8 verge placements provisional; green wait for reservation correct; poles decorative, no fines/police policy.

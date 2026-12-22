@@ -84,6 +84,8 @@
   pointer-events: none;
 }
 .combat-reticle.is-aiming { --combat-reticle-gap: 5px; }
+/* Touch soft lock: a person is inside the aim cone. */
+.combat-reticle.is-locked span { background: #ffc46b; }
 .combat-reticle span {
   position: absolute;
   height: 2px;
@@ -114,3 +116,11 @@
   pointer-events: none; user-select: none;
 }
 .combat-ammo[hidden] { display: none; }
+
+/* Touch: ammo joins the pause/fullscreen column instead of covering the
+   action cluster at bottom-right. */
+.touch-game .combat-ammo {
+  right: var(--touch-right, max(.8rem, env(safe-area-inset-right)));
+  bottom: auto;
+  top: calc(var(--touch-top, .55rem) + 6.4rem);
+}

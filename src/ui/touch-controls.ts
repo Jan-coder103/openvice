@@ -1,10 +1,16 @@
 import { movementAxes, NEUTRAL_AXES, stickAxes } from '../input/movement.ts';
+import { cameraOrbitFromButtons } from '../rendering/camera.ts';
 import type { Axes, Movement } from '../input/movement.ts';
 import './touch-controls.css';
 
 type Mode = 'walk' | 'drive' | 'other';
 type Command = 'interact' | 'exit';
-type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom';
+type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom' | 'camera-left' | 'camera-right' | 'fire';
+/** Weapon row state, driven by the game each frame; on foot only. */
+export interface TouchCombatState {
+  readonly fire: boolean; readonly aim: boolean;
+  readonly reload: boolean; readonly reloadReady: boolean;
+}
 
 export function createTouchPause(host: HTMLElement, open: () => void) {
   const button = host.ownerDocument.createElement('button');
@@ -85,6 +91,18 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   stick.append(knob);
   const buttons = page.createElement('div');
   buttons.className = 'touch-controls__actions';
+  const row = () => {
+    const item = page.createElement('div');
+    item.className = 'touch-controls__row';
+    buttons.append(item);
+    return item;
+  };
+  // Right-thumb cluster, top to bottom: camera, weapon, context, base.
+  // Rows keep every button right-aligned when contextual ones hide, so the
+  // remaining targets never move under a resting thumb.
+  const cameraRow = row(), weaponRow = row(), contextRow = row(), baseRow = row();
+  weaponRow.classList.add('touch-controls__row--weapon');
+  weaponRow.hidden = true;
   layer.append(stick,buttons);
   host.append(layer);
 
@@ -93,6 +111,8 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   let axes: Axes = NEUTRAL_AXES;
   let anchor = {x:0,y:0,radius:1};
   let pending: Command | null = null;
+  let pendingReload = false, aimOn = false;
+  const aimPointers = new Set<number>();
   const held = new Map<number, Hold>();
   const holdButtons = new Map<Hold,HTMLButtonElement>();
   const pointerOwned = new Map<number,HTMLElement>();
@@ -100,6 +120,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   function release(id: number) {
     const target = pointerOwned.get(id);
     pointerOwned.delete(id);
+    aimPointers.delete(id);
     if (stickId === id) {
       stickId = null;
       axes = NEUTRAL_AXES;
@@ -110,8 +131,18 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     if (key && ![...held.values()].includes(key)) holdButtons.get(key)?.removeAttribute('data-held');
     if (target?.hasPointerCapture(id)) target.releasePointerCapture(id);
   }
+  function setAim(on: boolean) {
+    aimOn = on;
+    aimButton.setAttribute('aria-pressed',String(on));
+    if (on) aimButton.dataset.held = 'true'; else aimButton.removeAttribute('data-held');
+  }
+  function releaseHold(key: Hold) {
+    for (const [id,value] of [...held]) if (value === key) release(id);
+  }
   function reset() {
     pending = null;
+    pendingReload = false;
+    if (aimOn) setAim(false);
     for (const id of pointerOwned.keys()) release(id);
   }
   function available(event: PointerEvent) {
@@ -145,7 +176,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   },options);
   stick.addEventListener('pointermove',motion,options);
   bindRelease(stick);
-  function button(label: string, key: Hold | Command) {
+  function button(label: string, key: Hold | Command, parent: HTMLElement = baseRow) {
     const item = page.createElement('button');
     item.type = 'button';
     item.className = 'touch-controls__button';
@@ -163,15 +194,61 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     },options);
     else holdButtons.set(key,item);
     bindRelease(item);
-    buttons.append(item);
+    parent.append(item);
     return item;
   }
+  const cameraLeft = button('◀ Cam','camera-left',cameraRow);
+  cameraLeft.setAttribute('aria-label','Hold to turn camera left');
+  cameraLeft.title = 'Hold to turn camera left';
+  const cameraRight = button('Cam ▶','camera-right',cameraRow);
+  cameraRight.setAttribute('aria-label','Hold to turn camera right');
+  cameraRight.title = 'Hold to turn camera right';
+  // Aim is a toggle, not a hold: the right thumb stays free for camera and
+  // fire while the left thumb strafes at aim pace.
+  const aimButton = page.createElement('button');
+  aimButton.type = 'button';
+  aimButton.className = 'touch-controls__button';
+  aimButton.dataset.control = 'aim';
+  aimButton.textContent = 'Aim';
+  aimButton.setAttribute('aria-label','Toggle aim');
+  aimButton.setAttribute('aria-pressed','false');
+  aimButton.hidden = true;
+  aimButton.addEventListener('pointerdown',event=>{
+    if (!available(event)) return;
+    own(aimButton,event);
+    if (aimPointers.size === 0) setAim(!aimOn);
+    aimPointers.add(event.pointerId);
+  },options);
+  aimButton.addEventListener('click',event=>{
+    if (event.detail === 0 && !suspended()) setAim(!aimOn);
+  },options);
+  bindRelease(aimButton);
+  weaponRow.append(aimButton);
+  const reloadButton = page.createElement('button');
+  reloadButton.type = 'button';
+  reloadButton.className = 'touch-controls__button';
+  reloadButton.dataset.control = 'reload';
+  reloadButton.textContent = 'Reload';
+  reloadButton.setAttribute('aria-label','Reload pistol');
+  reloadButton.hidden = true;
+  reloadButton.addEventListener('pointerdown',event=>{
+    if (!available(event) || reloadButton.disabled) return;
+    own(reloadButton,event);
+    pendingReload = true;
+  },options);
+  reloadButton.addEventListener('click',event=>{
+    if (event.detail === 0 && !suspended() && !reloadButton.disabled) pendingReload = true;
+  },options);
+  bindRelease(reloadButton);
+  weaponRow.append(reloadButton);
+  const fireButton = button('Fire','fire',weaponRow);
+  fireButton.setAttribute('aria-label','Hold to fire');
   button('Sprint','sprint');
   button('Gas','throttle');
   button('Brake / reverse','brake');
-  const alternate = button('Exit car','exit');
+  const alternate = button('Exit car','exit',contextRow);
   alternate.hidden = true;
-  const action = button('Interact','interact');
+  const action = button('Interact','interact',contextRow);
   if (closeZoom) {
     const zoom = button('','zoom');
     zoom.setAttribute('aria-label','Hold to zoom in');
@@ -188,7 +265,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     loadout.setAttribute('aria-haspopup','dialog');
     loadout.hidden = true;
     loadout.addEventListener('click',()=>{ if (!suspended()) openWheel?.(); },options);
-    buttons.append(loadout);
+    baseRow.prepend(loadout);
   }
   screen.addEventListener('blur',reset,options);
   screen.addEventListener('pagehide',reset,options);
@@ -198,7 +275,29 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   return {
     reset,
     zoomHeld: () => !suspended() && holdButtons.get('zoom')?.dataset.held === 'true',
+    /** Held camera buttons as heading orbit input; separate pointers, so
+     * they combine with the stick and pedals instead of stealing them. */
+    cameraOrbit: () => suspended() ? 0 : cameraOrbitFromButtons(
+      [...held.values()].includes('camera-left'), [...held.values()].includes('camera-right')),
     showLoadout(visible: boolean) { if (loadout && loadout.hidden === visible) loadout.hidden = !visible; },
+    /** Show the weapon row only with a weapon in hand on foot; hiding it
+     * releases fire and drops the aim toggle so nothing sticks. */
+    setCombat(state: TouchCombatState) {
+      const show = state.fire && mode === 'walk';
+      if (weaponRow.hidden === show) weaponRow.hidden = !show;
+      if (aimButton.hidden === state.aim) aimButton.hidden = !state.aim;
+      if (reloadButton.hidden === state.reload) reloadButton.hidden = !state.reload;
+      reloadButton.disabled = !state.reloadReady;
+      if (!show || !state.aim) { if (aimOn) setAim(false); }
+      if (!show) releaseHold('fire');
+    },
+    aimActive: () => !suspended() && aimOn && mode === 'walk',
+    fireHeld: () => !suspended() && mode === 'walk' && [...held.values()].includes('fire'),
+    takeReload() {
+      const queued = pendingReload;
+      pendingReload = false;
+      return queued && !suspended();
+    },
     update(nextMode: Mode, label: string, showExit = false) {
       if (nextMode !== mode) {
         reset();

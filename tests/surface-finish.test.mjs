@@ -30,9 +30,11 @@ test('finish channels are deterministic, periodic in two axes and near neutral o
     assert.ok(spread.size > 55);
     assert.ok(Math.abs(sum / FINISH_SIZE ** 2 - 127.5) < 10);
   }
+  // No global-axis joint is baked into the concrete channel any more;
+  // slab joints follow the local sidewalk frame (see below).
   const score = (column) => Array.from({ length: FINISH_SIZE }, (_, row) =>
     pixels[(row * FINISH_SIZE + column) * 4 + 3]).reduce((sum, v) => sum + v, 0) / FINISH_SIZE;
-  assert.ok(score(0) < score(36) - 20, 'sidewalk control joints are darker than the concrete');
+  assert.ok(Math.abs(score(0) - score(36)) < 20, 'no baked global joint');
 });
 
 test('pavement and plaster finish labels survive exact tile clipping', () => {
@@ -41,7 +43,7 @@ test('pavement and plaster finish labels survive exact tile clipping', () => {
   const right = buildIslandMesh({ min: {x: 320,z: -220}, max: {x: 340,z: -200} }, 'tile', replacements);
   for (const tile of [left, right]) {
     assert.equal(tile.finish.length, tile.positions.length / 3);
-    assert.ok(tile.finish.includes(FINISH.concrete), 'streamed sidewalk uses the shared concrete channel');
+    assert.ok(tile.finish.includes(FINISH.sidewalk), 'streamed sidewalk uses the slab channel');
     for (const mesh of [tile, ...(tile.fallbacks ?? [])]) {
       if (!mesh.finish) continue;
       assert.equal(mesh.positions.length / 3, mesh.finish.length);
@@ -105,4 +107,35 @@ test('F073 the wet mask is available to SSR without overriding the ordinary terr
     assert.equal(finishes.terrainMaterial.mrtNode, null,
       'a mask-only MRT would replace the color output on Three’s normal framebuffer');
   } finally { finishes.dispose(); }
+});
+
+test('sidewalk slabs follow local along/across frame through curves and downtown', async () => {
+  const { sidewalkSlabShade, SLAB_LENGTH } = await import('../src/world/surface-finish.ts');
+  // CPU mirror: joints darker than slab centres, edges jointed too.
+  assert.ok(sidewalkSlabShade(0, .5) < sidewalkSlabShade(SLAB_LENGTH / 2, .5) - .15);
+  assert.ok(sidewalkSlabShade(SLAB_LENGTH / 2, 0) < sidewalkSlabShade(SLAB_LENGTH / 2, .5) - .15);
+  assert.ok(sidewalkSlabShade(SLAB_LENGTH / 2, 1) < sidewalkSlabShade(SLAB_LENGTH / 2, .5) - .15);
+  for (const bounds of [
+    { min: { x: -60, z: -60 }, max: { x: -20, z: -20 } },      // curved local road
+    { min: { x: 1180, z: -260 }, max: { x: 1220, z: -220 } },   // downtown avenue+cross
+    { min: { x: -380, z: 60 }, max: { x: -340, z: 100 } },      // dead-end ring
+  ]) {
+    const tile = buildIslandMesh(bounds);
+    assert.equal(tile.frame.length, tile.positions.length / 3 * 2);
+    let sidewalk = 0;
+    const across = new Set(), along = [];
+    for (let i = 0; i < tile.finish.length; i++) {
+      if (tile.finish[i] !== FINISH.sidewalk) continue;
+      sidewalk++;
+      const [a, c] = [tile.frame[i * 2], tile.frame[i * 2 + 1]];
+      assert.ok(Number.isFinite(a) && c >= -.01 && c <= 1.01, `frame ${a},${c}`);
+      across.add(Math.round(c * 20));
+      along.push(a);
+    }
+    assert.ok(sidewalk > 50, `sidewalk vertices ${sidewalk}`);
+    // Both edges and the middle of the walk are represented, and the
+    // along coordinate runs over several slab lengths.
+    assert.ok(across.has(0) && across.has(20), 'edge across values');
+    assert.ok(Math.max(...along) - Math.min(...along) > SLAB_LENGTH * 2, 'along spans slabs');
+  }
 });

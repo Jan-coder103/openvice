@@ -37,6 +37,13 @@ export interface PhysicsSimulation {
   moveResidentBody(body: PhysicsBody, position: PhysicsPose['position'], prone: boolean): void;
   residentTouchesPlayer(body: PhysicsBody): boolean;
   setCharacterVelocity(body: PhysicsBody, velocity: { readonly x: number; readonly z: number }): void;
+  shiftCharacter(body: PhysicsBody, dy: number): void;
+  /** Switch the character capsule low/high; false when standing is blocked.
+   * Standing may shift a short step along `away` to clear a stopped vehicle. */
+  setCharacterProne(body: PhysicsBody, prone: boolean,
+    away?: { readonly x: number; readonly z: number }): boolean;
+  canCharacterStand(body: PhysicsBody,
+    away?: { readonly x: number; readonly z: number }): boolean;
   setCharacterSwimming(body: PhysicsBody, swimming: boolean, surfaceY: number): void;
   isCharacterClear(position: PhysicsPose['position'], half: PhysicsPose['position'], exclude?: PhysicsBody): boolean;
   removeBody(body: PhysicsBody): void;
@@ -52,7 +59,8 @@ export interface PhysicsSimulation {
   step(): void;
   getStepCount(): number;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
-  getWalkerRoadImpact(body: PhysicsBody): number;
+  getWalkerRoadImpact(body: PhysicsBody): { readonly speed: number;
+    readonly away: { readonly x: number; readonly z: number } };
   traceSight(from: PhysicsPose['position'], to: PhysicsPose['position'], ignore: readonly PhysicsBody[]): PhysicsPose['position'] | null;
   isRoadSpawnClear(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
   traceCombat(from: PhysicsPose['position'], to: PhysicsPose['position'], exclude: PhysicsBody | undefined, knock: boolean): SegmentHit | null;
@@ -65,7 +73,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   if (!Number.isFinite(stepSeconds) || stepSeconds <= 0) throw new Error('Invalid physics timestep.');
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = stepSeconds;
-  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; permanentlyFixed?: boolean; character?: boolean; driving?: boolean;
+  type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; permanentlyFixed?: boolean;
+    character?: { radius: number; halfHeight: number; prone: boolean }; driving?: boolean;
     resident?: { radius: number; halfHeight: number; prone: boolean };
     beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
   const events = new RAPIER.EventQueue(true);
@@ -95,6 +104,34 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     const support = world.castRay(new RAPIER.Ray({ ...position, y: .22 }, { x: 0, y: -1, z: 0 }), .3, true,
       RAPIER.QueryFilterFlags.ONLY_FIXED, 0x0002ffff);
     return support && support.timeOfImpact >= .12 ? .22 - support.timeOfImpact : null;
+  };
+  const characterStandPose = (entry: Entry,
+      away?: { readonly x: number; readonly z: number }): PhysicsPose['position'] | null => {
+    const shape = entry.character;
+    if (!shape) throw new Error('Body is not a character.');
+    const position = entry.body.translation();
+    if (!shape.prone) return { ...position };
+    // A vehicle stopped against the prone capsule must not trap the player:
+    // try the spot itself, then short steps away from it, like residents do.
+    const length = away ? Math.hypot(away.x, away.z) : 0;
+    const base = length > .001 ? { x: away!.x / length, z: away!.z / length } : { x: 0, z: 1 };
+    const directions = [0, .6, -.6, 1.2, -1.2].map(angle => ({
+      x: base.x * Math.cos(angle) - base.z * Math.sin(angle),
+      z: base.z * Math.cos(angle) + base.x * Math.sin(angle),
+    }));
+    for (const offset of [0, .18, .36, .54, .72]) {
+      for (const direction of offset === 0 ? directions.slice(0, 1) : directions) {
+        const point = { x: position.x + direction.x * offset, z: position.z + direction.z * offset };
+        // Curbs and other raised support fall back to the prone bottom.
+        const support = groundHeightAt(point) ?? position.y - (shape.radius + .08);
+        // A small lift keeps ordinary ground contact from reading as a blocker.
+        const candidate = { ...point, y: support + shape.halfHeight + .04 };
+        if (!world.intersectionWithShape(candidate, { x: 0, y: 0, z: 0, w: 1 },
+          new RAPIER.Capsule(shape.halfHeight - shape.radius, shape.radius),
+          undefined, 0x0002ffff, undefined, entry.body)) return candidate;
+      }
+    }
+    return null;
   };
   return {
     groundHeightAt,
@@ -223,7 +260,8 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         world.createCollider(RAPIER.ColliderDesc.capsule(halfExtents.y - halfExtents.x, halfExtents.x)
           .setCollisionGroups(0x0002ffff).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0), body);
         const id = Object.freeze({ id: ++nextId });
-        entries.set(id, { body, previous: readPose(body), character: true });
+        entries.set(id, { body, previous: readPose(body),
+          character: { radius: halfExtents.x, halfHeight: halfExtents.y, prone: false } });
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
@@ -271,6 +309,39 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (![velocity.x, velocity.z].every(Number.isFinite)) throw new Error('Invalid character velocity.');
       const current = entry.body.linvel();
       entry.body.setLinvel({ x: velocity.x, y: current.y, z: velocity.z }, true);
+    },
+    shiftCharacter(id, dy) {
+      const entry = entryFor(id);
+      if (!entry.character) throw new Error('Body is not a character.');
+      if (!Number.isFinite(dy)) throw new Error('Invalid character shift.');
+      if (dy === 0) return;
+      const { x, y, z } = entry.body.translation();
+      entry.body.setTranslation({ x, y: y + dy, z }, true);
+      // A curb step up must not keep the fall speed gravity built up
+      // while the capsule was unsupported above the sidewalk.
+      const velocity = entry.body.linvel();
+      if (dy > 0 && velocity.y < 0) entry.body.setLinvel({ ...velocity, y: 0 }, true);
+    },
+    canCharacterStand(id, away) { return characterStandPose(entryFor(id), away) !== null; },
+    setCharacterProne(id, prone, away) {
+      const entry = entryFor(id), shape = entry.character;
+      if (!shape) throw new Error('Body is not a character.');
+      if (prone === shape.prone) return true;
+      // Never grow the capsule into a vehicle or obstacle above the player.
+      const stand = prone ? null : characterStandPose(entry, away);
+      if (!prone && !stand) return false;
+      const proneHalfHeight = shape.radius + .08;
+      const delta = shape.halfHeight - proneHalfHeight;
+      const position = entry.body.translation();
+      const next = prone ? { ...position, y: position.y - delta } : stand!;
+      // Change shape and height together, keeping the capsule bottom fixed,
+      // so going prone never sinks and standing never sweeps from underground.
+      entry.body.collider(0).setShape(new RAPIER.Capsule(
+        (prone ? proneHalfHeight : shape.halfHeight) - shape.radius, shape.radius));
+      entry.body.setTranslation(next, true);
+      entry.previous = { ...entry.previous, position: { ...next } };
+      shape.prone = prone;
+      return true;
     },
     setCharacterSwimming(id, swimming, surfaceY) {
       const entry = entryFor(id);
@@ -331,7 +402,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     getWalkerRoadImpact(id){
       const walker=entryFor(id);
       if(!walker.character)throw new Error('Body is not a character.');
-      let impact=0;
+      let speed=0,away={x:0,z:0};
       world.contactPairsWith(walker.body.collider(0),other=>{
         const handle=other.parent()?.handle;
         const driver=[...entries.values()].find(e=>e.driving&&e.body.handle===handle);
@@ -341,9 +412,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         if(!touching)return;
         const {x,z}=walker.previous.position,p=driver.previous.position;
         const dx=x-p.x,dz=z-p.z,length=Math.hypot(dx,dz);
-        if(length>.01)impact=Math.max(impact,(driver.beforeVelocity.x*dx+driver.beforeVelocity.z*dz)/length);
+        if(length<=.01)return;
+        const approach=(driver.beforeVelocity.x*dx+driver.beforeVelocity.z*dz)/length;
+        if(approach>speed){speed=approach;away={x:dx/length,z:dz/length};}
       });
-      return impact;
+      return {speed,away};
     },
     isRoadSpawnClear(position,half,yaw){
       assertActive();

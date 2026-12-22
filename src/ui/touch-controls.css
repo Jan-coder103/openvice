@@ -9,6 +9,7 @@
   --touch-actions-right: calc(var(--touch-right) + .9rem);
   --touch-actions-bottom: calc(var(--touch-bottom) + 1.15rem);
   --touch-map: clamp(6.5rem, 24vw, 9.5rem);
+  --touch-stick: clamp(5rem, 25dvh, 7.4rem);
 }
 .touch-game canvas { touch-action: none; }
 #world-view.touch-game .game-minimap-shell {
@@ -29,7 +30,7 @@
 #world-view.touch-game .game-delivery[hidden] { display: none; }
 #world-view.touch-game #vehicle-hint {
   bottom: calc(var(--touch-actions-bottom) + 5.2rem);
-  max-width: 54vw;
+  max-width: 40vw;
   padding: .25rem .4rem;
   font-size: .73rem;
 }
@@ -53,7 +54,7 @@
 .touch-controls__stick {
   position: absolute;
   inset: auto auto calc(var(--touch-bottom) + .75rem) calc(var(--touch-left) + .75rem);
-  width: clamp(5rem, 25dvh, 7.4rem);
+  width: var(--touch-stick);
   aspect-ratio: 1;
   box-sizing: border-box;
   background: #10232b91;
@@ -76,11 +77,17 @@
 .touch-controls__actions {
   position: absolute;
   inset: auto var(--touch-actions-right) var(--touch-actions-bottom) auto;
-  display: grid;
-  justify-items: end;
-  grid-template-columns: repeat(2, minmax(0, auto));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: .4rem;
 }
+.touch-controls__row {
+  display: flex;
+  justify-content: flex-end;
+  gap: .4rem;
+}
+.touch-controls__row[hidden] { display: none; }
 .touch-controls__button, .touch-game__pause, .touch-game__fullscreen {
   min-height: 44px;
   min-width: 44px;
@@ -99,16 +106,26 @@
 .touch-controls__button[data-held], .touch-controls__button:active, .touch-game__pause:active, .touch-game__fullscreen:active {
   background: #2b6766;
 }
-.touch-controls__button[data-control="throttle"] { grid-row: 2; grid-column: 2; }
-.touch-controls__button[data-control="brake"] { grid-row: 2; grid-column: 1; }
-.touch-controls__button[data-control="loadout"] { grid-row: 2; grid-column: 1; }
-.touch-controls__button[data-control="sprint"] { grid-row: 2; grid-column: 2; }
-.touch-controls__button[data-control="interact"] { grid-row: 1; grid-column: 2; background: #224747ef; }
+.touch-controls__button[data-control="interact"] { background: #224747ef; }
 .touch-controls__button[data-control="interact"]:active { background: #32706b; }
-.touch-controls__button[data-control="exit"] { grid-row: 1; grid-column: 1; }
+/* Weapon row (foot + weapon only): Fire is the big warm target, Aim shows
+   its toggle state, Reload dims when the magazine is full or cycling. */
+.touch-controls__button[data-control="fire"] {
+  min-width: 4.6rem;
+  background: #96342af2;
+  border-color: #e8b4a4;
+}
+.touch-controls__button[data-control="fire"][data-held] { background: #c24a38; }
+.touch-controls__button[data-control="reload"]:disabled { opacity: .45; }
+.touch-controls:is([data-mode="drive"],[data-mode="other"]) .touch-controls__row--weapon { display: none; }
+/* Hold to orbit: view turns toward the arrow; same thumb margin as cluster. */
+.touch-controls__button:is([data-control="camera-left"],[data-control="camera-right"]) {
+  min-width: 3.6rem;
+  font-size: .85rem;
+}
 .touch-controls[data-mode="walk"] :is([data-control="brake"],[data-control="throttle"]),
-.touch-controls[data-mode="drive"] [data-control="sprint"],
-.touch-controls[data-mode="other"] :is(.touch-controls__stick,[data-control="sprint"],[data-control="brake"],[data-control="throttle"]),
+.touch-controls[data-mode="drive"] :is([data-control="sprint"],[data-control="loadout"]),
+.touch-controls[data-mode="other"] :is(.touch-controls__stick,[data-control="sprint"],[data-control="brake"],[data-control="throttle"],[data-control="loadout"]),
 .touch-controls__button[hidden] { display: none; }
 .touch-game__pause, .touch-game__fullscreen {
   position: absolute;
@@ -119,8 +136,9 @@
   touch-action: manipulation;
 }
 @media (orientation: portrait) {
-  #world-view.touch-game #vehicle-hint { bottom: calc(var(--touch-actions-bottom) + 7.6rem); }
-  #world-view.touch-game .game-reward, #world-view.touch-game .workshop-notice { bottom: calc(var(--touch-actions-bottom) + 10rem); }
+  /* Cluster is three rows tall now; keep centred hints clear of it. */
+  #world-view.touch-game #vehicle-hint { bottom: calc(var(--touch-actions-bottom) + 13.4rem); }
+  #world-view.touch-game .game-reward, #world-view.touch-game .workshop-notice { bottom: calc(var(--touch-actions-bottom) + 15.8rem); }
 }
 .touch-game:not([data-touch-inspect]) ~ #developer-menu:not([open]) { display: none; }
 .touch-game[data-touch-inspect] ~ #developer-menu {
@@ -146,11 +164,12 @@
 .touch-game__fullscreen[aria-pressed="true"]::before { width: .68rem; height: .53rem; }
 .touch-game__pause[hidden], .touch-game__fullscreen[hidden] { display: none; }
 
-/* Separate from the driving buttons so holding the lens never shifts them. */
+/* Above the stick, clear of the taller right cluster (camera row on top);
+   holding the lens never shifts any action button. */
 .touch-controls__button[data-control="zoom"] {
   position: absolute;
-  right: var(--touch-actions-right);
-  bottom: calc(var(--touch-actions-bottom) + 6.1rem);
+  left: calc(var(--touch-left) + .75rem);
+  bottom: calc(var(--touch-bottom) + .75rem + var(--touch-stick) + .8rem);
   display: grid;
   place-items: center;
   user-select: none;

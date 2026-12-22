@@ -1,6 +1,6 @@
 import { buildTrafficLane, sampleLane } from './lanes.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
-import { surfaceAt } from '../world/island.ts';
+import { DEAD_ENDS, surfaceAt } from '../world/island.ts';
 import type { Point } from '../world/island.ts';
 
 export interface JunctionGate {
@@ -16,6 +16,7 @@ export type TrafficPlan = Readonly<{
   lane: TrafficLane;
   gates: readonly JunctionGate[];
   turn?: Readonly<{ approach: string; start: number; end: number }>;
+  slow?: readonly (readonly [number, number])[];
 }>;
 const gap = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.z-b.z);
 const corridor = (id: string) => id.split(':')[0]!;
@@ -52,9 +53,18 @@ function relevantGates(lane: TrafficLane,zones:readonly Zone[], turnStart?:numbe
     // All compiled edges are short. Widen by one metre to cover projected approaches.
     const edges=lane.edges.filter(e=>gap(e.from,zone.center)<zone.radius+1 || gap(e.to,zone.center)<zone.radius+1);
     if(!edges.length)continue;
-    const enter=edges[0]!.start,exit=edges.at(-1)!.end;
-    if(exit+5>=lane.length)continue;
-    result.push({id:zone.id,enter,exit,priority:lane.kind==='boulevard'&&(turnStart===undefined||turnStart>exit)?2:1});
+    // A turnaround route passes the same zone on several legs; each
+    // pass is its own gate instead of one route-spanning reservation.
+    let runStart=edges[0]!.start, previous=edges[0]!;
+    const push=(enter:number,exit:number)=>{
+      if(exit+5<lane.length)
+        result.push({id:zone.id,enter,exit,priority:lane.kind==='boulevard'&&(turnStart===undefined||turnStart>exit)?2:1});
+    };
+    for(const edge of edges.slice(1)) {
+      if(edge.start-previous.end>20){push(runStart,previous.end);runStart=edge.start;}
+      previous=edge;
+    }
+    push(runStart,previous.end);
   }
   return result.sort((a,b)=>a.enter-b.enter);
 }
@@ -107,6 +117,51 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
     const lane=buildTrafficLane({id:`turn:${i}`,kind:t.source.kind,points:t.path});
     plans.set(lane.id,{lane,gates:relevantGates(lane,zones,t.start),turn:{approach:t.source.id,start:t.start,end:t.finish}});
   }
+  // Dead-end turnaround routes: drive to the turning circle, loop
+  // around it onto the opposite lane, drive back, loop again and
+  // repeat the approach leg, so ambient cars turn instead of stopping
+  // or vanishing at the road end. The prefix is the approach lane
+  // itself, so a spawn can adopt the plan without moving its body.
+  const loop = (from: TrafficLane, to: TrafficLane): Point[] => {
+    const end = sampleLane(from, from.length), start = sampleLane(to, 0);
+    const reach = 5.6, points: Point[] = [];
+    for (let i = 1; i <= 16; i++) {
+      const t = i / 16, u = 1 - t;
+      points.push({
+        x: u*u*u*end.x + 3*u*u*t*(end.x + end.dx * reach)
+          + 3*u*t*t*(start.x + end.dx * reach) + t*t*t*start.x,
+        z: u*u*u*end.z + 3*u*u*t*(end.z + end.dz * reach)
+          + 3*u*t*t*(start.z + end.dz * reach) + t*t*t*start.z,
+      });
+    }
+    return points;
+  };
+  const pavedLoop = (points: readonly Point[]) => points.every((point, i) => {
+    const a = points[Math.max(0, i - 1)]!, b = points[Math.min(points.length - 1, i + 1)]!;
+    const len = gap(a, b) || 1, ox = (b.z - a.z) * .85 / len, oz = (a.x - b.x) * .85 / len;
+    return paved(point) && paved({ x: point.x + ox, z: point.z + oz })
+      && paved({ x: point.x - ox, z: point.z - oz });
+  });
+  for (const end of DEAD_ENDS) {
+    if (!end.approach || !end.exit) continue;
+    const approach = regular.find(lane => lane.id === end.approach);
+    const exit = regular.find(lane => lane.id === end.exit);
+    if (!approach || !exit) continue;
+    const first = loop(approach, exit), second = loop(exit, approach);
+    if (!pavedLoop(first) || !pavedLoop(second)) continue;
+    const legA = along(approach, 0, approach.length);
+    const legB = along(exit, 0, exit.length);
+    const path = [...legA, ...first, ...legB.slice(1), ...second, ...legA.slice(1)];
+    const lane = buildTrafficLane({ id: `turnaround:${approach.id}`, kind: approach.kind, points: path });
+    const loopLength = (points: readonly Point[], from: Point) =>
+      points.reduce((total, point, i) => total + gap(point, i === 0 ? from : points[i - 1]!), 0);
+    const firstEnd = approach.length + loopLength(first, legA.at(-1)!);
+    const secondStart = firstEnd + exit.length;
+    const secondEnd = secondStart + loopLength(second, legB.at(-1)!);
+    plans.set(lane.id, { lane, gates: relevantGates(lane, zones, approach.length),
+      turn: { approach: approach.id, start: approach.length, end: firstEnd },
+      slow: [[approach.length, firstEnd], [secondStart, secondEnd]] });
+  }
   // Adjacent small intersections can share a stopping footprint. Reserve such
   // groups together instead of letting two cars reserve opposite ends.
   const ids=new Map<string,string>();
@@ -123,12 +178,16 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
     plans.set(lane.id,{lane,gates:relevantGates(lane,zones,t.start),turn:{approach:t.source.id,start:t.start,end:t.finish}});
   }
   for(const [id,plan] of plans) {
-    const groups=new Map<string,JunctionGate>();
+    const gates:JunctionGate[]=[];
     for(const gate of plan.gates) {
-      const key=root(gate.id),first=groups.get(key);
-      groups.set(key,first?{...first,exit:Math.max(first.exit,gate.exit),priority:Math.min(first.priority,gate.priority)}:{...gate,id:key});
+      const key=root(gate.id),first=gates.at(-1);
+      // Merge only adjacent reservations; a turnaround route passes the
+      // same junction again much later and must keep a separate gate
+      // (same id, so signal/reservation semantics stay shared).
+      if(first && first.id===key && gate.enter-first.exit<7)
+        gates[gates.length-1]={...first,exit:Math.max(first.exit,gate.exit),priority:Math.min(first.priority,gate.priority)};
+      else gates.push({...gate,id:key});
     }
-    const gates=[...groups.values()];
     // If a novel route has no room to queue between distinct reservations,
     // exclude it rather than changing ambient traffic's conflict groups.
     if(id.startsWith('taxi-turn:') && gates.some((gate,i)=>i>0 && gates[i-1]!.exit+7>=gate.enter)) plans.delete(id);
@@ -136,6 +195,9 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
   }
   return plans;
 }
+
+/** Request early enough to stop at the line with normal 3 m/s^2 braking. */
+export const GATE_REQUEST_DISTANCE = 28;
 
 export type JunctionApproach = {
   readonly actor: string;
@@ -160,14 +222,14 @@ export function createJunctionControl(mayEnter: (approach: JunctionApproach) => 
         const progress=active.get(owner.actor);
         const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
           (!mayEnter(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !mayEnter(a))));
-        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-31 || blockedBeforeEntry) {
+        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) {
           owners.delete(id);
           if(progress!==undefined&&progress>owner.gate.exit+3)cleared++;
         }
       }
       const waiting=new Map<string,JunctionApproach[]>();
       for(const a of approaches) {
-        if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>19)continue;
+        if(owners.get(a.gate.id)?.actor===a.actor || a.gate.enter-a.progress>GATE_REQUEST_DISTANCE)continue;
         if(requestTime.get(a.actor)?.gate!==a.gate.id)requestTime.set(a.actor,{gate:a.gate.id,time});
         if(!a.exitOpen||!mayEnter(a)||owners.has(a.gate.id))continue;
         const line=waiting.get(a.gate.id)??[];

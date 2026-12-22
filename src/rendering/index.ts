@@ -60,6 +60,7 @@ import { loadCoastalSky } from './coastal-sky.ts';
 import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
 import { createWireframeView } from './wireframe-view.ts';
+import { createOcclusionBubble } from './occlusion-bubble.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -181,6 +182,7 @@ export interface MainSceneSnapshot {
   readonly rainStreaks: number;
   readonly rainReflections?: 'active' | 'idle' | 'fallback';
   readonly wireframe: boolean;
+  readonly occlusionBubble: { readonly enabled: boolean; readonly occluded: boolean; readonly strength: number };
   readonly rainPuddles?: ReturnType<ReturnType<typeof createRainPuddles>['snapshot']>;
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
@@ -322,6 +324,8 @@ export async function createMainScene(
     readonly originalMaterialPreparation?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
+    /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
+    readonly occlusionBubble?: boolean;
     readonly overview?: IslandSurface;
     readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
@@ -439,7 +443,8 @@ export async function createMainScene(
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure) : undefined;
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure);
+  const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure, occlusionBubble.apply);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -474,6 +479,8 @@ export async function createMainScene(
     gradedTerrain.outputNode = atmosphere ? atmosphere.shade(graded) : graded;
     shadows?.receive(gradedTerrain);
   }
+  if (gradedTerrain) occlusionBubble.apply(gradedTerrain);
+  if (finishes) occlusionBubble.apply(finishes.terrainMaterial);
   const surfaceMaterial = gradedTerrain ?? new MeshBasicMaterial({ vertexColors: true });
   const createSurface = (data: SurfaceVisual): Mesh => {
     const geometry = new BufferGeometry();
@@ -971,6 +978,19 @@ export async function createMainScene(
         water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
         coastalSky?.update(sample, precipitation);
       }
+      {
+        // F131: bubble only for a visible walker on foot; seated, transfer
+        // and wireframe view keep it off (override replaces the mask anyway).
+        const active = Boolean(playerPose) && walkerVisible && !gait.transfer && !gait.riding
+          && !wireframeView.snapshot().enabled && !overviewMesh;
+        const chest = playerPose ? { x: playerPose.position.x, y: playerPose.position.y + .35, z: playerPose.position.z } : cameraPlacement.target;
+        camera.updateMatrixWorld();
+        const projected = new Vector3(chest.x, chest.y, chest.z).project(camera);
+        const viewDepth = camera.position.distanceTo(new Vector3(chest.x, chest.y, chest.z));
+        occlusionBubble.update(cameraPlacement.position, playerPose?.position ?? chest,
+          { u: projected.x * .5 + .5, v: projected.y * .5 + .5, depth: viewDepth },
+          camera.aspect, gait.seconds, active);
+      }
       const render = upscaleDrive && driveUpscaling && !wireframeView.snapshot().enabled ? driveUpscaling.render : renderDirect;
       if (reflectionsActive()) {
         const submissionStart = trace ? performance.now() : undefined;
@@ -1377,7 +1397,7 @@ export async function createMainScene(
         return {x:cast.x,z:cast.z};
       },
       getGroundDirections: () => ({ right: { ...groundDirections.right }, up: { ...groundDirections.up } }),
-      getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier, wireframe: wireframeView.snapshot().enabled,
+      getSnapshot: () => ({ backend, frames, width, height, pixelRatio, qualityTier, wireframe: wireframeView.snapshot().enabled, occlusionBubble: occlusionBubble.snapshot(),
         gpuBytes: renderer.info.memory.total, signalArt: signalArt?.snapshot() ?? null, materialTextureBytes: disposed ? 0 : finishes?.textureBytes ?? 0,
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,

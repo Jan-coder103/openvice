@@ -788,6 +788,7 @@ async function start(): Promise<void> {
       originalActorVisibility: query.get('actor-visibility') === 'original',
       ...(npcStressMode ? { fixedNpcDetail:npcStressDetail } : {}),
       originalShadows: query.get('shadows') === 'original',
+      occlusionBubble: query.get('bubble') !== '0',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),

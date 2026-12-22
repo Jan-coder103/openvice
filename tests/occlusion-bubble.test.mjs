@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  BUBBLE_MAX_DITHER, bubbleStrengthStep, buildingOccludesPlayer, createOcclusionBubble,
+} from '../src/rendering/occlusion-bubble.ts';
+import { DISTRICT_BUILDINGS } from '../src/world/island.ts';
+
+test('bubble engages only when a building stands between camera and player', () => {
+  const building = DISTRICT_BUILDINGS[0];
+  const { center } = building;
+  // Player just north of the building, camera south of it at game pitch:
+  // the segment crosses the authored solid.
+  const player = { x: center.x, y: .92, z: center.z - (building.depth / 2 + 3) };
+  const eye = { x: center.x, y: 30, z: center.z + 34 };
+  assert.equal(buildingOccludesPlayer(eye, player), true);
+  // Same player, camera on the player's side: clear.
+  assert.equal(buildingOccludesPlayer({ x: center.x, y: 30, z: center.z - 40 }, player), false);
+  // Open ground: no building, no bubble (plants/vehicles never trigger).
+  assert.equal(buildingOccludesPlayer({ x: 0, y: 30, z: 40 }, { x: 0, y: .92, z: 0 }), false);
+});
+
+test('bubble strength fades in and out instead of popping', () => {
+  assert.equal(bubbleStrengthStep(0, true, .08), .5);
+  assert.equal(bubbleStrengthStep(.5, true, .08), 1);
+  assert.equal(bubbleStrengthStep(1, false, .08), .5);
+  assert.equal(bubbleStrengthStep(.5, false, 1), 0);
+  assert.equal(BUBBLE_MAX_DITHER, .9);
+});
+
+test('mask injects into building materials and keeps shadow casting', () => {
+  const bubble = createOcclusionBubble(true);
+  const material = new MeshBasicNodeMaterial();
+  bubble.apply(material);
+  assert.ok(material.maskNode);
+  assert.equal(material.maskShadowNode, true);
+  const first = material.maskNode;
+  bubble.apply(material);
+  assert.equal(material.maskNode, first);
+  const off = createOcclusionBubble(false);
+  const untouched = new MeshBasicNodeMaterial();
+  off.apply(untouched);
+  assert.equal(untouched.maskNode, null);
+});

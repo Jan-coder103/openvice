@@ -118,6 +118,7 @@ test('every traffic dead end has a turning circle and a turnaround route', async
     // No route-spanning gate from revisiting junctions on later legs.
     for (const gate of plan.gates) assert.ok(gate.exit - gate.enter < 60, end.id);
   }
+});
 test('gate requests start 28 m out so normal braking can reach the stop line',()=>{
  assert.equal(GATE_REQUEST_DISTANCE,28);
  const far=createJunctionControl(),active=new Map([['a',gate.enter-28.1]]);

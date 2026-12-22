@@ -5,8 +5,8 @@
 
 ## Now / next
 
-- Latest (2026-12-22): world bugfix bundle points 1/2/3/5/8 built locally (solid benches/shelters, curb stepping, worn side-street paint, dead-end turning circles + turnaround routes, local-frame sidewalk slabs); F121 Portside Works built; F119 golden palms + F120 weekly market built.
-- Open owner checks: bugfix bundle Pixel play (bench/shelter collision, curb step feel, paint/slab look, NPC turnaround); F121 Portside yard/warehouse/deliveries Pixel play; F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
+- Latest (2026-12-22): bugfix bundle points 1-8 built locally (solid benches/shelters, curb stepping, worn side-street paint, finite NPC braking + player knockdown, dead-end turning circles + turnaround routes, touch camera buttons, touch aim/fire/reload, local-frame sidewalk slabs); F121 Portside Works built; F119 golden palms + F120 weekly market built.
+- Open owner checks: bugfix bundle Pixel play (bench/shelter collision, curb step feel, paint/slab look, braking/knockdown, NPC turnaround, touch camera/aim/fire); F121 Portside yard/warehouse/deliveries Pixel play; F119 palm hunt + F120 Saturday market Pixel play; F118 ambulance shift Pixel play; F115/F116/F117 Pixel play; road corners in game; coastal/rain native frame times; F114 listening/play; population density; resident detail switch.
 - Older still open: F064 touch extras, F067 infill re-check, F078 night, F086 airport, F087 deliveries, F091 water, F092 promenade, F093 curb/body motion, F094 ground, F095 engine listening, F098–F103/F105–F107 visual/device, F113 food visuals.
 - Queue, assignment only: F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
 - Target device: owner Pixel 10a. Old laptop: best effort, not gate (D-118).
@@ -14,6 +14,7 @@
 ## 2026-12-22
 
 - World bugfix bundle 1/2/3/5/8: benches + bus shelters solid (shelter entrance open, never optional-hidden, tile-refcounted cuboids); player/NPC/officer feet step onto raised sidewalks (.172 top, physics datum stays 0, car curb model unchanged); faded worn centre/edge paint with gaps on all local/rural/downtown/connector roads, junction mouths unpainted; turning circles at all 32 side-street dead ends (local/rural/downtown avenues + cross ends + dirt courts; outer ends link-connected, 5th court absorbed by Portside) with NPC turnaround routes on the 16 traffic ends; sidewalk slabs in local along/across frame (3 m transverse joints, edge joints, radial pads), shader + CPU mirror. Tile-mesh before/after renders, no in-game shot. Pixel acceptance open.
+- F064 touch camera/aim: hold buttons orbit camera walk+drive; aim toggle + fixed reticle + soft lock, hold fire, reload button, ammo clear of cluster. Pixel acceptance open.
 - Player knockdown: road impact above 2.8 m/s fells the player like a resident (.42 s fall, .33 s down, .66 s get-up), prone capsule mid-fall through get-up, standing held until clear; movement/combat/boarding blocked while down. Pixel acceptance open.
 - Traffic braking: no instant stops; normal 3 m/s² profile, hard 4.5 m/s² cut-in/emergency clamp, 34 m obstacle detection, 28 m junction-gate requests, taxi/bus/destination braking distance speed²/6, police clamp 4.5 m/s². Pixel acceptance open.
 

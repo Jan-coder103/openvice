@@ -80,7 +80,7 @@ test('F050 missing resident art uses the same laid-down capsule and settles upri
     assert.ok(grounded.min.y > 0 && grounded.min.y < .05);
     npc.move({...pose,reaction:{stage:'get-up',progress:1}});
     assert.equal(group.rotation.x,0);
-    assert.equal(group.position.y,.026);
+    assert.equal(group.position.y,.032);
   } finally { layer.dispose(); globalThis.fetch=originalFetch; }
   assert.equal(scene.children.length,0);
 });

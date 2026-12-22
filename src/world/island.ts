@@ -673,7 +673,7 @@ for (const junction of crossings) {
 for (const [a,b,bend] of localLinks) connectStreets(a,b,bend);
 court([-201,northRoad],p(-181,-9),-5);
 court([-188,southRoad],p(-169,131),7);
-court([-19,northRoad],p(-12,-79),-10);
+court([-19,northRoad],p(-8,-75),-10);
 court([69,southRoad],p(90,37),6);
 // The fifth court drive was absorbed by Portside Works (F121 truck
 // gate); its end is inside the yard, not a dead end any more.
@@ -833,7 +833,7 @@ export const DEAD_ENDS: readonly DeadEnd[] = [
     deadEnd(`downtown-cross:${x}-north`, p(x, DOWNTOWN.northEnd - 2), 'downtown'),
     deadEnd(`downtown-cross:${x}-south`, p(x, DOWNTOWN.southEnd + 2), 'downtown'),
   ]),
-  ...([[-181, -9], [-169, 131], [-12, -79], [90, 37]] as const)
+  ...([[-181, -9], [-169, 131], [-8, -75], [90, 37]] as const)
     .map(([x, z], i) => ({ id: `court:${i}`, center: p(x, z), radius: 6.2,
       kind: 'court' as const })),
 ];

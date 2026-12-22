@@ -94,7 +94,7 @@ test('F081 player vehicle triggers a brief hop and scold without changing solid 
   for(let i=0;i<110;i++)r.step(dt,[],()=>true);
   r.render(1);
   assert.equal(pose.scold,false);
-  assert.equal(pose.footY,undefined);
+  assert.ok(Math.abs(pose.footY-.172)<1e-9);
   r.dispose();
 });
 

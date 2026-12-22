@@ -60,8 +60,8 @@ test('F070 warns beside the live boulevard, keeps its collision and clears outsi
     for (const car of state.traffic.live) {
       if (Math.abs(car.pose.position.x - state.breakdown.active.position.x) > 27) continue;
       const first = traffic.get(car.id);
-      if (first === undefined) traffic.set(car.id, car.progress);
-      else if (car.progress - first > 8) passed = true;
+      if (first === undefined) traffic.set(car.id, car.navigation?.travelled??car.progress);
+      else if ((car.navigation?.travelled??car.progress) - first > 8) passed = true;
     }
   }
   expect(passed).toBe(true);

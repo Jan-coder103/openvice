@@ -47,7 +47,7 @@
 | [x] | F034 | 4 | Transient prop reset and cleanup | R042,R050 | Offscreen unload/return restores props, no pop-in. |
 | [x] | F035 | 5 | Traffic lane graph | R013 | Lane routes connect across tiles. |
 | [x] | F036 | 5 | Local NPC vehicle traffic | R013,R039 | Traffic follows lanes, despawns beyond relevance. |
-| [x] | F037 | 5 | Traffic intersection behavior | R013 | Benchmark route avoids routine deadlocks. |
+| [x] | F037 | 5 | Traffic intersection behavior | R013 | Benchmark route avoids routine deadlocks. D-157 dynamic local link choice built; owner driving acceptance pending. Blockage detour/recovery separate follow-up. |
 | [x] | F038 | 5 | NPC navigation and population | R002,R014,R051 | Pedestrians spawn locally, navigate sidewalks; suburban resident initial model, owner scope approval. |
 | [x] | F039 | 5 | Pedestrian activity variants | R014,R051 | Occasional jogging resident; phone/bench future candidates, not this pass. |
 | [x] | F040 | 6 | Material and texture upgrades | R020,R061 | Improved materials, no gameplay change. |

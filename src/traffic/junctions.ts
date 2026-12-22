@@ -17,6 +17,9 @@ export type TrafficPlan = Readonly<{
   gates: readonly JunctionGate[];
   turn?: Readonly<{ approach: string; start: number; end: number }>;
   slow?: readonly (readonly [number, number])[];
+  /** Metres into the source lane where a local connection starts. */
+  sourceAt?: number;
+  continuation?: Readonly<{ lane: string; at: number; direction: 'left' | 'right' | 'around' }>;
 }>;
 const gap = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.z-b.z);
 const corridor = (id: string) => id.split(':')[0]!;
@@ -70,7 +73,7 @@ function relevantGates(lane: TrafficLane,zones:readonly Zone[], turnStart?:numbe
 }
 
 /** Compiles permitted right turns through the actual paved island, without altering lane geometry. */
-export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
+export function createJunctionPlans(graph:Lanes, includeTaxi = false, includeNavigation = false) {
   const regular=graph.lanes.filter(l=>l.kind!=='connector');
   const connectors=graph.lanes.filter(l=>l.kind==='connector');
   const zonesByKey=new Map<string,Point[]>();
@@ -160,7 +163,8 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
     const secondEnd = secondStart + loopLength(second, legB.at(-1)!);
     plans.set(lane.id, { lane, gates: relevantGates(lane, zones, approach.length),
       turn: { approach: approach.id, start: approach.length, end: firstEnd },
-      slow: [[approach.length, firstEnd], [secondStart, secondEnd]] });
+      slow: [[approach.length, firstEnd], [secondStart, secondEnd]],
+      continuation: { lane: exit.id, at: 0, direction: 'around' } });
   }
   // Adjacent small intersections can share a stopping footprint. Reserve such
   // groups together instead of letting two cars reserve opposite ends.
@@ -177,6 +181,40 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
     // Reuse the same groups with ambient traffic, never reserve an independent crossing.
     plans.set(lane.id,{lane,gates:relevantGates(lane,zones,t.start),turn:{approach:t.source.id,start:t.start,end:t.finish}});
   }
+  // Navigation connections are individual paved turns, not destination
+  // trips. Use existing conflict groups, and reject links whose gates
+  // cannot safely coexist with the original intersection reservations.
+  if(includeNavigation) {
+    for(const lane of connectors) plans.set(lane.id,{lane,gates:relevantGates(lane,zones)});
+    const byId = new Map(graph.lanes.map(lane=>[lane.id,lane]));
+    const seen = new Set<string>();
+    for(const crossing of graph.crossings) for(const [a,b] of [[crossing.a,crossing.b],[crossing.b,crossing.a]] as const) {
+      const from=byId.get(a.lane)!, to=byId.get(b.lane)!;
+      if((from.kind==='connector')===(to.kind==='connector'))continue;
+      const v=sampleLane(from,a.distance), w=sampleLane(to,b.distance);
+      const cross=v.dx*w.dz-v.dz*w.dx;
+      if(Math.abs(cross)<.5)continue;
+      const direction=cross>0?'right':'left';
+      // Do not turn across the adjacent same-direction lane.
+      const turnLane = direction==='right'?':1':':0';
+      if([from,to].some(l=>l.kind==='boulevard'&&!l.id.endsWith(turnLane)))continue;
+      const key=from.id+'>'+to.id+':'+Math.round(a.distance/3);
+      if(seen.has(key))continue;
+      const curve=turn(from,a.distance,to,b.distance,true);
+      if(!curve)continue;
+      seen.add(key);
+      const sourceAt=Math.max(0,curve.lo-70);
+      const first=along(from,sourceAt,curve.lo), middle=curve.points.slice(1);
+      const length=middle.reduce((total,p,i)=>total+gap(p,i===0?first.at(-1)!:middle[i-1]!),0);
+      const path=[...first,...middle,...along(to,curve.hi,Math.min(to.length,curve.hi+100)).slice(1)];
+      const start=curve.lo-sourceAt;
+      const lane=buildTrafficLane({id:'navigation:'+key,kind:from.kind,points:path});
+      const gates=relevantGates(lane,zones,start);
+      if(!gates.some(g=>g.enter<=start&&g.exit>=start))continue;
+      plans.set(lane.id,{lane,gates,sourceAt,turn:{approach:from.id,start,end:start+length},
+        continuation:{lane:to.id,at:curve.hi,direction}});
+    }
+  }
   for(const [id,plan] of plans) {
     const gates:JunctionGate[]=[];
     for(const gate of plan.gates) {
@@ -190,7 +228,7 @@ export function createJunctionPlans(graph:Lanes, includeTaxi = false) {
     }
     // If a novel route has no room to queue between distinct reservations,
     // exclude it rather than changing ambient traffic's conflict groups.
-    if(id.startsWith('taxi-turn:') && gates.some((gate,i)=>i>0 && gates[i-1]!.exit+7>=gate.enter)) plans.delete(id);
+    if((id.startsWith('taxi-turn:') || id.startsWith('navigation:') || (includeNavigation && plan.lane.kind==='connector')) && gates.some((gate,i)=>i>0 && gates[i-1]!.exit+7>=gate.enter)) plans.delete(id);
     else plans.set(id,{...plan,gates});
   }
   return plans;
@@ -215,17 +253,25 @@ export function createJunctionControl(mayEnter: (approach: JunctionApproach) => 
   const owners=new Map<string,JunctionApproach>();
   const requestTime=new Map<string,{gate:string;time:number}>();
   let time=0,granted=0,cleared=0;
+  function releasePassed(active: ReadonlyMap<string,number>) {
+    for(const [id,owner] of owners) {
+      const progress=active.get(owner.actor);
+      if(progress===undefined || progress>owner.gate.exit+3) {
+        owners.delete(id);
+        if(progress!==undefined)cleared++;
+      }
+    }
+  }
   return {
+    releasePassed,
     step(approaches:readonly JunctionApproach[], active:ReadonlyMap<string,number>, dt:number) {
       time+=dt;
+      releasePassed(active);
       for(const [id,owner] of owners) {
         const progress=active.get(owner.actor);
         const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
           (!mayEnter(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !mayEnter(a))));
-        if(progress===undefined || progress>owner.gate.exit+3 || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) {
-          owners.delete(id);
-          if(progress!==undefined&&progress>owner.gate.exit+3)cleared++;
-        }
+        if(progress===undefined || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) owners.delete(id);
       }
       const waiting=new Map<string,JunctionApproach[]>();
       for(const a of approaches) {

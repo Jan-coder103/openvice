@@ -19,7 +19,7 @@
 | R010 | N09 | Engine basics + player control first | F005, F008 |
 | R011 | N09,D005 | Empty stable road/building map before greens; seeded generation allowed | F014, F016 |
 | R012 | N09 | Procedural bushes/trees, less disk storage | F020 |
-| R013 | N09 | Independent car traffic before NPCs | F035, F036, F037, F068 |
+| R013 | N09 | Independent car traffic before NPCs; local directed junction choices, bounded admission and existing conflict gates (D-157) | F035, F036, F037, F068 |
 | R014 | N09 | NPC walking, phone idle, jogging, bench sitting | F038, F039 |
 | R015 | N09,N12 | Detail later; optional story late layer | F060; see D-098 for queue order |
 | R016 | N10 | 60 FPS target, stable 30 acceptable | F013, F021, F056 |
@@ -71,7 +71,7 @@
 | R062 | D098 | Earned cash workshop repair/repaint; store/retrieve one vehicle recognizable open-bay garage, cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers rain audio, wet asphalt, modest grip cut, drying; local surface water + main-road gutter flow (D-139); no flooding | F073, F089 |
 | R064 | D098,D102 | Local resume safe exterior, durable progress + stored garage vehicle; ambient actors regenerate; pause resume/exit/settings/confirmed reset; independent audio categories persist (D-129) | F074, F096 |
-| R065 | D098,D117 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic, placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept | F075 |
+| R065 | D098,D117 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic (shared directed adjacency/choice D-157), placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept | F075 |
 | R066 | D-114 | Supermarket/café/snack stand/food truck inhabited; bounded staff/customer routines; random events separate | F077 |
 | R067 | D-122 | Living world before story: daily routines, fixed ambient scenes, player reactions, fuller beach; streaming/residency bounded | F079, F080, F081, F090 |
 | R068 | D-122 | Purposeful places + simple economy: fuel, dealership, harbor boat sales/rental, supermarket delivery jobs, earned cash | F082, F083, F084, F087 |

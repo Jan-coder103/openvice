@@ -75,12 +75,15 @@ const palette = {
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', promenade: '#e0aa7e', promenadeEdge: '#2e7f86', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
 type Shade = keyof typeof palette;
-type Surface = { polygon: readonly Point[]; shade: Shade; y: number | ((point: Point) => number); ground?: true };
+type Surface = { polygon: readonly Point[]; shade: Shade; y: number | ((point: Point) => number); ground?: true;
+  /** Local slab coordinates [along metres, across 0..1] for sidewalks. */
+  frame?: (point: Point) => readonly [number, number] };
 type Barrier = readonly [Point, Point];
 export interface IslandMesh {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
   readonly finish?: Float32Array;
+  readonly frame?: Float32Array;
   readonly fallbacks?: readonly { readonly id: string; readonly positions: Float32Array; readonly colors: Float32Array; readonly finish?: Float32Array }[];
   readonly lighthouse?: true;
   readonly airport?: true;
@@ -161,7 +164,8 @@ const surfaces: Surface[] = [];
 const barriers: Barrier[] = [];
 const vehicleBarriers: Barrier[] = [];
 function strip(lo: number, hi: number, start: (x: number) => number, end: (x: number) => number,
-  shade: Shade, y: number, ground?: true, curved = false): void {
+  shade: Shade, y: number, ground?: true, curved = false,
+  frame?: Surface['frame']): void {
   if (hi <= lo) return;
   const xs = breaks(lo,hi);
   if (curved) {
@@ -171,11 +175,13 @@ function strip(lo: number, hi: number, start: (x: number) => number, end: (x: nu
   }
   for (let i=1;i<xs.length;i++) {
     const a=xs[i-1]!, b=xs[i]!;
-    surfaces.push({ polygon: ordered(p(a,start(a)),p(b,start(b)),p(b,end(b)),p(a,end(a))), shade,y, ...(ground ? {ground} : {}) });
+    surfaces.push({ polygon: ordered(p(a,start(a)),p(b,start(b)),p(b,end(b)),p(a,end(a))), shade,y, ...(ground ? {ground} : {}), ...(frame ? {frame} : {}) });
   }
 }
-function rect(x1: number, x2: number, z1: number, z2: number, shade: Shade, y: number, ground?: true): void {
-  surfaces.push({ polygon: ordered(p(x1,z1),p(x2,z1),p(x2,z2),p(x1,z2)),shade,y,...(ground ? {ground} : {}) });
+function rect(x1: number, x2: number, z1: number, z2: number, shade: Shade, y: number, ground?: true,
+  frame?: Surface['frame']): void {
+  surfaces.push({ polygon: ordered(p(x1,z1),p(x2,z1),p(x2,z2),p(x1,z2)),shade,y,...(ground ? {ground} : {}),
+    ...(frame ? {frame} : {}) });
 }
 const bay = (x: number) => sampleIsland(x).bay;
 const ocean = (x: number) => sampleIsland(x).ocean;
@@ -391,7 +397,34 @@ function cubic(a: Point, b: Point, c: Point, d: Point, count = 14): Point[] {
  * The half width may vary along the stroke so junction mouths can flare
  * into a corner radius instead of ending in a blunt wedge. */
 function localRibbon(points: readonly Point[], halfWidth: number | ((point: Point) => number),
-  y: number, shade: Shade = 'local'): void {
+  y: number, shade: Shade = 'local', frameBand?: readonly [number, number]): void {
+  // Slab frame from the nearest path segment: arc length along the
+  // walk, across normalised over the sidewalk band [inner, outer].
+  let frame: Surface['frame'];
+  if (frameBand) {
+    const cumulative = [0];
+    for (let i = 1; i < points.length; i++)
+      cumulative.push(cumulative[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x,
+        points[i]!.z - points[i - 1]!.z));
+    frame = point => {
+      let best = Infinity, along = 0, across = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!, b = points[i]!;
+        const dx = b.x - a.x, dz = b.z - a.z, span2 = dx * dx + dz * dz;
+        const t = span2 === 0 ? 0 : Math.max(0, Math.min(1,
+          ((point.x - a.x) * dx + (point.z - a.z) * dz) / span2));
+        const near = p(a.x + dx * t, a.z + dz * t);
+        const distance = Math.hypot(point.x - near.x, point.z - near.z);
+        if (distance < best) {
+          best = distance;
+          along = cumulative[i - 1]! + Math.sqrt(span2) * t;
+          across = Math.max(0, Math.min(1,
+            (distance - frameBand[0]) / (frameBand[1] - frameBand[0])));
+        }
+      }
+      return [along, across];
+    };
+  }
   const corners = points.map((center, i) => {
     const back = points[Math.max(0, i - 1)]!, front = points[Math.min(points.length - 1, i + 1)]!;
     const length = Math.hypot(front.x - back.x, front.z - back.z);
@@ -401,7 +434,7 @@ function localRibbon(points: readonly Point[], halfWidth: number | ((point: Poin
   });
   for (let i = 1; i < corners.length; i++) {
     const a = corners[i - 1]!, b = corners[i]!;
-    surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade, y });
+    surfaces.push({ polygon: ordered(a[0], b[0], b[1], a[1]), shade, y, ...(frame ? {frame} : {}) });
   }
 }
 function linkPath(from: StreetEnd, to: StreetEnd, bend: number): readonly Point[] {
@@ -427,13 +460,17 @@ function cornerPad(center: Point, radius: number): void {
     const angle = i * 2 * Math.PI / 20;
     return p(center.x + Math.cos(angle) * r, center.z + Math.sin(angle) * r);
   });
-  surfaces.push({ polygon: disc(radius + SIDEWALK_WIDTH), shade: 'sidewalk', y: .020 });
+  surfaces.push({ polygon: disc(radius + SIDEWALK_WIDTH), shade: 'sidewalk', y: .020,
+    // Radial slabs around the pad: arc length around, across the ring.
+    frame: point => [Math.atan2(point.z - center.z, point.x - center.x) * radius,
+      Math.max(0, Math.min(1,
+        (Math.hypot(point.x - center.x, point.z - center.z) - radius) / SIDEWALK_WIDTH))] });
   surfaces.push({ polygon: disc(radius), shade: 'local', y: .029 });
 }
 function connectStreets(from: StreetEnd, to: StreetEnd, bend: number): void {
   const path = linkPath(from, to, bend);
   const flare = endFlare(path, 1.35);
-  localRibbon(path, point => 2.45 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
+  localRibbon(path, point => 2.45 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk', [2.45, 2.45 + SIDEWALK_WIDTH]);
   const asphaltFlare = endFlare(path, .8);
   localRibbon(path, point => 2.45 + asphaltFlare(point), .029);
   cornerPad(path[0]!, 3.15);
@@ -545,6 +582,22 @@ export function samplePedestrianWalks() {
 }
 
 function streetWalks(lo: number, hi: number, center: (x: number) => number, halfWidth: number, width: (x: number) => number = () => SIDEWALK_WIDTH, walks = pedestrianWalks): void {
+  // Arc length along the (possibly curved) centreline, sampled on the
+  // same 2 m lattice as the strip, so slab joints stay perpendicular
+  // to the walk and evenly spaced through curves.
+  const arcTable: [number, number][] = [[lo, 0]];
+  for (let x = lo + 2; x < hi + 2; x += 2) {
+    const at = Math.min(hi, x), [px, arc] = arcTable.at(-1)!;
+    arcTable.push([at, arc + Math.hypot(at - px, center(at) - center(px))]);
+    if (at >= hi) break;
+  }
+  const arcAt = (x: number) => {
+    if (x <= lo) return x - lo;
+    if (x >= hi) return arcTable.at(-1)![1] + x - hi;
+    const i = arcTable.findIndex(([at]) => at >= x);
+    const [ax, arc] = arcTable[i - 1]!, [bx, next] = arcTable[i]!;
+    return arc + (next - arc) * (x - ax) / (bx - ax);
+  };
   for (const side of [-1, 1]) {
     const edge = offset(center, side * halfWidth);
     const outer = (x: number) => edge(x) + side*width(x);
@@ -558,10 +611,15 @@ function streetWalks(lo: number, hi: number, center: (x: number) => number, half
         return Math.min(edge(x), Math.max(quayEdge(x), lerp(outer(x), quayEdge(x), blend)));
       };
       walks.push({lo,hi,a:join,b:edge});
-      strip(lo, hi, join, edge, 'sidewalk', .021, undefined, true);
+      strip(lo, hi, join, edge, 'sidewalk', .021, undefined, true,
+        point => [arcAt(point.x), Math.max(0, Math.min(1,
+          (edge(point.x) - point.z) / Math.max(.01, edge(point.x) - join(point.x))))]);
     } else {
       walks.push({lo,hi,a:outer,b:edge});
-      strip(lo, hi, side < 0 ? outer : edge, side < 0 ? edge : outer, 'sidewalk', .021, undefined, true);
+      const start = side < 0 ? outer : edge, end = side < 0 ? edge : outer;
+      strip(lo, hi, start, end, 'sidewalk', .021, undefined, true,
+        point => [arcAt(point.x), Math.max(0, Math.min(1,
+          (point.z - start(point.x)) / Math.max(.01, end(point.x) - start(point.x))))]);
     }
   }
 }
@@ -589,7 +647,7 @@ function crossingPath({ x, skew, north, south }: Junction): readonly Point[] {
 for (const junction of crossings) {
   const path = crossingPath(junction);
   const flare = endFlare(path, 1.35);
-  localRibbon(path, point => 3.05 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk');
+  localRibbon(path, point => 3.05 + SIDEWALK_WIDTH + flare(point), .020, 'sidewalk', [3.05, 3.05 + SIDEWALK_WIDTH]);
   const asphaltFlare = endFlare(path, .8);
   localRibbon(path, point => 3.05 + asphaltFlare(point), .029);
   cornerPad(path[0]!, 3.3);
@@ -670,7 +728,7 @@ for (const side of [-1,1] as const) {
   streetWalks(start,end,center,w);
 }
 for (const {path} of ruralCrossings) {
-  localRibbon(path,4.6,.021,'sidewalk');
+  localRibbon(path,4.6,.021,'sidewalk',[3.8,4.6]);
   // Higher than the sidewalk so the analytic curb drops at the crossing.
   localRibbon(path,3.8,.044,'local');
 }
@@ -696,7 +754,9 @@ for (const { x, path } of ruralCrossings)
     rect(x-cx,x+cx,northEnd,southEnd,'local',.044);
     for(const side of [-1,1]){
       const a=x+side*cx,b=x+side*(cx+sw);
-      rect(Math.min(a,b),Math.max(a,b),northEnd,southEnd,'sidewalk',.022);
+      const loX = Math.min(a,b), hiX = Math.max(a,b);
+      rect(loX,hiX,northEnd,southEnd,'sidewalk',.022,undefined,
+        point => [point.z - northEnd, (point.x - loX) / (hiX - loX)]);
       transverseWalks.push(Array.from({length:(southEnd-northEnd)*2+1},(_,i)=>p((a+b)/2,northEnd+i*.5)));
     }
     const center=eastRoadCenter(x);
@@ -1607,6 +1667,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   phaseEnded?: (phase: TileMeshPhase) => void): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
+  const frame:number[]=[];
   const finish: number[] = [];
   const vehicleVertices: number[] = [], vehicleIndices: number[] = [];
   if (physics) for (const [a,b] of vehicleBarriers) {
@@ -1632,7 +1693,8 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
       || (mode === 'overview' && ['line','wornLine','wornEdge','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
-        : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade'
+        : feature.shade === 'sidewalk' ? FINISH.sidewalk
+        : feature.shade === 'approach' || feature.shade === 'promenade'
           || feature.shade === 'quay' ? FINISH.concrete
           : surfaceKind(feature.shade) === 'grass' ? FINISH.grass
             : feature.shade === 'beach' || feature.shade === 'wetSand' ? FINISH.sand
@@ -1658,7 +1720,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         const winding=area(a,b,c);
         if(Math.abs(winding)<0.00001) continue;
         const tri=winding>0?[a,c,b]:[a,b,c];
-        for(const q of tri){positions.push(q.x,typeof visualY === 'number' ? visualY : visualY(q),q.z);rgb.push(...colors[feature.shade]); if (physics) finish.push(surfaceFinish);}
+        for(const q of tri){positions.push(q.x,typeof visualY === 'number' ? visualY : visualY(q),q.z);rgb.push(...colors[feature.shade]); if (physics) { finish.push(surfaceFinish); frame.push(...(feature.frame?.(q) ?? [0,0])); }}
         if(physics&&feature.ground&&!contactPieces) indices.push(...tri.map(v=>vertex(v,0)));
       }
       // F093 curb face around each raised sidewalk piece. Both windings:
@@ -1676,7 +1738,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
           ];
           for (const [q, y] of quad) {
             positions.push(q.x, y, q.z); rgb.push(...colors.curb);
-            if (physics) finish.push(FINISH.concrete);
+            if (physics) { finish.push(FINISH.concrete); frame.push(0,0); }
           }
         }
       }
@@ -1689,12 +1751,12 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     indices.push(a0,b0,a1,b0,b1,a1);
   }
   phaseEnded?.('ground');
-  const detailTarget = physics ? { positions, colors: rgb, finish } : { positions, colors: rgb };
+  const detailTarget = physics ? { positions, colors: rgb, finish, frame } : { positions, colors: rgb };
   const appendDetails = (triangles: readonly BuildingTriangle[], clipOverview = false): void => {
     for (const { verts, color, slot, vertexColor, finish: faceFinish = FINISH.plain } of triangles) {
       const poly = physics || clipOverview ? clipTriangle(verts, bounds) : verts;
       if (poly.length < 3) continue;
-      let target: { positions: number[]; colors: number[]; finish?: number[] } = detailTarget;
+      let target: { positions: number[]; colors: number[]; finish?: number[]; frame?: number[] } = detailTarget;
       if (physics && slot?.startsWith('skyline-upper:')) {
         const id=slot.slice('skyline-upper:'.length);
         const part=skylineUpper.get(id)??{positions:[],colors:[],finish:[]};
@@ -1714,6 +1776,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if (vertexColor) target.colors.push(...vertexColor(a[0],a[2]), ...vertexColor(b[0],b[2]), ...vertexColor(c[0],c[2]));
         else target.colors.push(...color, ...color, ...color);
         target.finish?.push(faceFinish, faceFinish, faceFinish);
+        target.frame?.push(0,0,0,0,0,0);
       }
     }
   };
@@ -1867,7 +1930,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         const winding = area(a,b,c);
         if (Math.abs(winding) < 1e-5) continue;
         for (const q of winding > 0 ? [a,c,b] : [a,b,c]) {
-          positions.push(q.x, y, q.z); rgb.push(...color); finish.push(grade + weight(q));
+          positions.push(q.x, y, q.z); rgb.push(...color); finish.push(grade + weight(q)); frame.push(0,0);
         }
       }
     }
@@ -1884,7 +1947,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     const [a,b,c,d] = site.pad as readonly [Point,Point,Point,Point];
     for (const q of [a,c,b,a,d,c]) {
       positions.push(q.x,.025,q.z);
-      rgb.push(...colors.road); finish.push(FINISH.asphalt);
+      rgb.push(...colors.road); finish.push(FINISH.asphalt); frame.push(0,0);
     }
     if (parkingPads.includes(site)) continue;
     const fallbackPositions: number[] = [], fallbackColors: number[] = [];
@@ -1908,7 +1971,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   }
   phaseEnded?.('parking');
   const mesh: IslandMesh = { positions:new Float32Array(positions), colors:new Float32Array(rgb),
-    ...(physics ? { finish: new Float32Array(finish) } : {}),
+    ...(physics ? { finish: new Float32Array(finish), frame: new Float32Array(frame) } : {}),
     ...(fallbacks.size ? { fallbacks: Array.from(fallbacks, ([id, data]) => ({ id,
       positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), ...(data.finish ? { finish: new Float32Array(data.finish) } : {}) })) } : {}),
     ...(ownsLighthouse ? { lighthouse:true as const } : {}),

@@ -38,7 +38,7 @@ import type { VehicleTransferSample } from '../vehicles/transfer';
 import { getTransferArtPose } from './transfer-art.ts';
 import { createAirfieldMarkings } from './airfield.ts';
 import type { AirfieldMarking } from './airfield.ts';
-import { createSurfaceFinishes, FINISH_ATTRIBUTE } from './surface-texture.ts';
+import { createSurfaceFinishes, FINISH_ATTRIBUTE, FRAME_ATTRIBUTE } from './surface-texture.ts';
 import { createResidentLayer } from './residents.ts';
 import type { NpcDetail } from './resident-detail.ts';
 import type { ResidentMotion, ResidentVisual } from '../pedestrians/index';
@@ -200,6 +200,7 @@ interface SurfaceVisual {
   readonly positions: Float32Array;
   readonly colors: Float32Array;
   readonly finish?: Float32Array;
+  readonly frame?: Float32Array;
 }
 
 interface IslandSurface extends SurfaceVisual {
@@ -483,6 +484,8 @@ export async function createMainScene(
     if (!cycle && reflectionInputs) geometry.computeVertexNormals();
     if (finishes && data.finish?.some(id => id !== 0)) {
       geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(data.finish, 1));
+      geometry.setAttribute(FRAME_ATTRIBUTE, new BufferAttribute(
+        data.frame ?? new Float32Array(data.positions.length / 3 * 2), 2));
       if (puddles) geometry.setAttribute(GUTTER_ATTRIBUTE, new BufferAttribute(gutterVertices(data.positions), 1));
       return new Mesh(geometry, finishes.terrainMaterial);
     }

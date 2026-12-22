@@ -4,8 +4,8 @@ import {
   MeshStandardMaterial, MeshStandardNodeMaterial, RepeatWrapping, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
-import { attribute, diffuseColor, materialColor, mix, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { FINISH } from '../world/surface-finish.ts';
+import { attribute, diffuseColor, floor, fract, materialColor, max, min, mix, positionWorld, renderGroup, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { FINISH, SLAB_LENGTH } from '../world/surface-finish.ts';
 import { FOUNDATION_DIRT, FOUNDATION_GRASS } from '../world/foundation-verges.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
@@ -17,6 +17,7 @@ import type { SunShadow } from './shadows.ts';
 
 export const FINISH_SIZE = 128;
 export const FINISH_ATTRIBUTE = 'surfaceFinish';
+export const FRAME_ATTRIBUTE = 'surfaceFrame';
 const period = 2.4;
 const ease = (n: number) => n * n * (3 - 2 * n);
 
@@ -46,11 +47,11 @@ export function finishSample(u: number, v: number): readonly [number, number, nu
     + centered(u, v + bend, 10, 58, 31) * .16;
   const pores = centered(u, v, 32, 27, 85) * .32 + centered(u, v, 12, 14, 89) * .22
     + centered(u, v, 5, 4, 97) * .30;
-  // One understated joint per slab; bake it into the mipmapped texture so
-  // thin lines soften in motion rather than aliasing at camera distance.
-  const joint = 1 - ease(Math.min(1, Math.abs(u - Math.round(u)) * 74));
+  // No baked joint: sidewalk slab joints follow the local along/across
+  // frame in the shader (sidewalkSlabShade is the CPU mirror), so they
+  // stay perpendicular through curves instead of following global x/z.
   const concrete = .24 * centered(u, v, 47, 43, 61)
-    + .24 * centered(u, v, 5, 6, 79) - .24 * joint;
+    + .24 * centered(u, v, 5, 6, 79);
   return [aggregate, grain, pores, concrete];
 }
 
@@ -105,15 +106,31 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   const contactDirt = surface.greaterThanEqual(FOUNDATION_DIRT);
   const kind = contactGrass.select(FINISH.grass, contactDirt.select(FINISH.dirt, surface));
   const concrete = kind.greaterThan(4.5).and(kind.lessThan(5.5));
-  const horizontal = kind.lessThan(2.5).or(concrete);
+  const sidewalk = kind.greaterThan(FINISH.sidewalk - .5).and(kind.lessThan(FINISH.sidewalk + .5));
+  const concreteLike = concrete.or(sidewalk);
+  const horizontal = kind.lessThan(2.5).or(concreteLike);
   const wood = kind.greaterThan(1.5).and(kind.lessThan(2.5));
-  const along = wood.or(kind.greaterThan(3.5).and(concrete.not())).select(positionWorld.z, positionWorld.x);
+  const frame = attribute(FRAME_ATTRIBUTE, 'vec2');
+  const along = wood.or(kind.greaterThan(3.5).and(concreteLike.not())).select(positionWorld.z, positionWorld.x);
   const cross = wood.select(positionWorld.x, horizontal.select(positionWorld.z, positionWorld.y));
-  const detail = texture(map, vec2(along, cross).div(period));
-  const signed = concrete.select(detail.a, kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b))).sub(.5);
-  const strength = kind.lessThan(.5).or(kind.greaterThan(5.5)).select(0, concrete.select(.8,
+  const globalDetail = texture(map, vec2(along, cross).div(period));
+  // Sidewalk detail also follows the local frame (across scaled by the
+  // nominal walk width), never the global axes.
+  const localDetail = texture(map, vec2(frame.x, frame.y.mul(1.65)).div(period));
+  const detail = sidewalk.select(localDetail, globalDetail);
+  const signed = concreteLike.select(detail.a, kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b))).sub(.5);
+  const strength = kind.lessThan(.5)
+    .or(kind.greaterThan(5.5).and(sidewalk.not())).select(0, concreteLike.select(.8,
     kind.lessThan(1.5).select(.72, horizontal.select(1.05, .86))));
-  const shade = signed.mul(strength).add(1);
+  // Large slabs: transverse joints every SLAB_LENGTH along the walk,
+  // longitudinal joints at both edges, slight per-slab tone.
+  const transverse = frame.x.div(SLAB_LENGTH).sub(frame.x.div(SLAB_LENGTH).round())
+    .abs().mul(SLAB_LENGTH);
+  const edgeDistance = min(frame.y, frame.y.oneMinus());
+  const joint = max(smoothstep(.07, .02, transverse), smoothstep(.05, .015, edgeDistance));
+  const slabHash = fract(sin(floor(frame.x.div(SLAB_LENGTH)).mul(12.9898)).mul(43758.5453));
+  const slabShade = slabHash.mul(.06).add(.97).mul(joint.mul(-.28).add(1));
+  const shade = signed.mul(strength).add(1).mul(sidewalk.select(slabShade, 1));
   const upgraded = new Set<string>();
   let disposed = false;
   const terrainMaterial = new MeshBasicNodeMaterial({ vertexColors: true });
@@ -177,6 +194,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
           painted ||= finish !== FINISH.plain;
         }
         geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(ids, 1));
+        geometry.setAttribute(FRAME_ATTRIBUTE, new BufferAttribute(new Float32Array(position.count * 2), 2));
       }
       if (!painted) return source;
       const material = new MeshStandardNodeMaterial({

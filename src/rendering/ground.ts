@@ -95,6 +95,12 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
     const tone = .93 + .1 * large;
     tint = [tone, tone, tone * 1.02];
     fineStrength = .07;
+  } else if (kind === FINISH.sidewalk) {
+    // Slab joints/tone come from the local frame in surface-texture;
+    // only the large-scale tone applies here.
+    const tone = .97 + .05 * large;
+    tint = [tone, tone, tone * .99];
+    fineStrength = .06; wetDarken = .08;
   } else if (kind === FINISH.concrete) {
     const slab = hash(Math.floor(x / 2.4), Math.floor(z / 2.4), 71);
     const tone = (.97 + .05 * large) * (.96 + .08 * slab);
@@ -146,7 +152,7 @@ export function createGroundLayer(authoredIslands = false) {
       const is = (id: number) => kind.greaterThan(id - .5).and(kind.lessThan(id + .5))
         .select(1, 0);
       const grass = is(FINISH.grass), sand = is(FINISH.sand), dirt = is(FINISH.dirt);
-      const asphalt = is(FINISH.asphalt), concrete = is(FINISH.concrete);
+      const asphalt = is(FINISH.asphalt), concrete = is(FINISH.concrete), sidewalk = is(FINISH.sidewalk);
 
       const grassTint = mix(mix(vec3(.86, .95, .84), vec3(1.07, 1.04, .9), patch),
         vec3(1.22, 1.1, .66), dry.mul(.5));
@@ -169,13 +175,14 @@ export function createGroundLayer(authoredIslands = false) {
         .add(sandTint.sub(1).mul(sand))
         .add(dirtTint.sub(1).mul(dirt))
         .add(asphaltTint.sub(1).mul(asphalt))
-        .add(concreteTint.sub(1).mul(concrete));
+        .add(concreteTint.sub(1).mul(concrete))
+        .add(vec3(large.mul(.05).add(.97)).mul(vec3(1, 1, .99)).sub(1).mul(sidewalk));
       const largeTint = mix(vec3(1), tint, largeAmt);
       const fineStrength = grass.mul(.16).add(sand.mul(.12)).add(dirt.mul(.18))
-        .add(asphalt.mul(.07)).add(concrete.mul(.06));
+        .add(asphalt.mul(.07)).add(concrete.mul(.06)).add(sidewalk.mul(.06));
       const fineMul = fine.mul(.7).add(grain.mul(.3)).mul(fineStrength).mul(fade).add(1);
       const wetDarken = grass.mul(.12).add(sand.mul(.22)).add(dirt.mul(.18))
-        .add(concrete.mul(.08));
+        .add(concrete.mul(.08)).add(sidewalk.mul(.08));
       const wetStrength = rainExposure ? wet.mul(rainExposure) : wet;
       const wetMul = wetStrength.mul(wetDarken).mul(-1).add(1);
       const original = color.mul(largeTint).mul(fineMul).mul(wetMul);

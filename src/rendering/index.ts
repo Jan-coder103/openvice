@@ -29,6 +29,7 @@ import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
 import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
+import { createTracks, type TrackFeed } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
 import { PORTSIDE } from '../world/portside.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
@@ -272,6 +273,8 @@ export interface MainScene {
   paintVehicle(id: string, paint: string): void;
   setVehicleDamage(vehicles: readonly VehicleDamageVisual[], seconds: number): void;
   setJetSpray(pose: JetSprayPose | null, dt: number): void;
+  updateTracks(feed: TrackFeed, dt: number): void;
+  trackSnapshot(): ReturnType<ReturnType<typeof createTracks>['snapshot']> | undefined;
   /** F121: chimney smoke, distance-culled inside the layer. */
   setPortsideSmoke(seconds: number, point: { readonly x: number; readonly z: number }, phase?: LightPhase): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
@@ -342,6 +345,7 @@ export async function createMainScene(
   const emergencyLights = options.overview ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const jetSpray = options.overview ? undefined : createJetSpray(scene);
+  const tracks = options.overview ? undefined : createTracks(scene);
   const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
@@ -777,6 +781,7 @@ export async function createMainScene(
       vehicleDamage.dispose();
       combatArt?.dispose();
       jetSpray?.dispose();
+      tracks?.dispose();
       portsideSmoke?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
@@ -1026,6 +1031,7 @@ export async function createMainScene(
       updateWeather(weather, conditions, focus, seconds, surfaceWater) {
         if (disposed) return;
         precipitation = weather.precipitation;
+        tracks?.setWeather(weather.precipitation, sample?.nightFactor ?? 0);
         rainCover?.update(focus, revisedRain && (weather.precipitation > .01 || weather.asphaltWetness > .01 || surfaceWater.opacity > 0));
         finishes?.setWetness(weather.asphaltWetness);
         puddles?.update(surfaceWater, focus, seconds, qualityTier, reducedMotion?.matches ?? false, revisedRain ? weather.precipitation : 0);
@@ -1066,6 +1072,7 @@ export async function createMainScene(
         scene.backgroundNode = oceanStyle && tier !== 'low' ? coastalSky?.background ?? null : null;
         finishes?.setGroundTier(tier);
         nightLights?.setQualityTier(tier);
+        tracks?.setQualityTier(tier);
         scenery?.setOptionalVisible(QUALITY_SETTINGS[tier].optionalDetails);
         // The renderer rebuilds affected pipelines from its per-draw cache key.
         renderer.shadowMap.enabled = Boolean(shadows)
@@ -1240,6 +1247,8 @@ export async function createMainScene(
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
       setJetSpray: (pose, dt) => jetSpray?.update(pose, dt),
+      updateTracks: (feed: TrackFeed, dt: number) => tracks?.update(feed, dt),
+      trackSnapshot: () => tracks?.snapshot(),
       setPortsideSmoke: (seconds, point, phase) => portsideSmoke?.update(seconds, point, phase),
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;

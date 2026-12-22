@@ -450,6 +450,17 @@ export function createLocalTraffic(
         speed: Math.hypot(velocity.vx, velocity.vz),
       };
     }),
+    /** Ground-track feed: identity/pose/forward speed for tyre marks. */
+    trackSources: () => [...actors.values()].map(actor=>{
+      const pose = physics.getPose(actor.body);
+      const velocity = physics.getDrivingVelocity(actor.body);
+      const yaw = 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
+      return {
+        id: `traffic:${actor.id}`, x: pose.position.x, z: pose.position.z, yaw,
+        speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
+        halfWidth: actor.halfWidth, halfLength: actor.halfLength,
+      };
+    }),
     /** Cars currently held by the player, for blocked-traffic honking. */
     honkCandidates: () => [...actors.values()].map(actor=>{
       const position = physics.getPose(actor.body).position;

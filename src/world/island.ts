@@ -1226,7 +1226,12 @@ function contains(polygon: readonly Point[], point: Point): boolean {
 
 /** Query the same authored ground layers that render, independent of tile residency. */
 export function surfaceAt(point: Point): IslandSurface {
-  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return 'water';
+  return surfaceInfoAt(point).kind;
+}
+
+/** Surface kind plus the top authored layer height (track decals sit on it). */
+export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return { kind: 'water', y: 0 };
   let result: IslandSurface = 'water', top = -Infinity;
   for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
     const kind = surfaceKind(feature.shade);
@@ -1235,7 +1240,7 @@ export function surfaceAt(point: Point): IslandSurface {
     result = kind;
     top = feature.y;
   }
-  return result;
+  return { kind: result, y: top === -Infinity ? 0 : top };
 }
 
 /** F093: raised-sidewalk height at a point, 0 on carriageway, crossings,

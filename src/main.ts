@@ -2481,6 +2481,7 @@ async function start(): Promise<void> {
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
     let playerMotion: ResidentMotion = 'idle', playerYaw = 0, touchAimLocked = false;
+    let policeTrackPrev: { x: number; z: number; yaw: number } | null = null;
     let audio: AudioSession | null = null;
     let audioControls: ReturnType<typeof createAudioControls> | null = null;
     let doorCloseAtStep = 0, engineStartAtStep = 0;
@@ -3447,6 +3448,49 @@ async function start(): Promise<void> {
         return { x: pose.position.x, z: pose.position.z, yaw,
           speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw) };
       })() : null, Math.max(timing.steps, 1) * PHYSICS_STEP_SECONDS);
+      { // Ground tracks: one feed, ring buffer + shader fade in rendering.
+        const dt = Math.max(timing.steps, 1) * PHYSICS_STEP_SECONDS;
+        const playerPose = getPlayerPose(timing.alpha);
+        const vehicles: { id: string; x: number; z: number; yaw: number; speed: number;
+          halfWidth: number; halfLength: number; slipAngle?: number; brake?: number;
+          wheels?: readonly { a: number; b: number }[] }[] =
+          [...(traffic?.trackSources() ?? [])];
+        const car = mounted ? driven.get(mounted.site.id) : undefined;
+        if (car) {
+          const carPose = drivenPose(car, timing.alpha);
+          const yaw = yawOf(carPose);
+          const velocity = physics.getDrivingVelocity(car.body);
+          vehicles.push({ id: `player:${car.site.id}`,
+            x: carPose.position.x, z: carPose.position.z, yaw,
+            speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
+            halfWidth: car.halfExtents.x, halfLength: car.halfExtents.z,
+            slipAngle: car.wheels?.slip ?? 0, brake: engineInput.brake,
+            ...(car.wheels ? { wheels: car.wheels.wheels.map((w: { a: number; b: number }) => ({ a: w.a, b: w.b })) } : {}) });
+        }
+        const cruiser = police?.snapshot().cruiser;
+        if (cruiser && !cruiser.returning) {
+          const yaw = policeTrackPrev?.yaw ?? 0;
+          const speed = policeTrackPrev && dt > 0
+            ? ((cruiser.position.x - policeTrackPrev.x) * Math.sin(yaw)
+              + (cruiser.position.z - policeTrackPrev.z) * Math.cos(yaw)) / dt : 0;
+          vehicles.push({ id: 'police:cruiser', x: cruiser.position.x,
+            z: cruiser.position.z, yaw, speed, halfWidth: .95, halfLength: 2.4 });
+          policeTrackPrev = { x: cruiser.position.x, z: cruiser.position.z,
+            yaw: Math.abs(speed) > .5
+              ? Math.atan2(cruiser.position.x - (policeTrackPrev?.x ?? cruiser.position.x),
+                  cruiser.position.z - (policeTrackPrev?.z ?? cruiser.position.z)) : yaw };
+        } else policeTrackPrev = null;
+        scene.updateTracks({
+          focus: playerPose.position,
+          player: seated() || aboard || flight.active() ? null : {
+            id: 'player', x: playerPose.position.x, z: playerPose.position.z,
+            yaw: playerYaw, motion: playerMotion },
+          npcs: (residents?.snapshot().live ?? []).map(actor => ({
+            id: `npc:${actor.id}`, x: actor.x, z: actor.z, yaw: actor.yaw,
+            motion: actor.motion })),
+          vehicles,
+        }, dt);
+      }
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
       if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,scene.getGroundViewBounds())

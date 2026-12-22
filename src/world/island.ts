@@ -70,7 +70,7 @@ const palette = {
   pasture: '#acba74', meadow: '#83a76f', land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
   shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
-  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc',
+  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc', wornLine: '#a79f8d', wornEdge: '#8e8c82',
   drainFrame: '#636b6a', drainSlot: '#484f4f',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', promenade: '#e0aa7e', promenadeEdge: '#2e7f86', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
@@ -459,6 +459,74 @@ function court(from: StreetEnd, end: Point, bend: number): void {
   surfaces.push({ polygon, shade: 'dirt', y: .0235 });
 }
 
+// Worn side-street paint: faded centre dashes and edge lines with
+// deterministic gaps, on every local road (west, outer, rural,
+// downtown avenues/cross streets and the connectors between them).
+// Boulevard paint stays bright. Junction mouths, crossing aprons and
+// road ends stay unpainted via each caller's skip predicate.
+export const WORN_PAINT = { center: palette.wornLine, edge: palette.wornEdge, y: .046 } as const;
+const wornHash = (seed: number, index: number) => {
+  let bits = Math.imul(seed + 101, 374761393) ^ Math.imul(index + 57, 668265263);
+  bits = Math.imul(bits ^ (bits >>> 13), 1274126177);
+  return ((bits ^ (bits >>> 16)) >>> 0) / 0x100000000;
+};
+/** [centre, left edge, right edge] paint present at an arc length. */
+export function wornPaintPattern(arc: number, seed: number): readonly [boolean, boolean, boolean] {
+  const dashIndex = Math.floor(arc / 7);
+  const centre = wornHash(seed, dashIndex) >= .18
+    && arc % 7 < 1.6 + 1.9 * wornHash(seed + 7, dashIndex);
+  const edge = (side: number) => {
+    const index = Math.floor(arc / 11);
+    const hash = wornHash(seed + side * 31, index);
+    return hash >= .08 && arc % 11 < 11 - (1.2 + 3.2 * hash);
+  };
+  return [centre, edge(1), edge(2)];
+}
+function wornPaintPath(path: readonly Point[], halfWidth: number, seed: number,
+  skip: (point: Point, arc: number, length: number) => boolean): void {
+  // Densify to .5 m samples so gaps and junction skips cut cleanly.
+  const samples: { point: Point; arc: number; dx: number; dz: number }[] = [];
+  let length = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.max(1, Math.ceil(span / .5));
+    for (let n = i === 1 ? 0 : 1; n <= steps; n++) {
+      const t = n / steps;
+      samples.push({ point: p(lerp(a.x, b.x, t), lerp(a.z, b.z, t)),
+        arc: length + span * t, dx: (b.x - a.x) / span, dz: (b.z - a.z) / span });
+    }
+    length += span;
+  }
+  const runs: Point[][] = [[], [], []];
+  const flush = (kind: number) => {
+    if (runs[kind]!.length > 1)
+      localRibbon(runs[kind]!, kind === 0 ? .055 : .045, WORN_PAINT.y,
+        kind === 0 ? 'wornLine' : 'wornEdge');
+    runs[kind] = [];
+  };
+  for (const sample of samples) {
+    const on = wornPaintPattern(sample.arc, seed);
+    for (let kind = 0; kind < 3; kind++) {
+      if (!on[kind] || skip(sample.point, sample.arc, length)) { flush(kind); continue; }
+      const offset = kind === 0 ? 0 : (kind === 1 ? -1 : 1) * (halfWidth - .3);
+      runs[kind]!.push(p(sample.point.x - sample.dz * offset,
+        sample.point.z + sample.dx * offset));
+    }
+  }
+  for (let kind = 0; kind < 3; kind++) flush(kind);
+}
+const wornPaintRoad = (lo: number, hi: number, center: (x: number) => number,
+  halfWidth: number, seed: number, junctions: readonly number[]) => {
+  const path = Array.from({ length: Math.ceil((hi - lo) / 2) + 1 }, (_, i) => {
+    const x = Math.min(hi, lo + i * 2);
+    return p(x, center(x));
+  });
+  wornPaintPath(path, halfWidth, seed, (point, arc, length) =>
+    arc < 3.5 || arc > length - 3.5
+    || junctions.some(at => Math.abs(at - point.x) < 7.5));
+};
+
 // Paved crossings and building approaches mask the raised walkways where
 // they meet, which drops the F093 curb at junctions and driveways. The
 // walking collision height stays at grade; only wheels sample the curb.
@@ -548,6 +616,19 @@ court([-188,southRoad],p(-169,131),7);
 court([-19,northRoad],p(-12,-79),-10);
 court([69,southRoad],p(90,37),6);
 court([267,northRoad],p(254,-154),8);
+wornPaintRoad(-350, 368, northRoad, 3.2, 11,
+  [...crossings.map(j => j.north[0]), 165, 253, 300, 358, -201, -19, 267]);
+wornPaintRoad(-350, 368, southRoad, 3.2, 23,
+  [...crossings.map(j => j.south[0]), 193, 241, 356, -188, 69]);
+wornPaintRoad(TOWN.west, TOWN.east, outerNorth, 2.7, 37, [175, 244, 288, 347]);
+wornPaintRoad(TOWN.west, TOWN.east, outerSouth, 2.7, 41, [184, 258, 347]);
+for (const junction of crossings)
+  wornPaintPath(crossingPath(junction), 3.05, 53 + junction.x,
+    (point, arc, length) => arc < 6 || arc > length - 6
+      || Math.abs(point.z - spine(point.x)) < 13.5);
+localLinks.forEach(([a, b, bend], i) =>
+  wornPaintPath(linkPath(a, b, bend), 2.45, 67 + i * 3,
+    (_point, arc, length) => arc < 6 || arc > length - 6));
 // Flush storm-drain insets on opposite shoulders, away from junctions and
 // bridge decks. The frame and slots share the shoulder's exact height.
 for (const side of [-1, 1]) {
@@ -589,6 +670,14 @@ for (const {path} of ruralCrossings) {
   // Higher than the sidewalk so the analytic curb drops at the crossing.
   localRibbon(path,3.8,.044,'local');
 }
+for (const side of [-1, 1] as const)
+  wornPaintRoad(RURAL_ROADS.start, RURAL_ROADS.end,
+    x => ruralRoadCenter(x, side), RURAL_ROADS.halfWidth, side < 0 ? 71 : 83,
+    [...RURAL_ROADS.crossings]);
+for (const { x, path } of ruralCrossings)
+  wornPaintPath(path, 3.8, 97 + x,
+    (point, arc, length) => arc < 6 || arc > length - 6
+      || Math.abs(point.z - eastRoadCenter(point.x)) < 13.5);
 // F102 crossing paint, curb cuts and car lanes share the same dimensions.
 {
   const {west,east,avenues,northEnd,southEnd,crossHalfWidth:cx,localHalfWidth:lr,sidewalkWidth:sw} = DOWNTOWN;
@@ -596,8 +685,8 @@ for (const {path} of ruralCrossings) {
   for(const {z} of avenues){
     rect(west,east,z-lr,z+lr,'local',.040);
     streetWalks(west,east,()=>z,lr,()=>sw,downtownWalks);
-    for(let x=west+3;x<east-3;x+=7) if(DOWNTOWN.crossStreets.every(j=>Math.abs(j-x)>10))
-      rect(x,x+2.7,z-.075,z+.075,'line',.053);
+    wornPaintRoad(west, east, () => z, lr, 101 + Math.round(-z),
+      [...DOWNTOWN.crossStreets]);
   }
   for(const x of DOWNTOWN.crossStreets){
     rect(x-cx,x+cx,northEnd,southEnd,'local',.044);
@@ -607,8 +696,10 @@ for (const {path} of ruralCrossings) {
       transverseWalks.push(Array.from({length:(southEnd-northEnd)*2+1},(_,i)=>p((a+b)/2,northEnd+i*.5)));
     }
     const center=eastRoadCenter(x);
-    for(let z=northEnd+4;z<southEnd-5;z+=7) if(avenues.every(a=>Math.abs(a.z-z)>8)&&Math.abs(center-z)>16)
-      rect(x-.075,x+.075,z,z+2.7,'line',.053);
+    wornPaintPath([p(x, northEnd), p(x, southEnd)], cx, 131 + x,
+      (point, arc, length) => arc < 3.5 || arc > length - 3.5
+        || avenues.some(a => Math.abs(a.z - point.z) < 8)
+        || Math.abs(center - point.z) < 16);
     for(const [z,w] of [[center,11] as const,...avenues.map(a=>[a.z,lr] as const)]) {
       // Zebras run along each approach just inside the linked sidewalk band.
       for(const side of [-1,1]){
@@ -1484,7 +1575,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   };
   for (const feature of mode === 'overview' ? media : featuresIn(bounds)) {
     if (!intersects(bounds, feature.range)
-      || (mode === 'overview' && ['line','leaf','lightLeaf'].includes(feature.shade))) continue;
+      || (mode === 'overview' && ['line','wornLine','wornEdge','leaf','lightLeaf'].includes(feature.shade))) continue;
     const surfaceFinish = feature.shade === 'road' || feature.shade === 'local' || feature.shade === 'shoulder'
       ? FINISH.asphalt : feature.shade === 'timber' ? FINISH.timber
         : feature.shade === 'sidewalk' || feature.shade === 'approach' || feature.shade === 'promenade'

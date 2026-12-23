@@ -50,7 +50,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   const passStack: { pass: MaterialPass; drawStart: number; nestedDraws: number }[] = [];
   const previousBuilder = renderer.debug.onNodeBuilderCreated;
   const draw = backend.draw;
-  const submittedMain: MainDrawCounts | undefined = draw && trace.driveDetailActive() ? {} : undefined;
+  const submittedMain: MainDrawCounts | undefined = draw && trace.drawGroupsActive() ? {} : undefined;
   // The pinned runtime exposes these fields, but its declarations omit them.
   type RuntimeBuilder = { material: Material; objectSpecific: boolean; build(): unknown };
   type RuntimeRenderObject = { object: Object3D; initialCacheKey: number };
@@ -72,7 +72,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
       const inclusive = renderer.info.render.drawCalls - completed.drawStart;
       const parent = passStack.at(-1);
       if (parent) parent.nestedDraws += inclusive;
-      if (completed.pass !== 'other') trace.passDrawCalls(completed.pass, inclusive - completed.nestedDraws);
+      trace.passDrawCalls(completed.pass, inclusive - completed.nestedDraws);
     }
   }
   const updateMatrices = world.updateMatrixWorld;

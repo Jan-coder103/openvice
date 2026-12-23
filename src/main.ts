@@ -3031,6 +3031,7 @@ async function start(): Promise<void> {
           if(hitLost>0){audio?.playPlayerHurt(hitLost);healthView?.update(health!.snapshot());}
         }
       }
+      const audioStart = audio && performanceTrace?.hasFrame() ? performance.now() : undefined;
       if (audio) {
         if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
         if (!aboard && !flight.active()) audio.updateCraft(null, PHYSICS_STEP_SECONDS);
@@ -3118,6 +3119,7 @@ async function start(): Promise<void> {
           }
         }
       }
+      if (audioStart !== undefined) performanceTrace?.cpu('audio', audioStart);
       wallet?.step(PHYSICS_STEP_SECONDS);
       {
         const cycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
@@ -3774,7 +3776,7 @@ async function start(): Promise<void> {
       }
       if (streamingStart !== undefined) performanceTrace?.cpu('streaming', streamingStart);
     };
-    let previousFrame: number | undefined, lightTime = 0;
+    let previousFrame: number | undefined, lightTime = 0, lastCountsAt = -Infinity;
     const loop = startFrameLoop({
       requestFrame: callback => requestAnimationFrame(callback),
       cancelFrame: id => cancelAnimationFrame(id),
@@ -3833,6 +3835,16 @@ async function start(): Promise<void> {
             weather: { precipitation: weather.precipitation, asphaltWetness: weather.asphaltWetness },
             phase: ambientPhase ?? null, position: getPlayerPose(timing.alpha).position,
             seated: seated(), driving: Boolean(mounted || aboard) });
+          if (time - lastCountsAt >= 1000) {
+            lastCountsAt = time;
+            visibleTrace.frameCounts({
+              activeTiles: streaming.getSnapshot().active,
+              residents: residents?.snapshot().live.length ?? 0,
+              trafficVehicles: traffic?.snapshot().live.length ?? 0,
+              marketCast: marketCast.length,
+              tracksActive: scene.trackSnapshot()?.active ?? 0,
+            });
+          }
           visibleTrace.endFrame(triangles, drawCalls, qualityTier, counters);
           if (!visibleTrace.active()) performancePanel?.update();
         }

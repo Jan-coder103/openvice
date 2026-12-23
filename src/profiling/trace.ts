@@ -4,11 +4,11 @@ import { summarizeMilliseconds } from './index.ts';
 
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
 export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' | 'residents-police' | 'streaming'
-  | 'render-sync' | 'hud-minimap' | 'light-update' | 'shadow-fit' | 'render-submission'
+  | 'render-sync' | 'hud-minimap' | 'audio' | 'light-update' | 'shadow-fit' | 'render-submission'
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
+type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; postPasses?: number; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
   | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';
@@ -51,11 +51,16 @@ export type TraceFrameState = {
   seated: boolean;
   driving: boolean;
 };
+/** Live load counters, sampled at 1 Hz so frame tail correlates with load. */
+export type TraceCounts = {
+  activeTiles: number; residents: number; trafficVehicles: number;
+  marketCast: number; tracksActive: number;
+};
 type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
-  passDrawCalls?: Partial<Record<'main' | 'shadow', number>>;
+  passDrawCalls?: Partial<Record<'main' | 'shadow' | 'other', number>>;
   driveStep?: number;
   submittedMain?: MainDrawCounts;
   /** Fixed simulation steps executed for this frame; null when not sampled. */
@@ -85,6 +90,8 @@ type TraceFrame = {
   renderCounterDeltas: RenderCounters | null;
   /** Feature/world state for this frame; null when not sampled. */
   state: TraceFrameState | null;
+  /** 1 Hz load counters; null on frames between samples. */
+  counts: TraceCounts | null;
 };
 export type ShadowRefreshRequest = 'invalidated-or-refit' | 'interval-only';
 export type MaterialPass = 'main' | 'shadow' | 'other';
@@ -154,6 +161,8 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         weather: { precipitation: ms(value.weather.precipitation), asphaltWetness: ms(value.weather.asphaltWetness) },
         position: { x: ms(value.position.x), y: ms(value.position.y), z: ms(value.position.z) } };
     },
+    /** Attach 1 Hz load counters to the current frame. */
+    frameCounts(value: TraceCounts) { if (current) current.counts = { ...value }; },
     gap() { previousCallback = undefined; waiting = false; previousCounters = null; },
     span(): Span | undefined { return recording ? { start: now(), generation } : undefined; },
     event(kind: TimedEventKind, id: string, span?: Span) {
@@ -184,7 +193,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
         collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
         fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null };
+        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null, counts: null };
       frames.push(current);
     },
     /** Record the fixed-step clock outcome for the current frame. */
@@ -196,7 +205,11 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     captureDriveStep(step: number) { if (current) current.driveStep = step; },
     driveDetailActive: () => current?.driveStep !== undefined,
-    setSubmittedMain(counts: MainDrawCounts) { if (current?.driveStep !== undefined) current.submittedMain = counts; },
+    /** Draw-group counting hooks every draw; sample it like GPU timing
+     * (every 8th frame), except drive benches which count every frame. */
+    drawGroupsActive: () => current !== undefined
+      && (current.driveStep !== undefined || current.index % 8 === 0),
+    setSubmittedMain(counts: MainDrawCounts) { if (current) current.submittedMain = counts; },
     /** Count one outermost first-use program/pipeline call in the current frame. */
     pipelineCall() { if (current) current.pipelineCalls++; },
     shadowRefresh(request: ShadowRefreshRequest) { if (current) current.shadowRefreshRequest = request; },
@@ -227,7 +240,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       }
       current = undefined;
     },
-    passDrawCalls(pass: 'main' | 'shadow', count: number) {
+    passDrawCalls(pass: 'main' | 'shadow' | 'other', count: number) {
       if (!current || !safe(count)) return;
       const draws = current.passDrawCalls ??= {};
       draws[pass] = (draws[pass] ?? 0) + count;
@@ -279,6 +292,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
+          'audio is the per-step audio update block (engines, footsteps, traffic voices, horns, siren, ambience loops), nested inside simulation; one-shot play calls elsewhere in the step stay in simulation.',
           'view-preparation wraps traffic, residents-police and streaming sub-spans plus unattributed camera/event work; streaming is tile streaming only. render-sync is visual sync before scene submission (actor-animation and rain-effects nest inside); hud-minimap is DOM/minimap work after submission.',
       'chunk-mesh-* events split synchronous mesh generation. chunk-prepare is elapsed preparation wait (including delivery), not main-thread CPU time.',
           'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',
@@ -288,7 +302,10 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'fixedSteps counts simulation steps executed for the frame; stepBacklogMs is accumulator debt left afterwards and stepCapHit marks frames where the step cap stopped catch-up. A late first frame followed by high fixedSteps indicates catch-up amplification, not its cause.',
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
-          'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'passDrawCalls counts submitted draws by main/shadow/other pass, excluding nested passes. Other covers SSR, composite and upscaling passes. An absent shadow value means no sampled shadow pass.',
+          'Puddle SSR frames (state.ssr=active): mainMs is the beauty pass, postProcessMs sums the SSR and composite passes (postPasses counts them); both are sparse GPU samples like the direct path.',
+          'counts carries 1 Hz load counters (active tiles, residents, traffic vehicles, market cast, live track segments) on sampled frames only; null between samples, carry the last sample forward when correlating.',
+          'submittedMain groups main-pass draws/triangles by material class (surfaceShader, blended, cutout, skinned, instanced, otherOpaque), sampled every 8th frame like GPU timing; drive benches count every frame. Absent means not sampled, not zero. Group totals are submitted work, not per-group GPU time.',
           'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',
           'Missing timings are not measured zero.',
           'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',

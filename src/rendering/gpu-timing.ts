@@ -15,7 +15,7 @@ type TimedBackend = {
   hasTimestampQuery(uid: string): boolean;
   getTimestamp(uid: string): number | null;
 };
-type GpuSink = (sample: { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; queueDoneMs: number | null; postProcessMs?: number | null }) => void;
+type GpuSink = (sample: { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; queueDoneMs: number | null; postProcessMs?: number | null; postPasses?: number }) => void;
 
 const softwareAdapter = (info: AdapterInfo) =>
   /software|swiftshader|llvmpipe|lavapipe|warp/i.test(
@@ -121,7 +121,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
           const postTimes = postIds.map(timestamp);
           const postProcessMs = postTimes.every(time => time !== null)
             ? postTimes.reduce((a, b) => a + b, 0) : null;
-          return { mainMs, mainPasses: mainIds.length, shadowPassMs, ...(trackPost ? { postProcessMs } : {}) };
+          return { mainMs, mainPasses: mainIds.length, shadowPassMs, ...(trackPost ? { postProcessMs, postPasses: postIds.length } : {}) };
         }).catch(() => ({ mainMs: null, shadowPassMs: null }));
         void Promise.all([timestamps, queueDone]).then(([passes, queueDoneMs]) => {
           if (disposed) return;

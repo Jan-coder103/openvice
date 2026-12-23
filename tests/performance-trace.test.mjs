@@ -28,7 +28,7 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
     cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
     fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null });
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null, counts: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -231,7 +231,7 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
       renderer.inspector.beginRender('world', world, null, null);
       renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
     }, () => resolve, true));
-    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
+    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, postPasses: ids.length, queueDoneMs: null });
     assert.equal(renderer.inspector, parent);
     assert.equal(renderer.backend.trackTimestamp, false);
     clock.dispose();
@@ -300,4 +300,45 @@ test('wireframe GPU timing sums face and line world passes', async () => {
   }, () => resolve));
   assert.deepEqual(sample, { mainMs: 8.5, mainPasses: 2, shadowPassMs: .5, queueDoneMs: null });
   clock.dispose();
+});
+
+test('draw groups sample every 8th frame, drive benches every frame', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  trace.start();
+  for (let i = 0; i < 10; i++) {
+    trace.beginFrame(i * 17, 'high');
+    assert.equal(trace.drawGroupsActive(), i % 8 === 0, `frame ${i}`);
+    if (trace.drawGroupsActive()) trace.setSubmittedMain({ surfaceShader: { draws: 3, triangles: 900 } });
+    trace.endFrame(1000, 10);
+  }
+  trace.beginFrame(200, 'high'); trace.captureDriveStep(1);
+  assert.equal(trace.drawGroupsActive(), true);
+  trace.setSubmittedMain({ instanced: { draws: 2, triangles: 40 } });
+  trace.endFrame(1000, 10); trace.stop();
+  const frames = trace.report().frames;
+  assert.deepEqual(frames[0].submittedMain, { surfaceShader: { draws: 3, triangles: 900 } });
+  assert.equal(frames[1].submittedMain, undefined);
+  assert.deepEqual(frames[8].submittedMain, { surfaceShader: { draws: 3, triangles: 900 } });
+  assert.deepEqual(frames[10].submittedMain, { instanced: { draws: 2, triangles: 40 } });
+});
+
+test('1 Hz load counters attach to sampled frames only', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.frameCounts({ activeTiles: 16, residents: 15, trafficVehicles: 10, marketCast: 13, tracksActive: 120 });
+  trace.endFrame(100, 5);
+  trace.beginFrame(17, 'high'); trace.endFrame(100, 5); trace.stop();
+  const frames = trace.report().frames;
+  assert.deepEqual(frames[0].counts, { activeTiles: 16, residents: 15, trafficVehicles: 10, marketCast: 13, tracksActive: 120 });
+  assert.equal(frames[1].counts, null);
+});
+
+test('audio span accumulates inside simulation', () => {
+  const trace = createPerformanceTrace('webgl2', false, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.cpuElapsed('simulation', 5);
+  trace.cpuElapsed('audio', .4);
+  trace.cpuElapsed('audio', .2);
+  trace.endFrame(100, 5); trace.stop();
+  assert.deepEqual(trace.report().frames[0].cpuMs, { simulation: 5, audio: .6 });
 });

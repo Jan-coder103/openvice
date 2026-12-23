@@ -126,6 +126,15 @@ export class TrackRing {
     }
     return slot;
   }
+  /** Slots whose fade has not finished at the given track-clock second. */
+  alive(at: number): number {
+    let count = 0;
+    for (let i = 0; i < this.capacity; i++) {
+      const d = i * 16;
+      if (this.data[d]! + this.data[d + 1]! > at) count++;
+    }
+    return count;
+  }
 }
 
 const TYPE_FOOT = 0;
@@ -371,6 +380,7 @@ export function createTracks(parent: Object3D) {
     snapshot: () => ({
       tier, feetSpawned: feet.spawned, tyresSpawned: tyres.spawned,
       capacity: feet.capacity + tyres.capacity,
+      active: feet.alive(seconds) + tyres.alive(seconds),
     }),
     dispose() {
       mesh?.removeFromParent();

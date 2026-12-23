@@ -90,3 +90,13 @@ test('emitted player, NPC and forward/reverse tyre quads face the camera without
     for (let slot = 0; slot < snapshot.tyresSpawned; slot++) checkQuad(TRACK_BUDGET.high.feet + slot);
   } finally { tracks.dispose(); }
 });
+
+test('ring alive counts only slots whose fade has not finished', () => {
+  const ring = new TrackRing(3);
+  const quad = [0, 0, 1, 0, 1, 1, 0, 1];
+  ring.write(quad, .05, 0, 30, .5, 0);
+  ring.write(quad, .05, 20, 10, .5, 1);
+  assert.equal(ring.alive(5), 2);
+  assert.equal(ring.alive(30), 0);
+  assert.equal(new TrackRing(0).alive(0), 0);
+});

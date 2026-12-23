@@ -28,7 +28,7 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
     cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
     fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null });
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null, counts: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -320,4 +320,15 @@ test('draw groups sample every 8th frame, drive benches every frame', () => {
   assert.equal(frames[1].submittedMain, undefined);
   assert.deepEqual(frames[8].submittedMain, { surfaceShader: { draws: 3, triangles: 900 } });
   assert.deepEqual(frames[10].submittedMain, { instanced: { draws: 2, triangles: 40 } });
+});
+
+test('1 Hz load counters attach to sampled frames only', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.frameCounts({ activeTiles: 16, residents: 15, trafficVehicles: 10, marketCast: 13, tracksActive: 120 });
+  trace.endFrame(100, 5);
+  trace.beginFrame(17, 'high'); trace.endFrame(100, 5); trace.stop();
+  const frames = trace.report().frames;
+  assert.deepEqual(frames[0].counts, { activeTiles: 16, residents: 15, trafficVehicles: 10, marketCast: 13, tracksActive: 120 });
+  assert.equal(frames[1].counts, null);
 });

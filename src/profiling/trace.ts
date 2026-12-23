@@ -51,6 +51,11 @@ export type TraceFrameState = {
   seated: boolean;
   driving: boolean;
 };
+/** Live load counters, sampled at 1 Hz so frame tail correlates with load. */
+export type TraceCounts = {
+  activeTiles: number; residents: number; trafficVehicles: number;
+  marketCast: number; tracksActive: number;
+};
 type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
@@ -85,6 +90,8 @@ type TraceFrame = {
   renderCounterDeltas: RenderCounters | null;
   /** Feature/world state for this frame; null when not sampled. */
   state: TraceFrameState | null;
+  /** 1 Hz load counters; null on frames between samples. */
+  counts: TraceCounts | null;
 };
 export type ShadowRefreshRequest = 'invalidated-or-refit' | 'interval-only';
 export type MaterialPass = 'main' | 'shadow' | 'other';
@@ -154,6 +161,8 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         weather: { precipitation: ms(value.weather.precipitation), asphaltWetness: ms(value.weather.asphaltWetness) },
         position: { x: ms(value.position.x), y: ms(value.position.y), z: ms(value.position.z) } };
     },
+    /** Attach 1 Hz load counters to the current frame. */
+    frameCounts(value: TraceCounts) { if (current) current.counts = { ...value }; },
     gap() { previousCallback = undefined; waiting = false; previousCounters = null; },
     span(): Span | undefined { return recording ? { start: now(), generation } : undefined; },
     event(kind: TimedEventKind, id: string, span?: Span) {
@@ -184,7 +193,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
         collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
         fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null };
+        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null, counts: null };
       frames.push(current);
     },
     /** Record the fixed-step clock outcome for the current frame. */
@@ -293,6 +302,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'counts carries 1 Hz load counters (active tiles, residents, traffic vehicles, market cast, live track segments) on sampled frames only; null between samples, carry the last sample forward when correlating.',
           'submittedMain groups main-pass draws/triangles by material class (surfaceShader, blended, cutout, skinned, instanced, otherOpaque), sampled every 8th frame like GPU timing; drive benches count every frame. Absent means not sampled, not zero. Group totals are submitted work, not per-group GPU time.',
           'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',
           'Missing timings are not measured zero.',

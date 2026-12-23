@@ -1011,27 +1011,25 @@ export async function createMainScene(
           camera.aspect, gait.seconds, active);
       }
       const render = upscaleDrive && driveUpscaling && !wireframeView.snapshot().enabled ? driveUpscaling.render : renderDirect;
-      if (reflectionsActive()) {
-        const submissionStart = trace ? performance.now() : undefined;
-        if (trace && gpuTiming.available) trace.setGpuDiagnostics({
-          ...gpuTiming.diagnostics, available: false, reason: 'rain-reflections',
-        });
-        rainReflections!.render();
-        // Existing GPU spans time the direct renderer, not this multi-pass path.
-        if (submissionStart !== undefined) trace?.cpu('render-submission', submissionStart);
-      } else if (trace) {
+      const ssr = reflectionsActive();
+      if (trace) {
         const submissionStart = performance.now();
         if (rainReflections && gpuTiming.available) trace.setGpuDiagnostics(gpuTiming.diagnostics);
+        // SSR path included: beauty pass is the main pass, SSR/composite
+        // passes land in postProcessMs and passDrawCalls.other.
         measureRender(renderer, scene, trace, backend === 'webgl2', () => {
           const sink = trace.gpuSink();
-          if (glTiming && sink) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
+          if (glTiming && sink && !ssr) glTiming.render(renderMs => sink({ renderMs, mainMs: null, shadowPassMs: null }),
             render, available => trace.setGpuDiagnostics({
               available, reason: available ? 'available' : 'timer-extension-missing-or-context-lost',
               adapter: null, features: [], timestampQuery: false,
             }), trace.generation());
-          else gpuTiming.render(scene, render, () => sink, options.benchmarkUpscaling);
+          else gpuTiming.render(scene, ssr ? () => rainReflections!.render() : render,
+            () => sink, ssr || options.benchmarkUpscaling);
         }, finishes?.terrainMaterial, surfaceMaterial);
         trace.cpu('render-submission', submissionStart);
+      } else if (ssr) {
+        rainReflections!.render();
       } else {
         glTiming?.idle();
         render();

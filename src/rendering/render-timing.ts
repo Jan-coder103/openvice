@@ -72,7 +72,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
       const inclusive = renderer.info.render.drawCalls - completed.drawStart;
       const parent = passStack.at(-1);
       if (parent) parent.nestedDraws += inclusive;
-      if (completed.pass !== 'other') trace.passDrawCalls(completed.pass, inclusive - completed.nestedDraws);
+      trace.passDrawCalls(completed.pass, inclusive - completed.nestedDraws);
     }
   }
   const updateMatrices = world.updateMatrixWorld;

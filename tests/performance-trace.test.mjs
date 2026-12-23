@@ -231,7 +231,7 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
       renderer.inspector.beginRender('world', world, null, null);
       renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
     }, () => resolve, true));
-    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
+    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, postPasses: ids.length, queueDoneMs: null });
     assert.equal(renderer.inspector, parent);
     assert.equal(renderer.backend.trackTimestamp, false);
     clock.dispose();

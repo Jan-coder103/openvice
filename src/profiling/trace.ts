@@ -8,7 +8,7 @@ export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' 
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
+type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; postPasses?: number; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
   | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';
@@ -60,7 +60,7 @@ type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
   cpuMs: Partial<Record<CpuKind, number>>; collisionWait: boolean; triangles: number | null; drawCalls: number | null;
   gpuMs: GpuSample | null; quality: string;
-  passDrawCalls?: Partial<Record<'main' | 'shadow', number>>;
+  passDrawCalls?: Partial<Record<'main' | 'shadow' | 'other', number>>;
   driveStep?: number;
   submittedMain?: MainDrawCounts;
   /** Fixed simulation steps executed for this frame; null when not sampled. */
@@ -240,7 +240,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       }
       current = undefined;
     },
-    passDrawCalls(pass: 'main' | 'shadow', count: number) {
+    passDrawCalls(pass: 'main' | 'shadow' | 'other', count: number) {
       if (!current || !safe(count)) return;
       const draws = current.passDrawCalls ??= {};
       draws[pass] = (draws[pass] ?? 0) + count;
@@ -301,7 +301,8 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'fixedSteps counts simulation steps executed for the frame; stepBacklogMs is accumulator debt left afterwards and stepCapHit marks frames where the step cap stopped catch-up. A late first frame followed by high fixedSteps indicates catch-up amplification, not its cause.',
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
-          'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'passDrawCalls counts submitted draws by main/shadow/other pass, excluding nested passes. Other covers SSR, composite and upscaling passes. An absent shadow value means no sampled shadow pass.',
+          'Puddle SSR frames (state.ssr=active): mainMs is the beauty pass, postProcessMs sums the SSR and composite passes (postPasses counts them); both are sparse GPU samples like the direct path.',
           'counts carries 1 Hz load counters (active tiles, residents, traffic vehicles, market cast, live track segments) on sampled frames only; null between samples, carry the last sample forward when correlating.',
           'submittedMain groups main-pass draws/triangles by material class (surfaceShader, blended, cutout, skinned, instanced, otherOpaque), sampled every 8th frame like GPU timing; drive benches count every frame. Absent means not sampled, not zero. Group totals are submitted work, not per-group GPU time.',
           'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',

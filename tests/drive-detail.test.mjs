@@ -63,7 +63,7 @@ test('draw accounting records submitted main groups only and restores the backen
     surfaceShader: { draws: 1, triangles: 40 }, blended: { draws: 1, triangles: 4 },
     instanced: { draws: 1, triangles: 60 },
   });
-  assert.deepEqual(trace.report().frames[0].passDrawCalls, { main: 3, shadow: 1 });
+  assert.deepEqual(trace.report().frames[0].passDrawCalls, { main: 3, shadow: 1, other: 1 });
 });
 
 test('the driving capture can extend its deadline without changing the trace default', () => {

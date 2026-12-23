@@ -8,7 +8,7 @@ export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' 
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
+type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
   | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';
@@ -289,6 +289,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',
           'Missing timings are not measured zero.',
           'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',
           'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',

@@ -882,7 +882,23 @@ export async function createMainScene(
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
     };
-    const renderDirect = () => wireframeView.render(() => renderer.render(scene, overviewMesh ? overviewCamera : camera));
+    // renderer.info resets per render, so wireframe face+line counts are
+    // summed here; otherwise only the line pass would be reported.
+    let wireframeCounts: { triangles: number; drawCalls: number } | null = null;
+    const renderDirect = () => {
+      if (!wireframeView.snapshot().enabled) {
+        wireframeCounts = null;
+        renderer.render(scene, overviewMesh ? overviewCamera : camera);
+        return;
+      }
+      let triangles = 0, drawCalls = 0;
+      wireframeView.render(() => {
+        renderer.render(scene, overviewMesh ? overviewCamera : camera);
+        triangles += renderer.info.render.triangles;
+        drawCalls += renderer.info.render.drawCalls;
+      });
+      wireframeCounts = { triangles, drawCalls };
+    };
     const renderFrame = (playerPose?: PhysicsPose, walkerVisible = true,
       gait: PlayerGait = { motion: 'idle', yaw: 0, seconds: 0 }): void => {
       if (disposed) return;
@@ -1044,7 +1060,8 @@ export async function createMainScene(
       },
       benchmarkSourceSize: () => upscaleDrive && driveUpscaling ? driveUpscaling.sourceSize()
         : { width: renderer.domElement.width, height: renderer.domElement.height },
-      getRenderCounts: () => ({ triangles: renderer.info.render.triangles, drawCalls: renderer.info.render.drawCalls,
+      getRenderCounts: () => ({ triangles: wireframeCounts?.triangles ?? renderer.info.render.triangles,
+        drawCalls: wireframeCounts?.drawCalls ?? renderer.info.render.drawCalls,
         cssWidth: width, cssHeight: height, pixelRatio, shadows: renderer.shadowMap.enabled, zoomPercent: Math.round(camera.zoom * 100),
         counters: { programs: renderer.info.memory.programs, geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures, attributes: renderer.info.memory.attributes,

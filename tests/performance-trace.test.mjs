@@ -231,7 +231,7 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
       renderer.inspector.beginRender('world', world, null, null);
       renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
     }, () => resolve, true));
-    assert.deepEqual(sample, { mainMs: 8, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
+    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
     assert.equal(renderer.inspector, parent);
     assert.equal(renderer.backend.trackTimestamp, false);
     clock.dispose();
@@ -281,4 +281,23 @@ test('honest spans separate traffic, residents/police, streaming, render-sync an
   trace.endFrame(100, 5); trace.stop();
   assert.deepEqual(trace.report().frames[0].cpuMs, { 'view-preparation': 10, traffic: 3,
     'residents-police': 3, streaming: 2.5, 'render-sync': 4, 'hud-minimap': .5 });
+});
+
+test('wireframe GPU timing sums face and line world passes', async () => {
+  const world = { name: 'world' }, shadow = { name: 'Shadow Map [ sun ]' };
+  const values = { faces: 6, lines: 2.5, shadow: .5 };
+  const renderer = { backend: {
+    device: { adapterInfo: { isFallbackAdapter: false } },
+    hasTimestampQuery: id => id in values,
+    getTimestamp: id => values[id],
+  }, inspector: { beginRender() {}, finishRender() {} }, hasFeature: () => true,
+  resolveTimestampsAsync: async () => 9 };
+  const clock = createGpuTiming(renderer, true);
+  const sample = await new Promise(resolve => clock.render(world, () => {
+    renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
+    renderer.inspector.beginRender('faces', world, null, null);
+    renderer.inspector.beginRender('lines', world, null, null);
+  }, () => resolve));
+  assert.deepEqual(sample, { mainMs: 8.5, mainPasses: 2, shadowPassMs: .5, queueDoneMs: null });
+  clock.dispose();
 });

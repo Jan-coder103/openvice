@@ -196,7 +196,11 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     captureDriveStep(step: number) { if (current) current.driveStep = step; },
     driveDetailActive: () => current?.driveStep !== undefined,
-    setSubmittedMain(counts: MainDrawCounts) { if (current?.driveStep !== undefined) current.submittedMain = counts; },
+    /** Draw-group counting hooks every draw; sample it like GPU timing
+     * (every 8th frame), except drive benches which count every frame. */
+    drawGroupsActive: () => current !== undefined
+      && (current.driveStep !== undefined || current.index % 8 === 0),
+    setSubmittedMain(counts: MainDrawCounts) { if (current) current.submittedMain = counts; },
     /** Count one outermost first-use program/pipeline call in the current frame. */
     pipelineCall() { if (current) current.pipelineCalls++; },
     shadowRefresh(request: ShadowRefreshRequest) { if (current) current.shadowRefreshRequest = request; },
@@ -289,6 +293,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'submittedMain groups main-pass draws/triangles by material class (surfaceShader, blended, cutout, skinned, instanced, otherOpaque), sampled every 8th frame like GPU timing; drive benches count every frame. Absent means not sampled, not zero. Group totals are submitted work, not per-group GPU time.',
           'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',
           'Missing timings are not measured zero.',
           'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',

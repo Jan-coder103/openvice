@@ -50,7 +50,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   const passStack: { pass: MaterialPass; drawStart: number; nestedDraws: number }[] = [];
   const previousBuilder = renderer.debug.onNodeBuilderCreated;
   const draw = backend.draw;
-  const submittedMain: MainDrawCounts | undefined = draw && trace.driveDetailActive() ? {} : undefined;
+  const submittedMain: MainDrawCounts | undefined = draw && trace.drawGroupsActive() ? {} : undefined;
   // The pinned runtime exposes these fields, but its declarations omit them.
   type RuntimeBuilder = { material: Material; objectSpecific: boolean; build(): unknown };
   type RuntimeRenderObject = { object: Object3D; initialCacheKey: number };

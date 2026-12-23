@@ -301,3 +301,23 @@ test('wireframe GPU timing sums face and line world passes', async () => {
   assert.deepEqual(sample, { mainMs: 8.5, mainPasses: 2, shadowPassMs: .5, queueDoneMs: null });
   clock.dispose();
 });
+
+test('draw groups sample every 8th frame, drive benches every frame', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  trace.start();
+  for (let i = 0; i < 10; i++) {
+    trace.beginFrame(i * 17, 'high');
+    assert.equal(trace.drawGroupsActive(), i % 8 === 0, `frame ${i}`);
+    if (trace.drawGroupsActive()) trace.setSubmittedMain({ surfaceShader: { draws: 3, triangles: 900 } });
+    trace.endFrame(1000, 10);
+  }
+  trace.beginFrame(200, 'high'); trace.captureDriveStep(1);
+  assert.equal(trace.drawGroupsActive(), true);
+  trace.setSubmittedMain({ instanced: { draws: 2, triangles: 40 } });
+  trace.endFrame(1000, 10); trace.stop();
+  const frames = trace.report().frames;
+  assert.deepEqual(frames[0].submittedMain, { surfaceShader: { draws: 3, triangles: 900 } });
+  assert.equal(frames[1].submittedMain, undefined);
+  assert.deepEqual(frames[8].submittedMain, { surfaceShader: { draws: 3, triangles: 900 } });
+  assert.deepEqual(frames[10].submittedMain, { instanced: { draws: 2, triangles: 40 } });
+});

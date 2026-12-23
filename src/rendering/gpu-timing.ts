@@ -15,7 +15,7 @@ type TimedBackend = {
   hasTimestampQuery(uid: string): boolean;
   getTimestamp(uid: string): number | null;
 };
-type GpuSink = (sample: { mainMs: number | null; shadowPassMs: number | null; queueDoneMs: number | null; postProcessMs?: number | null }) => void;
+type GpuSink = (sample: { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; queueDoneMs: number | null; postProcessMs?: number | null }) => void;
 
 const softwareAdapter = (info: AdapterInfo) =>
   /software|swiftshader|llvmpipe|lavapipe|warp/i.test(
@@ -68,7 +68,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
   );
   const available = diagnostics.available;
   let pending = false, disposed = false, frame = 0;
-  let main = '', shadows: string[] = [], post: string[] = [];
+  let mains: string[] = [], shadows: string[] = [], post: string[] = [];
   let world: Scene | undefined;
   let includePost = false;
   let parent: InspectorBase | undefined;
@@ -76,7 +76,8 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
     override beginRender(uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
       parent?.beginRender(uid, scene, _camera, target!); // Three passes null for the canvas.
       if (target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ')) shadows.push(uid);
-      else if (scene === world && !main) main = uid;
+      // Wireframe draws the world twice (grey faces, then lines); sum both.
+      else if (scene === world) mains.push(uid);
       else if (includePost) post.push(uid);
     }
     override finishRender(uid: string) { parent?.finishRender(uid); }
@@ -91,12 +92,12 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
       const previous = renderer.inspector;
       parent = previous;
       world = scene; includePost = trackPost;
-      main = ''; shadows = []; post = [];
+      mains = []; shadows = []; post = [];
       renderer.inspector = inspector ??= new PassInspector();
       backend.trackTimestamp = true;
       try {
         draw();
-        const mainId = main, shadowIds = shadows, postIds = post;
+        const mainIds = mains, shadowIds = shadows, postIds = post;
         pending = true;
         // Queue completion separates GPU execution plus queue backlog from
         // the vsync/compositor remainder of the frame interval. It is a
@@ -112,12 +113,15 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
             const value = backend.getTimestamp?.(id);
             return value !== undefined && value !== null && Number.isFinite(value) && value >= 0 ? value : null;
           };
-          const mainMs = timestamp(mainId), times = shadowIds.map(timestamp);
+          const mainTimes = mainIds.map(timestamp);
+          const mainMs = mainTimes.length && mainTimes.every(time => time !== null)
+            ? mainTimes.reduce((a, b) => a + b, 0) : null;
+          const times = shadowIds.map(timestamp);
           const shadowPassMs = times.length && times.every(time => time !== null) ? times.reduce((a, b) => a + b, 0) : null;
           const postTimes = postIds.map(timestamp);
           const postProcessMs = postTimes.every(time => time !== null)
             ? postTimes.reduce((a, b) => a + b, 0) : null;
-          return { mainMs, shadowPassMs, ...(trackPost ? { postProcessMs } : {}) };
+          return { mainMs, mainPasses: mainIds.length, shadowPassMs, ...(trackPost ? { postProcessMs } : {}) };
         }).catch(() => ({ mainMs: null, shadowPassMs: null }));
         void Promise.all([timestamps, queueDone]).then(([passes, queueDoneMs]) => {
           if (disposed) return;

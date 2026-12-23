@@ -3,11 +3,12 @@ import type { TileMeshPhase } from '../world/island.ts';
 import { summarizeMilliseconds } from './index.ts';
 
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
-export type CpuKind = 'physics' | 'simulation' | 'streaming' | 'light-update' | 'shadow-fit' | 'render-submission'
+export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' | 'residents-police' | 'streaming'
+  | 'render-sync' | 'hud-minimap' | 'light-update' | 'shadow-fit' | 'render-submission'
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
-type GpuSample = { mainMs: number | null; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
+type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
   | 'timer-extension-missing-or-context-lost' | 'rain-reflections' | 'not-checked' | 'unknown';
@@ -26,6 +27,29 @@ export type GpuTimingDiagnostics = {
 export type RenderCounters = {
   programs: number; geometries: number; textures: number; attributes: number;
   uniformBuffers: number; gpuBytes: number;
+};
+/** Static capture context: what build/device/flags produced this trace. */
+export type TraceContext = {
+  build: string;
+  userAgent: string;
+  device: {
+    platform: string | null; hardwareConcurrency: number | null;
+    deviceMemoryGb: number | null; maxTouchPoints: number | null;
+    screenWidth: number | null; screenHeight: number | null; devicePixelRatio: number | null;
+  };
+  flags: Record<string, string | boolean | number | null>;
+};
+/** Per-frame feature/world state, so A/B captures stay distinguishable. */
+export type TraceFrameState = {
+  wireframe: boolean;
+  bubble: { enabled: boolean; occluded: boolean; strength: number };
+  tracks: { tier: string; feetSpawned: number; tyresSpawned: number } | null;
+  ssr: 'active' | 'idle' | 'off';
+  weather: { precipitation: number; asphaltWetness: number };
+  phase: string | null;
+  position: { x: number; y: number; z: number };
+  seated: boolean;
+  driving: boolean;
 };
 type TraceFrame = {
   index: number; startMs: number; nextFrameMs: number | null;
@@ -59,6 +83,8 @@ type TraceFrame = {
    * time. Null for the first sampled frame and after a recording gap.
    */
   renderCounterDeltas: RenderCounters | null;
+  /** Feature/world state for this frame; null when not sampled. */
+  state: TraceFrameState | null;
 };
 export type ShadowRefreshRequest = 'invalidated-or-refit' | 'interval-only';
 export type MaterialPass = 'main' | 'shadow' | 'other';
@@ -91,6 +117,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
   let previousCallback: number | undefined, waiting = false;
   let previousCounters: RenderCounters | null = null;
   let settings: { cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number } | null = null;
+  let context: TraceContext | null = null;
   function cpuElapsed(kind: CpuKind, elapsed: number) {
     if (current && safe(elapsed)) current.cpuMs[kind] = ms((current.cpuMs[kind] ?? 0) + elapsed);
   }
@@ -117,6 +144,16 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
     },
     stop,
     captureSettings(value: NonNullable<typeof settings>) { settings ??= value; },
+    /** Record build/device/flags once; later calls keep the first capture. */
+    captureContext(value: TraceContext) { context ??= value; },
+    /** Attach feature/world state to the current frame. */
+    frameState(value: TraceFrameState) {
+      if (!current) return;
+      current.state = { ...value,
+        bubble: { ...value.bubble, strength: ms(value.bubble.strength) },
+        weather: { precipitation: ms(value.weather.precipitation), asphaltWetness: ms(value.weather.asphaltWetness) },
+        position: { x: ms(value.position.x), y: ms(value.position.y), z: ms(value.position.z) } };
+    },
     gap() { previousCallback = undefined; waiting = false; previousCounters = null; },
     span(): Span | undefined { return recording ? { start: now(), generation } : undefined; },
     event(kind: TimedEventKind, id: string, span?: Span) {
@@ -147,7 +184,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       current = { index: frames.length, startMs: ms(at - started), nextFrameMs: null, cpuMs: {},
         collisionWait: false, triangles: null, drawCalls: null, gpuMs: null, quality,
         fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null };
+        otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null };
       frames.push(current);
     },
     /** Record the fixed-step clock outcome for the current frame. */
@@ -216,7 +253,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       const intervals = frames.flatMap(frame => frame.nextFrameMs === null ? [] : [frame.nextFrameMs]);
       const stepped = frames.filter(frame => frame.fixedSteps !== null);
       const shadowFrames = frames.filter(frame => frame.cpuMs['shadow-pass-submission'] !== undefined);
-      return { schema: 1, backend, initialRenderSettings: settings, recording, elapsedMs: ms((recording ? now() : finished) - started), budgetsMs: [1000 / 60, 1000 / 30],
+      return { schema: 2, backend, context, initialRenderSettings: settings, recording, elapsedMs: ms((recording ? now() : finished) - started), budgetsMs: [1000 / 60, 1000 / 30],
         intervalsMs: frameSummary(intervals), droppedEvents: dropped,
         simulation: {
           sampledFrames: stepped.length,
@@ -242,6 +279,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
+          'view-preparation wraps traffic, residents-police and streaming sub-spans plus unattributed camera/event work; streaming is tile streaming only. render-sync is visual sync before scene submission (actor-animation and rain-effects nest inside); hud-minimap is DOM/minimap work after submission.',
       'chunk-mesh-* events split synchronous mesh generation. chunk-prepare is elapsed preparation wait (including delivery), not main-thread CPU time.',
           'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',
           'Actor animation covers player pose and rendered resident/wildlife batches. Shader pipeline submission measures first-use WebGL program/pipeline calls, not exact driver compilation.',
@@ -251,11 +289,13 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'otherSubmissionMs is render-submission minus main-pass, shadow-pass and scene-matrices spans; pipeline and material-build spans remain inside their pass spans and are counted by pipelineCalls/materialBuilds.',
           'renderCounters are renderer-tracked live resource counts at frame end; renderCounterDeltas compare against the previous sampled frame end and include streaming installs between renders. They mark new uploads becoming live, not binding or upload time.',
           'passDrawCalls counts submitted draws by main/shadow pass, excluding nested passes. An absent shadow value means no sampled shadow pass.',
+          'Wireframe view draws the world twice: mainMs sums both passes (mainPasses=2), and frame triangles/drawCalls sum face+line passes; state.wireframe marks those frames.',
           'Missing timings are not measured zero.',
           'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',
           'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',
           'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
-          'A recording includes only operations started and completed while it was active.'] };
+          'A recording includes only operations started and completed while it was active.',
+          'Schema 2 adds context (build, user agent, device, flags) and per-frame state (wireframe, bubble, tracks, SSR, weather, phase, position, seated/driving); schema 1 fields are unchanged.'] };
     },
   };
 }

@@ -28,7 +28,7 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
     cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
     fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null });
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -231,9 +231,73 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
       renderer.inspector.beginRender('world', world, null, null);
       renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
     }, () => resolve, true));
-    assert.deepEqual(sample, { mainMs: 8, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
+    assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, queueDoneMs: null });
     assert.equal(renderer.inspector, parent);
     assert.equal(renderer.backend.trackTimestamp, false);
     clock.dispose();
   }
+});
+
+test('schema 2 trace carries build/device/flags context and per-frame feature state', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  const context = { build: '1.2.3', userAgent: 'TestBrowser/1',
+    device: { platform: 'TestOS', hardwareConcurrency: 8, deviceMemoryGb: 8,
+      maxTouchPoints: 5, screenWidth: 2400, screenHeight: 1080, devicePixelRatio: 2.625 },
+    flags: { backend: 'webgpu', bubble: true, wireframe: false } };
+  trace.captureContext(context);
+  trace.captureContext({ ...context, build: 'ignored' }); // First capture wins.
+  trace.start();
+  trace.beginFrame(0, 'high');
+  trace.frameState({ wireframe: true,
+    bubble: { enabled: true, occluded: true, strength: .98765 },
+    tracks: { tier: 'high', feetSpawned: 12, tyresSpawned: 340 },
+    ssr: 'active', weather: { precipitation: .5, asphaltWetness: .25 },
+    phase: 'day', position: { x: 10.12345, y: 1, z: -20 }, seated: false, driving: true });
+  trace.endFrame(100, 5);
+  trace.beginFrame(17, 'high');
+  trace.endFrame(100, 5); // Unsampled state stays null, not a stale copy.
+  trace.stop();
+  const report = trace.report();
+  assert.equal(report.schema, 2);
+  assert.deepEqual(report.context, context);
+  assert.deepEqual(report.frames[0].state, { wireframe: true,
+    bubble: { enabled: true, occluded: true, strength: .988 },
+    tracks: { tier: 'high', feetSpawned: 12, tyresSpawned: 340 },
+    ssr: 'active', weather: { precipitation: .5, asphaltWetness: .25 },
+    phase: 'day', position: { x: 10.123, y: 1, z: -20 }, seated: false, driving: true });
+  assert.equal(report.frames[1].state, null);
+});
+
+test('honest spans separate traffic, residents/police, streaming, render-sync and HUD', () => {
+  const trace = createPerformanceTrace('webgl2', false, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.cpuElapsed('view-preparation', 10);
+  trace.cpuElapsed('traffic', 3);
+  trace.cpuElapsed('residents-police', 2);
+  trace.cpuElapsed('residents-police', 1); // Police call accumulates.
+  trace.cpuElapsed('streaming', 2.5);
+  trace.cpuElapsed('render-sync', 4);
+  trace.cpuElapsed('hud-minimap', .5);
+  trace.endFrame(100, 5); trace.stop();
+  assert.deepEqual(trace.report().frames[0].cpuMs, { 'view-preparation': 10, traffic: 3,
+    'residents-police': 3, streaming: 2.5, 'render-sync': 4, 'hud-minimap': .5 });
+});
+
+test('wireframe GPU timing sums face and line world passes', async () => {
+  const world = { name: 'world' }, shadow = { name: 'Shadow Map [ sun ]' };
+  const values = { faces: 6, lines: 2.5, shadow: .5 };
+  const renderer = { backend: {
+    device: { adapterInfo: { isFallbackAdapter: false } },
+    hasTimestampQuery: id => id in values,
+    getTimestamp: id => values[id],
+  }, inspector: { beginRender() {}, finishRender() {} }, hasFeature: () => true,
+  resolveTimestampsAsync: async () => 9 };
+  const clock = createGpuTiming(renderer, true);
+  const sample = await new Promise(resolve => clock.render(world, () => {
+    renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
+    renderer.inspector.beginRender('faces', world, null, null);
+    renderer.inspector.beginRender('lines', world, null, null);
+  }, () => resolve));
+  assert.deepEqual(sample, { mainMs: 8.5, mainPasses: 2, shadowPassMs: .5, queueDoneMs: null });
+  clock.dispose();
 });

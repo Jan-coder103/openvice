@@ -14,6 +14,7 @@
 ## 2026-12-23
 
 - Profiler P0 (D-162; R016,R023,R059): trace schema 2 context + per-frame feature state; traffic/residents-police/streaming spans split, render-sync + hud-minimap; wireframe GPU/counts sum both passes. P1/P2 (draw groups, SSR GPU, old-profiler retirement, real-load route) not done. Owner trace export check open.
+- Profiler P2 (D-163; R016,R023,R059): manual profiler (?profile=1) retired, F3 trace is the one recording; ?profile=benchmark = real-load route (Downtown/market/Portside/Downtown control, live traffic/residents/police/rain/forced market, warm-up + per-segment trace, frame-tail report). P1 (draw groups, SSR GPU, audio span) not done. Owner benchmark run open.
 
 - F131 follow-up (D-161; R003,R019): fix Three r188 High shadow shader exception (boolean override → TSL bool node); ascending smoothstep falloff, top-left screen UV and view-space depth. No new pass, radius/opacity unchanged. Typecheck, 653 Node tests, root + Pages builds, two Chromium software backend regressions passed. Original High roadside reproduced "not is not a function"; fixed High roadside and skyline rear run on WebGPU/WebGL 2, shadow refreshes active, rear bubble strength 1 with matching visible ghost. WebGPU first software run lost instance in popErrorScope; SwiftShader Vulkan retry passed. Native Pixel/Firefox acceptance remains open.
 

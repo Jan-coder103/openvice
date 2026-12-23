@@ -28,7 +28,7 @@ test('detailed trace correlates CPU, elapsed model events, GPU, and next present
   assert.deepEqual(result.frames[0], { index: 0, startMs: 0, nextFrameMs: 42, collisionWait: true,
     cpuMs: { physics: .6 }, triangles: 1000, drawCalls: 10, quality: 'balanced', gpuMs: { mainMs: 2, shadowPassMs: null },
     fixedSteps: null, stepBacklogMs: null, stepCapHit: false, pipelineCalls: 0, materialBuilds: 0,
-    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null });
+    otherSubmissionMs: null, renderCounters: null, renderCounterDeltas: null, shadowRefreshRequest: null, state: null });
   assert.equal(result.frames[1].nextFrameMs, null);
   assert.equal(result.events.filter(event => event.kind === 'collision-wait').length, 1);
   assert.deepEqual(result.events[1], { kind: 'vegetation-download', id: 'palm', startMs: 0, durationMs: 42.6 });
@@ -236,4 +236,34 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
     assert.equal(renderer.backend.trackTimestamp, false);
     clock.dispose();
   }
+});
+
+test('schema 2 trace carries build/device/flags context and per-frame feature state', () => {
+  const trace = createPerformanceTrace('webgpu', true, () => 0);
+  const context = { build: '1.2.3', userAgent: 'TestBrowser/1',
+    device: { platform: 'TestOS', hardwareConcurrency: 8, deviceMemoryGb: 8,
+      maxTouchPoints: 5, screenWidth: 2400, screenHeight: 1080, devicePixelRatio: 2.625 },
+    flags: { backend: 'webgpu', bubble: true, wireframe: false } };
+  trace.captureContext(context);
+  trace.captureContext({ ...context, build: 'ignored' }); // First capture wins.
+  trace.start();
+  trace.beginFrame(0, 'high');
+  trace.frameState({ wireframe: true,
+    bubble: { enabled: true, occluded: true, strength: .98765 },
+    tracks: { tier: 'high', feetSpawned: 12, tyresSpawned: 340 },
+    ssr: 'active', weather: { precipitation: .5, asphaltWetness: .25 },
+    phase: 'day', position: { x: 10.12345, y: 1, z: -20 }, seated: false, driving: true });
+  trace.endFrame(100, 5);
+  trace.beginFrame(17, 'high');
+  trace.endFrame(100, 5); // Unsampled state stays null, not a stale copy.
+  trace.stop();
+  const report = trace.report();
+  assert.equal(report.schema, 2);
+  assert.deepEqual(report.context, context);
+  assert.deepEqual(report.frames[0].state, { wireframe: true,
+    bubble: { enabled: true, occluded: true, strength: .988 },
+    tracks: { tier: 'high', feetSpawned: 12, tyresSpawned: 340 },
+    ssr: 'active', weather: { precipitation: .5, asphaltWetness: .25 },
+    phase: 'day', position: { x: 10.123, y: 1, z: -20 }, seated: false, driving: true });
+  assert.equal(report.frames[1].state, null);
 });

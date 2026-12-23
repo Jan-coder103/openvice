@@ -277,6 +277,11 @@ export interface MainScene {
   setJetSpray(pose: JetSprayPose | null, dt: number): void;
   updateTracks(feed: TrackFeed, dt: number): void;
   trackSnapshot(): ReturnType<ReturnType<typeof createTracks>['snapshot']> | undefined;
+  /** Cheap feature state for the performance trace; no snapshot building. */
+  traceFeatureState(): { wireframe: boolean;
+    bubble: { enabled: boolean; occluded: boolean; strength: number };
+    tracks: { tier: string; feetSpawned: number; tyresSpawned: number } | null;
+    ssr: 'active' | 'idle' | 'off' };
   /** F121: chimney smoke, distance-culled inside the layer. */
   setPortsideSmoke(seconds: number, point: { readonly x: number; readonly z: number }, phase?: LightPhase): void;
   setAmbientDetails(placements: readonly SceneryPlacement[]): void;
@@ -1267,6 +1272,12 @@ export async function createMainScene(
       setJetSpray: (pose, dt) => jetSpray?.update(pose, dt),
       updateTracks: (feed: TrackFeed, dt: number) => tracks?.update(feed, dt),
       trackSnapshot: () => tracks?.snapshot(),
+      traceFeatureState: () => ({ wireframe: wireframeView.snapshot().enabled,
+        bubble: occlusionBubble.snapshot(),
+        tracks: tracks ? (() => { const t = tracks.snapshot();
+          return { tier: t.tier, feetSpawned: t.feetSpawned, tyresSpawned: t.tyresSpawned }; })() : null,
+        ssr: reflectionsActive() ? 'active' as const
+          : puddleReflectionsEnabled && rainReflections ? 'idle' as const : 'off' as const }),
       setPortsideSmoke: (seconds, point, phase) => portsideSmoke?.update(seconds, point, phase),
       setAmbientDetails(placements) {
         if (!ambient || disposed) return;

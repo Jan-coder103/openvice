@@ -801,6 +801,17 @@ async function start(): Promise<void> {
     if (oceanComparisonMode) scene.setCameraTarget(oceanCamera(0), Math.PI);
     if (!overview && (!benchmarkLike || fixedDiagnostic)) {
       performanceTrace = createPerformanceTrace(scene.backend, scene.gpuTimingAvailable, undefined, scene.gpuTimingDiagnostics);
+      performanceTrace.captureContext({ build: gameVersion, userAgent: navigator.userAgent,
+        device: { platform: navigator.platform ?? null,
+          hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+          deviceMemoryGb: (navigator as { deviceMemory?: number }).deviceMemory ?? null,
+          maxTouchPoints: navigator.maxTouchPoints ?? null,
+          screenWidth: window.screen?.width ?? null, screenHeight: window.screen?.height ?? null,
+          devicePixelRatio: window.devicePixelRatio ?? null },
+        flags: { backend: scene.backend, quality: qualityTier, wireframe: wireframeView,
+          bubble: query.get('bubble') !== '0', puddleReflections,
+          reflections: query.get('reflections'), profile: query.get('profile'),
+          trace: query.get('trace') === '1', inspect: inspection } });
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }
@@ -3801,6 +3812,10 @@ async function start(): Promise<void> {
           const counts = scene.getRenderCounts();
           const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
+          visibleTrace.frameState({ ...scene.traceFeatureState(),
+            weather: { precipitation: weather.precipitation, asphaltWetness: weather.asphaltWetness },
+            phase: ambientPhase ?? null, position: getPlayerPose(timing.alpha).position,
+            seated: seated(), driving: Boolean(mounted || aboard) });
           visibleTrace.endFrame(triangles, drawCalls, qualityTier, counters);
           if (!visibleTrace.active()) performancePanel?.update();
         }

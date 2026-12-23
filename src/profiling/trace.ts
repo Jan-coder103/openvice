@@ -4,7 +4,7 @@ import { summarizeMilliseconds } from './index.ts';
 
 export const TRACE_LIMITS = { milliseconds: 30_000, frames: 7_200, events: 4_096 } as const;
 export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' | 'residents-police' | 'streaming'
-  | 'render-sync' | 'hud-minimap' | 'light-update' | 'shadow-fit' | 'render-submission'
+  | 'render-sync' | 'hud-minimap' | 'audio' | 'light-update' | 'shadow-fit' | 'render-submission'
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
   | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
@@ -292,6 +292,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
         frames, events: [...events].sort((a, b) => a.startMs - b.startMs),
         notes: ['nextFrameMs is time until the next animation callback, not the sum of systems.',
           'CPU spans measure elapsed call time, including possible driver waits. Nested spans overlap; do not sum them.',
+          'audio is the per-step audio update block (engines, footsteps, traffic voices, horns, siren, ambience loops), nested inside simulation; one-shot play calls elsewhere in the step stay in simulation.',
           'view-preparation wraps traffic, residents-police and streaming sub-spans plus unattributed camera/event work; streaming is tile streaming only. render-sync is visual sync before scene submission (actor-animation and rain-effects nest inside); hud-minimap is DOM/minimap work after submission.',
       'chunk-mesh-* events split synchronous mesh generation. chunk-prepare is elapsed preparation wait (including delivery), not main-thread CPU time.',
           'Main and shadow submission exclude nested renders and world matrix updates. Output and other setup remain in render-submission.',

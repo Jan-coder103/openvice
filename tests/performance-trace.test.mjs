@@ -332,3 +332,13 @@ test('1 Hz load counters attach to sampled frames only', () => {
   assert.deepEqual(frames[0].counts, { activeTiles: 16, residents: 15, trafficVehicles: 10, marketCast: 13, tracksActive: 120 });
   assert.equal(frames[1].counts, null);
 });
+
+test('audio span accumulates inside simulation', () => {
+  const trace = createPerformanceTrace('webgl2', false, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.cpuElapsed('simulation', 5);
+  trace.cpuElapsed('audio', .4);
+  trace.cpuElapsed('audio', .2);
+  trace.endFrame(100, 5); trace.stop();
+  assert.deepEqual(trace.report().frames[0].cpuMs, { simulation: 5, audio: .6 });
+});

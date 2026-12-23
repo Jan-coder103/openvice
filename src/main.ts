@@ -3031,6 +3031,7 @@ async function start(): Promise<void> {
           if(hitLost>0){audio?.playPlayerHurt(hitLost);healthView?.update(health!.snapshot());}
         }
       }
+      const audioStart = audio && performanceTrace?.hasFrame() ? performance.now() : undefined;
       if (audio) {
         if (!car) audio.updateTires(null, PHYSICS_STEP_SECONDS);
         if (!aboard && !flight.active()) audio.updateCraft(null, PHYSICS_STEP_SECONDS);
@@ -3118,6 +3119,7 @@ async function start(): Promise<void> {
           }
         }
       }
+      if (audioStart !== undefined) performanceTrace?.cpu('audio', audioStart);
       wallet?.step(PHYSICS_STEP_SECONDS);
       {
         const cycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);

@@ -267,3 +267,18 @@ test('schema 2 trace carries build/device/flags context and per-frame feature st
     phase: 'day', position: { x: 10.123, y: 1, z: -20 }, seated: false, driving: true });
   assert.equal(report.frames[1].state, null);
 });
+
+test('honest spans separate traffic, residents/police, streaming, render-sync and HUD', () => {
+  const trace = createPerformanceTrace('webgl2', false, () => 0);
+  trace.start(); trace.beginFrame(0, 'high');
+  trace.cpuElapsed('view-preparation', 10);
+  trace.cpuElapsed('traffic', 3);
+  trace.cpuElapsed('residents-police', 2);
+  trace.cpuElapsed('residents-police', 1); // Police call accumulates.
+  trace.cpuElapsed('streaming', 2.5);
+  trace.cpuElapsed('render-sync', 4);
+  trace.cpuElapsed('hud-minimap', .5);
+  trace.endFrame(100, 5); trace.stop();
+  assert.deepEqual(trace.report().frames[0].cpuMs, { 'view-preparation': 10, traffic: 3,
+    'residents-police': 3, streaming: 2.5, 'render-sync': 4, 'hud-minimap': .5 });
+});

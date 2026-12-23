@@ -3296,6 +3296,7 @@ async function start(): Promise<void> {
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot() }));
     };
     const renderFrame = (time: number) => {
+      const syncStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
       const pose = getPlayerPose(timing.alpha);
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
       const velocity = activeCar ? physics.getDrivingVelocity(activeCar.body) : undefined;
@@ -3607,6 +3608,7 @@ async function start(): Promise<void> {
         } else scene.setEmergencyLights(null, seconds);
       }
       const knockdown = playerKnockdown.snapshot();
+      if (syncStart !== undefined) performanceTrace?.cpu('render-sync', syncStart);
       scene.renderFrame(oceanComparison ? undefined : pose, !seated() && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
         ...(knockdown.reaction ? { reaction: knockdown.reaction } : {}),
@@ -3616,6 +3618,7 @@ async function start(): Promise<void> {
         ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });
+      const hudWorkStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
       minimap?.update(pose.position, cameraHeading.getYaw(timing.alpha), seated());
       if (wallet && walletView) walletView.update(wallet.snapshot());
       if (deliveries) {
@@ -3663,6 +3666,7 @@ async function start(): Promise<void> {
           }
         }
       }
+      if (hudWorkStart !== undefined) performanceTrace?.cpu('hud-minimap', hudWorkStart);
     };
     // Measure the raw footprint, not the capped streaming plan. Candidate
     // lenses need only project ground bounds; do not rebuild prefetch plans.
@@ -3674,6 +3678,12 @@ async function start(): Promise<void> {
     };
     let previousPrefetchTarget: { x: number; z: number } | undefined;
     let nextPrefetchAt = 0;
+    const traceSpan = <T>(kind: 'traffic' | 'residents-police' | 'streaming', run: () => T): T => {
+      const start = performanceTrace?.hasFrame() ? performance.now() : undefined;
+      const result = run();
+      if (start !== undefined) performanceTrace?.cpu(kind, start);
+      return result;
+    };
     const prepareView = () => {
       // Request the actual rotated view before drawing; collision remains protected
       // independently and may backpressure the next fixed step while tiles load.
@@ -3698,13 +3708,15 @@ async function start(): Promise<void> {
         const live=drivenPose(car).position, rendered=drivenPose(car,timing.alpha).position;
         if([live,rendered].every(p=>Math.hypot(p.x-target.x,p.z-target.z)>75 && !isPropInView(p,bounds))) releaseAdopted(id);
       }
-      residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
-      wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
-        { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
-      traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
-        trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase);
+      traceSpan('residents-police', () => {
+        residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
+        wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
+          { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
+      });
+      traceSpan('traffic', () => traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
+        trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase));
       updateOvernight(target,bounds,physics.getStepCount()*PHYSICS_STEP_SECONDS);
-      police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius));
+      traceSpan('residents-police', () => police?.update(getPlayerPose().position,bounds,(point,radius)=>flightReady(point.x,point.z,radius)));
       const eventSeconds = physics.getStepCount() * PHYSICS_STEP_SECONDS;
       const canStageEvent = !flight.active() && !aboard;
       if (cafeShelterEnabled) {
@@ -3729,6 +3741,7 @@ async function start(): Promise<void> {
         finalBounds = adjusted.value;
       }
       const requested = relevance(finalBounds, protectedTiles);
+      const streamingStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
       streaming.update(requested);
       const previous = previousPrefetchTarget;
       previousPrefetchTarget = {x:target.x,z:target.z};
@@ -3749,6 +3762,7 @@ async function start(): Promise<void> {
           }
         }
       }
+      if (streamingStart !== undefined) performanceTrace?.cpu('streaming', streamingStart);
     };
     let previousFrame: number | undefined, lightTime = 0;
     const loop = startFrameLoop({
@@ -3797,14 +3811,14 @@ async function start(): Promise<void> {
         visibleTrace?.fixedSteps(timing.steps, timing.backlogSeconds * 1000,
           timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
-        const streamingStart = visibleTrace ? performance.now() : undefined;
+        const preparationStart = visibleTrace ? performance.now() : undefined;
         if (profiler?.isRecording()) {
           profiler.measure('streaming', prepareView);
-          if (streamingStart !== undefined) visibleTrace?.cpu('streaming', streamingStart);
+          if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
           profiler.measure('render', () => renderFrame(time));
         } else {
           prepareView();
-          if (streamingStart !== undefined) visibleTrace?.cpu('streaming', streamingStart);
+          if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
           renderFrame(time);
         }
         profiler?.endFrame();

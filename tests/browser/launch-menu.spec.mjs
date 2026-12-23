@@ -29,7 +29,7 @@ test('F013 desktop launcher preserves current link, combines options and launche
   await expect(page).toHaveURL(/backend=webgl2&quality=low&note=keep$/);
   await pause.getByRole('button',{name:'Test modes'}).click();
   await expect(link).not.toHaveValue(/start=delivery/);
-  await panel.getByRole('button',{name:'WebGL 2 benchmark'}).click();
+  await panel.getByRole('button',{name:'WebGL 2 real-load benchmark'}).click();
   await expect(link).toHaveValue(/note=keep&profile=benchmark&backend=webgl2/);
   await panel.getByRole('button',{name:'Normal game'}).click();
   await expect(link).toHaveValue(/\?note=keep$/);

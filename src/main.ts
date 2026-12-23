@@ -123,7 +123,8 @@ import { createDebugOverlay } from './debug/index';
 import { authoredArrowPaths, buildArrowGeometry } from './debug/traffic-arrows';
 import { createChunkOverview } from './debug/chunks';
 import './debug/chunks.css';
-import { createProfilingView, routeMovement, BENCHMARK_ROUTE_STEPS } from './profiling/index';
+import { routeMovement, BENCHMARK_ROUTE_STEPS } from './profiling/index';
+import { createRealLoadBenchmark } from './profiling/real-load.ts';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
@@ -194,7 +195,9 @@ async function start(): Promise<void> {
   let transition = 0;
   const tileSize = ISLAND_TILE_SIZE;
   const routeBenchmark = query.get('profile') === 'benchmark';
-  const benchmarkLike = routeBenchmark || fixedDiagnostic;
+  // P2: the route benchmark measures the live world, so only the isolated
+  // diagnostics count as benchmark-like (systems disabled).
+  const benchmarkLike = fixedDiagnostic;
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
@@ -402,6 +405,7 @@ async function start(): Promise<void> {
   if (npcStressMode) playerSpawn = { ...NPC_STRESS_CENTER, y: ISLAND_SPAWN.y };
   if (vehicleStressMode) playerSpawn = { ...VEHICLE_STRESS_CENTER, y: ISLAND_SPAWN.y };
   if (oceanComparisonMode) playerSpawn = { ...oceanCamera(0), y: ISLAND_SPAWN.y };
+  if (routeBenchmark) playerSpawn = { ...downtownPreview['downtown-crossing']!, y: ISLAND_SPAWN.y };
   const initialSpawn = playerSpawn;
   const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
@@ -420,8 +424,7 @@ async function start(): Promise<void> {
   const scenery = includeScenery ? createSceneryPlan(worldDefinition.seed) : null;
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
-  const profileMode = overview ? null : query.get('profile');
-  const economyEnabled = includeScenery && !benchmarkLike &&
+    const economyEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer' || goldenPalmInspection || marketInspection);
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
@@ -441,11 +444,11 @@ async function start(): Promise<void> {
   const wildlifeEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('wildlife') === '1' || inspectionStart === 'wildlife' || inspectionStart === 'farm' || inspectionStart === 'lifeguard' ||
       (inspectionStart !== null && Object.hasOwn(constructionPreview,inspectionStart)));
-  const weatherInspection = rainComparisonMode || query.get('inspect') === '1', weatherPreset = rainComparisonMode ? 'rain' : query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
+  const weatherInspection = rainComparisonMode || routeBenchmark || query.get('inspect') === '1', weatherPreset = rainComparisonMode || routeBenchmark ? 'rain' : query.get('weather') ?? (cafeShelterInspection ? 'cycle' : null);
   const weatherEnabled = rainComparisonMode || !overview && !benchmarkLike &&
     (!weatherInspection || ['rain', 'ending', 'cycle', 'drying', 'storm', 'fog'].includes(weatherPreset ?? ''));
   const cafeShelterEnabled = includeScenery && weatherEnabled && (!weatherInspection || cafeShelterInspection);
-  const dayNightClock = fixedDiagnostic ? chooseDayNight(new URLSearchParams('time=day'), true, false)
+  const dayNightClock = fixedDiagnostic || routeBenchmark ? chooseDayNight(new URLSearchParams('time=day&clock=run'), true, false)
     : chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
   const allowInteriors = !overview && !benchmarkLike &&
     (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1' || motelInspection || motelOwnedInspection);
@@ -486,8 +489,8 @@ async function start(): Promise<void> {
     ...(retailEnabled ? ROADSIDE_FIXTURES.map(fixture => ({ ...fixture.anchor, label: 'F' as const })) : []),
   ];
   const inspection = query.get('inspect') === '1';
-  const saveEnabled = economyEnabled && profileMode !== '1' && (!inspection || query.get('save') === '1');
-  const menuEnabled = !overview && !benchmarkLike;
+  const saveEnabled = economyEnabled && !routeBenchmark && (!inspection || query.get('save') === '1');
+  const menuEnabled = !overview && !benchmarkLike && !routeBenchmark;
   const touchLayout = menuEnabled && window.matchMedia('(pointer: coarse)').matches;
   if (touchLayout) {
     host.classList.add('touch-game');
@@ -495,7 +498,7 @@ async function start(): Promise<void> {
   }
   const storage = () => window.localStorage;
   const qualityKey = inspection ? QUALITY_SETTINGS_KEY + '.inspection' : QUALITY_SETTINGS_KEY;
-  const useQualityStorage = !overview && !benchmarkLike && profileMode !== '1';
+  const useQualityStorage = !overview && !benchmarkLike && !routeBenchmark;
   const reflectionsKey = inspection ? PUDDLE_REFLECTIONS_KEY + '.inspection' : PUDDLE_REFLECTIONS_KEY;
   const requestedReflections = query.get('reflections');
   let puddleReflections = fixedDiagnostic ? requestedReflections === 'fast'
@@ -506,7 +509,7 @@ async function start(): Promise<void> {
     : query.get('wireframe') === '0' ? false
       : useQualityStorage && readWireframeView(storage, wireframeKey);
   const requestedQuality = parseQualityTier(query.get('quality'));
-  let qualityTier = fixedDiagnostic ? 'high' as const : overview ? DEFAULT_QUALITY : requestedQuality ??
+  let qualityTier = fixedDiagnostic || routeBenchmark ? requestedQuality ?? 'high' as const : overview ? DEFAULT_QUALITY : requestedQuality ??
     (useQualityStorage ? readGraphicsQuality(storage, qualityKey) : DEFAULT_QUALITY);
   const saveKey = inspection ? SAVE_KEY + '.inspection' : SAVE_KEY;
   const audioKey = inspection ? AUDIO_SETTINGS_KEY + '.inspection' : AUDIO_SETTINGS_KEY;
@@ -2140,7 +2143,7 @@ async function start(): Promise<void> {
     const market = wallet && health ? createMarket(wallet.spend, amount => health.heal(amount)) : null;
     const marketPhase = () => dayNightClock
       ? sampleDayNight(dayNightClock.offset + progress.daylight).phase : 'day' as const;
-    const marketForced = marketInspection || query.get('market') === '1';
+    const marketForced = marketInspection || routeBenchmark || query.get('market') === '1';
     const scheduleNow = () => marketForced
       ? { weekday: 'Saturday', marketDay: true, open: true, nextMarketInDays: 0 }
       : marketSchedule(progress.worldDay, marketPhase());
@@ -2553,6 +2556,7 @@ async function start(): Promise<void> {
         transfer.begin(mode ? 'enter' : 'exit', kind, animationTime(), before);
       }
     }
+    let realLoadBenchmark: ReturnType<typeof createRealLoadBenchmark> | undefined;
     const sampleOutdoorWeather = () => outdoorWeather(weatherInspection, weatherPreset, progress.outdoorSeconds);
     let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
     const sampleAtmosphere = () => outdoorAtmosphere(weatherInspection, weatherPreset, progress.outdoorSeconds);
@@ -2571,7 +2575,7 @@ async function start(): Promise<void> {
         if (next.thunder && !atmosphere.thunder) audio?.playThunder(next.thunder);
         atmosphere = next;
       }
-      const base = fixedDiagnostic ? routeMovement(BENCHMARK_ROUTE_STEPS) : profiler?.getMovement() ?? input.getSnapshot();
+      const base = fixedDiagnostic ? routeMovement(BENCHMARK_ROUTE_STEPS) : realLoadBenchmark?.movement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
       const walkingHeading = !seated() ? cameraHeading.getYaw() : 0;
@@ -3189,21 +3193,27 @@ async function start(): Promise<void> {
         : createVehicleStressBenchmark(host, performanceTrace, host.querySelector('canvas')!, benchmarkView,
           scene, benchmarkTerrainReady, vehicleCamera!)
       : undefined;
-    const profiler = profileMode === '1' || routeBenchmark
-      ? createProfilingView({ host, mode: profileMode as '1' | 'benchmark',
-        requestedBackend: query.get('backend') === 'webgl2' ? 'webgl2' : 'auto',
-        getMeasurements: () => {
-          const s = scene.getSnapshot();
-          return { backend: s.backend, width: s.width, height: s.height, pixelRatio: s.pixelRatio, qualityTier: s.qualityTier,
-            shadows: s.shadows.enabled, steps: timing.steps, backlogSeconds: timing.backlogSeconds };
-        },
-      }) : null;
+    if (routeBenchmark && performanceTrace) {
+      const downtown = downtownPreview['downtown-crossing']!;
+      realLoadBenchmark = createRealLoadBenchmark(host, performanceTrace, [
+        { id: 'downtown', label: 'Downtown', start: downtown },
+        { id: 'market', label: 'Weekly market', start: MARKET.preview },
+        { id: 'portside', label: 'Portside Works', start: PORTSIDE.preview },
+        { id: 'downtown-control', label: 'Downtown control', start: downtown },
+      ], segment => {
+        const walker = makePlayer({ ...segment.start, y: ISLAND_SPAWN.y });
+        player.dispose();
+        player = walker;
+        playerYaw = 0;
+        input.reset();
+      }, benchmarkView, benchmarkTerrainReady);
+    }
     const smokeMode = query.get('smoke');
     if (query.get('inspect') === '1' || smokeMode === 'auto' || smokeMode === 'webgl2') {
-      profiler?.cancelBenchmark('Disable inspection and backend smoke to benchmark.');
+      realLoadBenchmark?.cancel('Disable inspection and backend smoke to benchmark.');
     }
     const selectAmbient = createAmbientSelector(ambientSites);
-    if (!benchmarkLike && !overview) {
+    if (!benchmarkLike && !routeBenchmark && !overview) {
       audio = createAudioSession();
       audio.setMuted(audioSettings.muted);
       audio.setVolume(audioSettings.volume);
@@ -3778,6 +3788,8 @@ async function start(): Promise<void> {
         rainComparison?.tick(time);
         if (debug.active()) oceanComparison?.cancel('Close diagnostics and reload without the overlay.');
         oceanComparison?.tick(time);
+        if (debug.active()) realLoadBenchmark?.cancel('Close diagnostics and reload without the overlay.');
+        realLoadBenchmark?.tick(time);
         const visibleTrace = performanceTrace?.active() && !document.hidden ? performanceTrace : undefined;
         if (document.hidden && performanceTrace?.active()) performanceTrace.gap();
         visibleTrace?.beginFrame(time, qualityTier);
@@ -3793,10 +3805,8 @@ async function start(): Promise<void> {
         if (lightStart !== undefined) visibleTrace?.cpu('light-update', lightStart);
         minimap?.setPhase(lightPhase);
         const debugActive = debug.active();
-        if (debugActive) profiler?.cancelBenchmark('Close diagnostics and reload to benchmark without the overlay.');
-        profiler?.startFrame();
         const simulationStart = debugActive || visibleTrace ? performance.now() : undefined;
-        timing = profiler?.isRecording() ? profiler.measure('simulation', () => clock.advance(time)) : clock.advance(time);
+        timing = clock.advance(time);
         // F117: zero health is death. Settle outside the fixed steps and
         // restart the exterior session at the hospital entrance.
         if (health && health.snapshot().current <= 0 && !changingWorld && !currentRoom) {
@@ -3812,16 +3822,9 @@ async function start(): Promise<void> {
           timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
         const preparationStart = visibleTrace ? performance.now() : undefined;
-        if (profiler?.isRecording()) {
-          profiler.measure('streaming', prepareView);
-          if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
-          profiler.measure('render', () => renderFrame(time));
-        } else {
-          prepareView();
-          if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
-          renderFrame(time);
-        }
-        profiler?.endFrame();
+        prepareView();
+        if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
+        renderFrame(time);
         if (visibleTrace) {
           const counts = scene.getRenderCounts();
           const { triangles, drawCalls, counters, ...settings } = counts;
@@ -3863,7 +3866,7 @@ async function start(): Promise<void> {
         audio?.dispose();
         transfer.clear();
         combatInput?.dispose();combatView?.dispose();combat?.dispose();
-        profiler?.dispose();
+        realLoadBenchmark?.dispose();
         if (!resolutionDrive) resolutionBenchmark?.dispose();
         actorStress?.dispose();
         rainComparison?.dispose();

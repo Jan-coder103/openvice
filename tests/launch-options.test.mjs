@@ -49,6 +49,6 @@ test('F013 flags overlapping diagnostics without silently rewriting an existing 
   const p = new URLSearchParams('overview=1&profile=benchmark&trace=1&clock=run&reflections=fast&backend=webgl2');
   const before = p.toString();
   const warnings = launchWarnings(p);
-  assert.match(warnings.join(' '), /Overview.+Benchmark.+time of day.+WebGPU/);
+  assert.match(warnings.join(' '), /Overview.+benchmark.+time of day.+WebGPU/);
   assert.equal(p.toString(), before);
 });

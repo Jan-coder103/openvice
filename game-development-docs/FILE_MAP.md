@@ -354,6 +354,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/rain-sky.test.mjs | Checks reflected daylight palette |
 | tests/browser/rain-reflections.spec.mjs | Checks reflection weather transitions |
 | tests/rain-puddles.test.mjs | Checks gutter shader inputs |
+| tests/tracks.test.mjs | Verifies ground track geometry |
 | tests/rain-cover.test.mjs | Checks projected shelter heights |
 | tests/browser/rain-comparison.spec.mjs | Checks combined rain export |
 | src/rendering/surface-texture.ts | Owns procedural material textures |

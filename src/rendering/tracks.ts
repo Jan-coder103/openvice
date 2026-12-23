@@ -163,9 +163,10 @@ export function createTracks(parent: Object3D) {
     // Footprint: sole + heel ellipses. Tyre: tread stripes across the band.
     const sole = p.sub(vec2(.5, .62)).mul(vec2(2.6, 1.9)).length();
     const heel = p.sub(vec2(.5, .16)).mul(vec2(3.1, 3.4)).length();
-    const foot = smoothstep(float(.52), float(.34), sole.min(heel));
+    // Keep smoothstep edges ascending on both GLSL and WGSL.
+    const foot = smoothstep(float(.34), float(.52), sole.min(heel)).oneMinus();
     const edge = smoothstep(float(0), float(.18), p.x)
-      .mul(smoothstep(float(1), float(.82), p.x));
+      .mul(smoothstep(float(.82), float(1), p.x).oneMinus());
     const tread = p.y.mul(14).fract().mul(.35).add(.65);
     const tyre = edge.mul(tread);
     const shape = data.w.lessThan(.5).select(foot, tyre);
@@ -200,7 +201,10 @@ export function createTracks(parent: Object3D) {
     const index = new Uint32Array(capacity * 6);
     for (let i = 0; i < capacity; i++) {
       const v = i * 4;
-      index.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6);
+      // Foot corners are ordered opposite to wheel ribbons in XZ.
+      // Preserve their UV orientation; both front faces must point up.
+      index.set(i < budget.feet ? [v, v + 2, v + 1, v, v + 3, v + 2]
+        : [v, v + 1, v + 2, v, v + 2, v + 3], i * 6);
     }
     geometry.setIndex(new BufferAttribute(index, 1));
     mesh = new Mesh(geometry, material);

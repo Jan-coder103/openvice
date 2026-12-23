@@ -1,6 +1,6 @@
-import type { Material, NodeMaterial } from 'three/webgpu';
+import { Vector3, type Camera, type Material, type NodeMaterial } from 'three/webgpu';
 import {
-  dot, float, fract, positionView, positionWorld, renderGroup, screenUV, sin, smoothstep,
+  bool, dot, float, fract, positionView, positionWorld, renderGroup, screenUV, sin, smoothstep,
   uniform, vec2,
 } from 'three/tsl';
 import { isInsideBuildingSolid } from '../world/island.ts';
@@ -16,6 +16,14 @@ export const BUBBLE_MAX_DITHER = .9;
 const HEIGHT_GATE = .35;
 const DEPTH_MARGIN = .35;
 const FADE_SECONDS = .16;
+
+/** Match top-left screenUV and the shader's positive view-space depth. */
+export function projectBubblePoint(camera: Camera, point: BubblePoint) {
+  const view = new Vector3(point.x, point.y, point.z).applyMatrix4(camera.matrixWorldInverse);
+  const depth = -view.z;
+  view.applyMatrix4(camera.projectionMatrix);
+  return { u: view.x * .5 + .5, v: .5 - view.y * .5, depth };
+}
 
 /**
  * Analytic building occlusion: sample the camera-to-player segment against
@@ -76,7 +84,7 @@ export function createOcclusionBubble(enabled = true) {
 
   const offset = screenUV.sub(center).mul(vec2(aspect, 1));
   const distance = offset.length();
-  const falloff = smoothstep(float(BUBBLE_OUTER_RADIUS), float(BUBBLE_INNER_RADIUS), distance);
+  const falloff = float(1).sub(smoothstep(float(BUBBLE_INNER_RADIUS), float(BUBBLE_OUTER_RADIUS), distance));
   // Screen-fixed dither hash, as in the Three.js example.
   const hash = fract(sin(dot(screenUV.mul(1024), vec2(127.1, 311.7))).mul(43758.5453));
   const nearer = positionView.z.negate().lessThan(playerDepth.sub(DEPTH_MARGIN));
@@ -92,7 +100,7 @@ export function createOcclusionBubble(enabled = true) {
       if (!('maskNode' in node)) return;
       node.maskNode = mask;
       // The dithered building keeps casting its real shadow.
-      node.maskShadowNode = true as never;
+      node.maskShadowNode = bool(true);
       applied.add(material);
     },
     /**

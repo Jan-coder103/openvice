@@ -11,6 +11,10 @@
 - Queue, assignment only: F122 wind farm, F123 quarry, F124 coast guard, F125 village, F126 courthouse/police, F127 viewpoint, F128 reservoir → F129 baked light → F060 story → F063 release last.
 - Target device: owner Pixel 10a. Old laptop: best effort, not gate (D-118).
 
+## 2026-12-23
+
+- F131 follow-up (D-161; R003,R019): fix Three r188 High shadow shader exception (boolean override → TSL bool node); ascending smoothstep falloff, top-left screen UV and view-space depth. No new pass, radius/opacity unchanged. Typecheck, 653 Node tests, root + Pages builds, two Chromium software backend regressions passed. Original High roadside reproduced "not is not a function"; fixed High roadside and skyline rear run on WebGPU/WebGL 2, shadow refreshes active, rear bubble strength 1 with matching visible ghost. WebGPU first software run lost instance in popErrorScope; SwiftShader Vulkan retry passed. Native Pixel/Firefox acceptance remains open.
+
 ## 2026-12-22
 
 - F131 occlusion bubble (D-161): building-only dither bubble, 90% centre ghost, medium radius, seated off, low on, screen-fixed hash, ?bubble=0. Renders, no in-game shot. Pixel acceptance open; F122 only on assignment.

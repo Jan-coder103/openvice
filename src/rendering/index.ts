@@ -60,7 +60,7 @@ import { loadCoastalSky } from './coastal-sky.ts';
 import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
 import { createWireframeView } from './wireframe-view.ts';
-import { createOcclusionBubble } from './occlusion-bubble.ts';
+import { createOcclusionBubble, projectBubblePoint } from './occlusion-bubble.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -985,10 +985,8 @@ export async function createMainScene(
           && !wireframeView.snapshot().enabled && !overviewMesh;
         const chest = playerPose ? { x: playerPose.position.x, y: playerPose.position.y + .35, z: playerPose.position.z } : cameraPlacement.target;
         camera.updateMatrixWorld();
-        const projected = new Vector3(chest.x, chest.y, chest.z).project(camera);
-        const viewDepth = camera.position.distanceTo(new Vector3(chest.x, chest.y, chest.z));
         occlusionBubble.update(cameraPlacement.position, playerPose?.position ?? chest,
-          { u: projected.x * .5 + .5, v: projected.y * .5 + .5, depth: viewDepth },
+          projectBubblePoint(camera, chest),
           camera.aspect, gait.seconds, active);
       }
       const render = upscaleDrive && driveUpscaling && !wireframeView.snapshot().enabled ? driveUpscaling.render : renderDirect;

@@ -47,6 +47,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/wireframe-view.ts | Renders grey triangle wireframe |
 | src/rendering/occlusion-bubble.ts | Dither bubble reveals player |
 | tests/occlusion-bubble.test.mjs | Checks bubble trigger mask |
+| tests/browser/occlusion-bubble.spec.mjs | Exercises bubble shadow rendering |
 | tests/wireframe-view.test.mjs | Checks wireframe pass restore |
 | src/rendering/material-warmup.ts | Queues targeted material preparation |
 | src/props/index.ts | Registers interactive prop definitions |

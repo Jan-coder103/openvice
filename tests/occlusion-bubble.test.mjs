@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, PerspectiveCamera } from 'three/webgpu';
 import {
-  BUBBLE_MAX_DITHER, bubbleStrengthStep, buildingOccludesPlayer, createOcclusionBubble,
+  BUBBLE_MAX_DITHER, bubbleStrengthStep, buildingOccludesPlayer, createOcclusionBubble, projectBubblePoint,
 } from '../src/rendering/occlusion-bubble.ts';
 import { DISTRICT_BUILDINGS } from '../src/world/island.ts';
 
@@ -33,7 +33,10 @@ test('mask injects into building materials and keeps shadow casting', () => {
   const material = new MeshBasicNodeMaterial();
   bubble.apply(material);
   assert.ok(material.maskNode);
-  assert.equal(material.maskShadowNode, true);
+  assert.equal(material.maskShadowNode.isNode, true);
+  assert.equal(material.maskShadowNode.value, true);
+  // Renderer._getShadowNodes calls not() on the override while building the shadow shader.
+  assert.equal(material.maskShadowNode.not().isNode, true);
   const first = material.maskNode;
   bubble.apply(material);
   assert.equal(material.maskNode, first);
@@ -41,4 +44,18 @@ test('mask injects into building materials and keeps shadow casting', () => {
   const untouched = new MeshBasicNodeMaterial();
   off.apply(untouched);
   assert.equal(untouched.maskNode, null);
+});
+
+test('bubble projection matches top-left screen UV and view-space depth off centre', () => {
+  const camera = new PerspectiveCamera(60, 2, .1, 100);
+  camera.position.set(1, 2, 3);
+  camera.updateMatrixWorld();
+  const top = projectBubblePoint(camera, { x: 3, y: 4, z: -7 });
+  const bottom = projectBubblePoint(camera, { x: 3, y: 0, z: -7 });
+  assert.ok(top.u > .5);
+  assert.ok(top.v < .5);
+  assert.ok(bottom.v > .5);
+  assert.ok(Math.abs(top.v + bottom.v - 1) < 1e-10);
+  assert.equal(top.depth, 10);
+  assert.equal(bottom.depth, 10);
 });

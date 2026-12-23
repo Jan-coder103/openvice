@@ -47,9 +47,9 @@ export function launchGroups(places: LaunchPlaces) {
   ];
   return [
     { label: 'Profiling and diagnostics', fields: [
-      { key: 'profile', label: 'Profiler', description: 'Manual opens the sampling HUD without the normal save. Fixed benchmark walks a route; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('1:Manual profiling|benchmark:Fixed benchmark route|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|upscaling-drive:Driving upscaling comparison (FSR 1)|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison|ocean-comparison:Ocean comparison') },
+      { key: 'profile', label: 'Profiler', description: 'Real-load benchmark walks Downtown, market and Portside with live traffic, residents and weather on the F3 trace; the stress tests compare scripted pedestrian or mixed-vehicle groups.', choices: labels('benchmark:Real-load route benchmark|resolution:100% vs 75% render resolution|resolution-drive:100% vs 75% while driving|upscaling-drive:Driving upscaling comparison (FSR 1)|npc-stress:NPC stress test|vehicle-stress:Vehicle stress test|rain-comparison:Rain comparison|ocean-comparison:Ocean comparison') },
       { key: 'tile-prep', label: 'Tile preparation reference', description: 'Build original-world tiles synchronously for a comparison; the default uses a background worker.', choices: labels('sync:Synchronous reference') },
-      toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the fixed benchmark or overview.'),
+      toggle('trace', 'Record at startup', 'Starts the 30-second F3 trace automatically. Not available in the real-load benchmark or overview.'),
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
       { key: 'smoke', label: 'Backend startup probe', description: 'Runs an additional small GPU render/readback check after startup. Does not select the gameplay backend.', choices: labels('auto:Automatic selection|webgl2:WebGL 2') },
       toggle('inspect', 'Inspection mode', 'Enables scene diagnostics and preview settings. Some live systems are disabled; normal saves are isolated.'),
@@ -122,9 +122,8 @@ export function launchGroups(places: LaunchPlaces) {
 export const QUICK_LAUNCHES = [
   { label: 'Normal game', description: 'Clear all test options.', values: {} },
   { label: 'Startup trace', description: 'Record 30 seconds in the live game.', values: { trace: '1', debug: '1' } },
-  { label: 'Manual profiler', description: 'Show performance sampling controls.', values: { profile: '1' } },
-  { label: 'Fixed benchmark', description: 'Run the same route every time.', values: { profile: 'benchmark' } },
-  { label: 'WebGL 2 benchmark', description: 'Run the fixed route on the fallback backend.', values: { profile: 'benchmark', backend: 'webgl2' } },
+  { label: 'Real-load benchmark', description: 'Downtown, market, Portside and control with live traffic, residents and rain.', values: { profile: 'benchmark' } },
+  { label: 'WebGL 2 real-load benchmark', description: 'Run the real-load route on the fallback backend.', values: { profile: 'benchmark', backend: 'webgl2' } },
   { label: 'Render resolution comparison', description: 'Automatically compare 100% and 75% at the same Downtown view on High.', values: { profile: 'resolution' } },
   { label: 'Driving resolution comparison', description: 'Drive the same Downtown route automatically at 100% and 75% on High.', values: { profile: 'resolution-drive' } },
   { label: 'Driving upscaling comparison', description: 'Compare native, 75% and 50%, with and without FSR 1 at reduced scales. Requires WebGPU.', values: { profile: 'upscaling-drive' } },
@@ -161,7 +160,7 @@ export function launchWarnings(p: URLSearchParams): string[] {
       ? ['The NPC stress test uses a fixed plaza scene and ignores other test settings.'] : [];
   }
   if (p.get('overview') === '1' && (p.has('profile') || p.has('trace'))) messages.push('Overview takes priority over profiling and recording.');
-  if (p.get('profile') === 'benchmark' && (p.get('inspect') === '1' || p.has('trace'))) messages.push('Benchmark mode changes the workload and does not record an F3 trace.');
+  if (p.get('profile') === 'benchmark' && (p.get('inspect') === '1' || p.has('trace'))) messages.push('Real-load benchmark records its own F3 traces; disable inspection and startup trace.');
   if (p.has('clock') && !p.has('time')) messages.push('Select a time of day to use the preview clock.');
   if (p.get('lighting') === 'neutral' && p.has('time')) messages.push('Neutral lighting overrides the selected time.');
   if (p.get('reflections') === 'fast' && (p.get('backend') === 'webgl2' || p.get('quality') !== 'high')) messages.push('Fast reflections need High graphics and WebGPU.');

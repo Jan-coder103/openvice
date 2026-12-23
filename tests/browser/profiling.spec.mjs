@@ -33,55 +33,35 @@ async function downloadReport(page, testInfo, name) {
   return report;
 }
 
-test('scene profiler is absent by default, records when enabled, and tears down on stop', async ({ page }, testInfo) => {
+test('profiling panel is absent by default and for the retired manual profiler', async ({ page }, testInfo) => {
   await page.goto('/');
   await requireGraphics(page, testInfo);
   await expect(page.locator('#scene-profiling')).toHaveCount(0);
-
   await page.goto('/?profile=1');
   await requireGraphics(page, testInfo);
-  const status = page.locator('#profiling-status');
-  await expect(status).toHaveAttribute('data-phase', 'idle');
-  await page.getByRole('button', { name: 'Start profiling' }).click();
-  await expect(status).toHaveAttribute('data-phase', 'recording');
-  await page.evaluate(() => new Promise(resolve => {
-    let count = 0;
-    const frame = () => { if (++count < 6) requestAnimationFrame(frame); else resolve(); };
-    requestAnimationFrame(frame);
-  }));
-  await page.getByRole('button', { name: 'Stop profiling' }).click();
-  await expect(status).toHaveAttribute('data-phase', 'complete');
-  const profile = await downloadReport(page, testInfo, 'manual-profile');
-  expect(profile.mode).toBe('manual');
-  expect(profile.routeSteps).toBe(0);
-  expect(profile.intervalsMs.samples).toBeGreaterThan(0);
-  await page.getByText('Developer tools', { exact: true }).click();
-  await page.getByRole('button', { name: 'Stop scene' }).click();
   await expect(page.locator('#scene-profiling')).toHaveCount(0);
 });
 
 for (const backend of ['auto', 'webgl2']) {
-  test(`main-world benchmark exports real frame intervals: ${backend}`, async ({ page }, testInfo) => {
+  test(`real-load benchmark exports segment frame tails: ${backend}`, async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
     await page.goto(`/?profile=benchmark${backend === 'webgl2' ? '&backend=webgl2' : ''}`);
     await requireGraphics(page, testInfo, backend === 'webgl2');
     const status = page.locator('#profiling-status');
-    await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, { timeout: 36_000 });
+    await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, { timeout: 75_000 });
     await expect(status).toHaveAttribute('data-phase', 'complete');
-    await page.getByRole('textbox', { name: /Hardware \/ OS notes/ }).fill('Browser fixture: not owner hardware');
-    const profile = await downloadReport(page, testInfo, `benchmark-${backend}`);
-    expect(profile.format).toBe('openvice-scene-profile-v1');
-    expect(profile.mode).toBe('main-foundation-route-v1');
-    expect(profile.routeSteps).toBe(360);
-    expect(profile.qualityTier).toBe('high');
-    expect(profile.requestedBackend).toBe(backend);
+    const profile = await downloadReport(page, testInfo, `real-load-${backend}`);
+    expect(profile.format).toBe('openvice-real-load-benchmark-v1');
+    expect(profile.liveSystems).toContain('traffic');
+    expect(profile.segments.map(segment => segment.segment))
+      .toEqual(['downtown', 'market', 'portside', 'downtown-control']);
+    for (const segment of profile.segments) {
+      expect(segment.metrics.intervalsMs.samples).toBeGreaterThan(0);
+      expect(segment.metrics.intervalsMs.p95).toBeGreaterThan(0);
+      expect(segment.trace.schema).toBe(2);
+      expect(segment.trace.frames.length).toBeGreaterThan(0);
+    }
     expect(profile.backend).toMatch(backend === 'webgl2' ? /^webgl2$/ : /^(webgl2|webgpu)$/);
-    expect(profile.elapsedMs).toBeGreaterThanOrEqual(5000);
-    expect(profile.intervalsMs.samples).toBeGreaterThan(0);
-    expect(profile.cpuSystemsMs.simulation.samples).toBeGreaterThan(0);
-    expect(profile.resolution.cssWidth).toBeGreaterThan(0);
-    expect(profile.resolution.drawingBuffer.height).toBeGreaterThan(0);
-    expect(profile.nativeWebGPU).toMatch(/^(api-unavailable|checking|adapter-available|adapter-unavailable|probe-failed|rendered)$/);
-    expect(profile.hardwareNote).toBe('Browser fixture: not owner hardware');
   });
 }
 

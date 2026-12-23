@@ -73,6 +73,7 @@ export function launchGroups(places: LaunchPlaces) {
       { key: 'quality', label: 'Graphics quality override', description: 'Pin a preset for this launch instead of using the saved preference. Overviews use their own quality.', choices: labels('high|balanced|low') },
       { key: 'reflections', label: 'Rain reflections', description: 'Fast SSR is standard on High with WebGPU; wet surfaces fall back to sky on other tiers or WebGL 2.', choices: [choice('fast', 'Fast SSR in rain comparison', { quality: 'high' }), choice('off', 'Sky only (disable SSR)')] },
       toggle('wireframe', 'Wireframe view', 'Grey lit faces with dark triangle wireframe; no colors or textures. Same as Settings or the V key.'),
+      { key: 'bubble', label: 'Occlusion bubble', description: 'Dither bubble that reveals the player behind buildings. Off is the A/B reference.', choices: labels('0:Off') },
       reference('rain-style', 'Rain style reference', 'Uses the earlier streaks, wet surfaces and outdoor rain mix.'),
       reference('shadows', 'Sun shadow reference', 'Uses the earlier shadow comparison path.'),
       reference('materials', 'Surface material reference', 'Disables the generated surface finishes.', true),

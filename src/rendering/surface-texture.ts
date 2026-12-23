@@ -91,7 +91,8 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 }
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
-  puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky, rainExposure?: Node<'float'>) {
+  puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky, rainExposure?: Node<'float'>,
+  applyOcclusionMask?: (material: Material) => void) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -202,6 +203,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
         roughness: source.roughness, metalness: source.metalness,
       });
       material.colorNode = materialColor.mul(vec4(shade, shade, shade, 1));
+      // Ranch/shop are buildings: they join the occlusion bubble mask.
+      if (model === ranch || model === shop) applyOcclusionMask?.(material);
       upgraded.add(model);
       source.dispose();
       return material;

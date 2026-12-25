@@ -67,8 +67,8 @@ test('ordinary play cycles while legacy comparisons and fresh benchmark routes r
   assert.deepEqual(route('time=night'), { offset: 0, running: true });
 });
 
-test('terrain attributes preserve facing direction and classify only below-grade triangles as water', () => {
-  const points = new Float32Array([0,0,0, 0,0,1, 1,0,0, 0,-1,0, 0,-1,1, 1,-1,0, 0,0,0, 0,-1,1, 0,-1,0]);
+test('terrain attributes preserve facing direction and classify only water surfaces as water', () => {
+  const points = new Float32Array([0,0,0, 0,0,1, 1,0,0, 0,-.15,0, 0,-.15,1, 1,-.15,0, 0,0,0, 0,-1,1, 0,-1,0]);
   const { facing, water } = terrainFacing(points);
   assert.deepEqual([...facing].map(v => v || 0),
     [0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0, 1,0,0, 1,0,0, 1,0,0]);

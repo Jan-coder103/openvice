@@ -15,6 +15,10 @@ test('F091 terrain water attribute encodes depth, dry stays zero', () => {
   assert.ok(shallows.every(v => v > .8 && v < .9));
   const harbor = terrainFacing(tri(-.09)).water;
   assert.ok(harbor.every(v => v > .55 && v < .65));
+  // F123 pit lake surface is water; dry pit geometry below grade is not.
+  assert.ok(terrainFacing(tri(-7)).water.every(v => v > .8 && v < .9));
+  assert.deepEqual([...terrainFacing(tri(-7.2)).water], [0, 0, 0]);
+  assert.deepEqual([...terrainFacing(tri(-2.4)).water], [0, 0, 0]);
   // A triangle poking above grade is land, never half-water.
   const mixed = new Float32Array([0, -.15, 0, 4, .1, 0, 0, -.15, 4]);
   assert.deepEqual([...terrainFacing(mixed).water], [0, 0, 0]);

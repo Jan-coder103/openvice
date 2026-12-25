@@ -12,14 +12,14 @@ const expand = ({ min, max }, metres) => ({
 });
 const supported = (point, site) => {
   // The motel cast walks its paved courtyard, so asphalt supports it there.
-  const kinds = site?.id === 'wind-farm-crew' ? ['dirt']
+  const kinds = ['wind-farm-crew', 'quarry-crew'].includes(site?.id) ? ['dirt']
     : ['palms-motel', 'town-hospital', 'portside-works'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
   assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116/F117/F121/F122 fixed scenes have ten sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 10);
+test('F080/F090/F116/F117/F121/F122/F123 fixed scenes have eleven sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 11);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');

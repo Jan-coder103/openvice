@@ -145,8 +145,12 @@ export function planShadowWindow(view: GroundBounds, sun: SunVector, plan = SHAD
   };
   const corners: readonly [number, number][] = [[view.min.x, view.min.z], [view.min.x, view.max.z],
     [view.max.x, view.min.z], [view.max.x, view.max.z]];
-  // Receivers: visible ground up to the tallest shaded surface, including below-grade water.
-  for (const [cx, cz] of corners) for (const cy of [-1, plan.receiverHeight]) include(cx, cy, cz);
+  // Receivers: visible ground up to the tallest shaded surface,
+  // including below-grade water and the F123 quarry pit floor.
+  const pitVisible = view.max.x > 833 && view.min.x < 952
+    && view.max.z > -77 && view.min.z < 14;
+  for (const [cx, cz] of corners)
+    for (const cy of [pitVisible ? -8.5 : -1, plan.receiverHeight]) include(cx, cy, cz);
   // Tallest off-screen caster whose shadow still reaches each visible corner.
   const tallest = plan.reach * y / flat;
   for (const [cx, cz] of corners) include(cx + towardX * plan.reach, tallest, cz + towardZ * plan.reach);

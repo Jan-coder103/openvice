@@ -16,11 +16,19 @@ export function terrainFacing(positions: Float32Array) {
       bz = positions[i + 8]! - positions[i + 2]!;
     const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
     const length = Math.hypot(x, y, z) || 1;
-    const submerged = positions[i + 1]! < 0 && positions[i + 4]! < 0 && positions[i + 7]! < 0;
+    // Water surfaces only: sea shallows/harbor/shelf just below
+    // grade, plus the F123 pit lake flat at y=-7. Dry geometry
+    // below grade (quarry benches/floor) is never water.
+    const ys = [positions[i + 1]!, positions[i + 4]!, positions[i + 7]!];
+    const submerged = ys.every(y => y < 0 && y > -.2)
+      || ys.every(y => Math.abs(y + 7) < .01);
     for (let j = i; j < i + 9; j += 3) {
       facing[j] = x / length; facing[j + 1] = y / length; facing[j + 2] = z / length;
       // F091: encode normalized depth (0 dry, ~0.6 harbor, ~0.87 shallows, 1 shelf).
-      water[j / 3] = submerged ? Math.min(1, Math.max(.2, -positions[j + 1]! / .15)) : 0;
+      water[j / 3] = submerged
+        ? positions[j + 1]! < -1 ? .87
+          : Math.min(1, Math.max(.2, -positions[j + 1]! / .15))
+        : 0;
     }
   }
   return { facing, water };

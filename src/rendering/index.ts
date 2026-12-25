@@ -32,6 +32,7 @@ import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
 import { createTracks, type TrackFeed } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
 import { createWindFarmArt } from './wind-farm-art.ts';
+import { createQuarryArt } from './quarry-art.ts';
 import { PORTSIDE } from '../world/portside.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
@@ -192,6 +193,7 @@ export interface MainSceneSnapshot {
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
   readonly windFarm?: ReturnType<ReturnType<typeof createWindFarmArt>['snapshot']>;
+  readonly quarry?: ReturnType<ReturnType<typeof createQuarryArt>['snapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
   readonly skylineCrownHidden?: boolean;
   readonly skylineHiddenUpper?: readonly string[];
@@ -360,6 +362,7 @@ export async function createMainScene(
   const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
   const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene);
+  const quarry = options.roomBoxes || options.overview ? undefined : createQuarryArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -369,7 +372,9 @@ export async function createMainScene(
     ? new ActorVisibilityPipeline(camera) : undefined;
   if (actorVisibility) renderer.drawingPipeline = actorVisibility;
   let cameraYaw = 0;
+  let followTargetY = 0;
   const follow = (target: PhysicsPose['position'], yaw = cameraYaw): void => {
+    followTargetY = target.y;
     const focus = options.roomBoxes
       ? { x: target.x * .58, y: target.y, z: target.z * .43 }
       : target;
@@ -800,6 +805,7 @@ export async function createMainScene(
       tracks?.dispose();
       portsideSmoke?.dispose();
       windFarm?.dispose();
+      quarry?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
       deliveryMarker?.dispose();
@@ -882,7 +888,9 @@ export async function createMainScene(
       const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
         const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
         if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
-        return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+        // Intersect the target's ground plane (pit floor below grade).
+        return camera.position.clone().addScaledVector(ray,
+          (Math.min(0, followTargetY) - camera.position.y) / ray.y);
       }));
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
@@ -1001,6 +1009,8 @@ export async function createMainScene(
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
       nightLights?.update(cameraPlacement.target,gait.seconds);
       windFarm?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
+        cameraPlacement.target);
+      quarry?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
         cameraPlacement.target);
       if (water && sample) {
         water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
@@ -1461,6 +1471,7 @@ export async function createMainScene(
         ...(nightLights?.lighthouseSnapshot() ? { lighthouseBeam:nightLights.lighthouseSnapshot() } : {}),
         ...(nightLights?.airportSnapshot() ? { airportLights:nightLights.airportSnapshot() } : {}),
         ...(windFarm ? { windFarm: windFarm.snapshot() } : {}),
+        ...(quarry ? { quarry: quarry.snapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         ...(skylineUpperMeshes.size ? {
           skylineCrownHidden:hiddenSkylineUpper.has('marlin-tower'),skylineHiddenUpper:[...hiddenSkylineUpper],

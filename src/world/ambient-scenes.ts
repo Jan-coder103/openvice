@@ -3,6 +3,7 @@ import { MOTEL, motelPoint } from './motel.ts';
 import { HOSPITAL } from './hospital.ts';
 import { PORTSIDE } from './portside.ts';
 import { WIND_FARM } from './wind-farm.ts';
+import { QUARRY, quarryPolar } from './quarry.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -237,6 +238,33 @@ export const FIXED_AMBIENT_SITES = [
         technician,
         { id: 'wind-farm:walker', role: 'shopper',
           pose: { x, z: -225.4, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+            seconds: seconds + 1, motion: 'walk' } },
+      ];
+    },
+  },
+  // F123 Heron Pit Quarry: two hands work the east yard apron by
+  // day, one at the office/weighbridge and one walking the apron
+  // arc; the pit is unmanned at night and in rain only the office
+  // hand stays.
+  {
+    id: 'quarry-crew', anchor: QUARRY.yard,
+    bounds: { min: { x: 928, z: -45 }, max: { x: 948, z: 6 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      if (phase === 'night') return [];
+      const handAt = quarryPolar(.42, 1.07);
+      const hand: FixedAmbientActor = { id: 'quarry:hand', role: 'vendor',
+        pose: { x: handAt.x, z: handAt.z, yaw: Math.PI,
+          seconds, motion: 'idle', shopPose: 'serve' } };
+      if (conditions?.raining) return [hand];
+      const span = .5, travelled = (seconds * .03) % (2 * span);
+      const southbound = travelled < span;
+      const theta = .18 + (southbound ? travelled : 2 * span - travelled);
+      const at = quarryPolar(theta, 1.1);
+      return [
+        hand,
+        { id: 'quarry:walker', role: 'shopper',
+          pose: { x: at.x, z: at.z, yaw: southbound ? 0 : Math.PI,
             seconds: seconds + 1, motion: 'walk' } },
       ];
     },

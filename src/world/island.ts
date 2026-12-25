@@ -19,6 +19,7 @@ import { emitMotel, insideMotelSolid, MOTEL } from './motel.ts';
 import { emitHospital, HOSPITAL, insideHospitalSolid } from './hospital.ts';
 import { emitPortside, insidePortsideSolid, PORTSIDE } from './portside.ts';
 import { emitWindFarm, WIND_FARM } from './wind-farm.ts';
+import { emitQuarry, QUARRY } from './quarry.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -71,7 +72,7 @@ const palette = {
   pasture: '#acba74', meadow: '#83a76f', land: '#93b177', beach: '#f0d4a0', wetSand: '#cdae81', shelf: '#41aea9',
   shallows: '#68cfc0', ripple: '#79d4c6', harborRipple: '#439eaa', road: '#525c62',
   timber: '#b98653', timberSeam: '#986742', rail: '#653f2d', railTop: '#a46c45',
-  approach: '#c4bbac', local: '#646971', dirt: '#b99568', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc', wornLine: '#a79f8d', wornEdge: '#8e8c82',
+  approach: '#c4bbac', local: '#646971', dirt: '#b99568', gravel: '#b8ab90', sidewalk: '#cbc2ae', curb: '#8f8878', shoulder: '#8b9090', median: '#5c8b58', line: '#fff4dc', wornLine: '#a79f8d', wornEdge: '#8e8c82',
   drainFrame: '#636b6a', drainSlot: '#484f4f',
   bridge: '#b5c3c0', harborWater: '#287f8f', quay: '#b0b3a5', promenade: '#e0aa7e', promenadeEdge: '#2e7f86', leaf: '#397456', lightLeaf: '#78a35c', bay: '#79ae80',
 } as const;
@@ -1063,6 +1064,16 @@ for (const surface of PORTSIDE.surfaces)
 // F122 wind farm service track, turbine pads and substation gravel.
 for (const surface of WIND_FARM.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// F123 quarry track, pit floor, bench tops, sand shore and lake.
+for (const surface of QUARRY.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// Cars never enter the groundwater lake; swimmers walk through.
+for (let i = 0; i < QUARRY.lake.length; i++) {
+  const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;
+  const grow = (q: Point) => p(QUARRY.lakeCenter.x + (q.x - QUARRY.lakeCenter.x) * 1.12,
+    QUARRY.lakeCenter.z + (q.z - QUARRY.lakeCenter.z) * 1.12);
+  vehicleBarriers.push([grow(a), grow(b)]);
+}
 for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
   ...PRISON.aprons.map(polygon => ({ polygon, shade: 'approach' as const, y: .025 })),
@@ -1201,12 +1212,21 @@ for (const feature of media) {
   }
 }
 
+// F123: cut the groundwater lake out of the land so neither the
+// land visual nor its y=0 collider spans the water; the shallows
+// polygon below grade then carries the water shader, and
+// surfaceInfoAt classifies the cut as water for swimming.
+for (const feature of media) {
+  if (!feature.ground || !hasPlanarOverlap(feature.range, rangeOf(QUARRY.lake))) continue;
+  feature.visible = feature.visible.flatMap(piece => cutPavement(piece, QUARRY.lake));
+}
+
 export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'wood' | 'water';
 
 function surfaceKind(shade: Shade): IslandSurface | undefined {
   switch (shade) {
     case 'road': case 'local': case 'shoulder': return 'asphalt';
-    case 'dirt': return 'dirt';
+    case 'dirt': case 'gravel': return 'dirt';
     case 'bridge': case 'approach': case 'sidewalk': case 'quay':
     case 'promenade': case 'promenadeEdge': return 'concrete';
     case 'land': case 'bay': case 'median': case 'pasture': case 'meadow': return 'grass';
@@ -1236,6 +1256,8 @@ export function surfaceAt(point: Point): IslandSurface {
 /** Surface kind plus the top authored layer height (track decals sit on it). */
 export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return { kind: 'water', y: 0 };
+  // F123 groundwater lake: cut from the land, classified as water.
+  if (contains(QUARRY.lake, point)) return { kind: 'water', y: -.13 };
   let result: IslandSurface = 'water', top = -Infinity;
   for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
     const kind = surfaceKind(feature.shade);
@@ -1283,7 +1305,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
@@ -1414,6 +1436,19 @@ emitWindFarm((a,b,c,hex,finish)=>{
     if(list) list.push(face); else windFarmDetails.set(band,[face]);
   }
 });
+const quarryDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const quarryColors = new Map<string, number[]>();
+const quarryCollision: (readonly Vertex[])[] = [];
+emitQuarry((a,b,c,hex,finish)=>{
+  let color=quarryColors.get(hex);
+  if (!color) { color=linearColor(hex); quarryColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=quarryDetails.get(band);
+    if(list) list.push(face); else quarryDetails.set(band,[face]);
+  }
+}, (a,b,c)=>quarryCollision.push([a,b,c]));
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const constructionColors = new Map<string, number[]>();
 function sampleConstructionSoil(x:number,z:number): readonly number[] {
@@ -1719,7 +1754,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
           || feature.shade === 'quay' ? FINISH.concrete
           : surfaceKind(feature.shade) === 'grass' ? FINISH.grass
             : feature.shade === 'beach' || feature.shade === 'wetSand' ? FINISH.sand
-              : feature.shade === 'dirt' ? FINISH.dirt : FINISH.plain;
+              : feature.shade === 'dirt' || feature.shade === 'gravel' ? FINISH.dirt : FINISH.plain;
     // Winning pavement pieces sit flush at grade, except F093 sidewalks,
     // which rise one curb above the carriageway (quay stays as-is).
     const visualY = feature.shade === 'sidewalk' ? pavementHeight + CURB_HEIGHT
@@ -1863,6 +1898,24 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height} of WIND_FARM.solids) appendSolid(corners,height);
+  }
+  if (intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of quarryDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) {
+      for(const {corners,height} of QUARRY.solids) appendSolid(corners,height);
+      for(const face of quarryCollision) {
+        const poly=clipTriangle(face,bounds);
+        for(let i=2;i<poly.length;i++) {
+          const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
+          if(!visibleTriangle(a,b,c))continue;
+          indices.push(...[a,b,c].map(([x,y,z])=>vertex(p(x,z),y)));
+        }
+      }
+    }
   }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {
@@ -2025,5 +2078,7 @@ export function getIslandMapLayers(): readonly { readonly kind: IslandSurface | 
     const kind: IslandSurface | 'shallows' | undefined = shade === 'shelf' || shade === 'shallows' ? 'shallows' : surfaceKind(shade);
     return kind ? [{ kind, polygon, y, index }] : [];
   }).sort((a, b) => a.y - b.y || b.index - a.index)
-    .map(({ kind, polygon }) => ({ kind, polygon }));
+    .map(({ kind, polygon }) => ({ kind, polygon }))
+    // F123 lake sits below grade; paint it over the land layer.
+    .concat([{ kind: 'water' as const, polygon: QUARRY.lake }]);
 }

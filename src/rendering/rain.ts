@@ -40,7 +40,7 @@ export function createRainLayer(scene: Scene) {
       for (let i = 0; i < target; i++) {
         const s = 3 * i;
         const x = point.x + wrap(seeds[s]! * range + seconds * 2.8 - point.x, range) - range / 2;
-        const y = Math.max(0, point.y - 3) + wrap(seeds[s+1]! * height - seconds * 15, height);
+        const y = point.y - 3 + wrap(seeds[s+1]! * height - seconds * 15, height);
         const z = point.z + wrap(seeds[s+2]! * range - seconds * 1.3 - point.z, range) - range / 2;
         const roof = heightAt?.(x,z) ?? 0;
         if (revised && y + 1.45 <= roof) continue;

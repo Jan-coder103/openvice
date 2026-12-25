@@ -19,7 +19,7 @@ import { emitMotel, insideMotelSolid, MOTEL } from './motel.ts';
 import { emitHospital, HOSPITAL, insideHospitalSolid } from './hospital.ts';
 import { emitPortside, insidePortsideSolid, PORTSIDE } from './portside.ts';
 import { emitWindFarm, WIND_FARM } from './wind-farm.ts';
-import { emitQuarry, QUARRY } from './quarry.ts';
+import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -164,7 +164,7 @@ const sectionEdges = [...ISLAND_SECTIONS.map(s => s[0]), HARBOR.mouthWest, HARBO
 const breaks = (lo: number, hi: number) => [lo, ...sectionEdges.filter(x => x > lo && x < hi), hi];
 const surfaces: Surface[] = [];
 const barriers: Barrier[] = [];
-const vehicleBarriers: Barrier[] = [];
+const vehicleBarriers: (Barrier | readonly [Point, Point, number, number])[] = [];
 function strip(lo: number, hi: number, start: (x: number) => number, end: (x: number) => number,
   shade: Shade, y: number, ground?: true, curved = false,
   frame?: Surface['frame']): void {
@@ -1072,7 +1072,7 @@ for (let i = 0; i < QUARRY.lake.length; i++) {
   const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;
   const grow = (q: Point) => p(QUARRY.lakeCenter.x + (q.x - QUARRY.lakeCenter.x) * 1.12,
     QUARRY.lakeCenter.z + (q.z - QUARRY.lakeCenter.z) * 1.12);
-  vehicleBarriers.push([grow(a), grow(b)]);
+  vehicleBarriers.push([grow(a), grow(b), QUARRY.floorY - .35, QUARRY.floorY + 1.25]);
 }
 for (const site of CONSTRUCTION) surfaces.push(...site.surfaces);
 surfaces.push({ polygon: PRISON.lane, shade: 'local', y: .026 },
@@ -1212,13 +1212,14 @@ for (const feature of media) {
   }
 }
 
-// F123: cut the groundwater lake out of the land so neither the
-// land visual nor its y=0 collider spans the water; the shallows
-// polygon below grade then carries the water shader, and
-// surfaceInfoAt classifies the cut as water for swimming.
+// F123: cut the whole quarry pit out of the land so neither the
+// land visual nor its y=0 collider spans the hole; the organic rim
+// contour is cut as convex fan triangles, and emitQuarry's shell
+// below grade carries the visual and collision instead.
 for (const feature of media) {
-  if (!feature.ground || !hasPlanarOverlap(feature.range, rangeOf(QUARRY.lake))) continue;
-  feature.visible = feature.visible.flatMap(piece => cutPavement(piece, QUARRY.lake));
+  if (!feature.ground || !hasPlanarOverlap(feature.range, QUARRY.bounds)) continue;
+  for (const triangle of QUARRY.cutTriangles)
+    feature.visible = feature.visible.flatMap(piece => cutPavement(piece, triangle));
 }
 
 export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'wood' | 'water';
@@ -1256,8 +1257,17 @@ export function surfaceAt(point: Point): IslandSurface {
 /** Surface kind plus the top authored layer height (track decals sit on it). */
 export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return { kind: 'water', y: 0 };
-  // F123 groundwater lake: cut from the land, classified as water.
-  if (contains(QUARRY.lake, point)) return { kind: 'water', y: -.13 };
+  // F123 pit lake on the quarry floor, classified as water; the
+  // rest of the pit is worked dirt at the analytic shell height.
+  if (contains(QUARRY.lake, point)) return { kind: 'water', y: QUARRY.lakeY };
+  if (insideQuarryPit(point)) {
+    // Sand shore ring keeps its classification for swim exit.
+    let sand = false;
+    for (const feature of featureBands.get(bandAt(point.x)) ?? [])
+      if (feature.shade === 'beach' && typeof feature.y === 'number'
+        && feature.y < -1 && contains(feature.polygon, point)) sand = true;
+    return { kind: sand ? 'sand' : 'dirt', y: quarryHeightAt(point) };
+  }
   let result: IslandSurface = 'water', top = -Infinity;
   for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
     const kind = surfaceKind(feature.shade);
@@ -1726,11 +1736,11 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
   const frame:number[]=[];
   const finish: number[] = [];
   const vehicleVertices: number[] = [], vehicleIndices: number[] = [];
-  if (physics) for (const [a,b] of vehicleBarriers) {
+  if (physics) for (const [a,b,lo = -.35,hi = 1.25] of vehicleBarriers) {
     const segment = clipSegment(a,b,bounds);
     if (!segment) continue;
     const [u,v] = segment, start = vehicleVertices.length / 3;
-    vehicleVertices.push(u.x,-.35,u.z,v.x,-.35,v.z,u.x,1.25,u.z,v.x,1.25,v.z);
+    vehicleVertices.push(u.x,lo,u.z,v.x,lo,v.z,u.x,hi,u.z,v.x,hi,v.z);
     vehicleIndices.push(start,start+1,start+2,start+1,start+3,start+2);
   }
   const skylineUpper = new Map<string,{positions:number[];colors:number[];finish:number[]}>();
@@ -1906,7 +1916,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) {
-      for(const {corners,height} of QUARRY.solids) appendSolid(corners,height);
+      for(const {corners,height,base} of QUARRY.solids) appendSolid(corners,height,base);
       for(const face of quarryCollision) {
         const poly=clipTriangle(face,bounds);
         for(let i=2;i<poly.length;i++) {
@@ -2079,6 +2089,7 @@ export function getIslandMapLayers(): readonly { readonly kind: IslandSurface | 
     return kind ? [{ kind, polygon, y, index }] : [];
   }).sort((a, b) => a.y - b.y || b.index - a.index)
     .map(({ kind, polygon }) => ({ kind, polygon }))
-    // F123 lake sits below grade; paint it over the land layer.
-    .concat([{ kind: 'water' as const, polygon: QUARRY.lake }]);
+    // F123 pit sits below grade; paint rim dirt, then the lake.
+    .concat([{ kind: 'dirt' as const, polygon: QUARRY.rim },
+      { kind: 'water' as const, polygon: QUARRY.lake }]);
 }

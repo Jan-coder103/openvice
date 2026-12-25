@@ -372,7 +372,9 @@ export async function createMainScene(
     ? new ActorVisibilityPipeline(camera) : undefined;
   if (actorVisibility) renderer.drawingPipeline = actorVisibility;
   let cameraYaw = 0;
+  let followTargetY = 0;
   const follow = (target: PhysicsPose['position'], yaw = cameraYaw): void => {
+    followTargetY = target.y;
     const focus = options.roomBoxes
       ? { x: target.x * .58, y: target.y, z: target.z * .43 }
       : target;
@@ -886,7 +888,9 @@ export async function createMainScene(
       const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
         const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
         if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
-        return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+        // Intersect the target's ground plane (pit floor below grade).
+        return camera.position.clone().addScaledVector(ray,
+          (Math.min(0, followTargetY) - camera.position.y) / ray.y);
       }));
       return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
         max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };

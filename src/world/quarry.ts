@@ -6,22 +6,30 @@ import { FINISH } from './surface-finish.ts';
 /**
  * F123: Heron Pit Quarry on the open south plain of the second
  * island, south of the country road and clear of the rural houses.
- * The world datum is flat (y=0), so the pit is built as terraced
- * benches above grade around a groundwater lake at sea level:
- * three rock benches (+1.8/+3.6/+5.4 m) step up the north face,
- * a switchback haul road climbs west/east/west between them, and
- * the pit floor, stockpile yard and lake sit at grade. The lake
- * polygon is cut out of the land in island.ts so the water shader
- * and swimming see real water; benches and ramps carry analytic
- * drive support like the parking deck.
+ * Owner feedback 2026-12-25: the pit must be a real hole in the
+ * ground with an organic, irregular outline, not a rectangle of
+ * benches stacked above grade. The rim is a jittered polar contour;
+ * island.ts cuts that contour out of the land visual and collider
+ * (fan triangles, each convex), and this module emits the pit shell
+ * below grade: three terraced benches at -2.4/-4.8 m and a pit
+ * floor at -7.2 m, joined by a spiral haul road that descends one
+ * bench per quadrant (west gate -> south -> east -> north floor).
+ * One analytic height field drives the shell geometry, the vehicle
+ * drive/exit support and surface classification, so they agree.
+ * The groundwater lake sits on the pit floor (surface y=-7.0);
+ * swimming there uses the lake's own surface height, not sea level.
  */
 const pt = (x: number, z: number): Point => ({ x, z });
 const rect = (l: number, r: number, n: number, s: number) =>
   [pt(l, n), pt(r, n), pt(r, s), pt(l, s)];
-const octagon = (cx: number, cz: number, rx: number, rz: number): readonly Point[] =>
-  Array.from({ length: 8 }, (_, i) => {
-    const angle = Math.PI / 8 + i * Math.PI / 4;
-    return pt(cx + Math.cos(angle) * rx, cz + Math.sin(angle) * rz);
+const blob = (cx: number, cz: number, rx: number, rz: number,
+  phase: number): readonly Point[] =>
+  Array.from({ length: 14 }, (_, i) => {
+    const angle = i * Math.PI / 7;
+    const wobble = 1 + .07 * Math.sin(3 * angle + phase)
+      + .045 * Math.sin(5 * angle + phase * 2.7);
+    return pt(cx + Math.cos(angle) * rx * wobble,
+      cz + Math.sin(angle) * rz * wobble);
   });
 const footprint = (a: Point, b: Point, w: number): readonly Point[] => {
   const scale = w / Math.hypot(b.x - a.x, b.z - a.z);
@@ -29,163 +37,214 @@ const footprint = (a: Point, b: Point, w: number): readonly Point[] => {
   return [pt(a.x + dx, a.z + dz), pt(a.x - dx, a.z - dz),
     pt(b.x - dx, b.z - dz), pt(b.x + dx, b.z + dz)];
 };
-const within = (p: Point, l: number, r: number, n: number, s: number) =>
-  p.x >= l && p.x <= r && p.z >= n && p.z <= s;
 
-// Benches step up the north face; each is a solid strip whose top
-// is the haul bench. Heights rise 1.8 m per bench.
-export interface QuarryBench {
-  readonly id: string;
-  readonly l: number; readonly r: number;
-  readonly n: number; readonly s: number;
-  readonly height: number;
+export const QUARRY_CENTER = pt(888, -29);
+const RX = 47, RZ = 36;
+export const QUARRY_FLOOR_Y = -7.2;
+const QUARRY_BED_Y = -8.15; // lake bed depression below the floor
+export const QUARRY_LAKE_Y = -7.0;
+/** Swim capsule centre in the pit lake (sea level uses +0.35). */
+export const QUARRY_SWIM_CENTER_Y = QUARRY_LAKE_Y + .48;
+const BENCH_DROP = 2.4;
+
+/** Irregular rim radius factor: lobes, never a rectangle or ellipse. */
+const rimWobble = (theta: number) => 1 + .09 * Math.sin(3 * theta + 1.3)
+  + .06 * Math.sin(5 * theta + 4.0) + .04 * Math.sin(8 * theta + 2.1);
+/** Point on the contour scaled by k (1 = rim, 0 = centre). */
+export function quarryPolar(theta: number, k: number): Point {
+  const wobble = rimWobble(theta);
+  return pt(QUARRY_CENTER.x + Math.cos(theta) * RX * wobble * k,
+    QUARRY_CENTER.z + Math.sin(theta) * RZ * wobble * k);
 }
-const benches: readonly QuarryBench[] = [
-  { id: 'bench-1', l: 852, r: 928, n: -53, s: -45, height: 1.8 },
-  { id: 'bench-2', l: 852, r: 928, n: -61, s: -53, height: 3.6 },
-  { id: 'bench-3', l: 852, r: 928, n: -69, s: -61, height: 5.4 },
-];
-// Switchback haul ramps: west spine grade->bench1, east spine
-// bench1->bench2, west spine bench2->bench3. 12 m run per 1.8 m
-// rise = 15% grade, under the parking-deck precedent (17%).
-export interface QuarryRamp {
-  readonly id: string;
-  readonly l: number; readonly r: number;
-  readonly zFoot: number; readonly zTop: number;
-  readonly yFoot: number; readonly yTop: number;
+/** Inverse of quarryPolar: contour scale and angle of a point. */
+function polarOf(p: Point): { theta: number; k: number } {
+  const dx = p.x - QUARRY_CENTER.x, dz = p.z - QUARRY_CENTER.z;
+  const theta = Math.atan2(dz / RZ, dx / RX);
+  const wobble = rimWobble(theta);
+  const rx = Math.cos(theta) * RX * wobble, rz = Math.sin(theta) * RZ * wobble;
+  const k = (dx * rx + dz * rz) / (rx * rx + rz * rz);
+  return { theta, k };
 }
-const ramps: readonly QuarryRamp[] = [
-  { id: 'ramp-1', l: 844, r: 852, zFoot: -36, zTop: -48, yFoot: 0, yTop: 1.8 },
-  { id: 'ramp-2', l: 928, r: 936, zFoot: -45, zTop: -57, yFoot: 1.8, yTop: 3.6 },
-  { id: 'ramp-3', l: 844, r: 852, zFoot: -53, zTop: -65, yFoot: 3.6, yTop: 5.4 },
-];
-// Flat landings at ramp tops, level with the bench they serve.
-const landings = [
-  { l: 844, r: 852, n: -51, s: -48, height: 1.8 },
-  { l: 928, r: 936, n: -60, s: -57, height: 3.6 },
-  { l: 844, r: 852, n: -68, s: -65, height: 5.4 },
+
+// Contour rings rim -> centre. Face bands drop one bench over a
+// short inset; tread bands are the flat haul benches between them.
+const RINGS = [
+  { k: 1.0, y: 0 }, { k: .93, y: -BENCH_DROP }, { k: .80, y: -BENCH_DROP },
+  { k: .73, y: -2 * BENCH_DROP }, { k: .60, y: -2 * BENCH_DROP },
+  { k: .53, y: QUARRY_FLOOR_Y }, { k: .47, y: QUARRY_FLOOR_Y },
+  { k: .40, y: QUARRY_FLOOR_Y }, { k: .28, y: QUARRY_BED_Y },
 ] as const;
+const smooth = (t: number) => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+/**
+ * Spiral haul road: each tread band descends one bench across its
+ * quadrant, starting level with the band above it, so a car spirals
+ * west gate (grade) -> south (bench 1) -> east (bench 2) -> north
+ * floor without ever climbing a face. Angles decrease west -> south
+ * -> east -> north; the north-west quadrant keeps flat benches and
+ * the entry cut wall beside the gate.
+ */
+function ringHeight(ring: number, theta: number): number {
+  const base = RINGS[ring]!.y;
+  // Normalise to [-pi, pi]; quadrants measured from the west gate.
+  let t = theta;
+  while (t > Math.PI) t -= 2 * Math.PI;
+  while (t < -Math.PI) t += 2 * Math.PI;
+  const fromGate = Math.PI - t; // 0 at west, pi/2 south, pi east
+  const quadrant = Math.PI / 2;
+  if (ring === 1 || ring === 2) // bench 1 tread: grade -> -2.4
+    return -BENCH_DROP * smooth(fromGate / quadrant);
+  if (ring === 3 || ring === 4) // bench 2 tread: -2.4 -> -4.8
+    return -BENCH_DROP - BENCH_DROP * smooth((fromGate - quadrant) / quadrant);
+  if (ring >= 5) { // floor edge: -4.8 -> -7.2, centre is lake bed
+    if (ring === 5 || ring === 6)
+      return -2 * BENCH_DROP - BENCH_DROP * smooth((fromGate - 2 * quadrant) / quadrant);
+    return ring === 7 ? QUARRY_FLOOR_Y : QUARRY_BED_Y;
+  }
+  return base;
+}
+/** Analytic pit height at a point; 0 at/above the rim. */
+export function quarryHeightAt(p: Point): number {
+  const { theta, k } = polarOf(p);
+  if (k >= 1) return 0;
+  for (let i = 0; i < RINGS.length - 1; i++) {
+    const outer = RINGS[i]!, inner = RINGS[i + 1]!;
+    if (k <= outer.k && k >= inner.k) {
+      const f = (outer.k - k) / (outer.k - inner.k);
+      return ringHeight(i, theta)
+        + (ringHeight(i + 1, theta) - ringHeight(i, theta)) * f;
+    }
+  }
+  return QUARRY_FLOOR_Y;
+}
+export const insideQuarryPit = (p: Point): boolean => polarOf(p).k < 1;
 
-const lake = octagon(888, -16, 21, 13);
-const sandRing = octagon(888, -16, 24.5, 18);
+const SAMPLES = 48;
+const rim: readonly Point[] = Array.from({ length: SAMPLES },
+  (_, i) => quarryPolar(i * 2 * Math.PI / SAMPLES, 1));
+/** Convex fan triangles partitioning the rim; island.ts cuts the
+ * land visual/collider by these so the pit is a real hole. */
+const cutTriangles: readonly (readonly Point[])[] = rim.map((a, i) =>
+  [QUARRY_CENTER, a, rim[(i + 1) % SAMPLES]!]);
+
+const lakeCenter = pt(890, -27);
+const lake = blob(lakeCenter.x, lakeCenter.z, 11.5, 7.5, 1.1);
+const sandRing = blob(lakeCenter.x, lakeCenter.z, 14.5, 10, 1.1);
 const roadZ = ruralRoadCenter(838, 1);
-// Access track down the west side, clear of the rural
-// construction yard east of the pit (x 923-953, z -130..-96).
+// Curved access track from the country road to the west gate.
+const gate = quarryPolar(Math.PI, 1.02);
 const trackPoints: readonly Point[] = [
-  pt(838, roadZ + 2), pt(838, -30), pt(848, -30),
+  pt(838, roadZ + 2), pt(839, -52), pt(843, -40), gate,
 ];
+// Yard on the east apron outside the rim: office, loader, piles.
+const officeAt = quarryPolar(.42, 1.2);
+const office = { l: officeAt.x - 4, r: officeAt.x + 4,
+  n: officeAt.z - 1.8, s: officeAt.z + 1.8, h: 2.6 };
+const loaderAt = quarryPolar(.05, 1.13);
+const loader = { x: loaderAt.x, z: loaderAt.z };
 const piles = [
-  { x: 938, z: -14, r: 5, h: 3.1 },
-  { x: 941, z: 1, r: 4, h: 2.4 },
-  { x: 864, z: -34, r: 4.4, h: 2.6 },
-  { x: 918, z: -38, r: 3.6, h: 2.1 },
+  { ...quarryPolar(-.28, 1.18), r: 5, h: 3.1 },
+  { ...quarryPolar(.72, 1.18), r: 4, h: 2.4 },
+  { ...quarryPolar(2.2, 1.18), r: 4.4, h: 2.6 },
+  { ...quarryPolar(2.4, .5), r: 3.6, h: 2.1, base: -2 * BENCH_DROP },
 ] as const;
-// Spoil berm along the south rim, segmented so it reads as dumped
-// overburden rather than a wall.
-const berm = [862, 876, 890, 904, 918].map(x => ({ x, z: 9.5, r: 7.5, h: 1.25 }));
-const office = { l: 932, r: 940, n: -43, s: -39.5, h: 2.6 };
-const crusher = { x: 878, z: -49.5, base: 1.8 };
-// Conveyor from the crusher on bench 1 eastward over the yard to
-// the main stockpile; the moving rock load is dynamic art.
+// Spoil mounds dumped along the south rim, irregular spacing.
+const berm = [1.05, 1.35, 1.62, 1.9].map(theta => {
+  const at = quarryPolar(theta, 1.13);
+  return { x: at.x, z: at.z, r: 6.5, h: 1.25 };
+});
+// Crusher on bench 1 in the flat north-west quadrant.
+const crusherAt = quarryPolar(-2.2, .865);
+const crusher = { x: crusherAt.x, z: crusherAt.z, base: -BENCH_DROP };
+// Conveyor climbs from the crusher over the north rim to the
+// east stockpile; the moving rock load is dynamic art.
+const pileTop = piles[0]!;
 export const CONVEYOR = {
-  from: { x: 882, y: 4.6, z: -49.5 },
-  to: { x: 936, y: 6.4, z: -16 },
+  from: { x: crusher.x + 2, y: crusher.base + 3.4, z: crusher.z },
+  to: { x: pileTop.x, y: pileTop.h + 2.6, z: pileTop.z },
 } as const;
-const fenceRuns = [
-  { a: pt(842, -71), b: pt(932.5, -71) },
-  { a: pt(939.5, -71), b: pt(946, -71) },
-  { a: pt(946, -71), b: pt(946, 13) },
-  { a: pt(946, 13), b: pt(842, 13) },
-  { a: pt(842, 13), b: pt(842, -27) },
-  { a: pt(842, -33), b: pt(842, -71) },
-];
+// Fence follows an irregular contour outside the apron, with a
+// gate gap where the track crosses at the west.
+const fenceRing: readonly Point[] = Array.from({ length: SAMPLES },
+  (_, i) => quarryPolar(i * 2 * Math.PI / SAMPLES, 1.26));
+const fenceRuns = fenceRing.map((a, i) => ({ a, b: fenceRing[(i + 1) % SAMPLES]! }))
+  .filter((_, i) => {
+    const theta = i * 2 * Math.PI / SAMPLES;
+    const fromWest = Math.abs(theta - Math.PI);
+    return fromWest > .16;
+  });
 const sign = { x: 833.5, z: roadZ + 6 };
-const loader = { x: 930, z: -30 };
 
-const solids = [
-  ...benches.map(b => ({ corners: rect(b.l, b.r, b.n, b.s), height: b.height })),
-  ...landings.map(b => ({ corners: rect(b.l, b.r, b.n, b.s), height: b.height })),
-  // Safety berms along bench south edges, gaps at ramp mouths.
-  { corners: rect(854, 926, -45.45, -45.05), height: 2.15 },
-  { corners: rect(854, 926, -53.45, -53.05), height: 3.95 },
-  { corners: rect(854, 926, -61.45, -61.05), height: 5.75 },
-  // Landing north edges and bench side edges above open drops,
-  // gaps where the next ramp or landing joins.
-  { corners: rect(844, 852, -51.4, -51), height: 2.15 },
-  { corners: rect(928, 936, -60.4, -60), height: 3.95 },
-  { corners: rect(844, 852, -68.4, -68), height: 5.75 },
-  { corners: rect(852, 852.45, -61, -53), height: 3.95 },
-  { corners: rect(852, 852.45, -65, -61), height: 5.75 },
-  { corners: rect(927.55, 928, -53, -46), height: 2.15 },
-  { corners: rect(927.55, 928, -61, -60), height: 3.95 },
-  { corners: rect(927.55, 928, -57, -53), height: 3.95 },
-  ...piles.map(pile => ({ corners: octagon(pile.x, pile.z, pile.r * .82, pile.r * .82), height: pile.h })),
-  ...berm.map(mound => ({ corners: octagon(mound.x, mound.z, mound.r, 3.4), height: mound.h })),
+interface QuarrySolid {
+  readonly corners: readonly Point[];
+  readonly height: number;
+  readonly base?: number;
+}
+const solids: readonly QuarrySolid[] = [
+  ...piles.map(pile => ({
+    corners: blob(pile.x, pile.z, pile.r * .82, pile.r * .82, pile.x),
+    height: ('base' in pile ? pile.base : 0) + pile.h,
+    ...('base' in pile ? { base: pile.base } : {}),
+  })),
+  ...berm.map(mound => ({
+    corners: blob(mound.x, mound.z, mound.r, 3.4, mound.x), height: mound.h,
+  })),
   { corners: rect(office.l, office.r, office.n, office.s), height: office.h },
-  { corners: rect(crusher.x - 2.2, crusher.x + 2.2, crusher.z - 1.8, crusher.z + 1.8), height: crusher.base + 2.6 },
+  { corners: rect(crusher.x - 2.2, crusher.x + 2.2, crusher.z - 1.8, crusher.z + 1.8),
+    height: crusher.base + 2.6, base: crusher.base },
   ...fenceRuns.map(({ a, b }) => ({ corners: footprint(a, b, .07), height: 1.5 })),
   { corners: rect(sign.x - .12, sign.x + .12, sign.z - .12, sign.z + .12), height: 2.2 },
   { corners: rect(loader.x - 1.6, loader.x + 1.6, loader.z - 2.6, loader.z + 2.6), height: 2.9 },
 ];
 
+const boundsOf = (points: readonly Point[]): Bounds => ({
+  min: pt(Math.min(...points.map(p => p.x)), Math.min(...points.map(p => p.z))),
+  max: pt(Math.max(...points.map(p => p.x)), Math.max(...points.map(p => p.z))),
+});
+
 export const QUARRY = {
   name: 'Heron Pit Quarry',
-  center: pt(895, -38),
+  center: QUARRY_CENTER,
+  rim,
+  cutTriangles,
   lake,
-  lakeCenter: pt(888, -16),
-  benches,
-  ramps,
-  landings,
+  lakeCenter,
+  lakeY: QUARRY_LAKE_Y,
+  floorY: QUARRY_FLOOR_Y,
+  benchDepths: [-BENCH_DROP, -2 * BENCH_DROP, QUARRY_FLOOR_Y] as const,
   piles,
   crusher,
-  office: pt(936, -41),
-  yard: pt(938, -28),
-  gate: pt(840, -30),
+  office: pt(officeAt.x, officeAt.z),
+  yard: quarryPolar(.25, 1.15),
+  gate,
   sign,
-  bounds: { min: pt(840, -73), max: pt(948, 15) } as Bounds,
+  bounds: boundsOf(fenceRing),
   trackBounds: { min: pt(830, roadZ), max: pt(852, -24) } as Bounds,
   surfaces: [
-    // Access track from the south country road to the yard gate.
-    { polygon: footprint(trackPoints[0]!, trackPoints[1]!, 2.2), shade: 'dirt' as const, y: .014 },
-    { polygon: footprint(trackPoints[1]!, trackPoints[2]!, 2.2), shade: 'dirt' as const, y: .014 },
-    // Pit floor and stockpile yard at grade, split around the
-    // sand ring so the dirt layer never spans the lake.
-    { polygon: rect(844, 946, -45, -34), shade: 'dirt' as const, y: .013 },
-    { polygon: rect(844, 946, 2, 12), shade: 'dirt' as const, y: .013 },
-    { polygon: rect(844, 863, -34, 2), shade: 'dirt' as const, y: .013 },
-    { polygon: rect(913, 946, -34, 2), shade: 'dirt' as const, y: .013 },
-    { polygon: rect(844, 852, -36, 6), shade: 'dirt' as const, y: .014 },
-    // Bench tops and landings classify as gravel/dirt at height.
-    ...benches.map(b => ({
-      polygon: rect(b.l, b.r, b.n, b.s), shade: 'gravel' as const, y: b.height + .01,
+    // Curved access track from the country road to the west gate.
+    ...trackPoints.slice(1).map((b, i) => ({
+      polygon: footprint(trackPoints[i]!, b, 2.2),
+      shade: 'dirt' as const, y: .014,
     })),
-    ...landings.map(b => ({
-      polygon: rect(b.l, b.r, b.n, b.s), shade: 'gravel' as const, y: b.height + .01,
+    // Organic gravel apron ring outside the rim (yard, piles, berm).
+    ...rim.map((a, i) => ({
+      polygon: [a, rim[(i + 1) % SAMPLES]!,
+        quarryPolar((i + 1) * 2 * Math.PI / SAMPLES, 1.22),
+        quarryPolar(i * 2 * Math.PI / SAMPLES, 1.22)],
+      shade: 'gravel' as const, y: .013,
     })),
-    // Ramp lanes classify as dirt; the deck visual is emitted.
-    ...ramps.map(ramp => ({
-      polygon: rect(ramp.l, ramp.r, Math.min(ramp.zFoot, ramp.zTop),
-        Math.max(ramp.zFoot, ramp.zTop)),
-      shade: 'gravel' as const, y: ramp.yTop + .02,
-    })),
-    // Sand shore ring (swim exit) over the pit floor, then the
-    // groundwater lake itself below grade for the water shader.
-    // Gravel underlay in the sand-ring corners, split around the
-    // lake bounding box so it never spans the water.
-    { polygon: rect(863, 913, -34, -29), shade: 'gravel' as const, y: .008 },
-    { polygon: rect(863, 913, -3, 2), shade: 'gravel' as const, y: .008 },
-    { polygon: rect(863, 867, -29, -3), shade: 'gravel' as const, y: .008 },
-    { polygon: rect(909, 913, -29, -3), shade: 'gravel' as const, y: .008 },
-    // Sand ring as eight trapezoid strips around the lake disc.
+    // Sand shore ring on the pit floor (swim exit), then the lake.
     ...sandRing.map((outer, i) => ({
       polygon: [outer, sandRing[(i + 1) % sandRing.length]!,
         lake[(i + 1) % lake.length]!, lake[i]!],
-      shade: 'beach' as const, y: .016,
+      shade: 'beach' as const, y: QUARRY_FLOOR_Y - .15,
     })),
-    { polygon: lake, shade: 'shallows' as const, y: -.13 },
+    { polygon: lake, shade: 'shallows' as const, y: QUARRY_LAKE_Y },
   ],
   solids,
-  preview: pt(938, -34),
+  preview: quarryPolar(.25, 1.18),
 } as const;
 
 export function insideQuarrySolid(p: Point, padding: number): boolean {
@@ -199,35 +258,26 @@ export function insideQuarrySolid(p: Point, padding: number): boolean {
   }));
 }
 
-/** Analytic bench/ramp support, parking-deck pattern: a body only
- * gains bench height from the level it already occupies, so grade
- * traffic under a bench face never teleports onto it. */
+/** Analytic drive support from the pit height field. Falls to a
+ * lower bench/floor are allowed; climbing a face is not, so a car
+ * at the floor never teleports onto a bench. */
 export function quarryDriveSupport(p: Point, previous: number): number | null {
-  for (const ramp of ramps) {
-    if (!within(p, ramp.l, ramp.r, Math.min(ramp.zFoot, ramp.zTop),
-      Math.max(ramp.zFoot, ramp.zTop))) continue;
-    const y = ramp.yFoot + (ramp.yTop - ramp.yFoot)
-      * (p.z - ramp.zFoot) / (ramp.zTop - ramp.zFoot);
-    if (Math.abs(previous - y) < 1.35) return y;
-  }
-  for (const zone of [...benches, ...landings]) {
-    if (within(p, zone.l, zone.r, zone.n, zone.s)
-      && Math.abs(previous - zone.height) < .95) return zone.height;
-  }
-  return null;
+  if (!insideQuarryPit(p)) return null;
+  const height = quarryHeightAt(p);
+  return height <= previous + 1.35 ? height : null;
 }
 
-/** Exit probes use the storey the car occupies, never grade below. */
+/** Exit probes use the bench/floor the car occupies, never grade. */
 export function quarryUpperSupport(p: Point, current: number): number | null {
-  if (current < .35) return null;
-  const support = quarryDriveSupport(p, current);
-  return support !== null && Math.abs(support - current) < .95 ? support : null;
+  if (!insideQuarryPit(p)) return null;
+  const height = quarryHeightAt(p);
+  return Math.abs(height - current) < .95 ? height : null;
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
 type Collide = (a: Vertex, b: Vertex, c: Vertex) => void;
-/** Static benches, rock faces, conveyor, piles and yard detail
- * baked into the tile mesh; ramp decks also emit collision. */
+/** Pit shell below grade plus crusher, conveyor, piles and yard
+ * detail baked into the tile mesh; the shell also emits collision. */
 export function emitQuarry(emit: Face, collide?: Collide): void {
   const rock = '#9a8a76', rockDark = '#7d6f5c', rockPale = '#b3a58c',
     gravel = '#b8ab90', gravelDark = '#a2947a', steel = '#6d7a80',
@@ -252,75 +302,78 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
     lo: number, hi: number, c: string, top = c, finish?: number) =>
     slab(rect(l, r, n, s), lo, hi, c, top, finish);
   const cone = (x: number, z: number, radius: number, height: number,
-    c: string, top: string) => {
-    const ring = octagon(x, z, radius, radius);
-    const apex: Vertex = [x, height, z];
+    base: number, c: string, top: string) => {
+    const ring = blob(x, z, radius, radius, x + z);
+    const apex: Vertex = [x, base + height, z];
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      emit([a.x, 0, a.z], [b.x, 0, b.z], apex, i % 2 ? c : top, FINISH.dirt);
+      emit([a.x, base, a.z], [b.x, base, b.z], apex,
+        i % 2 ? c : top, FINISH.dirt);
     }
   };
 
-  // Bench bodies with strata-striped south rock faces: three
-  // horizontal bands per face plus darker vertical crack strips.
-  for (const bench of benches) {
-    box(bench.l, bench.r, bench.n, bench.s, 0, bench.height,
-      rock, gravel, FINISH.dirt);
-    const bands = 3;
-    for (let i = 0; i < bands; i++) {
-      const lo = bench.height * i / bands, hi = bench.height * (i + 1) / bands;
-      box(bench.l, bench.r, bench.s, bench.s + .06, lo, hi,
-        i % 2 ? rockDark : rockPale, rockPale, FINISH.dirt);
-    }
-    for (let x = bench.l + 6; x < bench.r - 3; x += 9.5)
-      box(x, x + .5, bench.s + .06, bench.s + .12, .1, bench.height - .15,
-        rockDark, rockDark, FINISH.dirt);
-    // Safety berm ridge along the south edge.
-    box(bench.l + 2, bench.r - 2, bench.s - .45, bench.s - .05,
-      bench.height, bench.height + .35, gravelDark, gravel, FINISH.dirt);
-  }
-  for (const landing of landings)
-    box(landing.l, landing.r, landing.n, landing.s, 0, landing.height,
-      rock, gravel, FINISH.dirt);
-  for (const [l, r, n, s2, h] of [
-    [844, 852, -51.4, -51, 1.8], [928, 936, -60.4, -60, 3.6],
-    [844, 852, -68.4, -68, 5.4], [852, 852.45, -61, -53, 3.6],
-    [852, 852.45, -65, -61, 5.4], [927.55, 928, -53, -46, 1.8],
-    [927.55, 928, -61, -60, 3.6], [927.55, 928, -57, -53, 3.6],
-  ] as const)
-    box(l, r, n, s2, h, h + .35, gravelDark, gravel, FINISH.dirt);
-
-  // Haul ramps: solid deck quad plus closed flanks, parking-deck
-  // pattern, with darker wheel tracks painted on the deck.
-  for (const ramp of ramps) {
-    const a: Vertex = [ramp.l, ramp.yFoot, ramp.zFoot];
-    const b: Vertex = [ramp.r, ramp.yFoot, ramp.zFoot];
-    const c: Vertex = [ramp.r, ramp.yTop, ramp.zTop];
-    const d: Vertex = [ramp.l, ramp.yTop, ramp.zTop];
-    quad(a, b, c, d, gravel, FINISH.dirt, true);
-    for (const x of [ramp.l, ramp.r]) {
-      const foot: Vertex = [x, 0, ramp.zFoot];
-      const top: Vertex = [x, ramp.yTop, ramp.zTop];
-      const base: Vertex = [x, 0, ramp.zTop];
-      emit(foot, base, top, rock, FINISH.dirt);
-      emit(foot, top, base, rock, FINISH.dirt);
-      collide?.(foot, base, top); collide?.(foot, top, base);
-    }
-    for (const inset of [1.6, 5.6]) {
-      const x = ramp.l + inset;
-      const lift = .03;
-      quad([x, ramp.yFoot + lift, ramp.zFoot], [x + .8, ramp.yFoot + lift, ramp.zFoot],
-        [x + .8, ramp.yTop + lift, ramp.zTop], [x, ramp.yTop + lift, ramp.zTop],
-        gravelDark, FINISH.dirt);
+  // Pit shell: contour rings rim -> floor, vertex heights from the
+  // same field as drive support. Face bands get strata striping by
+  // depth and angle; treads and floor read as worked gravel/dirt.
+  const vertexAt = (ring: number, i: number): Vertex => {
+    const theta = i * 2 * Math.PI / SAMPLES;
+    const p = quarryPolar(theta, RINGS[ring]!.k);
+    return [p.x, ringHeight(ring, theta), p.z];
+  };
+  const strata = [rockPale, rock, rockDark, '#6f6152'];
+  for (let ring = 0; ring < RINGS.length - 1; ring++) {
+    const faceBand = ring % 2 === 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const j = (i + 1) % SAMPLES;
+      const a = vertexAt(ring, i), b = vertexAt(ring, j);
+      const c = vertexAt(ring + 1, j), d = vertexAt(ring + 1, i);
+      const depth = Math.floor(-(a[1] + c[1]) / 2 / 1.2);
+      const hash = Math.abs(Math.sin(i * 12.9898 + ring * 78.233)) % 1;
+      const color = faceBand
+        ? strata[Math.min(strata.length - 1, Math.max(0, depth + (hash > .72 ? 1 : 0)))]!
+        : hash > .5 ? gravel : gravelDark;
+      // Winding: normal up/out of the pit (theta increases CCW in xz
+      // with z south, so outer->inner->next reads upward).
+      quad(a, d, c, b, color, FINISH.dirt, true);
+      quad(a, b, c, d, color, FINISH.dirt, true);
     }
   }
+  // Pit floor centre fan under/around the lake.
+  const centre: Vertex = [QUARRY_CENTER.x, QUARRY_BED_Y, QUARRY_CENTER.z];
+  const lastRing = RINGS.length - 1;
+  for (let i = 0; i < SAMPLES; i++) {
+    const a = vertexAt(lastRing, i), b = vertexAt(lastRing, (i + 1) % SAMPLES);
+    const hash = Math.abs(Math.sin(i * 26.7)) % 1;
+    const color = hash > .5 ? gravelDark : gravel;
+    emit(centre, b, a, color, FINISH.dirt);
+    emit(centre, a, b, color, FINISH.dirt);
+    collide?.(centre, b, a); collide?.(centre, a, b);
+  }
+  // Safety berm ridges along bench outer edges, gaps on the spiral
+  // road quadrants where the tread itself descends.
+  for (const [ring, thetaLo, thetaHi] of [[1, -Math.PI, -Math.PI / 2],
+    [3, Math.PI / 2, Math.PI], [5, 0, Math.PI / 2]] as const) {
+    for (let i = 0; i < SAMPLES; i++) {
+      const theta = i * 2 * Math.PI / SAMPLES;
+      const t = theta > Math.PI ? theta - 2 * Math.PI : theta;
+      if (t < thetaLo || t > thetaHi) continue;
+      const a = quarryPolar(theta, RINGS[ring]!.k - .012);
+      const b = quarryPolar(theta + 2 * Math.PI / SAMPLES, RINGS[ring]!.k - .012);
+      const y = ringHeight(ring, theta);
+      box(Math.min(a.x, b.x), Math.max(a.x, b.x),
+        Math.min(a.z, b.z), Math.max(a.z, b.z), y, y + .32,
+        gravelDark, gravel, FINISH.dirt);
+    }
+  }
 
-  // Stockpiles and spoil berm.
-  for (const pile of piles) cone(pile.x, pile.z, pile.r, pile.h, gravelDark, gravel);
+  // Stockpiles and spoil mounds.
+  for (const pile of piles)
+    cone(pile.x, pile.z, pile.r, pile.h, 'base' in pile ? pile.base : 0,
+      gravelDark, gravel);
   for (const mound of berm) {
-    const ring = octagon(mound.x, mound.z, mound.r, 3.4);
-    slab(ring, 0, mound.h * .55, rockDark, rock, FINISH.dirt);
-    slab(octagon(mound.x, mound.z, mound.r * .62, 2.2),
+    slab(blob(mound.x, mound.z, mound.r, 3.4, mound.x),
+      0, mound.h * .55, rockDark, rock, FINISH.dirt);
+    slab(blob(mound.x, mound.z, mound.r * .62, 2.2, mound.x),
       mound.h * .55, mound.h, rock, rockPale, FINISH.dirt);
   }
 
@@ -332,8 +385,8 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
   box(crusher.x - 2.2, crusher.x + 2.2, crusher.z + 1.8, crusher.z + 1.88,
     crusher.base + .5, crusher.base + .75, warning, warning);
 
-  // Conveyor truss from crusher to the main stockpile: belt deck,
-  // side rails and support legs down to yard/floor.
+  // Conveyor truss from crusher over the rim to the stockpile:
+  // belt deck, side rails and legs down to pit/apron ground.
   const { from, to } = CONVEYOR;
   const dirX = to.x - from.x, dirZ = to.z - from.z;
   const length = Math.hypot(dirX, dirZ);
@@ -350,15 +403,16 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
       [from.x + px * .62 * side, from.y + .32, from.z + pz * .62 * side],
       [to.x + px * .62 * side, to.y + .32, to.z + pz * .62 * side],
       [to.x + px * .62 * side, to.y - .18, to.z + pz * .62 * side], steel);
-  for (let t = .12; t < 1; t += .16) {
+  for (let t = .12; t < 1; t += .14) {
     const x = from.x + dirX * t, z = from.z + dirZ * t;
     const y = from.y + (to.y - from.y) * t;
+    const ground = quarryHeightAt(pt(x, z));
     for (const side of [-1, 1])
       box(x + px * .8 * side - .09, x + px * .8 * side + .09,
-        z + pz * .8 * side - .09, z + pz * .8 * side + .09, 0, y - .18, steelDark, steel);
+        z + pz * .8 * side - .09, z + pz * .8 * side + .09,
+        ground, y - .18, steelDark, steel);
     box(x - .7, x + .7, z - .12, z + .12, y - .3, y - .18, steelDark, steel);
   }
-  // Discharge chute over the stockpile.
   box(to.x - .8, to.x + .8, to.z - .8, to.z + .8, to.y - .7, to.y + .25, rust, '#bc7648');
 
   // Site office container, weighbridge plate and fuel tank in yard.
@@ -368,8 +422,10 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
   box(office.l + .8, office.l + 2.6, office.s, office.s + .08, 1.35, 2.15,
     '#37505a', '#46626e', FINISH.windowLit);
   box(office.r - 1.4, office.r - .4, office.s, office.s + .08, .05, 2.05, steelDark, steel);
-  box(933, 941, -37.5, -35, .02, .14, steel, '#7d8a90');
-  slab(octagon(944, -41, 1.3, 1.3), .1, 1.6, rust, '#bc7648');
+  const weigh = quarryPolar(.3, 1.14);
+  box(weigh.x - 4, weigh.x + 4, weigh.z - 1.2, weigh.z + 1.2, .02, .14, steel, '#7d8a90');
+  const tank = quarryPolar(.58, 1.18);
+  slab(blob(tank.x, tank.z, 1.3, 1.3, 3), .1, 1.6, rust, '#bc7648');
 
   // Wheel loader parked in the yard: body, cab, arms, bucket, wheels.
   box(loader.x - 1.3, loader.x + 1.3, loader.z - 2.2, loader.z + 1.2, .7, 1.9, warning, '#e4c04e');
@@ -380,20 +436,20 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
     box(loader.x + side * 1.05 - .18, loader.x + side * 1.05 + .18,
       loader.z + 1.2, loader.z + 2.7, 1.1, 1.55, warning, '#e4c04e');
     for (const dz of [-1.7, 1.5])
-      slab(octagon(loader.x + side * 1.35, loader.z + dz, .62, .62), 0, 1.24, tire, tire);
+      slab(blob(loader.x + side * 1.35, loader.z + dz, .62, .62, dz), 0, 1.24, tire, tire);
   }
   box(loader.x - 1.7, loader.x + 1.7, loader.z + 2.55, loader.z + 3.3, .12, .95, steelDark, steel);
 
-  // Floodlight poles: yard and pit floor, lit heads at night.
-  for (const [x, z] of [[943, -34], [856, -40]] as const) {
-    box(x - .09, x + .09, z - .09, z + .09, 0, 6.2, steelDark, steel);
-    box(x - .55, x + .55, z - .16, z + .16, 6.2, 6.55,
+  // Floodlight poles: east yard and pit floor, lit heads at night.
+  for (const [at, base] of [[quarryPolar(-.05, 1.14), 0],
+    [quarryPolar(2.6, .48), QUARRY_FLOOR_Y]] as const) {
+    box(at.x - .09, at.x + .09, at.z - .09, at.z + .09, base, base + 6.2, steelDark, steel);
+    box(at.x - .55, at.x + .55, at.z - .16, at.z + .16, base + 6.2, base + 6.55,
       '#f2e3b3', '#f7ecc4', FINISH.windowLit);
   }
 
-  // Perimeter fence with a gate gap on the west side at the track.
-  const gateRuns = fenceRuns;
-  for (const { a, b } of gateRuns) {
+  // Perimeter fence following the apron contour, gate gap west.
+  for (const { a, b } of fenceRuns) {
     const runLength = Math.hypot(b.x - a.x, b.z - a.z);
     const count = Math.max(1, Math.round(runLength / 3.2));
     for (let i = 0; i <= count; i++) {

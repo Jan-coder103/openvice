@@ -19,7 +19,7 @@ import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
-import { QUARRY, quarryDriveSupport, quarryUpperSupport } from './world/quarry.ts';
+import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -860,7 +860,14 @@ async function start(): Promise<void> {
     const makePlayer = (position: PhysicsPose['position'], initialSwimming = false) => {
       playerKnockdown.reset();
       return createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
-        curbHeightAt, isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
+        curbHeightAt,
+        // Swim only near the surface, not while falling over water.
+        isWater: p => surfaceAt(p) === 'water'
+          && p.y < (insideQuarryPit(p) ? QUARRY.lakeY + 1.2 : 1.2),
+        isShore: isSwimmingShore,
+        // F123 pit lake: swim/exit at pit-floor height, not sea level.
+        swimCenterYAt: p => insideQuarryPit(p) ? QUARRY_SWIM_CENTER_Y : SWIM_CENTER_Y,
+        shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p) : undefined,
         isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
       });
     };
@@ -1667,7 +1674,10 @@ async function start(): Promise<void> {
       await prepareInitialTerrain();
       if (returnPoint || resumePlace) {
         physics.step(); // Publish the just-prepared static collision data before the support query.
-        const stand = physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+        const stand = insideQuarryPit(playerSpawn)
+          ? physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS,
+            player.physicsBody(), false, quarryHeightAt(playerSpawn))
+          : physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
         if (!stand && returnPoint) throw new Error('No safe exterior door landing.');
         player.dispose();
         player = makePlayer(stand ?? initialSpawn);
@@ -2043,7 +2053,7 @@ async function start(): Promise<void> {
           const floor=pose.position.y-PLAYER_HALF_EXTENTS.y;
           // Elevated driving sites (parking deck, quarry benches):
           // exit probes use the storey the car occupies.
-          const elevatedSite=floor>.50 ? [
+          const elevatedSite=floor>.50 || floor<-.50 ? [
             { bounds: PUBLIC_PARKING.bounds, upper: parkingUpperSupport },
             { bounds: QUARRY.bounds, upper: quarryUpperSupport },
           ].find(site => pose.position.x>=site.bounds.min.x && pose.position.x<=site.bounds.max.x &&
@@ -2501,7 +2511,10 @@ async function start(): Promise<void> {
       if (!validPlace(place) || !flightReady(place.x, place.z, .5)) return;
       const old = progress.place;
       if (old && Math.hypot(place.x - old.x, place.z - old.z) < .35) return;
-      const stand = physics.findCharacterStand(place, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+      const stand = insideQuarryPit(place)
+        ? physics.findCharacterStand(place, PLAYER_HALF_EXTENTS,
+          player.physicsBody(), false, quarryHeightAt(place))
+        : physics.findCharacterStand(place, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
       if (!stand || Math.abs(stand.y - p.y) > .3) return;
       progress.place = place;
       progress.markSave();
@@ -2641,7 +2654,8 @@ async function start(): Promise<void> {
             {x:p.x-span*Math.sin(yaw),z:p.z-span*Math.cos(yaw)}]
             .map(point=>elevatedSite.drive(point)).filter((y):y is number=>y!==null);
           const base=supports.length ? Math.max(...supports) : 0;
-          if (supports.length || p.y>.035) physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
+          if (supports.length || p.y>.035 || insideQuarryPit(p))
+            physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
         }
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const speed = resolutionDrive ? Math.hypot(actual.vx, actual.vz) : 0;
@@ -3119,7 +3133,9 @@ async function start(): Promise<void> {
           const nearbySurfaces = [
             [18,0],[-18,0],[0,18],[0,-18],[13,13],[13,-13],[-13,13],[-13,-13],
           ].map(([dx,dz]) => surfaceAt({x:position.x+dx!,z:position.z+dz!}));
-          const coastal = surfaceAt(position) === 'sand' || nearbySurfaces.some(surface => surface === 'sand' || surface === 'water');
+          const coastal = !insideQuarryPit(position)
+            && (surfaceAt(position) === 'sand'
+              || nearbySurfaces.some(surface => surface === 'sand' || surface === 'water'));
           audio.setLoop('ambience:traffic', town ? 'traffic' : null, .12);
           audio.setLoop('ambience:waves', coastal ? 'waves' : null, .14);
           audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);

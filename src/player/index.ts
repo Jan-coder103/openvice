@@ -12,6 +12,10 @@ export interface SwimmingEnvironment {
   /** Raised-sidewalk height at a point (0 at grade); figures step onto it. */
   curbHeightAt?(position: { readonly x: number; readonly z: number }): number;
   isWater(position: PhysicsPose['position']): boolean;
+  /** Swim capsule centre height here (pit lake below grade). */
+  swimCenterYAt?(position: { readonly x: number; readonly z: number }): number;
+  /** Shore support height when it is not at grade (pit floor). */
+  shoreSupportAt?(position: { readonly x: number; readonly z: number }): number | undefined;
   isShore(position: { readonly x: number; readonly z: number }): boolean;
   isReady(position: { readonly x: number; readonly z: number }): boolean;
   readonly initialSwimming?: boolean;
@@ -68,7 +72,10 @@ export function createWalkingController(
         if (inWater && (dx || dz)) {
           const shore = { x: current.x + dx * .8, z: current.z + dz * .8 };
           if (swimming.isShore(shore) && swimming.isReady(shore)) {
-            const stand = physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body);
+            const support = swimming.shoreSupportAt?.(shore);
+            const stand = support === undefined
+              ? physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body)
+              : physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body, false, support);
             if (stand) {
               const next = physics.createCharacter(stand, PLAYER_HALF_EXTENTS);
               physics.removeBody(body);
@@ -85,7 +92,8 @@ export function createWalkingController(
         if (inWater && !swimming.isWater({ ...current, x: current.x + dx * .4, z: current.z + dz * .4 })) {
           dx = dz = 0;
         }
-        physics.setCharacterSwimming(body, inWater, SWIM_CENTER_Y);
+        physics.setCharacterSwimming(body, inWater,
+          swimming.swimCenterYAt?.(current) ?? SWIM_CENTER_Y);
       }
       if (swimming?.curbHeightAt) {
         const at = physics.getPose(body).position;

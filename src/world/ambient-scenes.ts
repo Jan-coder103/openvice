@@ -261,7 +261,7 @@ export const FIXED_AMBIENT_SITES = [
       return [
         hand,
         { id: 'quarry:walker', role: 'shopper',
-          pose: { x: 931.5, z, yaw: southbound ? 0 : Math.PI,
+          pose: { x: 933, z, yaw: southbound ? 0 : Math.PI,
             seconds: seconds + 1, motion: 'walk' } },
       ];
     },

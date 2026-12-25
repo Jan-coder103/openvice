@@ -67,10 +67,12 @@ const landings = [
 ] as const;
 
 const lake = octagon(888, -16, 21, 13);
-const sandRing = octagon(888, -16, 24.5, 16);
-const roadZ = ruralRoadCenter(936, 1);
+const sandRing = octagon(888, -16, 24.5, 18);
+const roadZ = ruralRoadCenter(838, 1);
+// Access track down the west side, clear of the rural
+// construction yard east of the pit (x 923-953, z -130..-96).
 const trackPoints: readonly Point[] = [
-  pt(936, roadZ + 2), pt(936, -70), pt(938, -44),
+  pt(838, roadZ + 2), pt(838, -30), pt(848, -30),
 ];
 const piles = [
   { x: 938, z: -14, r: 5, h: 3.1 },
@@ -94,9 +96,10 @@ const fenceRuns = [
   { a: pt(939.5, -71), b: pt(946, -71) },
   { a: pt(946, -71), b: pt(946, 13) },
   { a: pt(946, 13), b: pt(842, 13) },
-  { a: pt(842, 13), b: pt(842, -71) },
+  { a: pt(842, 13), b: pt(842, -27) },
+  { a: pt(842, -33), b: pt(842, -71) },
 ];
-const sign = { x: 931.5, z: roadZ + 6 };
+const sign = { x: 833.5, z: roadZ + 6 };
 const loader = { x: 930, z: -30 };
 
 const solids = [
@@ -106,6 +109,16 @@ const solids = [
   { corners: rect(854, 926, -45.45, -45.05), height: 2.15 },
   { corners: rect(854, 926, -53.45, -53.05), height: 3.95 },
   { corners: rect(854, 926, -61.45, -61.05), height: 5.75 },
+  // Landing north edges and bench side edges above open drops,
+  // gaps where the next ramp or landing joins.
+  { corners: rect(844, 852, -51.4, -51), height: 2.15 },
+  { corners: rect(928, 936, -60.4, -60), height: 3.95 },
+  { corners: rect(844, 852, -68.4, -68), height: 5.75 },
+  { corners: rect(852, 852.45, -61, -53), height: 3.95 },
+  { corners: rect(852, 852.45, -65, -61), height: 5.75 },
+  { corners: rect(927.55, 928, -53, -46), height: 2.15 },
+  { corners: rect(927.55, 928, -61, -60), height: 3.95 },
+  { corners: rect(927.55, 928, -57, -53), height: 3.95 },
   ...piles.map(pile => ({ corners: octagon(pile.x, pile.z, pile.r * .82, pile.r * .82), height: pile.h })),
   ...berm.map(mound => ({ corners: octagon(mound.x, mound.z, mound.r, 3.4), height: mound.h })),
   { corners: rect(office.l, office.r, office.n, office.s), height: office.h },
@@ -127,16 +140,20 @@ export const QUARRY = {
   crusher,
   office: pt(936, -41),
   yard: pt(938, -28),
-  gate: pt(936, -69),
+  gate: pt(840, -30),
   sign,
   bounds: { min: pt(840, -73), max: pt(948, 15) } as Bounds,
-  trackBounds: { min: pt(928, roadZ), max: pt(944, -40) } as Bounds,
+  trackBounds: { min: pt(830, roadZ), max: pt(852, -24) } as Bounds,
   surfaces: [
     // Access track from the south country road to the yard gate.
     { polygon: footprint(trackPoints[0]!, trackPoints[1]!, 2.2), shade: 'dirt' as const, y: .014 },
     { polygon: footprint(trackPoints[1]!, trackPoints[2]!, 2.2), shade: 'dirt' as const, y: .014 },
-    // Pit floor and stockpile yard at grade.
-    { polygon: rect(844, 946, -45, 12), shade: 'dirt' as const, y: .013 },
+    // Pit floor and stockpile yard at grade, split around the
+    // sand ring so the dirt layer never spans the lake.
+    { polygon: rect(844, 946, -45, -34), shade: 'dirt' as const, y: .013 },
+    { polygon: rect(844, 946, 2, 12), shade: 'dirt' as const, y: .013 },
+    { polygon: rect(844, 863, -34, 2), shade: 'dirt' as const, y: .013 },
+    { polygon: rect(913, 946, -34, 2), shade: 'dirt' as const, y: .013 },
     { polygon: rect(844, 852, -36, 6), shade: 'dirt' as const, y: .014 },
     // Bench tops and landings classify as gravel/dirt at height.
     ...benches.map(b => ({
@@ -153,7 +170,18 @@ export const QUARRY = {
     })),
     // Sand shore ring (swim exit) over the pit floor, then the
     // groundwater lake itself below grade for the water shader.
-    { polygon: sandRing, shade: 'beach' as const, y: .016 },
+    // Gravel underlay in the sand-ring corners, split around the
+    // lake bounding box so it never spans the water.
+    { polygon: rect(863, 913, -34, -29), shade: 'gravel' as const, y: .008 },
+    { polygon: rect(863, 913, -3, 2), shade: 'gravel' as const, y: .008 },
+    { polygon: rect(863, 867, -29, -3), shade: 'gravel' as const, y: .008 },
+    { polygon: rect(909, 913, -29, -3), shade: 'gravel' as const, y: .008 },
+    // Sand ring as eight trapezoid strips around the lake disc.
+    ...sandRing.map((outer, i) => ({
+      polygon: [outer, sandRing[(i + 1) % sandRing.length]!,
+        lake[(i + 1) % lake.length]!, lake[i]!],
+      shade: 'beach' as const, y: .016,
+    })),
     { polygon: lake, shade: 'shallows' as const, y: -.13 },
   ],
   solids,
@@ -254,6 +282,13 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
   for (const landing of landings)
     box(landing.l, landing.r, landing.n, landing.s, 0, landing.height,
       rock, gravel, FINISH.dirt);
+  for (const [l, r, n, s2, h] of [
+    [844, 852, -51.4, -51, 1.8], [928, 936, -60.4, -60, 3.6],
+    [844, 852, -68.4, -68, 5.4], [852, 852.45, -61, -53, 3.6],
+    [852, 852.45, -65, -61, 5.4], [927.55, 928, -53, -46, 1.8],
+    [927.55, 928, -61, -60, 3.6], [927.55, 928, -57, -53, 3.6],
+  ] as const)
+    box(l, r, n, s2, h, h + .35, gravelDark, gravel, FINISH.dirt);
 
   // Haul ramps: solid deck quad plus closed flanks, parking-deck
   // pattern, with darker wheel tracks painted on the deck.
@@ -356,7 +391,7 @@ export function emitQuarry(emit: Face, collide?: Collide): void {
       '#f2e3b3', '#f7ecc4', FINISH.windowLit);
   }
 
-  // Perimeter fence with a gate gap on the north side at the track.
+  // Perimeter fence with a gate gap on the west side at the track.
   const gateRuns = fenceRuns;
   for (const { a, b } of gateRuns) {
     const runLength = Math.hypot(b.x - a.x, b.z - a.z);

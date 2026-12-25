@@ -245,6 +245,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/hospital.ts | Authors Town Hospital site |
 | src/world/portside.ts | Authors Portside Works district |
 | src/world/wind-farm.ts | Authors North Ridge windfarm |
+| src/world/quarry.ts | Authors Heron Pit quarry |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
@@ -413,6 +414,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/jet-spray.ts | Renders bounded jet spray |
 | src/rendering/portside-smoke.ts | Renders bounded chimney smoke |
 | src/rendering/wind-farm-art.ts | Renders rotating wind turbines |
+| src/rendering/quarry-art.ts | Renders conveyor rock load |
 
 ## Automated checks
 
@@ -451,12 +453,14 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/hospital.test.mjs | Verifies hospital respawn invariants |
 | tests/portside.test.mjs | Verifies Portside Works invariants |
 | tests/wind-farm.test.mjs | Verifies wind farm invariants |
+| tests/quarry.test.mjs | Verifies quarry lake benches |
 | tests/emergency.test.mjs | Verifies emergency callout rules |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/motel.spec.mjs | Exercises motel purchase, suite |
 | tests/browser/hospital.spec.mjs | Exercises treatment, death respawn |
 | tests/browser/portside.spec.mjs | Exercises Portside Works start |
 | tests/browser/wind-farm.spec.mjs | Exercises wind farm start |
+| tests/browser/quarry.spec.mjs | Exercises quarry conveyor start |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |

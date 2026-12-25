@@ -77,7 +77,7 @@ const fenceRuns = [
   { a: pt(661.5, substation.s), b: pt(substation.l, substation.s) },
   { a: pt(substation.l, substation.s), b: pt(substation.l, substation.n) },
 ];
-const sign = { x: 649.2, z: roadZ - 6 };
+const sign = { x: 646.8, z: roadZ - 6 };
 
 const solids = [
   // Tower bases: narrow octagons, full hub height so aircraft and
@@ -100,7 +100,7 @@ export const WIND_FARM = {
   substation: pt(664, -229),
   gate: pt(663.5, substation.s + 1),
   sign,
-  bounds: { min: pt(642, -342), max: pt(772, roadZ + 4) } as Bounds,
+  bounds: { min: pt(642, -342), max: pt(772, roadZ - 4) } as Bounds,
   surfaces: [
     ...trackLegs.map(([a, b]) => ({
       polygon: footprint(a, b, 1.7), shade: 'dirt' as const, y: .014,

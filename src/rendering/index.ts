@@ -31,6 +31,7 @@ import { createCombatArt } from './combat-art.ts';
 import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
 import { createTracks, type TrackFeed } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
+import { createWindFarmArt } from './wind-farm-art.ts';
 import { PORTSIDE } from '../world/portside.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
@@ -190,6 +191,7 @@ export interface MainSceneSnapshot {
   readonly workshopRoofVisible?: boolean;
   readonly lighthouseBeam?: ReturnType<NightLights['lighthouseSnapshot']>;
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
+  readonly windFarm?: ReturnType<ReturnType<typeof createWindFarmArt>['snapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
   readonly skylineCrownHidden?: boolean;
   readonly skylineHiddenUpper?: readonly string[];
@@ -356,6 +358,8 @@ export async function createMainScene(
   const jetSpray = options.overview ? undefined : createJetSpray(scene);
   const tracks = options.overview ? undefined : createTracks(scene);
   const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
+  // F122: turbines stay up in the overview too; they are the landmark.
+  const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -795,6 +799,7 @@ export async function createMainScene(
       jetSpray?.dispose();
       tracks?.dispose();
       portsideSmoke?.dispose();
+      windFarm?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
       deliveryMarker?.dispose();
@@ -995,6 +1000,8 @@ export async function createMainScene(
       }
       if (shadowStart !== undefined) trace?.cpu('shadow-fit', shadowStart);
       nightLights?.update(cameraPlacement.target,gait.seconds);
+      windFarm?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
+        cameraPlacement.target);
       if (water && sample) {
         water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
         coastalSky?.update(sample, precipitation);
@@ -1453,6 +1460,7 @@ export async function createMainScene(
         ...(workshopRoof ? { workshopRoofVisible: workshopRoof.visible } : {}),
         ...(nightLights?.lighthouseSnapshot() ? { lighthouseBeam:nightLights.lighthouseSnapshot() } : {}),
         ...(nightLights?.airportSnapshot() ? { airportLights:nightLights.airportSnapshot() } : {}),
+        ...(windFarm ? { windFarm: windFarm.snapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         ...(skylineUpperMeshes.size ? {
           skylineCrownHidden:hiddenSkylineUpper.has('marlin-tower'),skylineHiddenUpper:[...hiddenSkylineUpper],

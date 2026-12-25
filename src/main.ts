@@ -19,6 +19,7 @@ import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
+import { QUARRY, quarryDriveSupport, quarryUpperSupport } from './world/quarry.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -335,6 +336,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...PORTSIDE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'wind-farm') {
     playerSpawn = { ...WIND_FARM.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'quarry') {
+    playerSpawn = { ...QUARRY.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -480,6 +483,7 @@ async function start(): Promise<void> {
     ...(hospitalEnabled ? [{ ...HOSPITAL.center, label: 'HS' as const }] : []),
     { ...PORTSIDE.center, label: 'PW' as const },
     { ...WIND_FARM.center, label: 'WF' as const },
+    { ...QUARRY.center, label: 'QY' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -2037,10 +2041,15 @@ async function start(): Promise<void> {
           if ([[0,0], [radius,0], [-radius,0], [0,radius], [0,-radius]].some(([x,z]) =>
             surfaceAt({ x: spot.x + x!, z: spot.z + z! }) === 'water')) continue;
           const floor=pose.position.y-PLAYER_HALF_EXTENTS.y;
-          const bounds=PUBLIC_PARKING.bounds;
-          const elevated=floor>.50 && pose.position.x>=bounds.min.x && pose.position.x<=bounds.max.x &&
-            pose.position.z>=bounds.min.z-1.6 && pose.position.z<=bounds.max.z;
-          const upper=elevated?parkingUpperSupport(spot,floor):null;
+          // Elevated driving sites (parking deck, quarry benches):
+          // exit probes use the storey the car occupies.
+          const elevatedSite=floor>.50 ? [
+            { bounds: PUBLIC_PARKING.bounds, upper: parkingUpperSupport },
+            { bounds: QUARRY.bounds, upper: quarryUpperSupport },
+          ].find(site => pose.position.x>=site.bounds.min.x && pose.position.x<=site.bounds.max.x &&
+            pose.position.z>=site.bounds.min.z-1.6 && pose.position.z<=site.bounds.max.z) : undefined;
+          const elevated=elevatedSite!==undefined;
+          const upper=elevatedSite?elevatedSite.upper(spot,floor):null;
           if(elevated && upper===null) continue;
           const position=upper===null ? physics.findCharacterStand(spot,PLAYER_HALF_EXTENTS)
             : physics.findCharacterStand(spot,PLAYER_HALF_EXTENTS,undefined,false,upper);
@@ -2618,12 +2627,19 @@ async function start(): Promise<void> {
         // bumper does not meet the ramp as a wall. Stay on the floor used
         // to enter the structure (the lower court is a separate storey).
         const p=pose.position;
-        const b=PUBLIC_PARKING.bounds;
-        if(p.x>=b.min.x-3&&p.x<=b.max.x+3&&p.z>=b.min.z-4&&p.z<=b.max.z+3){
+        const elevatedSite=[
+          { bounds: PUBLIC_PARKING.bounds,
+            drive: (point: {x:number,z:number}) => parkingDriveSupport(point,p.y) },
+          { bounds: QUARRY.bounds,
+            drive: (point: {x:number,z:number}) =>
+              quarryDriveSupport(point,p.y-car.halfHeight-.032) },
+        ].find(site => p.x>=site.bounds.min.x-3&&p.x<=site.bounds.max.x+3&&
+          p.z>=site.bounds.min.z-4&&p.z<=site.bounds.max.z+3);
+        if(elevatedSite){
           const yaw=yawOf(pose), span=car.halfExtents.z+.15;
           const supports=[p, {x:p.x+span*Math.sin(yaw),z:p.z+span*Math.cos(yaw)},
             {x:p.x-span*Math.sin(yaw),z:p.z-span*Math.cos(yaw)}]
-            .map(point=>parkingDriveSupport(point,p.y)).filter((y):y is number=>y!==null);
+            .map(point=>elevatedSite.drive(point)).filter((y):y is number=>y!==null);
           const base=supports.length ? Math.max(...supports) : 0;
           if (supports.length || p.y>.035) physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
         }
@@ -3119,6 +3135,11 @@ async function start(): Promise<void> {
           const turbineDistance = Math.min(...WIND_FARM.turbines.map(turbine =>
             Math.hypot(position.x - turbine.x, position.z - turbine.z)));
           audio.setWindFarmWhoosh(Math.max(0, 1 - turbineDistance / 70));
+          // F123: crusher rumble by day, silent on the night shift.
+          const quarryDistance = Math.hypot(position.x - QUARRY.crusher.x,
+            position.z - QUARRY.crusher.z);
+          audio.setQuarryRumble(Math.max(0, 1 - quarryDistance / 75)
+            * (phase === 'night' ? 0 : 1));
           if (weatherEnabled) {
             const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
             audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,

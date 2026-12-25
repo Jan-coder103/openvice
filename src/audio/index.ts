@@ -134,6 +134,8 @@ export interface AudioSession {
   setIndustrialHum(strength: number): void;
   /** F122: dull rotor whoosh, strength 0..1 by nearest turbine. */
   setWindFarmWhoosh(strength: number): void;
+  /** F123: low crusher/conveyor rumble, strength 0..1 by distance. */
+  setQuarryRumble(strength: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's engine voice; idles until stopped. */
@@ -229,6 +231,8 @@ export function createAudioSession(options: {
   let roofRain: { level: EngineGain; stop(fade?:boolean):void } | undefined;
   let industrialHum: { level: EngineGain; stop(fade?:boolean):void } | undefined;
   let windFarmWhoosh: { level: EngineGain; depth: EngineGain;
+    stop(fade?:boolean):void } | undefined;
+  let quarryRumble: { level: EngineGain; depth: EngineGain;
     stop(fade?:boolean):void } | undefined;
   let engineContext: EngineAudioContext | null = null;
   let engineMaster: EngineGain | null = null;
@@ -607,6 +611,40 @@ export function createAudioSession(options: {
       windFarmWhoosh.level.gain.setTargetAtTime(level*.09,engineContext.currentTime,.2);
       windFarmWhoosh.depth.gain.setTargetAtTime(level*.055,engineContext.currentTime,.2);
     },
+    setQuarryRumble(strength) {
+      if (disposed || !Number.isFinite(strength)) return;
+      const level = clamp(strength);
+      if (level <= .01) { quarryRumble?.stop(true); quarryRumble=undefined; return; }
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (!quarryRumble) {
+        const context=engineContext;
+        const source=context.createBufferSource(), tone=context.createBiquadFilter(),
+          gain=context.createGain();
+        source.buffer=engineNoise.buffer ??= createNoiseBuffer(context);
+        source.loop=true;
+        // Low crusher rumble with a slow machinery pulse; no top
+        // end, so it stays a dull presence under the engines.
+        tone.type='lowpass'; tone.frequency.value=150; tone.Q.value=.6;
+        gain.gain.value=0;
+        source.connect(tone); tone.connect(gain); gain.connect(engineMaster);
+        source.start();
+        const lfo=context.createOscillator(), depth=context.createGain();
+        lfo.type='sine'; lfo.frequency.value=.9; depth.gain.value=0;
+        lfo.connect(depth); depth.connect(gain.gain); lfo.start();
+        const disconnect=()=>{ source.disconnect(); tone.disconnect();
+          gain.disconnect(); lfo.disconnect(); depth.disconnect(); };
+        quarryRumble={level:gain,depth,stop(fade){
+          if (fade) {
+            gain.gain.setTargetAtTime(0,context.currentTime,.12);
+            depth.gain.setTargetAtTime(0,context.currentTime,.12);
+            source.onended=disconnect;
+            source.stop(context.currentTime+.5); lfo.stop(context.currentTime+.5);
+          } else { source.stop(); lfo.stop(); disconnect(); }
+        }};
+      }
+      quarryRumble.level.gain.setTargetAtTime(level*.11,engineContext.currentTime,.2);
+      quarryRumble.depth.gain.setTargetAtTime(level*.035,engineContext.currentTime,.2);
+    },
     setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
@@ -877,6 +915,7 @@ export function createAudioSession(options: {
       roofRain?.stop(); roofRain=undefined;
       industrialHum?.stop(); industrialHum=undefined;
       windFarmWhoosh?.stop(); windFarmWhoosh=undefined;
+      quarryRumble?.stop(); quarryRumble=undefined;
       for (const bus of channelBuses.values()) bus.disconnect();
       channelBuses.clear();
       engineMaster?.disconnect();

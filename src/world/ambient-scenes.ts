@@ -220,7 +220,7 @@ export const FIXED_AMBIENT_SITES = [
   // yard by day; the farm runs unmanned at night and in the rain the
   // walker shelters, leaving the switch-shed hand alone.
   {
-    id: 'wind-farm', anchor: WIND_FARM.substation,
+    id: 'wind-farm-crew', anchor: WIND_FARM.substation,
     bounds: { min: { x: 658, z: -234 }, max: { x: 670, z: -224 } }, boxes: [],
     sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
       const phase = conditions?.phase ?? 'day';

@@ -25,8 +25,8 @@ export const ROTOR_RADIUS = 10.5;
 const turbines: readonly TurbineSite[] = [
   { id: 'ridge-1', x: 652, z: -238, phase: 0, hub: 23 },
   { id: 'ridge-2', x: 696, z: -262, phase: 1.37, hub: 24 },
-  { id: 'ridge-3', x: 740, z: -284, phase: 2.74, hub: 23 },
-  { id: 'ridge-4', x: 672, z: -288, phase: 4.11, hub: 24 },
+  { id: 'ridge-3', x: 744, z: -280, phase: 2.74, hub: 23 },
+  { id: 'ridge-4', x: 668, z: -292, phase: 4.11, hub: 24 },
   { id: 'ridge-5', x: 716, z: -312, phase: 5.48, hub: 25 },
   { id: 'ridge-6', x: 760, z: -332, phase: 0.83, hub: 24 },
 ];

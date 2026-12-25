@@ -2,6 +2,7 @@ import { BEACH_LIFE_SITES, type BeachUmbrella } from './beach-life.ts';
 import { MOTEL, motelPoint } from './motel.ts';
 import { HOSPITAL } from './hospital.ts';
 import { PORTSIDE } from './portside.ts';
+import { WIND_FARM } from './wind-farm.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -212,6 +213,31 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'town-hospital:patient', role: 'beachgoer',
           pose: { x: 239.9, z: 30, yaw: Math.PI / 2, seconds: seconds + 3,
             motion: 'idle', ambientPose: 'picnic' } },
+      ];
+    },
+  },
+  // F122 North Ridge Wind Farm: two technicians work the substation
+  // yard by day; the farm runs unmanned at night and in the rain the
+  // walker shelters, leaving the switch-shed hand alone.
+  {
+    id: 'wind-farm-crew', anchor: WIND_FARM.substation,
+    bounds: { min: { x: 658, z: -234 }, max: { x: 670, z: -224 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      if (phase === 'night') return [];
+      const technician: FixedAmbientActor = { id: 'wind-farm:technician', role: 'vendor',
+        pose: { x: 665.2, z: -226.2, yaw: Math.PI, seconds, motion: 'idle',
+          shopPose: 'serve' } };
+      if (conditions?.raining) return [technician];
+      // Ping-pong along the yard's south strip, clear of shed and tanks.
+      const span = 8, travelled = (seconds * 1.15) % (2 * span);
+      const eastbound = travelled < span;
+      const x = eastbound ? 660 + travelled : 668 - (travelled - span);
+      return [
+        technician,
+        { id: 'wind-farm:walker', role: 'shopper',
+          pose: { x, z: -225.4, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+            seconds: seconds + 1, motion: 'walk' } },
       ];
     },
   },

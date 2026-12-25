@@ -132,6 +132,8 @@ export interface AudioSession {
   setShelteredRain(strength: number): void;
   /** F121: procedural low industrial hum, strength 0..1 by distance. */
   setIndustrialHum(strength: number): void;
+  /** F122: dull rotor whoosh, strength 0..1 by nearest turbine. */
+  setWindFarmWhoosh(strength: number): void;
   /** Advance gait-phase footsteps; call from the fixed step while on foot. */
   updateFootsteps(input: FootstepInput): void;
   /** Start (or switch) the player's engine voice; idles until stopped. */
@@ -226,6 +228,8 @@ export function createAudioSession(options: {
   // F076 procedural engine voices, owned by this session like the clips.
   let roofRain: { level: EngineGain; stop(fade?:boolean):void } | undefined;
   let industrialHum: { level: EngineGain; stop(fade?:boolean):void } | undefined;
+  let windFarmWhoosh: { level: EngineGain; depth: EngineGain;
+    stop(fade?:boolean):void } | undefined;
   let engineContext: EngineAudioContext | null = null;
   let engineMaster: EngineGain | null = null;
   let engineFailed = false;
@@ -569,6 +573,40 @@ export function createAudioSession(options: {
       }
       industrialHum.level.gain.setTargetAtTime(level*.15,engineContext.currentTime,.14);
     },
+    setWindFarmWhoosh(strength) {
+      if (disposed || !Number.isFinite(strength)) return;
+      const level = clamp(strength);
+      if (level <= .01) { windFarmWhoosh?.stop(true); windFarmWhoosh=undefined; return; }
+      if (!ensureEngineGraph() || !engineContext || !engineMaster) return;
+      if (!windFarmWhoosh) {
+        const context=engineContext;
+        const source=context.createBufferSource(), tone=context.createBiquadFilter(),
+          gain=context.createGain();
+        source.buffer=engineNoise.buffer ??= createNoiseBuffer(context);
+        source.loop=true;
+        // Dull band, no harsh top end; the blade-pass LFO below does
+        // the whoosh at roughly three blades times the rotor rate.
+        tone.type='bandpass'; tone.frequency.value=300; tone.Q.value=.5;
+        gain.gain.value=0;
+        source.connect(tone); tone.connect(gain); gain.connect(engineMaster);
+        source.start();
+        const lfo=context.createOscillator(), depth=context.createGain();
+        lfo.type='sine'; lfo.frequency.value=.24; depth.gain.value=0;
+        lfo.connect(depth); depth.connect(gain.gain); lfo.start();
+        const disconnect=()=>{ source.disconnect(); tone.disconnect();
+          gain.disconnect(); lfo.disconnect(); depth.disconnect(); };
+        windFarmWhoosh={level:gain,depth,stop(fade){
+          if (fade) {
+            gain.gain.setTargetAtTime(0,context.currentTime,.12);
+            depth.gain.setTargetAtTime(0,context.currentTime,.12);
+            source.onended=disconnect;
+            source.stop(context.currentTime+.5); lfo.stop(context.currentTime+.5);
+          } else { source.stop(); lfo.stop(); disconnect(); }
+        }};
+      }
+      windFarmWhoosh.level.gain.setTargetAtTime(level*.09,engineContext.currentTime,.2);
+      windFarmWhoosh.depth.gain.setTargetAtTime(level*.055,engineContext.currentTime,.2);
+    },
     setLoop(key, clip, gain = 1) {
       const current = loops.get(key);
       if (clip === null) {
@@ -838,6 +876,7 @@ export function createAudioSession(options: {
       thunderVoice?.stop();
       roofRain?.stop(); roofRain=undefined;
       industrialHum?.stop(); industrialHum=undefined;
+      windFarmWhoosh?.stop(); windFarmWhoosh=undefined;
       for (const bus of channelBuses.values()) bus.disconnect();
       channelBuses.clear();
       engineMaster?.disconnect();

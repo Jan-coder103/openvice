@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' | 'WF' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -152,7 +152,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     + (landmarks.some(p => p.label === 'LG') ? ' · LG: lifeguard post' : '')
     + (landmarks.some(p => p.label === 'CS') ? ' · CS: construction site' : '')
     + (landmarks.some(p => p.label === 'BS') ? ' · BS: served bus stop' : '')
-    + (landmarks.some(p => p.label === 'PW') ? ' · PW: Portside Works' : '');
+    + (landmarks.some(p => p.label === 'PW') ? ' · PW: Portside Works' : '')
+    + (landmarks.some(p => p.label === 'WF') ? ' · WF: North Ridge Wind Farm' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

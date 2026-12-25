@@ -18,6 +18,7 @@ import { LIFEGUARD } from './world/lifeguard.ts';
 import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
+import { WIND_FARM } from './world/wind-farm.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -332,6 +333,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...HOSPITAL.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'portside') {
     playerSpawn = { ...PORTSIDE.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'wind-farm') {
+    playerSpawn = { ...WIND_FARM.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -476,6 +479,7 @@ async function start(): Promise<void> {
     ...(motelEnabled ? [{ ...MOTEL.center, label: 'MT' as const }] : []),
     ...(hospitalEnabled ? [{ ...HOSPITAL.center, label: 'HS' as const }] : []),
     { ...PORTSIDE.center, label: 'PW' as const },
+    { ...WIND_FARM.center, label: 'WF' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -3111,6 +3115,10 @@ async function start(): Promise<void> {
             position.z - PORTSIDE.center.z);
           audio.setIndustrialHum(Math.max(0, 1 - portsideDistance / 55)
             * (phase === 'night' ? .45 : 1));
+          // F122: rotor whoosh by nearest turbine, day and night.
+          const turbineDistance = Math.min(...WIND_FARM.turbines.map(turbine =>
+            Math.hypot(position.x - turbine.x, position.z - turbine.z)));
+          audio.setWindFarmWhoosh(Math.max(0, 1 - turbineDistance / 70));
           if (weatherEnabled) {
             const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
             audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,

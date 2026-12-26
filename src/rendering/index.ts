@@ -256,6 +256,8 @@ export interface MainScene {
   setQualityTier(tier: QualityTier): void;
   addWildlife(site: WildlifeSite): WildlifeVisual;
   prepareWildlife?: (site: WildlifeSite) => Promise<void> | undefined;
+  /** Once, before the game loop: prepare the loaded scene in its actual render variants. */
+  prepareInitialMaterials(): Promise<void>;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addDecorations(placements: readonly SceneryPlacement[]): { dispose(): void };
   addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
@@ -333,6 +335,7 @@ export async function createMainScene(
     readonly originalStaticBatches?: boolean;
     readonly originalActorVisibility?: boolean;
     readonly originalMaterialPreparation?: boolean;
+    readonly legacyMaterialPreparation?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
@@ -397,7 +400,11 @@ export async function createMainScene(
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.originalMaterialPreparation
-    ? createMaterialWarmup(root => renderer.compileAsync(root, camera, scene), options.trace) : undefined;
+    ? createMaterialWarmup(async root => {
+      await renderer.compileAsync(root, camera, scene);
+      if (!options.legacyMaterialPreparation && !disposed && qualityTier === 'high' && puddleReflectionsEnabled)
+        await rainReflections?.prepare(root);
+    }, options.trace) : undefined;
   const wildlifeLayer = options.wildlife && options.vegetationAssets
     ? createWildlifeLayer(scene, options.vegetationAssets, actorVisibility?.register, materialWarmup?.prepare) : undefined;
   const streetLampArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
@@ -1065,6 +1072,8 @@ export async function createMainScene(
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes, setTrafficArrows,
       setOceanStyle,
+      prepareInitialMaterials: () => !options.legacyMaterialPreparation
+        ? materialWarmup?.prepare('initial-world', scene) ?? Promise.resolve() : Promise.resolve(),
       gpuTimingAvailable: gpuTiming.available,
       gpuTimingDiagnostics: backend === 'webgl2'
           ? { available: false, reason: 'not-checked' as const, adapter: null, features: [], timestampQuery: false }

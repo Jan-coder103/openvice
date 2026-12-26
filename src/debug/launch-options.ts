@@ -83,7 +83,7 @@ export function launchGroups(places: LaunchPlaces) {
       reference('scenery-batches', 'Scenery batching reference', 'Disables the static scenery grouping for comparison.'),
       { key: 'npc-geometry', label: 'NPC stress detail', description: 'Pins a gameplay detail level for the same-camera NPC stress comparison; does not change ordinary play.', choices: [choice('near', 'Level 2 (near)', { profile: 'npc-stress' }), choice('far', 'Level 3 (far)', { profile: 'npc-stress' })] },
       reference('actor-visibility', 'Actor visibility reference', 'Submits animated skins as before, even when outside the view.'),
-      reference('material-preparation', 'Material preparation reference', 'Disables targeted palm, lamp and Downtown rat material preparation.', true),
+      { key: 'material-preparation', label: 'Material preparation comparison', description: 'Default prepares the initial loaded world and both supported scene render paths. Legacy keeps the previous direct-only templates; original disables preparation in inspection.', choices: [choice('legacy', 'Legacy template warm-up'), choice('original', 'No warm-up (inspection)', { inspect: '1' })] },
       reference('foundations', 'Foundation reference', 'Disables the building-to-ground visual treatment.', true),
     ] },
     { label: 'Gameplay in inspection', fields: [

@@ -207,7 +207,7 @@ test('High WebGPU prepares shared templates for wet and direct scene rendering',
   } finally { await page.close(); }
 });
 
-for (const legacy of [false, true]) test(`ordinary exterior startup material preparation (${legacy ? 'legacy' : 'variants'})`, async ({ page }) => {
+for (const legacy of [false, true]) test(`ordinary exterior startup material preparation (${legacy ? 'legacy' : 'automatic'})`, async ({ page }) => {
   test.setTimeout(120_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -227,9 +227,43 @@ for (const legacy of [false, true]) test(`ordinary exterior startup material pre
   const report = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
   const prep = report.events.filter(e => e.id === 'initial-world' && e.kind === 'material-prepare');
   expect(prep).toHaveLength(legacy ? 0 : 1);
-  expect(report.context.flags.materialPreparation).toBe(legacy ? 'legacy' : 'variants');
+  expect(report.context.flags.materialPreparation).toBe(legacy ? 'legacy' : 'automatic');
   expect(report.frames.length).toBeGreaterThan(0);
   if (!legacy) expect(prep[0].startMs + prep[0].durationMs).toBeLessThanOrEqual(report.frames[0].startMs + 1);
   expect(report.frames.some(f => f.drawCalls > 0)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('automatic High wet preparation includes the worksite worker and processed scenery', async ({page}) => {
+  test.setTimeout(150_000);
+  await page.goto('/models/manifest.json');
+  const supported = await page.evaluate(async allowSoftware => {
+    const adapter = await navigator.gpu?.requestAdapter();
+    return Boolean(adapter && (allowSoftware || adapter.info?.isFallbackAdapter === false));
+  }, process.env.OPENVICE_TEST_SOFTWARE_WEBGPU === '1');
+  test.skip(!supported, 'No usable WebGPU adapter on this host.');
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
+  await page.setViewportSize({width:480,height:320});
+  await page.goto('/?inspect=1&start=construction-city&time=day&quality=high&weather=drying&reflections=fast&trace=1');
+  const read=()=>page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:60_000});
+  await expect.poll(async()=>{
+    const s=await read();
+    return s.backend==='webgpu'&&s.rainReflections==='active'&&s.frames>=10
+      &&s.wildlife.art.rigs.some(r=>r.id==='construction-worker-city'&&r.time>0)
+      &&s.scenery.models['cargo-forklift-91f591']==='ready';
+  },{timeout:90_000}).toBe(true);
+  await page.keyboard.press('F3');
+  const stop=page.getByRole('button',{name:'Stop performance recording'});
+  if(await stop.isVisible())await stop.click();
+  const exported=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export performance trace'}).click();
+  const report=JSON.parse(await readFile(await (await exported).path(),'utf8'));
+  expect(report.context.flags.materialPreparation).toBe('automatic');
+  for(const id of ['forklift-operator-base','cargo-forklift-91f591'])
+    expect(report.events.some(e=>e.kind==='material-prepare'&&e.id===id)).toBe(true);
+  expect(report.events.filter(e=>e.kind==='material-build'&&e.pass==='main'&&e.id==='forklift-operator-base')).toEqual([]);
   expect(errors).toEqual([]);
 });

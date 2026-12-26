@@ -28,43 +28,52 @@ async function loadProp(assets: AssetRegistry, id: PropDefinition['model'], sign
   return (await new GLTFLoader().parseAsync(await response.arrayBuffer(), '')).scene;
 }
 
-/** One template for the fixed street lamp. Clones borrow its geometry/materials. */
-export function createStreetLampArt(assets: AssetRegistry, prepare?: PrepareMaterial) {
+/** One detached source per requested prop model; live clones borrow owned geometry/materials. */
+export function createSharedPropArt(assets: AssetRegistry, prepare?: PrepareMaterial, allModels = true) {
   const controller = new AbortController();
-  let art: Object3D | undefined;
-  let loading: Promise<Object3D | undefined> | undefined;
+  const sources = new Map<string, {art?: Object3D; loading?: Promise<Object3D | undefined>}>();
   return {
-    async clone() {
+    supports(id: string) { return allModels || id === STREET_LAMP_MODEL; },
+    async clone(id: PropDefinition['model'] = STREET_LAMP_MODEL) {
       if (controller.signal.aborted) return;
-      loading ??= (async () => {
+      const entry = sources.get(id) ?? {};
+      sources.set(id, entry);
+      entry.loading ??= (async () => {
+        let loaded: Object3D | undefined;
         try {
-          const loaded = await loadProp(assets, STREET_LAMP_MODEL, controller.signal);
+          loaded = await loadProp(assets, id, controller.signal);
           if (controller.signal.aborted) { releaseArt(loaded); return; }
-          art = loaded;
           loaded.traverse(object => {
             const mesh = object as Mesh;
             if (!mesh.isMesh) return;
-            mesh.userData.traceAssetId = STREET_LAMP_MODEL;
-            mesh.userData.traceSubjectId = 'street-light';
+            mesh.userData.traceAssetId = id;
             mesh.castShadow = mesh.receiveShadow = true;
-            mesh.frustumCulled = false; // Detached template is normally outside the view.
+            mesh.frustumCulled = false;
           });
-          await prepare?.(STREET_LAMP_MODEL, loaded);
+          await prepare?.(id, loaded);
+          if (controller.signal.aborted) { releaseArt(loaded); return; }
+          entry.art = loaded;
           return loaded;
-        } catch { return undefined; }
+        } catch { if (loaded) releaseArt(loaded); return undefined; }
       })();
-      const source = await loading;
+      const source = await entry.loading;
       return controller.signal.aborted ? undefined : source?.clone(true);
     },
     dispose() {
       controller.abort();
-      if (art) { releaseArt(art); art = undefined; }
+      for (const {art} of sources.values()) if (art) releaseArt(art);
+      sources.clear();
     },
   };
 }
 
+/** Previous direct-only/targeted warm-up reference. */
+export function createStreetLampArt(assets: AssetRegistry, prepare?: PrepareMaterial) {
+  return createSharedPropArt(assets, prepare, false);
+}
+
 /** Actor-owned fallback and fitted registered art share the complete rigid pose. */
-export function createPropVisual(parent: Object3D, assets: AssetRegistry, definition: PropDefinition, streetLamp?: ReturnType<typeof createStreetLampArt>) {
+export function createPropVisual(parent: Object3D, assets: AssetRegistry, definition: PropDefinition, sharedArt?: ReturnType<typeof createSharedPropArt>) {
   const root=new Group(); parent.add(root);
   const h=definition.collider.halfExtents, c=definition.collider.center;
   const geometry=new BoxGeometry(h[0]*2,h[1]*2,h[2]*2), material=new MeshStandardMaterial({color:'#c6bda5'});
@@ -73,7 +82,7 @@ export function createPropVisual(parent: Object3D, assets: AssetRegistry, defini
   fallback.castShadow=fallback.receiveShadow=true; root.add(fallback);
   let disposed=false, model: Object3D | undefined, state='loading';
   const abort=new AbortController();
-  const shared = definition.model === STREET_LAMP_MODEL && streetLamp !== undefined;
+  const shared = sharedArt?.supports(definition.model) === true;
   const release = (object: Object3D) => {
     if (!shared) { releaseArt(object); return; }
     // r187 RenderObject listens for object disposal. Release the clone's GPU
@@ -85,7 +94,7 @@ export function createPropVisual(parent: Object3D, assets: AssetRegistry, defini
   };
   void (async()=>{
     try {
-      const loaded = shared ? await streetLamp.clone() : await loadProp(assets, definition.model, abort.signal);
+      const loaded = shared ? await sharedArt!.clone(definition.model) : await loadProp(assets, definition.model, abort.signal);
       if (!loaded) throw Error('Prop model unavailable.');
       if (disposed) { release(loaded); return; }
       model = loaded;

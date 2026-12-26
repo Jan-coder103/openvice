@@ -1,6 +1,7 @@
 import { AnimationMixer, CanvasTexture, Sprite, SpriteMaterial, Box3, BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import type { AnimationClip, Bone, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
+import { prepareDetachedMaterial, type PrepareMaterial } from './material-warmup.ts';
 import type { ResidentMotion, ResidentPose, ResidentStreetPose, ResidentVisual } from '../pedestrians/index';
 
 import { combineResidentGeometry } from './resident-geometry.ts';
@@ -19,7 +20,7 @@ const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 
 
 const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 
-export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, options: { focus?: () => ResidentFocus; fixedNpcDetail?: NpcDetail } = {}) {
+export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, options: { focus?: () => ResidentFocus; fixedNpcDetail?: NpcDetail; prepareMaterial?: PrepareMaterial } = {}) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number; skin?:SkinnedMesh; detail:ResidentDetail};
   type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
@@ -423,6 +424,13 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
       if(!Number.isFinite(size.y)||size.y<=0)throw Error('Invalid resident bounds.');
       const combined=combineResidentGeometry(root,gltf.animations);
       if(!combined && detail!=='player')throw Error('NPC detail asset is missing a compatible skin.');
+      if (options.prepareMaterial) {
+        root.traverse(object=>{const mesh=object as SkinnedMesh;
+          if(mesh.isMesh){if(mesh.isSkinnedMesh)mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;
+            mesh.userData.traceAssetId=RESIDENT_MODELS[detail];}});
+        await prepareDetachedMaterial(options.prepareMaterial,RESIDENT_MODELS[detail],root);
+        if(abort.signal.aborted){release(root);return;}
+      }
       const body=root.getObjectByName('body') as SkinnedMesh | undefined;
       art[detail]={root,copy:clone,clips,scale:1.75/size.y,bottom:box.min.y,detail,
         ...(body?.isSkinnedMesh ? { skin:body } : {})};

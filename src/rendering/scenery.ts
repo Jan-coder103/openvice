@@ -1,4 +1,5 @@
 import type { ModelTracer } from '../profiling/trace.ts';
+import { disposeMaterialTemplate, instancedMaterialTemplate, type PrepareMaterial } from './material-warmup.ts';
 import { paintVehicleGeometry } from './vehicle-paint.ts';
 import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
@@ -73,8 +74,8 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true) {
-  type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true, warmup?: PrepareMaterial) {
+  type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[]; template?: Group };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number; pitch?: number };
   type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; batch?: Batch; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
   type Batch = { key: string; members: Set<Entry>; parts: readonly Part[]; meshes: InstancedMesh[] };
@@ -209,7 +210,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         const decode = report?.span();
         const { scene } = await new GLTFLoader().parseAsync(bytes, '');
         if (decode) report?.event('building-decode', model, decode);
-        const install = report?.span();
+        const prepareSpan = report?.span();
         // Original vehicles face -Z; gameplay vehicle poses face +Z.
         if (model === 'codex-sport-motorbike') scene.rotateY(Math.PI);
         // Original lens colors must not imply three simultaneous active lamps.
@@ -223,8 +224,16 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
             colors.setXYZ(i,.008,.012,.014);
         });
         const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material);
+        if (prepareSpan) report?.event('building-prepare', model, prepareSpan);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');
+        if (warmup) {
+          const template = instancedMaterialTemplate(model, parts, true);
+          await warmup(model, template);
+          if (abort.signal.aborted) { disposeMaterialTemplate(template); release(parts); return; }
+          result.template = template;
+        }
+        const install = report?.span();
         result.parts = parts;
         for (const entry of entries.values()) if (entry.placement.model === model) attach(entry, parts);
         flushBatches();
@@ -233,6 +242,7 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       } catch {
         for (const entry of entries.values()) if (entry.placement.model === model) detach(entry);
         flushBatches();
+        if (result.template) { disposeMaterialTemplate(result.template); delete result.template; }
         if (result.parts) { release(result.parts); delete result.parts; }
         result.state = 'unavailable';
       }
@@ -353,7 +363,10 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
       flushBatches();
       entries.clear();
       fallbacks.clear();
-      for (const { parts } of assets.values()) if (parts) release(parts);
+      for (const { parts, template } of assets.values()) {
+        if (template) disposeMaterialTemplate(template);
+        if (parts) release(parts);
+      }
       assets.clear();
     },
   };

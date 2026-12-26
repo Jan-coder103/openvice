@@ -47,7 +47,7 @@ import { createResidentLayer } from './residents.ts';
 import type { NpcDetail } from './resident-detail.ts';
 import type { ResidentMotion, ResidentReactionPose, ResidentVisual } from '../pedestrians/index';
 import { sampleResidentReaction } from './resident-reaction.ts';
-import { createPropVisual, createStreetLampArt } from './props.ts';
+import { createPropVisual, createSharedPropArt } from './props.ts';
 import { createMaterialWarmup } from './material-warmup.ts';
 import type { PropDefinition } from '../props/index';
 import type { PhysicsPose, GroundDirections, SceneBox, StaticTriangleMesh } from '../core/index';
@@ -336,6 +336,7 @@ export async function createMainScene(
     readonly originalActorVisibility?: boolean;
     readonly originalMaterialPreparation?: boolean;
     readonly legacyMaterialPreparation?: boolean;
+    readonly previousMaterialPreparation?: boolean;
     /** Inspection reference: the same warm scene without the F041 shadow pass. */
     readonly originalShadows?: boolean;
     /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
@@ -389,9 +390,22 @@ export async function createMainScene(
     camera.rotation.set(-cameraConfig.pitchDegrees * Math.PI / 180, yaw, 0, 'YXZ');
   };
   follow(options.player?.position ?? cameraPlacement.target);
+  let finishWarmupSetup!: () => void;
+  const warmupSetup = new Promise<void>(resolve => { finishWarmupSetup = resolve; });
+  const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.originalMaterialPreparation
+    ? createMaterialWarmup(async root => {
+      await warmupSetup;
+      if (disposed) return;
+      await renderer.compileAsync(root, camera, scene);
+      if (!options.legacyMaterialPreparation && !disposed && qualityTier === 'high' && puddleReflectionsEnabled)
+        await rainReflections?.prepare(root);
+    }, options.trace) : undefined;
+  const prepareAllSources = materialWarmup !== undefined && !options.legacyMaterialPreparation && !options.previousMaterialPreparation;
+  const prepareSource = prepareAllSources ? materialWarmup?.prepareSource : undefined;
+  const prepareTemplate = prepareSource ?? materialWarmup?.prepare;
   const residentLayer = (options.residents || options.player) && options.vegetationAssets
     ? createResidentLayer(scene,options.vegetationAssets,actorVisibility?.register,
-      { focus:()=>cameraPlacement.target, ...(options.fixedNpcDetail ? {fixedNpcDetail:options.fixedNpcDetail} : {}) }) : undefined;
+      { focus:()=>cameraPlacement.target, ...(prepareSource ? {prepareMaterial:prepareSource} : {}), ...(options.fixedNpcDetail ? {fixedNpcDetail:options.fixedNpcDetail} : {}) }) : undefined;
   const playerRig = options.player ? residentLayer?.add('player', true, undefined, 1.08) : undefined;
   playerRig?.setVisible(false);
   let playerTransfer: VehicleTransferSample | null = null;
@@ -399,18 +413,12 @@ export async function createMainScene(
   let playerReaction: ResidentReactionPose | null = null;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
-  const materialWarmup = options.vegetationAssets && !options.roomBoxes && !options.overview && !options.originalMaterialPreparation
-    ? createMaterialWarmup(async root => {
-      await renderer.compileAsync(root, camera, scene);
-      if (!options.legacyMaterialPreparation && !disposed && qualityTier === 'high' && puddleReflectionsEnabled)
-        await rainReflections?.prepare(root);
-    }, options.trace) : undefined;
   const wildlifeLayer = options.wildlife && options.vegetationAssets
-    ? createWildlifeLayer(scene, options.vegetationAssets, actorVisibility?.register, materialWarmup?.prepare) : undefined;
-  const streetLampArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
-    ? createStreetLampArt(options.vegetationAssets, materialWarmup?.prepare) : undefined;
+    ? createWildlifeLayer(scene, options.vegetationAssets, actorVisibility?.register, prepareTemplate, prepareAllSources) : undefined;
+  const sharedPropArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
+    ? createSharedPropArt(options.vegetationAssets, prepareTemplate, prepareAllSources) : undefined;
   const vegetation = options.vegetationAssets && !options.roomBoxes
-    ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace, materialWarmup?.prepare) : undefined;
+    ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace, prepareTemplate, prepareAllSources) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
@@ -474,9 +482,9 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, undefined, undefined, true, prepareSource) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
   const taxiRoofSigns = new Map<string, { sign: Mesh<BoxGeometry, MeshBasicMaterial>; height: number }>();
   const vehicleHandles = new Set<{ dispose(): void }>();
@@ -795,6 +803,7 @@ export async function createMainScene(
   const dispose = (): Promise<void> => {
     if (disposal) return disposal;
     disposed = true;
+    finishWarmupSetup();
     observer?.disconnect();
     window.removeEventListener('resize', resize);
     disposal = (async () => {
@@ -806,7 +815,7 @@ export async function createMainScene(
       residentLayer?.dispose();
       vegetation?.dispose();
       for (const handle of vehicleHandles) handle.dispose();
-      streetLampArt?.dispose();
+      sharedPropArt?.dispose();
       scenery?.dispose();
       vehicleDamage.dispose();
       combatArt?.dispose();
@@ -1063,6 +1072,7 @@ export async function createMainScene(
       frames += 1;
     };
     renderFrame();
+    finishWarmupSetup();
     return {
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       updateGoldenPalms: (seconds, focus, collected)=>goldenPalmArt?.update(seconds, focus, collected),
@@ -1221,7 +1231,7 @@ export async function createMainScene(
       residentArt:()=>residentLayer?.snapshot()??{state:'unrequested',near:0,far:0,rigs:0,fallbacks:0},
       addProp(definition) {
         if(disposed || !options.vegetationAssets) throw new Error('Prop assets unavailable.');
-        const visual = createPropVisual(scene, options.vegetationAssets, definition, streetLampArt);
+        const visual = createPropVisual(scene, options.vegetationAssets, definition, sharedPropArt);
         const handle = { ...visual, dispose() {
           vehicleHandles.delete(handle);
           visual.dispose();

@@ -41,8 +41,9 @@ import { createPerformanceTrace } from './profiling/trace.ts';
 import type { PerformanceTrace } from './profiling/trace.ts';
 import { createNpcStressBenchmark, NPC_STRESS_CENTER, NPC_STRESS_MODE } from './profiling/npc-stress.ts';
 import { createVehicleStressBenchmark, vehicleStressCamera, VEHICLE_STRESS_CENTER, VEHICLE_STRESS_MODE } from './profiling/vehicle-stress.ts';
-import { createResolutionBenchmark, RESOLUTION_MODE, UPSCALING_DRIVE_MODE } from './profiling/resolution.ts';
-import { resolutionDriveControls, RESOLUTION_DRIVE_MODE } from './profiling/resolution-route.ts';
+import { createResolutionBenchmark, RESOLUTION_MODE, UPSCALING_DRIVE_MODE, GROUND_COMPARISON_MODE } from './profiling/resolution.ts';
+import { resolutionDriveControls, RESOLUTION_DRIVE_MODE, groundDriveCar, GROUND_DRIVE_TARGET_MPS } from './profiling/resolution-route.ts';
+import { parseGroundVariant } from './rendering/ground-maps.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
@@ -175,7 +176,9 @@ async function start(): Promise<void> {
   const view = createStartupView(status);
   const query = new URLSearchParams(location.search);
   const upscalingDrive = query.get('profile') === UPSCALING_DRIVE_MODE;
-  const resolutionDrive = upscalingDrive || query.get('profile') === RESOLUTION_DRIVE_MODE;
+  const groundComparison = query.get('profile') === GROUND_COMPARISON_MODE;
+  const resolutionDrive = groundComparison || upscalingDrive || query.get('profile') === RESOLUTION_DRIVE_MODE;
+  const driveSpawn = groundComparison ? groundDriveCar : downtownPreviewCar;
   const resolutionMode = resolutionDrive || query.get('profile') === RESOLUTION_MODE;
   const npcStressMode = query.get('profile') === NPC_STRESS_MODE;
   const npcStressDetail = query.get('npc-geometry') === 'far' ? 'far' : 'near';
@@ -294,7 +297,7 @@ async function start(): Promise<void> {
   } else if (eastDriveInspection) {
     playerSpawn = { x: 407, z: -136.9, y: ISLAND_SPAWN.y };
   } else if (downtownDriveInspection) {
-    playerSpawn = { x: downtownPreviewCar.x, z: downtownPreviewCar.z+2.55, y: ISLAND_SPAWN.y };
+    playerSpawn = { x: driveSpawn.x, z: driveSpawn.z+2.55, y: ISLAND_SPAWN.y };
   } else if (inspectionStart && downtownInspection) {
     playerSpawn = { ...downtownPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart && eastInspection) {
@@ -778,7 +781,10 @@ async function start(): Promise<void> {
       : progress.motelOwned && query.get('inspect') !== '1' && !overview && !benchmarkLike
         ? { ...MOTEL.spawn, y: ISLAND_SPAWN.y } : initialSpawn);
     let performanceTrace: PerformanceTrace | undefined;
+    const groundVariant = groundComparison ? driveBenchmark?.groundVariant() ?? 'original'
+      : inspection ? parseGroundVariant(query.get('ground')) : 'original';
     const scene = await createMainScene(host, {
+      groundVariant,
       trace: () => performanceTrace,
       ...(vehicleCamera ? { walkingCamera: vehicleCamera }
         : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
@@ -822,7 +828,7 @@ async function start(): Promise<void> {
         flags: { backend: scene.backend, quality: qualityTier, wireframe: wireframeView,
           bubble: query.get('bubble') !== '0', puddleReflections,
           reflections: query.get('reflections'), profile: query.get('profile'),
-          trace: query.get('trace') === '1', inspect: inspection } });
+          trace: query.get('trace') === '1', inspect: inspection, groundVariant } });
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }
@@ -2478,10 +2484,10 @@ async function start(): Promise<void> {
       const scale = previewFuelVan ? 1 : .84;
       const position = parkingDriveInspection ? [PUBLIC_PARKING.car.x,.027,PUBLIC_PARKING.car.z] as const
         : eastDriveInspection ? [407,.027,-139.7] as const
-        : downtownDriveInspection ? [downtownPreviewCar.x,.027,downtownPreviewCar.z] as const
+        : downtownDriveInspection ? [driveSpawn.x,.027,driveSpawn.z] as const
         : [fuelPreviewX,.027,fuelPreviewZ] as const;
       const id = parkingDriveInspection ? 'parking:preview' : eastDriveInspection ? 'east:preview' : downtownDriveInspection ? 'downtown:preview' : 'fuel:preview';
-      const pose = { position, yaw: parkingDriveInspection ? PUBLIC_PARKING.car.yaw : eastDriveInspection ? Math.PI/2 : downtownDriveInspection ? downtownPreviewCar.yaw : previewFuelApproach ? 0 : Math.PI };
+      const pose = { position, yaw: parkingDriveInspection ? PUBLIC_PARKING.car.yaw : eastDriveInspection ? Math.PI/2 : downtownDriveInspection ? driveSpawn.yaw : previewFuelApproach ? 0 : Math.PI };
       const site = { id, definition, pose, scale };
       const size = definition.size.map(d=>d*scale) as [number,number,number];
       const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
@@ -2660,7 +2666,7 @@ async function start(): Promise<void> {
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
         const speed = resolutionDrive ? Math.hypot(actual.vx, actual.vz) : 0;
         const pilot = resolutionDrive && driveBenchmark?.driving()
-          ? resolutionDriveControls(p.x, p.z, yawOf(pose), speed) : undefined;
+          ? resolutionDriveControls(p.x, p.z, yawOf(pose), speed, groundComparison ? GROUND_DRIVE_TARGET_MPS : undefined) : undefined;
         if (pilot) routeEntry = { x: p.x, z: p.z, speed };
         const throttle = resolutionDrive ? pilot?.throttle ?? 0 : locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
         const brake = resolutionDrive ? pilot?.brake ?? 0 : locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
@@ -3211,7 +3217,7 @@ async function start(): Promise<void> {
       } else {
         resolutionBenchmark = createResolutionBenchmark(host, performanceTrace, scene.setBenchmarkRenderScale,
           benchmarkView, canvas, resolutionDrive ? () => { void restartDriveBenchmark(); } : undefined,
-          upscalingDrive ? { supported: scene.backend === 'webgpu', sourceSize: scene.benchmarkSourceSize } : undefined);
+          upscalingDrive ? { supported: scene.backend === 'webgpu', sourceSize: scene.benchmarkSourceSize } : undefined, groundComparison);
         if (resolutionDrive) driveBenchmark = resolutionBenchmark;
       }
     }
@@ -3861,7 +3867,7 @@ async function start(): Promise<void> {
           void respawnAfterDeath();
         }
         if (simulationStart !== undefined) visibleTrace?.cpu('simulation', simulationStart);
-        if (resolutionDrive && visibleTrace) {
+        if (resolutionDrive && !groundComparison && visibleTrace) {
           const step = resolutionBenchmark?.traceDriveStep();
           if (step !== undefined) visibleTrace.captureDriveStep(step);
         }

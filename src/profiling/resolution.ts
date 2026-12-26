@@ -1,10 +1,12 @@
 import { summarizeMilliseconds } from './index.ts';
 import { buildDriveDetail } from './drive-detail.ts';
 import type { PerformanceTrace } from './trace.ts';
-import { DRIVE_STEPS, DRIVE_TARGET_MPS, driveLaneError } from './resolution-route.ts';
+import { DRIVE_STEPS, DRIVE_TARGET_MPS, GROUND_DRIVE_STEPS, GROUND_DRIVE_TARGET_MPS, driveLaneError } from './resolution-route.ts';
+import type { GroundVariant } from '../rendering/ground-maps.ts';
 
 export const RESOLUTION_MODE = 'resolution';
 export const UPSCALING_DRIVE_MODE = 'upscaling-drive';
+export const GROUND_COMPARISON_MODE = 'ground-comparison';
 export type BenchmarkRenderScale = 1 | .75 | .5;
 const native = { scale: 1, fsr: false, label: '100% native' } as const;
 const normal = { scale: .75, fsr: false, label: '75% normal' } as const;
@@ -14,10 +16,17 @@ const halfFsr = { scale: .5, fsr: true, label: '50% FSR 1' } as const;
 const variants = [native, normal, fsr, half, halfFsr] as const;
 const baseOrder = [native, normal, normal, native] as const;
 export const upscalingDriveOrder = [...variants, ...[...variants].reverse()];
+const groundVariants = [
+  { scale: 1, fsr: false, label: 'A · Original procedural', ground: 'original' },
+  { scale: 1, fsr: false, label: 'B · Packed maps', ground: 'maps' },
+  { scale: 1, fsr: false, label: 'C · Packed maps + material paths', ground: 'optimized' },
+] as const;
+export const groundDriveOrder = [...groundVariants, ...[...groundVariants].reverse()];
+type Variant = { scale: BenchmarkRenderScale; fsr: boolean; label: string; ground?: GroundVariant };
 type Size = { width: number; height: number };
 
 const warmupMs = 2500, sampleMs = 6000, drainMs = 500, driveLimitMs = 45_000;
-type Sample = Pick<ReturnType<PerformanceTrace['report']>, 'backend' | 'frames' | 'events' | 'gpuTiming' | 'elapsedMs' | 'shadowRefreshes'>;
+type Sample = Pick<ReturnType<PerformanceTrace['report']>, 'backend' | 'frames' | 'events' | 'gpuTiming' | 'elapsedMs' | 'shadowRefreshes' | 'context' | 'initialRenderSettings'>;
 type RoutePoint = { x: number; z: number; speed: number };
 type Route = { steps: number; maxLaneError: number; tiles: Set<string>; checkpoints: RoutePoint[] };
 type View = { width: number; height: number; dpr: number };
@@ -40,13 +49,24 @@ export function resolutionMetrics(frames: Sample['frames']) {
   };
 }
 
+/** Per-frame timing evidence without the large live-render counters; mobile-friendly JSON. */
+export function groundFrameSamples(frames: Sample['frames']) {
+  return frames.map(f => ({ index: f.index, startMs: f.startMs, nextFrameMs: f.nextFrameMs,
+    gpuMs: f.gpuMs, cpuSubmissionMs: f.cpuMs['render-submission'] ?? null,
+    fixedSteps: f.fixedSteps, collisionWait: f.collisionWait }));
+}
+
 export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceTrace,
   setScale: (scale: BenchmarkRenderScale, upscaling?: boolean) => void, readView: () => View, canvas: HTMLCanvasElement,
-  restartDrive?: () => void, upscaling?: { supported: boolean; sourceSize: () => Size }) {
+  restartDrive?: () => void, upscaling?: { supported: boolean; sourceSize: () => Size }, compareGround = false) {
   const compareUpscaling = upscaling !== undefined;
-  const order = compareUpscaling ? upscalingDriveOrder : baseOrder;
+  const order: readonly Variant[] = compareGround ? groundDriveOrder : compareUpscaling ? upscalingDriveOrder : baseOrder;
+  const driveSteps = compareGround ? GROUND_DRIVE_STEPS : DRIVE_STEPS;
+  const driveMps = compareGround ? GROUND_DRIVE_TARGET_MPS : DRIVE_TARGET_MPS;
+  const warmup = compareGround ? 3000 : warmupMs;
+  const driveLimit = compareGround ? 180_000 : driveLimitMs;
   let sourceSize = upscaling?.sourceSize;
-  const title = compareUpscaling ? 'Driving upscaling benchmark' : restartDrive ? 'Driving resolution benchmark' : 'Render resolution benchmark';
+  const title = compareGround ? 'Ground shader comparison' : compareUpscaling ? 'Driving upscaling benchmark' : restartDrive ? 'Driving resolution benchmark' : 'Render resolution benchmark';
   const page = host.ownerDocument, win = page.defaultView!;
   const panel = page.createElement('section');
   panel.id = 'scene-profiling';
@@ -54,7 +74,9 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   const heading = page.createElement('h2');
   heading.textContent = title;
   const instructions = page.createElement('p');
-  instructions.textContent = compareUpscaling
+  instructions.textContent = compareGround
+    ? 'Six full-resolution dry High Downtown drives (A/B/C/C/B/A), 3 s warm-up, 20 s fixed-step route. Keep the tab focused and its size fixed.'
+    : compareUpscaling
     ? 'Automatic Downtown drive, High and shadows on. Ten fresh runs. Keep this tab focused and its size fixed.'
     : restartDrive
     ? 'Automatic Downtown drive, High and shadows on. Four fresh runs. Keep this tab focused and its size fixed.'
@@ -77,7 +99,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   let index = 0, since: number | undefined;
   let phase: 'loading' | 'warmup' | 'recording' | 'settling' | 'complete' | 'cancelled' = 'warmup';
   const runs: Array<{
-    scale: BenchmarkRenderScale; fsr?: boolean; sceneBuffer?: Size; drawingBuffer: { width: number; height: number }; backend: Sample['backend'];
+    scale: BenchmarkRenderScale; fsr?: boolean; ground?: GroundVariant; context?: Sample['context']; initialRenderSettings?: Sample['initialRenderSettings']; sceneBuffer?: Size; drawingBuffer: { width: number; height: number }; backend: Sample['backend'];
     elapsedMs: number; timing: Sample['gpuTiming']; shadows: Sample['shadowRefreshes']; frames: Sample['frames']; events: Sample['events'];
     route?: { steps: number; maxLaneError: number; tiles: string[]; checkpoints: RoutePoint[]; chunkActivations: number; collisionWaitFrames: number };
   }> = [];
@@ -85,7 +107,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   let buffer: Size, sceneBuffer: Size;
   let report: object | undefined;
   const show = (text: string) => { status.dataset.phase = phase; status.textContent = text; };
-  const label = () => `${compareUpscaling ? order[index]!.label : order[index]!.scale * 100 + '%'} · run ${index + 1} of ${order.length}`;
+  const label = () => `${compareGround || compareUpscaling ? order[index]!.label : order[index]!.scale * 100 + '%'} · run ${index + 1} of ${order.length}`;
   const configure = () => setScale(order[index]!.scale, order[index]!.fsr);
   const metrics = (frames: Sample['frames']) => {
     const base = resolutionMetrics(frames);
@@ -122,39 +144,46 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   cancelButton.addEventListener('click', () => cancel('Benchmark cancelled. Reload to try again.'));
   download.addEventListener('click', () => {
     if (!report) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, compareGround ? undefined : 2)], { type: 'application/json' }));
     const anchor = page.createElement('a');
-    anchor.href = url; anchor.download = compareUpscaling ? 'openvice-upscaling-drive.json' : restartDrive ? 'openvice-resolution-drive.json' : 'openvice-resolution-benchmark.json'; anchor.click();
+    anchor.href = url; anchor.download = compareGround ? 'openvice-ground-comparison.json' : compareUpscaling ? 'openvice-upscaling-drive.json' : restartDrive ? 'openvice-resolution-drive.json' : 'openvice-resolution-benchmark.json'; anchor.click();
     win.setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   const complete = () => {
     phase = 'complete';
     resizeObserver.disconnect();
-    const scales = (compareUpscaling ? variants : [native, normal]).map(variant => {
-      const selected = runs.filter(r => r.scale === variant.scale && !!r.fsr === variant.fsr);
+    const choices: readonly Variant[] = compareGround ? groundVariants : compareUpscaling ? variants : [native, normal];
+    const scales = choices.map(variant => {
+      const selected = runs.filter(r => r.scale === variant.scale && !!r.fsr === variant.fsr && r.ground === variant.ground);
       const first = selected[0]!;
       return { scale: variant.scale, drawingBuffer: first.drawingBuffer,
         ...(compareUpscaling ? { fsr: variant.fsr, label: variant.label, sceneBuffer: first.sceneBuffer } : {}),
+        ...(compareGround ? { ground: variant.ground, label: variant.label } : {}),
         ...metrics(selected.flatMap(r => r.frames)) };
     });
-    report = { format: compareUpscaling ? 'openvice-upscaling-drive-v1' : restartDrive ? 'openvice-resolution-drive-v1' : 'openvice-resolution-benchmark-v1',
+    report = { format: compareGround ? 'openvice-ground-comparison-v1' : compareUpscaling ? 'openvice-upscaling-drive-v1' : restartDrive ? 'openvice-resolution-drive-v1' : 'openvice-resolution-benchmark-v1',
       scene: restartDrive ? 'downtown-eastbound-boulevard' : 'downtown-crossing',
-      ...(restartDrive ? { routeFixedSteps: DRIVE_STEPS, targetMps: DRIVE_TARGET_MPS, driveDetail: buildDriveDetail(runs) } : {}), quality: 'high',
+      ...(restartDrive ? { routeFixedSteps: driveSteps, targetMps: driveMps, ...(!compareGround ? { driveDetail: buildDriveDetail(runs) } : {}) } : {}),
+      ...(compareGround ? { warmupMs: warmup, sampleSimulationSeconds: driveSteps / 60, weather: 'dry', order: groundDriveOrder.map(v => v.ground), renderScale: 1 } : {}), quality: 'high',
       shadowsEnabled: true, viewport: initial, backend: runs[0]!.backend, userAgent: win.navigator.userAgent,
-      scales, runs: runs.map(({ frames, events: _events, ...run }) => ({ ...run, ...metrics(frames) })),
+      scales, runs: runs.map(({ frames, events, ...run }) => ({ ...run, ...metrics(frames), ...(compareGround ? { frames: groundFrameSamples(frames),
+        startState: frames[0]?.state ?? null, endState: frames.at(-1)?.state ?? null,
+        materialBuilds: sum(frames.map(f => f.materialBuilds)),
+        events: events.filter(e => ['chunk-activate', 'collision-wait'].includes(e.kind)) } : {}) })),
       notes: [restartDrive ? 'Same car and eastbound lane with live traffic and residents disabled; each run starts a fresh scene. Tile streaming stays active.'
-        : 'Same stationary view, with live traffic and residents disabled.', compareUpscaling ? 'Order: ' + upscalingDriveOrder.map(variant => variant.label).join(', ') + '.'
+        : 'Same stationary view, with live traffic and residents disabled.', compareGround ? 'Order: A/B/C/C/B/A; dry High, 100% render scale. The full fixed-step route is 20 simulation seconds; wall exposure is reported per run.' : compareUpscaling ? 'Order: ' + upscalingDriveOrder.map(variant => variant.label).join(', ') + '.'
           : 'The order is 100%, 75%, 75%, 100%.',
         ...(compareUpscaling ? ['drawingBuffer is canvas size; sceneBuffer is the internal render size.',
           'GPU main plus post-processing sums the world and any reconstruction/output passes from the same sample; excludes shadows.'] : []),
         'GPU timestamps are sparse. Missing measurements are unavailable, not zero. CPU submission is not GPU time.',
         'Intervals of at least 25 ms are reported without assuming the display refresh rate.',
-        ...(restartDrive ? ['Drive sections use simulation steps, not elapsed wall time. Submitted groups are counts, not GPU durations. Events in selected frames show overlap, not causation.'] : [])] };
+        ...(compareGround ? ['GPU main is WebGPU main-pass time; WebGL 2 reports whole-render time instead. Compare only the same backend. The final pending WebGL 2 sample may be unavailable.', 'Compact frame timing and sparse GPU samples are retained; use an ordinary F3 trace for detailed per-system stall analysis.'] : []),
+        ...(restartDrive && !compareGround ? ['Drive sections use simulation steps, not elapsed wall time. Submitted groups are counts, not GPU durations. Events in selected frames show overlap, not causation.'] : [])] };
     const mode = runs[0]!.backend === 'webgpu' ? 'GPU main' : 'GPU whole render';
     results.textContent = scales.map(s => {
       const gpu = compareUpscaling && 'gpuMainAndPostProcessMs' in s ? s.gpuMainAndPostProcessMs : s.gpuMainMs ?? s.gpuWholeRenderMs;
       const subtitle = s.sceneBuffer ? `${s.sceneBuffer.width}×${s.sceneBuffer.height} scene → ${s.drawingBuffer.width}×${s.drawingBuffer.height} canvas` : `${s.drawingBuffer.width}×${s.drawingBuffer.height}`;
-      return `${s.label ?? (s.scale * 100 + '%')} · ${subtitle} · ${s.fps ?? 'n/a'} FPS · p95 ${s.intervalsMs?.p95 ?? 'n/a'} ms · ≥25 ms: ${s.intervalsAtLeast25MsPct ?? 'n/a'}% · ${compareUpscaling ? 'GPU main + post' : mode}: ${gpu ? `${gpu.median} ms median / ${gpu.p95} ms p95 (n=${gpu.samples})` : 'unavailable'}`;
+      return `${s.label ?? (s.scale * 100 + '%')} · ${subtitle} · ${s.fps ?? 'n/a'} FPS · p95 ${s.intervalsMs?.p95 ?? 'n/a'} ms · p99 ${s.intervalsMs?.p99 ?? 'n/a'} ms · ≥25 ms: ${s.intervalsAtLeast25MsPct ?? 'n/a'}% · ${compareUpscaling ? 'GPU main + post' : mode}: ${gpu ? `${gpu.median} ms median / ${gpu.p95} ms p95 (n=${gpu.samples})` : 'unavailable'}`;
     }).join('\n');
     show(`Comparison complete · ${runs[0]!.backend}`);
     download.hidden = false;
@@ -163,6 +192,7 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
   visibility();
   if (upscaling && !upscaling.supported) cancel('FSR 1 comparison needs WebGPU. Use Driving resolution comparison on WebGL 2.');
   return {
+    groundVariant: () => order[index]?.ground ?? 'original',
     cancelled: () => phase === 'cancelled',
     attach(nextTrace: PerformanceTrace, nextScale: typeof setScale, nextCanvas: HTMLCanvasElement, nextSource?: () => Size, supported = true) {
       if (phase !== 'loading') return;
@@ -177,9 +207,9 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
       show(`Warming up ${label()}…`);
     },
     traceDriveStep: () => route?.steps,
-    driving: () => phase === 'recording' && trace.active() && route !== undefined && route.steps < DRIVE_STEPS,
+    driving: () => phase === 'recording' && trace.active() && route !== undefined && route.steps < driveSteps,
     routeStep(point: RoutePoint, tile: string, entry: RoutePoint) {
-      if (phase !== 'recording' || !route || route.steps >= DRIVE_STEPS) return;
+      if (phase !== 'recording' || !route || route.steps >= driveSteps) return;
       if (route.steps === 0) route.checkpoints.push(entry);
       route.steps++;
       route.tiles.add(tile);
@@ -193,22 +223,26 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
         cancel('Pixel ratio changed. Reload at a fixed size.'); return;
       }
       since ??= time;
-      if (phase === 'warmup' && time - since >= warmupMs) {
+      if (phase === 'warmup' && time - since >= warmup) {
         buffer = { width: canvas.width, height: canvas.height };
         sceneBuffer = sourceSize?.() ?? buffer;
         if (restartDrive) route = { steps: 0, maxLaneError: 0, tiles: new Set(), checkpoints: [] };
-        trace.start(restartDrive ? driveLimitMs : undefined); phase = 'recording'; since = time;
+        trace.start(restartDrive ? driveLimit : undefined); phase = 'recording'; since = time;
         show(`Measuring ${label()}…`);
       } else if (phase === 'recording' && route && !trace.active()) {
-        cancel(`Run ${index + 1} stopped at ${route.steps} of ${DRIVE_STEPS} steps (${driveLimitMs / 1000}-second sampling limit).`); return;
-      } else if (phase === 'recording' && (route ? route.steps >= DRIVE_STEPS : time - since >= sampleMs)) {
-        trace.stop(); phase = 'settling'; since = time;
+        cancel(`Run ${index + 1} stopped at ${route.steps} of ${driveSteps} steps (${driveLimit / 1000}-second sampling limit).`); return;
+      } else if (phase === 'recording' && (route ? route.steps >= driveSteps : time - since >= sampleMs)) {
+        if (compareGround) trace.stopAtCallback(time); else trace.stop();
+        phase = 'settling'; since = time;
       } else if (phase === 'settling' && time - since >= drainMs) {
         const sample = trace.report();
         if (!sample.frames.some(frame => frame.nextFrameMs !== null)) {
           cancel('Too few frames were captured. Reload to try again.'); return;
         }
         const variant = order[index]!;
+        if (compareGround && sample.context?.flags.groundVariant !== variant.ground) {
+          cancel('Ground shader did not match the selected variant.'); return;
+        }
         const previousScale = runs.find(r => r.scale === variant.scale && !!r.fsr === variant.fsr);
         if ((runs[0] && runs[0].backend !== sample.backend)
           || (previousScale && (buffer.width !== previousScale.drawingBuffer.width || buffer.height !== previousScale.drawingBuffer.height))
@@ -233,11 +267,12 @@ export function createResolutionBenchmark(host: HTMLElement, trace: PerformanceT
         } : undefined;
         if (route && (route.tiles.size < 3 || route.maxLaneError > 2.5
           || route.checkpoints.at(-1)!.x - route.checkpoints[0]!.x < 80
+          || (firstRoute && route.checkpoints.length !== firstRoute.checkpoints.length)
           || (firstRoute && route.checkpoints.some((p, i) => checkpointDelta(p, firstRoute.checkpoints[i]!) > .75
             || Math.abs(p.speed - firstRoute.checkpoints[i]!.speed) > .75)))) {
           cancel('The car did not match the fixed route. Reload to try again.'); return;
         }
-        runs.push({ scale: variant.scale, ...(compareUpscaling ? { fsr: variant.fsr, sceneBuffer } : {}), drawingBuffer: buffer, backend: sample.backend, elapsedMs: sample.elapsedMs,
+        runs.push({ scale: variant.scale, ...(compareGround ? { ground: variant.ground, context: sample.context, initialRenderSettings: sample.initialRenderSettings } : {}), ...(compareUpscaling ? { fsr: variant.fsr, sceneBuffer } : {}), drawingBuffer: buffer, backend: sample.backend, elapsedMs: sample.elapsedMs,
           timing: sample.gpuTiming, shadows: sample.shadowRefreshes, frames: sample.frames, events: sample.events, ...(routeReport ? {route: routeReport} : {}) });
         if (++index === order.length) { complete(); return; }
         if (restartDrive) {

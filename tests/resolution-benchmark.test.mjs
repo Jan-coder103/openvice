@@ -33,3 +33,22 @@ test('the driving benchmark controller corrects lane offset and regulates speed'
   assert.ok(tooFast.brake > 0);
   assert.equal(tooFast.throttle, 0);
 });
+
+test('ground comparison is a mirrored full-resolution 20 second Downtown route', async () => {
+  const { groundDriveOrder } = await import('../src/profiling/resolution.ts');
+  const { GROUND_DRIVE_STEPS, GROUND_DRIVE_TARGET_MPS, groundDriveCar, driveLaneError } = await import('../src/profiling/resolution-route.ts');
+  assert.deepEqual(groundDriveOrder.map(v => v.ground), ['original', 'maps', 'optimized', 'optimized', 'maps', 'original']);
+  assert.ok(groundDriveOrder.every(v => v.scale === 1 && !v.fsr));
+  assert.equal(GROUND_DRIVE_STEPS / 60, 20);
+  assert.ok(driveLaneError(groundDriveCar.x, groundDriveCar.z) < 1e-10);
+  assert.ok(groundDriveCar.x + GROUND_DRIVE_STEPS / 60 * GROUND_DRIVE_TARGET_MPS < 1316);
+});
+
+
+test('ground export keeps raw timing and sparse backend GPU samples without render counters', async () => {
+  const { groundFrameSamples } = await import('../src/profiling/resolution.ts');
+  const f = { index: 4, startMs: 120, nextFrameMs: 33, gpuMs: { renderMs: 21 },
+    cpuMs: {'render-submission': 8, simulation: 3}, fixedSteps: 2, collisionWait: false, renderCounters: { objects: 4 } };
+  assert.deepEqual(groundFrameSamples([f]), [{ index: 4, startMs: 120, nextFrameMs: 33, gpuMs: { renderMs: 21 },
+    cpuSubmissionMs: 8, fixedSteps: 2, collisionWait: false }]);
+});

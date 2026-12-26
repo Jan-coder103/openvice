@@ -296,6 +296,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - Output hook mandatory: shadow pass borrows caster `colorNode` alpha, lookup there self-samples map.
 - Lit actors/scenery shared node world lookup lift no normal bias; High only Balanced/Low compile out, `shadows=original`; owner laptop vs D-071 **open/in progress**.
 - F094 same hook `rendering/ground.ts` beside F091 water: value noise two scales finish-id tint grass/sand/dirt/asphalt/concrete day/night, grain distance fade, High both/Balanced large/Low flat, no asset/pass.
+- #162 opt-in candidates: two code-generated RGBA8 world-space maps, 240/48.3 m periods, 256²/512², repeat + mips; bounded 1.25 MiB CPU payload (about 1.67 MiB GPU incl. mips), per-scene GPU disposal. Single terrain material, local sidewalk joints, authored 1.15 m coast/palette and Low wet darkening preserved; no new render pass. Original default until native comparison.
 
 ## F042 swimming (R006,R037,R041;D-073)
 - Controller walk/swim predicates/readiness main; cardinal 2 m/s no sprint centre y0.35, gravity off bounded vertical, capsule/interpolation kept.

@@ -96,3 +96,37 @@ test('F094 island tiles label grass, sand, dirt, asphalt and concrete', () => {
   }
   for (const kind of kinds) assert.ok(seen.has(kind), `finish ${kind} present`);
 });
+
+test('packed ground maps preserve world scales, wrap continuously and retain variation', async () => {
+  const { GROUND_MAPS, buildGroundPixels, wrappedGroundNoise, createGroundMap } = await import('../src/rendering/ground-maps.ts');
+  for (const [kind, { size, period, cells, seeds }] of Object.entries(GROUND_MAPS)) {
+    const pixels = buildGroundPixels(kind);
+    assert.equal(pixels.length, size * size * 4);
+    assert.deepEqual(pixels, buildGroundPixels(kind));
+    for (let c = 0; c < cells.length; c++) {
+      for (let i = 0; i < 20; i++) {
+        const u = -2 + i * .213, v = 1 - i * .123;
+        const val = wrappedGroundNoise(u, v, cells[c], seeds[c]);
+        assert.ok(Math.abs(val - wrappedGroundNoise(u + 1, v - 1, cells[c], seeds[c])) < 1e-12);
+      }
+      let min = 255, max = 0, sum = 0;
+      for (let n = c; n < pixels.length; n += 4) { min = Math.min(min, pixels[n]); max = Math.max(max, pixels[n]); sum += pixels[n]; }
+      assert.ok(max - min > 150);
+      assert.ok(Math.abs(sum / (size * size) - 127.5) < 15);
+      // Byte generator matches CPU field at texel centres, within quantization.
+      for (const [x, y] of [[0, 0], [size - 1, size - 1], [41, 79]]) {
+        const expected = wrappedGroundNoise((x + .5) / size, (y + .5) / size, cells[c], seeds[c]);
+        assert.ok(Math.abs(pixels[(y * size + x) * 4 + c] / 255 - expected) < .003);
+      }
+    }
+    const map = createGroundMap(kind);
+    assert.equal(map.image.width, size);
+    assert.equal(map.generateMipmaps, true);
+    assert.equal(map.wrapS, map.wrapT);
+    assert.ok(period > 0);
+    map.dispose();
+  }
+  assert.deepEqual(GROUND_MAPS.coarse.cells.map(c => GROUND_MAPS.coarse.period / c), [7.5, 16, 24]);
+  assert.ok(Math.abs(GROUND_MAPS.fine.period / GROUND_MAPS.fine.cells[0] - 1.15) < .000001);
+  assert.ok(Math.abs(GROUND_MAPS.fine.period / GROUND_MAPS.fine.cells[1] - .42) < .000001);
+});

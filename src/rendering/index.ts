@@ -42,6 +42,7 @@ import { getTransferArtPose } from './transfer-art.ts';
 import { createAirfieldMarkings } from './airfield.ts';
 import type { AirfieldMarking } from './airfield.ts';
 import { createSurfaceFinishes, FINISH_ATTRIBUTE, FRAME_ATTRIBUTE } from './surface-texture.ts';
+import type { GroundVariant } from './ground-maps.ts';
 import { createResidentLayer } from './residents.ts';
 import type { NpcDetail } from './resident-detail.ts';
 import type { ResidentMotion, ResidentReactionPose, ResidentVisual } from '../pedestrians/index';
@@ -323,6 +324,7 @@ export async function createMainScene(
     readonly neutralLighting?: boolean;
     readonly dayNight?: DayNightClock;
     readonly originalMaterials?: boolean;
+    readonly groundVariant?: GroundVariant;
     readonly fixedNpcDetail?: NpcDetail;
     readonly authoredCoasts?: boolean;
     readonly fastRainReflections?: boolean;
@@ -458,7 +460,7 @@ export async function createMainScene(
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
   const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure, occlusionBubble.apply);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure, occlusionBubble.apply, options.groundVariant);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);

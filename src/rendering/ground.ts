@@ -1,11 +1,12 @@
 import { Color } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
-  Fn, If, cameraPosition, dot, floor, fract, mix, positionWorld, renderGroup, sin, smoothstep, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dot, floor, fract, mix, positionWorld, renderGroup, sin, smoothstep, uniform, vec2, vec3, texture,
 } from 'three/tsl';
 import type { QualityTier } from '../quality/index.ts';
 import { FINISH } from '../world/surface-finish.ts';
 import { islandCoastNodes } from './island-coasts.ts';
+import { createGroundMap, GROUND_MAPS, type GroundVariant } from './ground-maps.ts';
 
 /**
  * F094 procedural ground texture. The island ground is flat vertex-colored
@@ -15,11 +16,10 @@ import { islandCoastNodes } from './island-coasts.ts';
  * large patches that read from the game camera and a fine grain that fades
  * out with camera distance so it cannot shimmer while driving.
  *
- * Estimated cost is a handful of hash/noise evaluations on ground pixels
- * only (well under half a millisecond on the target phone by analogy with
- * the F091 water node); that is an estimate, not a device measurement, and
- * the owner deliberately keeps it out of the profiler. High runs both
- * scales, Balanced keeps the large patches only, Low is the old flat color.
+ * High uses coarse and fine detail; Balanced omits the faded grain term,
+ * and Low omits detail but keeps wet darkening. The experimental packed maps
+ * replace the five sine-hash fields with two filtered samples (issue #162).
+ * Existing road/sidewalk detail, coast palette, and terrain material remain.
  */
 export const GROUND_DETAIL = {
   high: { large: 1, fine: 1 },
@@ -119,7 +119,9 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
     largeTint[2] * fineMul * wetMul];
 }
 
-export function createGroundLayer(authoredIslands = false) {
+export function createGroundLayer(authoredIslands = false, variant: GroundVariant = 'original') {
+  const coarseMap = variant === 'original' ? undefined : createGroundMap('coarse');
+  const fineMap = variant === 'original' ? undefined : createGroundMap('fine');
   const largeAmt = uniform(GROUND_DETAIL.high.large).setGroup(renderGroup);
   const fineAmt = uniform(GROUND_DETAIL.high.fine).setGroup(renderGroup);
   const wet = uniform(0).setGroup(renderGroup);
@@ -139,89 +141,111 @@ export function createGroundLayer(authoredIslands = false) {
   return {
     /** Apply to the dry/wet terrain color, before the day/night grade. */
     shade(color: Node<'vec3'>, kind: Node<'float'>, aggregate: Node<'float'>, rainExposure?: Node<'float'>) {
-      const p = positionWorld.xz;
-      const patch = noiseNode(p.div(7.5), 11);
-      const large = noiseNode(p.div(16), 3);
-      const dry = smoothstep(.58, .8, noiseNode(p.div(24), 23));
-      const fine = noiseNode(p.div(1.15), 37).sub(.5);
-      const grain = noiseNode(p.div(.42), 51).sub(.5);
-      const distance = positionWorld.sub(cameraPosition).length();
-      const fade = smoothstep(GROUND_FINE_FADE.far, GROUND_FINE_FADE.near, distance)
-        .mul(fineAmt);
+      const buildShade = () => {
+        const p = positionWorld.xz;
+        // Sample before material-dependent control flow: implicit mip LOD needs
+        // uniform control flow on WebGPU. Keep the 1.15 m signal in the coast palette.
+        const coarse = coarseMap ? texture(coarseMap, p.div(GROUND_MAPS.coarse.period)).toVar() : undefined;
+        const micro = fineMap ? texture(fineMap, p.div(GROUND_MAPS.fine.period)).toVar() : undefined;
+        const patch = coarse ? coarse.r : noiseNode(p.div(7.5), 11);
+        const large = coarse ? coarse.g : noiseNode(p.div(16), 3);
+        const dry = smoothstep(.58, .8, coarse ? coarse.b : noiseNode(p.div(24), 23));
+        const fine = (micro ? micro.r : noiseNode(p.div(1.15), 37)).sub(.5);
+        const grain = (micro ? micro.g : noiseNode(p.div(.42), 51)).sub(.5);
+        const distance = positionWorld.sub(cameraPosition).length();
+        const distanceFade = variant === 'original' ? smoothstep(GROUND_FINE_FADE.far, GROUND_FINE_FADE.near, distance)
+          : smoothstep(GROUND_FINE_FADE.near, GROUND_FINE_FADE.far, distance).oneMinus();
+        const fade = distanceFade.mul(fineAmt);
 
-      const is = (id: number) => kind.greaterThan(id - .5).and(kind.lessThan(id + .5))
-        .select(1, 0);
-      const grass = is(FINISH.grass), sand = is(FINISH.sand), dirt = is(FINISH.dirt);
-      const asphalt = is(FINISH.asphalt), concrete = is(FINISH.concrete), sidewalk = is(FINISH.sidewalk);
+        const is = (id: number) => kind.greaterThan(id - .5).and(kind.lessThan(id + .5))
+          .select(1, 0);
+        const grass = is(FINISH.grass), sand = is(FINISH.sand), dirt = is(FINISH.dirt);
+        const asphalt = is(FINISH.asphalt), concrete = is(FINISH.concrete), sidewalk = is(FINISH.sidewalk);
 
-      const grassTint = mix(mix(vec3(.86, .95, .84), vec3(1.07, 1.04, .9), patch),
-        vec3(1.22, 1.1, .66), dry.mul(.5));
-      const sandTint = mix(vec3(.95, .93, .88), vec3(1.05, 1.03, .96), patch);
-      const dirtTint = mix(mix(vec3(.88, .86, .84), vec3(1.08, 1.04, .98), large),
-        vec3(.82, .78, .74), dry.mul(.35));
-      const asphaltTone = large.mul(.1).add(.93);
-      const asphaltTint = vec3(asphaltTone, asphaltTone, asphaltTone.mul(1.02));
-      const slab = hashNode(floor(p.div(2.4)), 71);
-      const jointDist = p.y.div(2.4).sub(p.y.div(2.4).round()).abs().mul(2.4);
-      const joint = smoothstep(.05, .015, jointDist)
-        .mul(smoothstep(GROUND_FINE_FADE.far, GROUND_FINE_FADE.near, distance)
-          .mul(.65).add(.35));
-      const concreteTone = large.mul(.05).add(.97).mul(slab.mul(.08).add(.96))
-        .mul(joint.mul(-.18).add(1));
-      const concreteTint = vec3(concreteTone, concreteTone, concreteTone.mul(.99));
+        const grassTint = mix(mix(vec3(.86, .95, .84), vec3(1.07, 1.04, .9), patch),
+          vec3(1.22, 1.1, .66), dry.mul(.5));
+        const sandTint = mix(vec3(.95, .93, .88), vec3(1.05, 1.03, .96), patch);
+        const dirtTint = mix(mix(vec3(.88, .86, .84), vec3(1.08, 1.04, .98), large),
+          vec3(.82, .78, .74), dry.mul(.35));
+        const asphaltTone = large.mul(.1).add(.93);
+        const asphaltTint = vec3(asphaltTone, asphaltTone, asphaltTone.mul(1.02));
+        const slab = hashNode(floor(p.div(2.4)), 71);
+        const jointDist = p.y.div(2.4).sub(p.y.div(2.4).round()).abs().mul(2.4);
+        const joint = (variant === 'original' ? smoothstep(.05, .015, jointDist) : smoothstep(.015, .05, jointDist).oneMinus())
+          .mul(distanceFade.mul(.65).add(.35));
+        const concreteTone = large.mul(.05).add(.97).mul(slab.mul(.08).add(.96))
+          .mul(joint.mul(-.18).add(1));
+        const concreteTint = vec3(concreteTone, concreteTone, concreteTone.mul(.99));
 
-      const tint = vec3(1)
-        .add(grassTint.sub(1).mul(grass))
-        .add(sandTint.sub(1).mul(sand))
-        .add(dirtTint.sub(1).mul(dirt))
-        .add(asphaltTint.sub(1).mul(asphalt))
-        .add(concreteTint.sub(1).mul(concrete))
-        .add(vec3(large.mul(.05).add(.97)).mul(vec3(1, 1, .99)).sub(1).mul(sidewalk));
-      const largeTint = mix(vec3(1), tint, largeAmt);
-      const fineStrength = grass.mul(.16).add(sand.mul(.12)).add(dirt.mul(.18))
-        .add(asphalt.mul(.07)).add(concrete.mul(.06)).add(sidewalk.mul(.06));
-      const fineMul = fine.mul(.7).add(grain.mul(.3)).mul(fineStrength).mul(fade).add(1);
-      const wetDarken = grass.mul(.12).add(sand.mul(.22)).add(dirt.mul(.18))
-        .add(concrete.mul(.08)).add(sidewalk.mul(.08));
-      const wetStrength = rainExposure ? wet.mul(rainExposure) : wet;
-      const wetMul = wetStrength.mul(wetDarken).mul(-1).add(1);
-      const original = color.mul(largeTint).mul(fineMul).mul(wetMul);
-      if (!authoredIslands) return original;
-      return Fn(() => {
-        const result = original.toVar();
-        const shore = islandCoastNodes();
-        // Same material and noise; only ground gets the new palette. Low keeps F094 art.
-        If(largeAmt.greaterThan(0).and(grass.add(sand).greaterThan(0)), () => {
-          const palette = (hex: number) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
-          const field = patch.mul(.54).add(large.mul(.30)).add(fine.add(.5).mul(.16));
-          const yellow = smoothstep(.44, .68, field.add(dry.mul(.09)));
-          const grassColor = mix(
-            mix(palette(0x567b49), palette(0x84a267), smoothstep(.21, .56, field)),
-            palette(0xc8b677), yellow);
-          // Sand creeps into the verge; the same blending curve is used on
-          // both sides of the old polygon edge, including the wet-sand seam.
-          const ragged = fine.mul(2.4).add(patch.sub(.5).mul(1.7));
-          const beach = smoothstep(-1.6, 1.8, shore.beachward.add(ragged))
-            .mul(shore.beachWidth.greaterThan(0).select(1, 0));
-          const damp = smoothstep(-3.1, -.4, shore.waterward.add(ragged.mul(.52)));
-          const drySand = mix(palette(0xc6b188), palette(0xe4cba1), patch);
-          const sandColor = mix(drySand, palette(0xab9474), damp);
-          const grit = smoothstep(.06, .20, aggregate).mul(smoothstep(.52, .75, patch))
-            .mul(smoothstep(-4, -.7, shore.waterward)).mul(fade);
-          const natural = mix(grassColor, mix(sandColor, palette(0xe3d5bd), grit.mul(.73)), beach);
-          const texture = fine.mul(.22).add(grain.mul(.32)).add(aggregate.mul(.37)).mul(fade).add(1);
-          const inland = smoothstep(-36, -21, shore.waterward).oneMinus();
-          result.assign(mix(original, natural.mul(texture).mul(wetMul), inland.mul(-.17).add(1)));
-        });
-        return result;
-      })();
+        const sidewalkTint = vec3(large.mul(.05).add(.97)).mul(vec3(1, 1, .99));
+        const tint = variant === 'optimized' ? Fn(() => {
+          const result = vec3(1).toVar();
+          If(largeAmt.greaterThan(0), () => {
+            If(asphalt.greaterThan(0), () => result.assign(asphaltTint))
+              .ElseIf(sidewalk.greaterThan(0), () => result.assign(sidewalkTint))
+              .ElseIf(grass.greaterThan(0), () => result.assign(grassTint))
+              .ElseIf(sand.greaterThan(0), () => result.assign(sandTint))
+              .ElseIf(dirt.greaterThan(0), () => result.assign(dirtTint))
+              .ElseIf(concrete.greaterThan(0), () => result.assign(concreteTint));
+          });
+          return result;
+        })() : vec3(1)
+          .add(grassTint.sub(1).mul(grass))
+          .add(sandTint.sub(1).mul(sand))
+          .add(dirtTint.sub(1).mul(dirt))
+          .add(asphaltTint.sub(1).mul(asphalt))
+          .add(concreteTint.sub(1).mul(concrete))
+          .add(sidewalkTint.sub(1).mul(sidewalk));
+        const largeTint = mix(vec3(1), tint, largeAmt);
+        const fineStrength = grass.mul(.16).add(sand.mul(.12)).add(dirt.mul(.18))
+          .add(asphalt.mul(.07)).add(concrete.mul(.06)).add(sidewalk.mul(.06));
+        const fineMul = fine.mul(.7).add(grain.mul(.3)).mul(fineStrength).mul(fade).add(1);
+        const wetDarken = grass.mul(.12).add(sand.mul(.22)).add(dirt.mul(.18))
+          .add(concrete.mul(.08)).add(sidewalk.mul(.08));
+        const wetStrength = rainExposure ? wet.mul(rainExposure) : wet;
+        const wetMul = wetStrength.mul(wetDarken).mul(-1).add(1);
+        const original = color.mul(largeTint).mul(fineMul).mul(wetMul);
+        if (!authoredIslands) return original;
+        return Fn(() => {
+          const result = original.toVar();
+          const shore = islandCoastNodes();
+          // Same material and noise; only ground gets the new palette. Low keeps F094 art.
+          If(largeAmt.greaterThan(0).and(grass.add(sand).greaterThan(0)), () => {
+            const palette = (hex: number) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
+            const field = patch.mul(.54).add(large.mul(.30)).add(fine.add(.5).mul(.16));
+            const yellow = smoothstep(.44, .68, field.add(dry.mul(.09)));
+            const grassColor = mix(
+              mix(palette(0x567b49), palette(0x84a267), smoothstep(.21, .56, field)),
+              palette(0xc8b677), yellow);
+            // Sand creeps into the verge; the same blending curve is used on
+            // both sides of the old polygon edge, including the wet-sand seam.
+            const ragged = fine.mul(2.4).add(patch.sub(.5).mul(1.7));
+            const beach = smoothstep(-1.6, 1.8, shore.beachward.add(ragged))
+              .mul(shore.beachWidth.greaterThan(0).select(1, 0));
+            const damp = smoothstep(-3.1, -.4, shore.waterward.add(ragged.mul(.52)));
+            const drySand = mix(palette(0xc6b188), palette(0xe4cba1), patch);
+            const sandColor = mix(drySand, palette(0xab9474), damp);
+            const grit = smoothstep(.06, .20, aggregate).mul(smoothstep(.52, .75, patch))
+              .mul(smoothstep(-4, -.7, shore.waterward)).mul(fade);
+            const natural = mix(grassColor, mix(sandColor, palette(0xe3d5bd), grit.mul(.73)), beach);
+            const texture = fine.mul(.22).add(grain.mul(.32)).add(aggregate.mul(.37)).mul(fade).add(1);
+            const inland = smoothstep(-36, -21, shore.waterward).oneMinus();
+            result.assign(mix(original, natural.mul(texture).mul(wetMul), inland.mul(-.17).add(1)));
+          });
+          return result;
+        })();
+      };
+      // Preserve the original node graph as the A-path reference.
+      return variant === 'original' ? buildShade() : Fn(buildShade)();
     },
     setTier(tier: QualityTier) {
       largeAmt.value = GROUND_DETAIL[tier].large;
       fineAmt.value = GROUND_DETAIL[tier].fine;
     },
     setWetness(value: number) { wet.value = clamp01(value); },
-    snapshot: () => ({ large: largeAmt.value, fine: fineAmt.value, wet: wet.value }),
+    dispose() { coarseMap?.dispose(); fineMap?.dispose(); },
+    textureBytes: coarseMap && fineMap ? (GROUND_MAPS.coarse.size ** 2 + GROUND_MAPS.fine.size ** 2) * 4 : 0,
+    snapshot: () => ({ large: largeAmt.value, fine: fineAmt.value, wet: wet.value, variant }),
   };
 }
 

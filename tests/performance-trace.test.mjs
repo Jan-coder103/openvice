@@ -216,7 +216,7 @@ test('shadow refresh summary counts observed pass frames, not unfulfilled timed 
 });
 
 test('F013 WebGPU timing separates nested world, shadow and reconstruction passes', async () => {
-  const world = { name: 'world' }, quad = { name: 'quad' }, shadow = { name: 'Shadow Map [ sun ]' };
+  const world = { name: 'world' }, quad = { name: 'quad' }, shadow = { name: 'Shadow Map / sun' };
   const values = { world: 8, shadow: .5, output: .2, easu: 1.1, rcas: .7 };
   for (const [ids, expected] of [[['output', 'easu', 'rcas'], 2], [['output', 'easu', 'missing'], null], [[], 0]]) {
     const parent = { beginRender() {}, finishRender() {} };
@@ -229,7 +229,7 @@ test('F013 WebGPU timing separates nested world, shadow and reconstruction passe
     const sample = await new Promise(resolve => clock.render(world, () => {
       for (const id of ids) renderer.inspector.beginRender(id, quad, null, null);
       renderer.inspector.beginRender('world', world, null, null);
-      renderer.inspector.beginRender('shadow', shadow, null, { texture: { name: 'ShadowMap' } });
+      renderer.inspector.beginRender('shadow', shadow, null, { depthTexture: { name: 'Shadow / Depth' } });
     }, () => resolve, true));
     assert.deepEqual(sample, { mainMs: 8, mainPasses: 1, shadowPassMs: .5, postProcessMs: expected, postPasses: ids.length, queueDoneMs: null });
     assert.equal(renderer.inspector, parent);
@@ -341,4 +341,19 @@ test('audio span accumulates inside simulation', () => {
   trace.cpuElapsed('audio', .2);
   trace.endFrame(100, 5); trace.stop();
   assert.deepEqual(trace.report().frames[0].cpuMs, { simulation: 5, audio: .6 });
+});
+
+test('benchmark cutoff records the last callback gap without recording settling work', () => {
+  let now = 0;
+  const trace = createPerformanceTrace('webgl2', false, () => now);
+  trace.start();
+  trace.beginFrame(2500, 'high');
+  now = 17;
+  trace.beginFrame(2517, 'high');
+  now = 367;
+  trace.stopAtCallback(2867);
+  assert.equal(trace.active(), false);
+  assert.equal(trace.report().frames.length, 2);
+  assert.equal(trace.report().frames[1].nextFrameMs, 350);
+  assert.equal(trace.report().intervalsMs.max, 350);
 });

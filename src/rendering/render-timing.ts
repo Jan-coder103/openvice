@@ -34,6 +34,13 @@ function hook<T extends object, K extends keyof T>(target: T, key: K, replacemen
   };
 }
 
+/** Three r188 uses a depth-only shadow target and a new scene name. */
+export function isShadowRender(scene: Pick<Scene, 'name'>, target: RenderTarget | null) {
+  if (!target) return false;
+  return (scene.name.startsWith('Shadow Map / ') && target.depthTexture?.name === 'Shadow / Depth')
+    || (scene.name.startsWith('Shadow Map [ ') && target.texture?.name === 'ShadowMap');
+}
+
 // The pinned Three inspector identifies the outer scene and nested shadow
 // renders. Output/auxiliary passes and the renderer's outer setup stay in the
 // total, not in main-pass submission. Nothing is patched outside this call.
@@ -59,7 +66,7 @@ export function measureRender(renderer: WebGPURenderer, world: Scene, trace: Per
   class TimingInspector extends InspectorBase {
     override beginRender(_uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
       // Three can reuse the world scene while rendering its shadow target.
-      const kind = target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ')
+      const kind = isShadowRender(scene, target)
         ? 'shadow-pass-submission' : scene === world ? 'main-pass-submission' : null;
       passStack.push({ pass: kind === 'main-pass-submission' ? 'main' : kind === 'shadow-pass-submission' ? 'shadow' : 'other',
         drawStart: renderer.info.render.drawCalls, nestedDraws: 0 });

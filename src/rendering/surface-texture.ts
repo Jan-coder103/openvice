@@ -12,6 +12,7 @@ import type { WaterLayer } from './water.ts';
 import type { createRainPuddles } from './rain-puddles.ts';
 import type { RainSky } from './rain-sky.ts';
 import { createGroundLayer } from './ground.ts';
+import type { GroundVariant } from './ground-maps.ts';
 import type { QualityTier } from '../quality/index.ts';
 import type { SunShadow } from './shadows.ts';
 
@@ -92,7 +93,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
   puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky, rainExposure?: Node<'float'>,
-  applyOcclusionMask?: (material: Material) => void) {
+  applyOcclusionMask?: (material: Material) => void, groundVariant: GroundVariant = 'original') {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';
@@ -118,7 +119,9 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // Sidewalk detail also follows the local frame (across scaled by the
   // nominal walk width), never the global axes.
   const localDetail = texture(map, vec2(frame.x, frame.y.mul(1.65)).div(period));
-  const detail = sidewalk.select(localDetail, globalDetail);
+  const detail = groundVariant === 'optimized'
+    ? texture(map, sidewalk.select(vec2(frame.x, frame.y.mul(1.65)), vec2(along, cross)).div(period))
+    : sidewalk.select(localDetail, globalDetail);
   const signed = concreteLike.select(detail.a, kind.lessThan(1.5).select(detail.r, horizontal.select(detail.g, detail.b))).sub(.5);
   const strength = kind.lessThan(.5)
     .or(kind.greaterThan(5.5).and(sidewalk.not())).select(0, concreteLike.select(.8,
@@ -153,7 +156,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
   // finish id already encodes the deterministic ~60% choice per window.
   // F094: procedural ground variation under the day/night grade, so night,
   // rain darkening and fog treat it like the flat color it replaces.
-  const ground = createGroundLayer(authoredIslands);
+  const ground = createGroundLayer(authoredIslands, groundVariant);
   const groundColor = ground.shade(color, kind, detail.r.sub(.5), rainExposure);
   const contact = contactGrass.select(surface.sub(FOUNDATION_GRASS),
     contactDirt.select(surface.sub(FOUNDATION_DIRT), 0));
@@ -209,8 +212,8 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
       source.dispose();
       return material;
     },
-    dispose() { disposed = true; upgraded.clear(); terrainMaterial.dispose(); map.dispose(); },
+    dispose() { disposed = true; upgraded.clear(); terrainMaterial.dispose(); map.dispose(); ground.dispose(); },
     upgradedModels: () => [...upgraded].sort(),
-    textureBytes: pixels.byteLength,
+    textureBytes: pixels.byteLength + ground.textureBytes,
   };
 }

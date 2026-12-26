@@ -1,3 +1,5 @@
+import { hasVisibleVehicleDamage, type VehicleDamageVisual } from './rendering/vehicle-damage.ts';
+import type { TrackVehicle, TrackWalker } from './rendering/tracks.ts';
 import { createOceanComparison, oceanCamera, OCEAN_COMPARISON_MODE } from './profiling/ocean-comparison.ts';
 import { createRainComparison, RAIN_COMPARISON_MODE } from './profiling/rain-comparison.ts';
 import { BUS_STOPS } from './world/bus-stops.ts';
@@ -3362,7 +3364,9 @@ async function start(): Promise<void> {
           renderedPose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot() }));
     };
-    const renderFrame = (time: number) => {
+    const damagedVehicles: VehicleDamageVisual[] = [];
+    const trackVehicles: TrackVehicle[] = [], trackWalkers: TrackWalker[] = [];
+    const renderFrame = (time: number, finalBounds: Bounds) => {
       const syncStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
       const pose = getPlayerPose(timing.alpha);
       const activeCar = mounted ? driven.get(mounted.site.id) : undefined;
@@ -3497,7 +3501,7 @@ async function start(): Promise<void> {
         }
         ambientPosition = position;
         if (time >= nextAmbientUpdate) {
-          scene.setAmbientDetails(selectAmbient(position, scene.getGroundViewBounds(), ambientSpeed, true));
+          scene.setAmbientDetails(selectAmbient(position, finalBounds, ambientSpeed, true));
           nextAmbientUpdate = time + 125;
         }
       }
@@ -3531,21 +3535,23 @@ async function start(): Promise<void> {
       { // Ground tracks: one feed, ring buffer + shader fade in rendering.
         const dt = Math.max(timing.steps, 1) * PHYSICS_STEP_SECONDS;
         const playerPose = getPlayerPose(timing.alpha);
-        const vehicles: { id: string; x: number; z: number; yaw: number; speed: number;
-          halfWidth: number; halfLength: number; slipAngle?: number; brake?: number;
-          wheels?: readonly { a: number; b: number }[] }[] =
-          [...(traffic?.trackSources() ?? [])];
+        // The track layer consumes these arrays synchronously and retains only
+        // its own scalar per-ID state, never the input records or wheel list.
+        trackVehicles.length = 0;
+        trackWalkers.length = 0;
+        traffic?.appendTrackSources(trackVehicles);
+        residents?.appendTrackSources(trackWalkers);
         const car = mounted ? driven.get(mounted.site.id) : undefined;
         if (car) {
           const carPose = drivenPose(car, timing.alpha);
           const yaw = yawOf(carPose);
           const velocity = physics.getDrivingVelocity(car.body);
-          vehicles.push({ id: `player:${car.site.id}`,
+          trackVehicles.push({ id: `player:${car.site.id}`,
             x: carPose.position.x, z: carPose.position.z, yaw,
             speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
             halfWidth: car.halfExtents.x, halfLength: car.halfExtents.z,
             slipAngle: car.wheels?.slip ?? 0, brake: engineInput.brake,
-            ...(car.wheels ? { wheels: car.wheels.wheels.map((w: { a: number; b: number }) => ({ a: w.a, b: w.b })) } : {}) });
+            ...(car.wheels ? { wheels: car.wheels.wheels } : {}) });
         }
         const cruiser = police?.snapshot().cruiser;
         if (cruiser && !cruiser.returning) {
@@ -3553,7 +3559,7 @@ async function start(): Promise<void> {
           const speed = policeTrackPrev && dt > 0
             ? ((cruiser.position.x - policeTrackPrev.x) * Math.sin(yaw)
               + (cruiser.position.z - policeTrackPrev.z) * Math.cos(yaw)) / dt : 0;
-          vehicles.push({ id: 'police:cruiser', x: cruiser.position.x,
+          trackVehicles.push({ id: 'police:cruiser', x: cruiser.position.x,
             z: cruiser.position.z, yaw, speed, halfWidth: .95, halfLength: 2.4 });
           policeTrackPrev = { x: cruiser.position.x, z: cruiser.position.z,
             yaw: Math.abs(speed) > .5
@@ -3565,15 +3571,13 @@ async function start(): Promise<void> {
           player: seated() || aboard || flight.active() ? null : {
             id: 'player', x: playerPose.position.x, z: playerPose.position.z,
             yaw: playerYaw, motion: playerMotion },
-          npcs: (residents?.snapshot().live ?? []).map(actor => ({
-            id: `npc:${actor.id}`, x: actor.x, z: actor.z, yaw: actor.yaw,
-            motion: actor.motion })),
-          vehicles,
+          npcs: trackWalkers,
+          vehicles: trackVehicles,
         }, dt);
       }
       flight.render(timing.alpha);
       traffic?.render(timing.alpha);
-      if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,scene.getGroundViewBounds())
+      if (signalsEnabled && traffic) scene.setTrafficSignals(traffic.signalVisuals(pose.position,finalBounds)
         .filter(head => streaming.isReady(tilesIn(around(head,.4)))));
       if(police){
         scene.setPoliceVisuals(police.render(timing.alpha));
@@ -3606,15 +3610,19 @@ async function start(): Promise<void> {
             [pose.position.x, pose.position.y, pose.position.z], upright);
         }
       }
-      scene.setVehicleDamage([...residentParking.values()].map(site => {
+      damagedVehicles.length = 0;
+      for (const site of residentParking.values()) {
+        const damage = parked.get(site.id)!.getDamage();
+        if (!hasVisibleVehicleDamage(damage)) continue;
         const car = driven.get(site.id);
         const p = site.pose.position;
         const carPose = car ? drivenPose(car, timing.alpha) : null;
-        return { id: site.id, position: carPose?.position ?? { x: p[0], y: p[1], z: p[2] },
+        const [width, height, length] = site.definition.size;
+        damagedVehicles.push({ id: site.id, position: carPose?.position ?? { x: p[0], y: p[1], z: p[2] },
           yaw: carPose ? yawOf(carPose) : site.pose.yaw,
-          size: site.definition.size.map(n => n * site.scale) as [number, number, number],
-          damage: parked.get(site.id)!.getDamage() };
-      }), Math.max(0, physics.getStepCount() - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
+          size: [width * site.scale, height * site.scale, length * site.scale], damage });
+      }
+      scene.setVehicleDamage(damagedVehicles, Math.max(0, physics.getStepCount() - 1 + timing.alpha) * PHYSICS_STEP_SECONDS);
       const seconds = animationTime(timing.alpha);
       const handoff = transfer.active(seconds) ? transfer.sample(seconds, transferPoint(pose)) : null;
       combatInput?.sync();
@@ -3642,7 +3650,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
-      if (fixedAmbient) fixedAmbient.update(pose.position, scene.getGroundViewBounds(), seconds, ambientPhase, weather.precipitation);
+      if (fixedAmbient) fixedAmbient.update(pose.position, finalBounds, seconds, ambientPhase, weather.precipitation);
       scene.setPortsideSmoke(seconds, pose.position, ambientPhase);
       const lineFishing=playerFishing?.state();
       if(lineFishing) {
@@ -3830,6 +3838,7 @@ async function start(): Promise<void> {
         }
       }
       if (streamingStart !== undefined) performanceTrace?.cpu('streaming', streamingStart);
+      return finalBounds;
     };
     let previousFrame: number | undefined, lightTime = 0, lastCountsAt = -Infinity;
     const loop = startFrameLoop({
@@ -3879,9 +3888,9 @@ async function start(): Promise<void> {
           timing.steps >= MAX_FIXED_STEPS_PER_FRAME && timing.backlogSeconds >= PHYSICS_STEP_SECONDS);
         const physicsMs = simulationStart === undefined ? 0 : performance.now() - simulationStart;
         const preparationStart = visibleTrace ? performance.now() : undefined;
-        prepareView();
+        const finalBounds = prepareView();
         if (preparationStart !== undefined) visibleTrace?.cpu('view-preparation', preparationStart);
-        renderFrame(time);
+        renderFrame(time, finalBounds);
         if (visibleTrace) {
           const counts = scene.getRenderCounts();
           const { triangles, drawCalls, counters, ...settings } = counts;

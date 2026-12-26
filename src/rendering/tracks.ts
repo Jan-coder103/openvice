@@ -377,6 +377,7 @@ export function createTracks(parent: Object3D) {
         dirtyFrom = Infinity; dirtyTo = -Infinity;
       }
     },
+    counters: () => ({tier, feetSpawned: feet.spawned, tyresSpawned: tyres.spawned}),
     snapshot: () => ({
       tier, feetSpawned: feet.spawned, tyresSpawned: tyres.spawned,
       capacity: feet.capacity + tyres.capacity,

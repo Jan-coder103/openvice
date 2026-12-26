@@ -1,5 +1,6 @@
 import { civicPlazaRoutineArea, civicVisitWalks, residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
+import type { TrackWalker } from '../rendering/tracks.ts';
 import { approachCurbLift, curbHeightAt, PAVEMENT_Y, samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
@@ -417,6 +418,11 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
     collisionActors: () => [...actors.values()].map(actor => ({
       point: actor.position, release: () => release(actor),
     })),
+    /** Narrow, synchronous ground-track feed; no diagnostic snapshot or path state. */
+    appendTrackSources(out: TrackWalker[]) {
+      for (const {id, position} of actors.values()) out.push({ id: `npc:${id}`,
+        x: position.x, z: position.z, yaw: position.yaw, motion: position.motion });
+    },
     snapshot(){return {cap:RESIDENT_CAP,spawned:serial,despawned:removed,live:[...actors.values()].map(({id,path,position,body,pull,scoldSince,phoneSince})=>({
       id,scolding:scoldSince!==undefined && seconds-scoldSince<1.7,phone:phoneSince!==undefined,path:path?.id??null,solid:body!==undefined,...(!path?{driver:true,pulling:pull!==undefined}:{}),...position}))};},
     dispose(){for(const actor of actors.values()) release(actor);},

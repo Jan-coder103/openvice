@@ -8,6 +8,7 @@ import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
 import type { BeachUmbrella } from '../world/beach-life.ts';
 import { createLineFishing } from './line-fishing.ts';
 import { CLOSE_CAMERA_ZOOM } from './camera.ts';
+import { createGroundViewBounds } from './ground-view-bounds.ts';
 import { createAnglerArt, createOrangeArt } from './neighborhood-art.ts';
 import { measureRender } from './render-timing.ts';
 import { createWebGlTiming } from './webgl-timing.ts';
@@ -180,6 +181,9 @@ export interface MainSceneSnapshot {
   readonly scenery: ScenerySnapshot;
   readonly ambient: ScenerySnapshot;
   readonly vehicleDamage: VehicleDamageSnapshot;
+  readonly groundTrackCounts: ReturnType<ReturnType<typeof createTracks>['counters']> | null;
+  readonly groundBoundsQueries: ReturnType<ReturnType<typeof createGroundViewBounds>['snapshot']>;
+  readonly vehicleDamageWork: ReturnType<ReturnType<typeof createVehicleDamageLayer>['diagnostics']>;
   readonly triangles: number;
   readonly drawCalls: number;
   readonly rainStreaks: number;
@@ -901,18 +905,8 @@ export async function createMainScene(
     observer = new ResizeObserver(resize);
     observer.observe(host);
     window.addEventListener('resize', resize);
-    const groundViewBounds = (): GroundBounds => {
-      camera.updateMatrixWorld();
-      const points = [-1, 1].flatMap(x => [-1, 1].map(y => {
-        const ray = new Vector3(x, y, 0).unproject(camera).sub(camera.position).normalize();
-        if (ray.y >= 0) throw new Error('Ground view crosses the horizon.');
-        // Intersect the target's ground plane (pit floor below grade).
-        return camera.position.clone().addScaledVector(ray,
-          (Math.min(0, followTargetY) - camera.position.y) / ray.y);
-      }));
-      return { min: { x: Math.min(...points.map(p => p.x)), z: Math.min(...points.map(p => p.z)) },
-        max: { x: Math.max(...points.map(p => p.x)), z: Math.max(...points.map(p => p.z)) } };
-    };
+    const boundsReader = createGroundViewBounds(camera, () => followTargetY);
+    const groundViewBounds = boundsReader.read;
     // renderer.info resets per render, so wireframe face+line counts are
     // summed here; otherwise only the line pass would be reported.
     let wireframeCounts: { triangles: number; drawCalls: number } | null = null;
@@ -1470,6 +1464,7 @@ export async function createMainScene(
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,
         ambient: ambient?.snapshot() ?? emptyScenerySnapshot,
         vehicleDamage: vehicleDamage.snapshot(),
+        groundTrackCounts: tracks?.counters() ?? null,
         triangles: disposed ? 0 : renderer.info.render.triangles,
         drawCalls: disposed ? 0 : renderer.info.render.drawCalls,
         rainStreaks: rain?.count() ?? 0,
@@ -1497,6 +1492,8 @@ export async function createMainScene(
         ...(skylineUpperMeshes.size ? {
           skylineCrownHidden:hiddenSkylineUpper.has('marlin-tower'),skylineHiddenUpper:[...hiddenSkylineUpper],
         } : {}),
+        groundBoundsQueries: boundsReader.snapshot(),
+        vehicleDamageWork: vehicleDamage.diagnostics(),
         camera: { fov: camera.fov, zoomPercent: Math.round(camera.zoom * 100), aspect: camera.aspect, position: { ...cameraPlacement.position },
           target: { ...cameraPlacement.target }, rotation: camera.quaternion.toArray(), yaw: cameraYaw } }),
     };

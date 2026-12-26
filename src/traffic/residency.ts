@@ -8,6 +8,7 @@ import { BUS_VARIANT, canAdmitServiceBus, createBusService, planBusStops } from 
 import { downtownPreview, downtownReviewSignal } from '../world/downtown.ts';
 import { routineFor, trafficRoutineOffset } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
+import type { TrackVehicle } from '../rendering/tracks.ts';
 import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
 import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
@@ -450,17 +451,17 @@ export function createLocalTraffic(
         speed: Math.hypot(velocity.vx, velocity.vz),
       };
     }),
-    /** Ground-track feed: identity/pose/forward speed for tyre marks. */
-    trackSources: () => [...actors.values()].map(actor=>{
-      const pose = physics.getPose(actor.body);
-      const velocity = physics.getDrivingVelocity(actor.body);
-      const yaw = 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-      return {
-        id: `traffic:${actor.id}`, x: pose.position.x, z: pose.position.z, yaw,
-        speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
-        halfWidth: actor.halfWidth, halfLength: actor.halfLength,
-      };
-    }),
+    /** Ground-track feed in live actor order, appended to caller-owned storage. */
+    appendTrackSources(out: TrackVehicle[]) {
+      for (const actor of actors.values()) {
+        const pose = physics.getPose(actor.body);
+        const velocity = physics.getDrivingVelocity(actor.body);
+        const yaw = 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
+        out.push({ id: `traffic:${actor.id}`, x: pose.position.x, z: pose.position.z, yaw,
+          speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
+          halfWidth: actor.halfWidth, halfLength: actor.halfLength });
+      }
+    },
     /** Cars currently held by the player, for blocked-traffic honking. */
     honkCandidates: () => [...actors.values()].map(actor=>{
       const position = physics.getPose(actor.body).position;

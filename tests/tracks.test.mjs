@@ -100,3 +100,22 @@ test('ring alive counts only slots whose fade has not finished', () => {
   assert.equal(ring.alive(30), 0);
   assert.equal(new TrackRing(0).alive(0), 0);
 });
+
+test('caller-owned feed arrays and wheel offsets may be reused without bridging despawned actors',()=>{
+  const parent=new Group(), tracks=createTracks(parent), npcs=[], vehicles=[], wheels=[{a:0,b:0}];
+  const focus={x:285,z:24};
+  function update(id,x) {
+    npcs.length=vehicles.length=0;
+    if(id){npcs.push({id:`npc:${id}`,x,z:24,yaw:Math.PI/2,motion:'walk'});
+      vehicles.push({id:`traffic:${id}`,x,z:26,yaw:Math.PI/2,speed:5,halfWidth:1,halfLength:2,wheels});}
+    tracks.update({focus,player:null,npcs,vehicles},1/60);
+  }
+  try {
+    update('a',285);update('a',285.8);update('a',286.6);
+    const counts=tracks.snapshot();assert(counts.feetSpawned>0);assert(counts.tyresSpawned>0);
+    update(null,0);update('b',286.9);update('a',288);
+    assert.equal(tracks.snapshot().feetSpawned,counts.feetSpawned);
+    assert.equal(tracks.snapshot().tyresSpawned,counts.tyresSpawned);
+    assert.deepEqual(wheels,[{a:0,b:0}]);
+  }finally{tracks.dispose()}
+});

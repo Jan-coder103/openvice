@@ -348,6 +348,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/profiling/real-load.ts | Benchmarks live world segments |
 | src/rendering/index.ts | Owns main graphics lifecycle |
 | src/rendering/camera.ts | Smooths heading and zoom |
+| src/rendering/ground-view-bounds.ts | Caches exact ground bounds |
 | src/rendering/vehicle-damage.ts | Renders vehicle wear smoke |
 | src/rendering/vegetation.ts | Loads tile owned greenery |
 | src/rendering/scenery.ts | Batches streamed static scenery |
@@ -426,6 +427,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/world.test.mjs | Verifies world identity boundaries |
 | tests/island.test.mjs | Verifies island geometry collision |
 | tests/camera.test.mjs | Verifies shared camera projection |
+| tests/ground-view-bounds.test.mjs | Verifies cached footprint parity |
+| tests/browser/cpu-hotpaths.spec.mjs | Exercises combined CPU optimization |
 | tests/dependencies.test.mjs | Verifies graphics physics dependencies |
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/swimming.test.mjs | Verifies swimming transition safety |
@@ -492,6 +495,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
+| scripts/benchmark-cpu-hotpaths.mjs | Benchmarks recurring CPU paths |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
 | scripts/external-rapier-wasm.mjs | Externalizes verified physics binary |
 | tests/external-rapier-wasm.test.mjs | Verifies physics binary extraction |

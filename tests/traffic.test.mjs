@@ -103,10 +103,18 @@ function run(fps){
    assert(art.size<=TRAFFIC_CAP);
   }
   const now=traffic.snapshot();
+  const feed=[];traffic.appendTrackSources(feed);
+  const sizes=new Map(traffic.hitboxes(1).map(a=>[a.id,a.halfExtents]));
+  assert.deepEqual(feed,now.live.map(a=>{
+    const yaw=2*Math.atan2(a.pose.rotation.y,a.pose.rotation.w),size=sizes.get(a.id);
+    return {id:`traffic:${a.id}`,x:a.pose.position.x,z:a.pose.position.z,yaw,
+      speed:a.vx*Math.sin(yaw)+a.vz*Math.cos(yaw),halfWidth:size.x,halfLength:size.z};
+  }));
   assert(now.live.length >= 6 && now.live.length <= TRAFFIC_CAP);
   assert(now.live.find(a=>a.id===earlier.id).progress-earlier.progress>20);
   traffic.update(far,farView,.5,6,[],()=>false);
   assert.equal(traffic.snapshot().live.length,0);
+  feed.length=0;traffic.appendTrackSources(feed);assert.equal(feed.length,0);
   assert.equal(traffic.snapshot().despawned,now.spawned);
   assert.equal(sim.getSnapshot().bodies,0);
   assert.equal(sim.getSnapshot().colliders,0);

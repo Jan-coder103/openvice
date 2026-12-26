@@ -45,3 +45,37 @@ test('F030 wear and smoke share resources, remain bounded, and release on evicti
   assert.deepEqual(layer.snapshot(), empty);
   layer.update([damaged], 8); assert.deepEqual(layer.snapshot(), empty);
 });
+
+test('static scar upload and sphere fit occur only on size or integrity changes, while smoke and pose follow every update', async ()=>{
+  const {hasVisibleVehicleDamage}=await import('../src/rendering/vehicle-damage.ts');
+  const {vehicleDamageAt}=await import('../src/vehicles/damage.ts');
+  assert.equal(hasVisibleVehicleDamage(vehicleDamageAt(.98)),false);
+  assert.equal(hasVisibleVehicleDamage(vehicleDamageAt(.979)),true);
+  const world=new Group(),layer=createVehicleDamageLayer(world);
+  try {
+    const v={id:'a',position:{x:1,y:0,z:2},yaw:.5,size:[2,2,5],damage:vehicleDamageAt(.5)};
+    for(let i=0;i<10;i++)layer.update([],i);
+    assert.deepEqual(layer.diagnostics(),{updates:10,payloads:0,scarUploads:0,smokeUploads:0});
+    layer.update([v],1);const car=world.children[0].children[0], [scar,smoke]=car.children;
+    const version=scar.instanceMatrix.version, matrix=scar.instanceMatrix.array.slice(), initialSphere=scar.boundingSphere;
+    let sphereFits=0;const actual=scar.computeBoundingSphere.bind(scar);scar.computeBoundingSphere=()=>{sphereFits++;actual()};
+    const oldSmoke=smoke.instanceMatrix.array.slice();
+    for(let i=0;i<100;i++)layer.update([{...v,position:{x:i,y:0,z:2},yaw:i*.1}],1+i/60);
+    assert.equal(scar.instanceMatrix.version,version);assert.deepEqual(scar.instanceMatrix.array,matrix);
+    assert.equal(scar.boundingSphere,initialSphere);assert.equal(sphereFits,0);
+    assert.notDeepEqual(smoke.instanceMatrix.array,oldSmoke);assert.equal(car.position.x,99);
+    layer.update([{...v,damage:vehicleDamageAt(.4)}],4);assert.equal(sphereFits,1);
+    layer.update([{...v,damage:vehicleDamageAt(.4),size:[2,3,5]}],5);assert.equal(sphereFits,2);
+    assert.equal(layer.diagnostics().scarUploads,3);assert.equal(layer.diagnostics().smokeUploads,103);
+    layer.update([],6);assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],instances:0});
+    layer.update([v],7);assert.equal(layer.diagnostics().scarUploads,4);
+    layer.update([{...v,damage:vehicleDamageAt(0)}],8);
+    const wreck=world.children[0].children[0], fire=wreck.children[1], disabled=fire.material;
+    const beforeExplosion=layer.diagnostics().scarUploads;
+    layer.update([{...v,damage:vehicleDamageAt(0,true)}],9);
+    assert.notEqual(fire.material,disabled);
+    assert.equal(layer.diagnostics().scarUploads,beforeExplosion);
+    layer.update([{...v,damage:vehicleDamageAt(.98)}],10);
+    assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],instances:0});
+  } finally {layer.dispose();}
+});

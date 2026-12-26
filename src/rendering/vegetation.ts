@@ -1,4 +1,4 @@
-import type { PrepareMaterial } from './material-warmup.ts';
+import { disposeMaterialTemplate, instancedMaterialTemplate, type PrepareMaterial } from './material-warmup.ts';
 import type { ModelTracer } from '../profiling/trace.ts';
 import { CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Object3D } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -53,7 +53,7 @@ export const emptyVegetationSnapshot: VegetationSnapshot = {
 };
 
 /** The three registered static variants own shared primitives; each tile owns only batches. */
-export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined, prepare?: PrepareMaterial) {
+export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined, prepare?: PrepareMaterial, prepareAll = false) {
   type Model = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Tile = { id: string;
     group: Group;
@@ -65,7 +65,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
   const tiles = new Set<Tile>();
   const requests = new AbortController();
   const placement = new Object3D(), matrix = new Matrix4();
-  let palmTemplate: Group | undefined;
+  const templates = new Map<VegetationModelId, Group>();
   let fallbackArt: { geometry: CylinderGeometry; material: MeshBasicMaterial } | undefined;
 
   function removeFallback(tile: Tile, id: VegetationModelId): void {
@@ -137,7 +137,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
     if (existing) return existing;
     const model: Model = { state: 'loading' };
     models.set(id, model);
-    // F020's closed set of three static, untextured models bounds this
+    // The authored vegetation model set bounds this
     // scene-local cache even when walking far away and back.
     void (async () => {
       try {
@@ -164,18 +164,11 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
         if (!parts.length) throw new Error('Empty vegetation model.');
         // Warm the actual instanced vertex layout. Keep this one-instance,
         // detached template so its shared cache state survives the last tile.
-        if (prepare && id === 'palm-tree-a307da') {
-          const template = palmTemplate = new Group();
-          for (const part of parts) {
-            const mesh = new InstancedMesh(part.geometry, part.material, 1);
-            mesh.setMatrixAt(0, part.matrix);
-            mesh.frustumCulled = false;
-            mesh.castShadow = true;
-            mesh.userData.traceAssetId = id;
-            template.add(mesh);
-          }
+        if (prepare && (prepareAll || id === 'palm-tree-a307da')) {
+          const template = instancedMaterialTemplate(id, parts, false);
           await prepare(id, template);
-          if (requests.signal.aborted) { disposeParts(parts); return; }
+          if (requests.signal.aborted) { disposeMaterialTemplate(template); disposeParts(parts); return; }
+          templates.set(id, template);
         }
         const install = report?.span();
         model.parts = parts;
@@ -233,8 +226,8 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
       requests.abort();
       for (const tile of tiles) remove(tile);
       tiles.clear();
-      palmTemplate?.traverse(object => { if ((object as InstancedMesh).isInstancedMesh) (object as InstancedMesh).dispose(); });
-      palmTemplate = undefined;
+      for (const template of templates.values()) disposeMaterialTemplate(template);
+      templates.clear();
       for (const { parts } of models.values()) if (parts) disposeParts(parts);
       models.clear();
       fallbackArt?.geometry.dispose();

@@ -2,7 +2,7 @@ import { AnimationMixer, Box3, Group } from 'three/webgpu';
 import type { AnimationAction, AnimationClip, Mesh, Object3D, SkinnedMesh } from 'three/webgpu';
 import type { AssetRegistry } from '../assets/index';
 import { RAT_MODEL_ID } from '../wildlife/index.ts';
-import type { PrepareMaterial } from './material-warmup.ts';
+import { prepareDetachedMaterial, type PrepareMaterial } from './material-warmup.ts';
 import type { WildlifePose, WildlifeSite, WildlifeVisual } from '../wildlife/index';
 
 type State = 'loading' | 'ready' | 'unavailable';
@@ -10,9 +10,8 @@ type Source = { root: Object3D; idle: AnimationClip | undefined; walk: Animation
 type Rig = { root: Object3D; mixer: AnimationMixer; idle: AnimationAction | undefined; walk: AnimationAction; moving?: boolean; time?: number };
 type Actor = { site: WildlifeSite; pivot: Group; pose?: WildlifePose; rig?: Rig };
 type Cache = { state: State; source?: Source; pending?: Promise<void> };
-// Both authored rats use the same asset and Walk clip. No other wildlife
-// changes cache ownership or becomes an eager load.
-const sourceKey = (site: WildlifeSite) => site.model===RAT_MODEL_ID ? `${site.model}:${site.clip}` : site.id;
+// The old reference shared only the two authored rats. Automatic preparation
+// shares immutable sources by model+clip while keeping each rig independent.
 
 function configureMeshes(root: Object3D, model: string, subject?: string): void {
   root.traverse(object=>{
@@ -49,8 +48,9 @@ function disposeSource(root: Object3D): void {
 
 /** Lazy, session-owned caches. Each local animal owns its independent rig and mixer. */
 export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void,
-  prepareMaterial?: PrepareMaterial) {
+  prepareMaterial?: PrepareMaterial, prepareAll = false) {
   const abort = new AbortController();
+  const sourceKey = (site: WildlifeSite) => prepareAll || site.model===RAT_MODEL_ID ? `${site.model}:${site.clip}` : site.id;
   const sources = new Map<string,Cache>();
   const siteSources = new Map<string,Cache>();
   const actors = new Map<WildlifeSite['id'],Actor>();
@@ -114,11 +114,11 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
       const walk = gltf.animations.find(clip=>clip.name===site.clip && clip.duration>0);
       const bottom = new Box3().setFromObject(root).min.y;
       if (!walk || !Number.isFinite(bottom)) throw Error('Wildlife rig or clips unavailable.');
-      if (site.model===RAT_MODEL_ID && prepareMaterial) {
+      if (prepareMaterial && (prepareAll || site.model===RAT_MODEL_ID)) {
         // Match the live rig's skinning and shadow flags without adding the
         // source to the scene or drawing it. Live clones share its materials.
         configureMeshes(root, site.model);
-        await prepareMaterial(site.model, root);
+        await prepareDetachedMaterial(prepareMaterial,site.model,root);
         if (abort.signal.aborted) { disposeSource(root); return; }
       }
       cache.source = {root,idle,walk,bottom,clone};

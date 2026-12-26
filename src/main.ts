@@ -784,8 +784,9 @@ async function start(): Promise<void> {
     const groundVariant = groundComparison ? driveBenchmark?.groundVariant() ?? 'original'
       : inspection ? parseGroundVariant(query.get('ground')) : DEFAULT_GROUND_VARIANT;
     const legacyMaterialPreparation = query.get('material-preparation') === 'legacy';
+    const previousMaterialPreparation = query.get('material-preparation') === 'variants';
     const scene = await createMainScene(host, {
-      groundVariant, legacyMaterialPreparation,
+      groundVariant, legacyMaterialPreparation, previousMaterialPreparation,
       trace: () => performanceTrace,
       ...(vehicleCamera ? { walkingCamera: vehicleCamera }
         : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
@@ -831,7 +832,7 @@ async function start(): Promise<void> {
           reflections: query.get('reflections'), profile: query.get('profile'),
           trace: query.get('trace') === '1', inspect: inspection, groundVariant,
           materialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original')
-            ? 'original' : legacyMaterialPreparation ? 'legacy' : 'variants' } });
+            ? 'original' : legacyMaterialPreparation ? 'legacy' : previousMaterialPreparation ? 'variants' : 'automatic' } });
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }

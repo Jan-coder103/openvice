@@ -42,10 +42,10 @@ test('F056 the original and both NPC exports preserve exact bone bindings and an
 });
 
 test('F056 live residents share each reduced mesh and switch without rebuilding the rig or touching the player', async () => {
-  const originalFetch=globalThis.fetch, requests=[], registrations=[];
+  const originalFetch=globalThis.fetch, requests=[], registrations=[], prepared=[];
   globalThis.fetch=async id=>{requests.push(id);return new Response(bytesById.get(id));};
   const scene=new Group(), focus={x:0,z:0};
-  const layer=createResidentLayer(scene,{getModelUrl:id=>id},(rig,source)=>registrations.push([rig,skinned(source).geometry]),{focus:()=>focus});
+  const layer=createResidentLayer(scene,{getModelUrl:id=>id},(rig,source)=>registrations.push([rig,skinned(source).geometry]),{focus:()=>focus,prepareMaterial:async(id,source)=>{assert.equal(source.parent,null);assert(skinned(source).isSkinnedMesh);prepared.push(id)}});
   try {
     const [walker,other]=[layer.add('walker'),layer.add('other')];
     walker.move(pose(9));other.move(pose(9));
@@ -54,6 +54,7 @@ test('F056 live residents share each reduced mesh and switch without rebuilding 
     const player=layer.add('player',true);
     player.move(pose(9));
     await until(()=>player.state()==='ready');
+    assert.deepEqual(prepared.sort(),Object.values(RESIDENT_MODELS).sort());
     const [walkSkin,otherSkin,playerSkin]=scene.children.map(skinned);
     assert.equal(walkSkin.geometry.index.count/3,RESIDENT_TRIANGLES.near);
     assert.equal(playerSkin.geometry.index.count/3,RESIDENT_TRIANGLES.player);

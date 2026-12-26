@@ -33,10 +33,11 @@ test('D-126 the real crab rig holds and resumes its walk pose without an Idle cl
   const bytes = readFileSync(new URL('../public/models/wildlife/shore-crab-6889f5.glb', import.meta.url));
   t.mock.method(globalThis, 'fetch', async () => new Response(bytes));
   const root = new Group();
+  const prepared=[];
   const layer = createWildlifeLayer(root, {
     getModel: () => ({ category: 'wildlife' }),
     getModelUrl: () => '/test-crab.glb',
-  });
+  }, undefined, async (id,source)=>{assert.equal(source.parent,null);prepared.push(id)}, true);
   t.after(() => layer.dispose());
   const crab = layer.add({ id: 'shore-crab', model: 'shore-crab-6889f5', scale: 3.2, clip: 'Walk Sideways' });
   crab.move({ x: 0, z: 0, yaw: 0, moving: true, seconds: 0 });
@@ -44,6 +45,7 @@ test('D-126 the real crab rig holds and resumes its walk pose without an Idle cl
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(layer.snapshot().models['shore-crab'], 'ready');
+  assert.deepEqual(prepared,['shore-crab-6889f5']);
   crab.move({ x: .1, z: 0, yaw: 0, moving: true, seconds: .2 });
   const rig = () => layer.snapshot().rigs[0];
   const runningTime = rig().time;

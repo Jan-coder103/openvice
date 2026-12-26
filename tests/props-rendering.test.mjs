@@ -50,3 +50,29 @@ test('streamed lamps share one prepared asset, preserve the loading proxy and dr
   art.dispose();
   assert.equal(materialDisposals, 1);
 });
+
+test('non-lamp props also reuse their prepared source and release only clone bindings', async t => {
+  const {createSharedPropArt} = await import('../src/rendering/props.ts');
+  const model='fire-hydrant-b68b17';
+  const data=await readFile(new URL(`../public/models/props/street/${model}.glb`,import.meta.url));
+  let requests=0, finish, template;
+  t.mock.method(globalThis,'fetch',async()=>{requests++;return new Response(data)});
+  const world=new Group();
+  const art=createSharedPropArt({getModelUrl:()=>model},(asset,root)=>{
+    assert.equal(asset,model); template=root; return new Promise(resolve=>{finish=resolve});
+  });
+  const a=createPropVisual(world,registry,{...definition,id:'hydrant:a',model},art);
+  const b=createPropVisual(world,registry,{...definition,id:'hydrant:b',model},art);
+  t.after(()=>{a.dispose();b.dispose();art.dispose()});
+  await until(()=>finish);
+  assert.equal(requests,1); assert.equal(template.parent,null);
+  assert(world.children.every(root=>root.children[0].visible));
+  finish(); await until(()=>a.state()==='ready'&&b.state()==='ready');
+  const live=world.children.map(root=>mesh(root.children[1]));
+  assert.equal(live[0].geometry,live[1].geometry);
+  assert.equal(live[0].geometry,mesh(template).geometry);
+  assert.equal(live[0].material,mesh(template).material);
+  let releases=0;mesh(template).material.addEventListener('dispose',()=>releases++);
+  a.dispose();b.dispose();assert.equal(releases,0);
+  art.dispose();assert.equal(releases,1);
+});

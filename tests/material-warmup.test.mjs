@@ -35,3 +35,18 @@ test('one optional compile failure lets the other target prepare', async () => {
   assert.deepEqual(events, [['material-prepare', 'lamp']]);
   await work.stop();
 });
+
+test('automatic preparation deduplicates by source ownership, not asset ID', async () => {
+  const started = [];
+  const work = createMaterialWarmup(async root => { started.push(root); });
+  const a = new Group(), b = new Group();
+  const first = work.prepareSource('same-model', a);
+  assert.equal(first, work.prepareSource('same-model', a));
+  const second = work.prepareSource('same-model', b);
+  assert.notEqual(first, second);
+  await Promise.all([first, second]);
+  assert.deepEqual(started, [a,b]);
+  await work.stop();
+  await work.prepareSource('after-stop', new Group());
+  assert.deepEqual(started, [a,b]);
+});

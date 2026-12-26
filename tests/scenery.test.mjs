@@ -224,3 +224,26 @@ test('bench and shelter solids block a walking capsule and a car body', async ()
   run(bench, { u: 0, v: 0 });
   run(shelter, { u: 0, v: -.88 });
 });
+
+test('automatic scenery preparation uses finished instanced source before removing fallback', async t => {
+  const plot=plan.placements.find(p=>p.id==='harbor-east-3');
+  const bytes=await readFile(new URL(`../public/${registry.getModel(plot.model).path}`,import.meta.url));
+  let prepared,finish,requests=0;
+  t.mock.method(globalThis,'fetch',async()=>{requests++;return new Response(bytes)});
+  const scene=new Group(), fallback=new Mesh();
+  const layer=createSceneryLayer(scene,registry,undefined,undefined,true,(id,root)=>{
+    assert.equal(id,plot.model);prepared=root;return new Promise(resolve=>{finish=resolve});
+  });
+  t.after(()=>{layer.dispose();fallback.geometry.dispose();fallback.material.dispose()});
+  const ref=layer.addTile([plot],new Map([[plot.id,fallback]]));
+  for(let i=0;i<80&&!finish;i++)await new Promise(r=>setTimeout(r,5));
+  assert.equal(typeof finish,'function');assert.equal(prepared.parent,null);
+  assert(prepared.children.every(mesh=>mesh.isInstancedMesh&&mesh.count===1&&mesh.castShadow&&mesh.receiveShadow));
+  assert.equal(fallback.visible,true);assert.equal(scene.children.length,0);
+  finish();for(let i=0;i<80&&!layer.snapshot().placed.length;i++)await new Promise(r=>setTimeout(r,5));
+  assert.equal(fallback.visible,false);assert.equal(requests,1);
+  const live=scene.getObjectByProperty('isInstancedMesh',true);
+  assert(prepared.children.some(mesh=>mesh.geometry===live.geometry&&mesh.material===live.material));
+  let disposed=0;prepared.children[0].addEventListener('dispose',()=>disposed++);
+  ref.dispose();assert.equal(disposed,0);layer.dispose();assert.equal(disposed,1);
+});

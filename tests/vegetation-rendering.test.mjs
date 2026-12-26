@@ -159,3 +159,22 @@ test('palm preparation keeps the trunk visible and never installs into an evicte
   layer.dispose();
   assert.deepEqual(layer.snapshot(), emptyVegetationSnapshot);
 });
+
+test('automatic preparation includes non-palm vegetation with the real instance layout', async t => {
+  const id='tropical-fern-bush-c70147', model=manifest.models.find(asset=>asset.id===id);
+  const data=await readFile(new URL(`../public/${model.path}`,import.meta.url));
+  t.mock.method(globalThis,'fetch',async()=>new Response(data));
+  let finish, template;
+  const scene=new Group(), layer=createVegetationLayer(scene,{getModel:()=>model,getModelUrl:()=>model.path},undefined,(asset,root)=>{
+    assert.equal(asset,id);template=root;return new Promise(resolve=>{finish=resolve});
+  },true);
+  t.after(()=>layer.dispose());
+  layer.addTile('fern',[{...planting(0,0),model:id}]);
+  await until(()=>finish);
+  assert.equal(layer.snapshot().models[id],'loading');
+  assert.equal(template.parent,null);
+  assert(template.children.every(mesh=>mesh.isInstancedMesh&&mesh.count===1&&mesh.castShadow&&!mesh.receiveShadow));
+  finish();await until(()=>layer.snapshot().models[id]==='ready');
+  const live=scene.getObjectByProperty('isInstancedMesh',true);
+  assert(template.children.some(mesh=>mesh.geometry===live.geometry&&mesh.material===live.material));
+});

@@ -7,7 +7,7 @@ export type CpuKind = 'physics' | 'simulation' | 'view-preparation' | 'traffic' 
   | 'render-sync' | 'hud-minimap' | 'audio' | 'light-update' | 'shadow-fit' | 'render-submission'
   | 'main-pass-submission' | 'shadow-pass-submission' | 'scene-matrices' | 'actor-animation' | 'rain-effects' | 'shader-pipeline-submit';
 export type EventKind = `chunk-mesh-${TileMeshPhase}` | 'chunk-mesh' | 'chunk-prepare' | 'chunk-activate' | 'chunk-unload' | 'collision-wait' | 'building-download'
-  | 'building-decode' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
+  | 'building-decode' | 'building-prepare' | 'building-install' | 'vegetation-download' | 'vegetation-decode' | 'vegetation-install';
 type GpuSample = { mainMs: number | null; mainPasses?: number; shadowPassMs: number | null; renderMs?: number; postProcessMs?: number | null; postPasses?: number; queueDoneMs?: number | null };
 export type GpuTimingReason = 'available' | 'not-webgpu' | 'adapter-info-missing' | 'fallback-adapter'
   | 'software-adapter' | 'timestamp-query-missing' | 'timestamp-api-missing'
@@ -317,7 +317,7 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
           'Missing timings are not measured zero.',
           'material-prepare is elapsed async preparation time, including yields, not CPU or GPU time.',
           'Shadow refresh counts cover frames with an observed shadow submission. Interval-only passes are an upper bound for auditing possible reuse of timed requests, not evidence that caster poses or map contents were unchanged. No shadow pass is skipped.',
-          'Download and decode are elapsed, including async waiting; install events are synchronous CPU work.',
+          'Download and decode are elapsed, including async waiting; building-prepare covers synchronous geometry/finish work before optional material preparation, install events are synchronous CPU work.',
           'A recording includes only operations started and completed while it was active.',
           'Schema 2 adds context (build, user agent, device, flags) and per-frame state (wireframe, bubble, tracks, SSR, weather, phase, position, seated/driving); schema 1 fields are unchanged.'] };
     },

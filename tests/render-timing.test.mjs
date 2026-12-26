@@ -133,7 +133,7 @@ test('material hook preserves the previous callback, times actual builds and res
     builder.material = material;
     assert.equal(builder.build(), builder);
     renderer.info.render.drawCalls += 3;
-    renderer.inspector.beginRender('shadow', { name: 'Shadow Map [ sun ]' }, {}, { texture: { name: 'ShadowMap' } });
+    renderer.inspector.beginRender('shadow', { name: 'Shadow Map / sun' }, {}, { depthTexture: { name: 'Shadow / Depth' } });
     renderer.debug.onNodeBuilderCreated(failingBuilder, ro);
     assert.throws(() => failingBuilder.build(), error => error === failure);
     renderer.info.render.drawCalls += 11;

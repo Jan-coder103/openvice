@@ -1,6 +1,7 @@
 import { InspectorBase } from 'three/webgpu';
 import type { Camera, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
 import type { GpuTimingDiagnostics } from '../profiling/trace.ts';
+import { isShadowRender } from './render-timing.ts';
 
 // Three r187 publishes pass UIDs through InspectorBase, but its adapter's timestamp
 // accessors are not included in the companion TypeScript declarations.
@@ -75,7 +76,7 @@ export function createGpuTiming(renderer: WebGPURenderer, webgpu: boolean) {
   class PassInspector extends InspectorBase {
     override beginRender(uid: string, scene: Scene, _camera: Camera, target: RenderTarget | null) {
       parent?.beginRender(uid, scene, _camera, target!); // Three passes null for the canvas.
-      if (target?.texture.name === 'ShadowMap' && scene.name.startsWith('Shadow Map [ ')) shadows.push(uid);
+      if (isShadowRender(scene, target)) shadows.push(uid);
       // Wireframe draws the world twice (grey faces, then lines); sum both.
       else if (scene === world) mains.push(uid);
       else if (includePost) post.push(uid);

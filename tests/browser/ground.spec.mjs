@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-async function open(page, query) {
+async function open(page, query, viewport = { width: 1200, height: 800 }) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setViewportSize(viewport);
   await page.goto(`/?inspect=1&start=harbor&backend=webgl2&${query}`);
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/, { timeout: 25000 });
@@ -34,3 +34,14 @@ test('F094 ground renders at night without errors', async ({ page }) => {
   expect((await night.read()).ground).toMatchObject({ large: 1, fine: 1 });
   expect(night.errors).toEqual([]);
 });
+
+for (const variant of ['maps', 'optimized']) {
+  test(`ground ${variant} preserves quality and renders wet terrain`, async ({ page }) => {
+    test.setTimeout(120000);
+    const { read, errors } = await open(page, `time=day&quality=high&weather=rain&trace=1&ground=${variant}`, { width: 480, height: 320 });
+    await expect.poll(async () => (await read()).frames, {timeout: 30000}).toBeGreaterThan(8);
+    expect((await read()).ground).toMatchObject({ variant, large: 1, fine: 1, wet: 1 });
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running');
+    expect(errors).toEqual([]);
+  });
+}

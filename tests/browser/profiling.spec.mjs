@@ -309,3 +309,31 @@ test('Vehicle stress test cancels on focus loss without exporting partial eviden
   await expect(page.locator('#profiling-status')).toHaveAttribute('data-phase','cancelled');
   await expect(page.getByRole('button', {name:'Download benchmark JSON'})).toBeHidden();
 });
+
+test('ground comparison exports all mirrored full-resolution Downtown routes', async ({page}, testInfo) => {
+  test.setTimeout(1_200_000);
+  const forced = process.env.OPENVICE_GROUND_WEBGPU !== '1';
+  await page.setViewportSize({width: 320, height: 240});
+  await page.goto('/?profile=ground-comparison' + (forced ? '&backend=webgl2' : ''));
+  await requireGraphics(page, testInfo, forced, 60_000);
+  const status = page.locator('#profiling-status');
+  await expect(status).toHaveAttribute('data-phase', /^(complete|cancelled)$/, {timeout: 1_140_000});
+  await expect(status).toHaveAttribute('data-phase', 'complete');
+  const result = await downloadReport(page, testInfo, 'ground-comparison');
+  expect(result.format).toBe('openvice-ground-comparison-v1');
+  expect(result.backend).toBe(forced ? 'webgl2' : 'webgpu');
+  expect(result.quality).toBe('high');
+  expect(result.renderScale).toBe(1);
+  expect(result.runs.map(r => r.ground)).toEqual(['original','maps','optimized','optimized','maps','original']);
+  for (const run of result.runs) {
+    expect(run.route.steps).toBe(1200);
+    expect(run.context.flags.groundVariant).toBe(run.ground);
+    expect(run.drawingBuffer).toEqual(result.runs[0].drawingBuffer);
+    expect(run.frames.length).toBeGreaterThan(0);
+    expect(run.intervalsMs.samples).toBeGreaterThan(0);
+    expect(run.shadows.framesWithShadowPass).toBeGreaterThan(0);
+    if (forced) expect(run.gpuMainMs).toBeNull();
+    expect(run.frames[0]).toHaveProperty('gpuMs');
+    expect(run.frames[0]).not.toHaveProperty('renderCounters');
+  }
+});

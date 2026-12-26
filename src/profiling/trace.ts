@@ -150,6 +150,13 @@ export function createPerformanceTrace(backend: 'webgpu' | 'webgl2', gpuAvailabl
       recording = true;
     },
     stop,
+    /** Close the last sampled callback interval without recording work from the settling frame. */
+    stopAtCallback(time: number) {
+      if (!recording) return;
+      const last = frames.at(-1);
+      if (last && previousCallback !== undefined && safe(time - previousCallback)) last.nextFrameMs = ms(time - previousCallback);
+      stop();
+    },
     captureSettings(value: NonNullable<typeof settings>) { settings ??= value; },
     /** Record build/device/flags once; later calls keep the first capture. */
     captureContext(value: TraceContext) { context ??= value; },

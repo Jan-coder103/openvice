@@ -154,3 +154,82 @@ test('a late optional rat download does not block the Downtown scene from starti
     expect(errors).toEqual([]);
   } finally { release(); }
 });
+
+test('High WebGPU prepares shared templates for wet and direct scene rendering', async ({ context }) => {
+  test.setTimeout(180_000);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  try {
+    await page.goto('/models/manifest.json');
+    const supported = await page.evaluate(async allowSoftware => {
+      const adapter = await navigator.gpu?.requestAdapter();
+      return Boolean(adapter && (allowSoftware || adapter.info?.isFallbackAdapter === false));
+    }, process.env.OPENVICE_TEST_SOFTWARE_WEBGPU === '1');
+    test.skip(!supported, 'No usable WebGPU adapter on this host.');
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.goto('/?inspect=1&start=quay&time=day&quality=high&weather=drying&reflections=fast&trace=1');
+    const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
+    await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running', { timeout: 60_000 });
+    await expect.poll(async () => {
+      const s = await read();
+      return s.backend === 'webgpu' && s.rainReflections === 'active' && s.frames >= 18
+        && s.vegetation.instances[palm] > 0
+        && s.interactiveProps.filter(prop => prop.id.startsWith('lamp:') && prop.art === 'ready').length >= 2;
+    }, { timeout: 80_000 }).toBe(true);
+    // Keep the same High scene, camera and assets, and exercise both real
+    // render paths rather than changing quality or loading another world.
+    async function reflections(enabled) {
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Puddle reflections' }).setChecked(enabled);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      const frames = (await read()).frames;
+      await expect.poll(async () => {
+        const s = await read();
+        return s.frames >= frames + 4 && (enabled ? s.rainReflections === 'active' : !s.rainReflections);
+      }, { timeout: 30_000 }).toBe(true);
+    }
+    await reflections(false);
+    await reflections(true);
+    await page.keyboard.press('F3');
+    await page.getByRole('button', { name: 'Stop performance recording' }).click();
+    const exported = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export performance trace' }).click();
+    const report = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
+    expect(report.frames.some(f => f.state?.ssr === 'active')).toBe(true);
+    expect(report.frames.some(f => f.state?.ssr === 'off')).toBe(true);
+    expect(report.events.filter(e => targets.includes(e.id) && e.kind === 'material-prepare').map(e => e.id).sort()).toEqual([...targets].sort());
+    expect(report.events.filter(e => targets.includes(e.id) && e.kind === 'material-build' && e.pass === 'main')).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally { await page.close(); }
+});
+
+for (const legacy of [false, true]) test(`ordinary exterior startup material preparation (${legacy ? 'legacy' : 'variants'})`, async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 480, height: 320 });
+  await page.goto('/?backend=webgl2&quality=high&trace=1' + (legacy ? '&material-preparation=legacy' : ''));
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running', { timeout: 80_000 });
+  await page.evaluate(() => new Promise(resolve => {
+    let frames = 0;
+    function step() { ++frames < 6 ? requestAnimationFrame(step) : resolve(); }
+    requestAnimationFrame(step);
+  }));
+  await page.keyboard.press('F3');
+  const stop = page.getByRole('button', { name: 'Stop performance recording' });
+  if (await stop.isVisible()) await stop.click();
+  const exported = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export performance trace' }).click();
+  const report = JSON.parse(await readFile(await (await exported).path(), 'utf8'));
+  const prep = report.events.filter(e => e.id === 'initial-world' && e.kind === 'material-prepare');
+  expect(prep).toHaveLength(legacy ? 0 : 1);
+  expect(report.context.flags.materialPreparation).toBe(legacy ? 'legacy' : 'variants');
+  expect(report.frames.length).toBeGreaterThan(0);
+  if (!legacy) expect(prep[0].startMs + prep[0].durationMs).toBeLessThanOrEqual(report.frames[0].startMs + 1);
+  expect(report.frames.some(f => f.drawCalls > 0)).toBe(true);
+  expect(errors).toEqual([]);
+});

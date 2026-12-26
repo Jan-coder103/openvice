@@ -1,5 +1,5 @@
-import { Matrix4, NearestFilter, RenderPipeline, UnsignedByteType } from 'three/webgpu';
-import type { Camera, Material, Node, Scene, WebGPURenderer } from 'three/webgpu';
+import { FloatType, Matrix4, NearestFilter, RenderPipeline, UnsignedByteType } from 'three/webgpu';
+import type { Camera, Material, Node, Object3D, Scene, WebGPURenderer } from 'three/webgpu';
 import { Fn, float, getViewPosition, mrt, normalView, output, packNormalToRGB, pass, sample, screenUV, smoothstep, uniform, unpackRGBToNormal, vec4 } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import type { RainSky } from './rain-sky.ts';
@@ -51,7 +51,30 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   const edge = smoothstep(0, .12, border.x.min(border.y));
   const combined = color.rgb.add(reflected.rgb.sub(skyLight.mul(reflected.a)).mul(edge).mul(gate));
   const pipeline = new RenderPipeline(renderer, vec4(combined.max(0), color.a));
+  // Match attachment formats and the exact MRT node, without allocating the
+  // full-screen beauty buffers on a dry startup. r188's build key is independent
+  // of render target dimensions. This tiny target is owned by the scene.
+  const preparationTarget = beauty.renderTarget.clone();
+  preparationTarget.setSize(1, 1);
   return {
+    /** Match the real beauty attachments when preparing the loaded scene or an owned template.
+     * r188 compileAsync captures target/MRT at entry and restores its own state before yields.
+     * Never leave the auxiliary render target installed across an await. */
+    prepare(root: Object3D): Promise<void> {
+      const target = renderer.getRenderTarget(), mrt = renderer.getMRT();
+      const face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+      preparationTarget.texture.type = renderer.getOutputBufferType();
+      if (renderer.reversedDepthBuffer && preparationTarget.depthTexture)
+        preparationTarget.depthTexture.type = FloatType;
+      try {
+        renderer.setRenderTarget(preparationTarget);
+        renderer.setMRT(beauty.getMRT());
+        return renderer.compileAsync(root, camera, world);
+      } finally {
+        renderer.setRenderTarget(target, face, mip);
+        renderer.setMRT(mrt);
+      }
+    },
     render() {
       sceneWorld.value.copy(camera.matrixWorld);
       sceneInverseProjection.value.copy(camera.projectionMatrixInverse);
@@ -60,7 +83,7 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
       renderer.info.autoReset = false;
       try { pipeline.render(); } finally { renderer.info.autoReset = autoReset; }
     },
-    dispose() { pipeline.dispose(); reflected.dispose(); beauty.dispose(); },
+    dispose() { preparationTarget.dispose(); pipeline.dispose(); reflected.dispose(); beauty.dispose(); },
   };
 }
 

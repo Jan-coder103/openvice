@@ -783,8 +783,9 @@ async function start(): Promise<void> {
     let performanceTrace: PerformanceTrace | undefined;
     const groundVariant = groundComparison ? driveBenchmark?.groundVariant() ?? 'original'
       : inspection ? parseGroundVariant(query.get('ground')) : DEFAULT_GROUND_VARIANT;
+    const legacyMaterialPreparation = query.get('material-preparation') === 'legacy';
     const scene = await createMainScene(host, {
-      groundVariant,
+      groundVariant, legacyMaterialPreparation,
       trace: () => performanceTrace,
       ...(vehicleCamera ? { walkingCamera: vehicleCamera }
         : oceanComparisonMode ? { walkingCamera: { ...DEFAULT_WALKING_CAMERA, distance: 45, pitchDegrees: 48 } }
@@ -828,7 +829,9 @@ async function start(): Promise<void> {
         flags: { backend: scene.backend, quality: qualityTier, wireframe: wireframeView,
           bubble: query.get('bubble') !== '0', puddleReflections,
           reflections: query.get('reflections'), profile: query.get('profile'),
-          trace: query.get('trace') === '1', inspect: inspection, groundVariant } });
+          trace: query.get('trace') === '1', inspect: inspection, groundVariant,
+          materialPreparation: benchmarkLike || (inspection && query.get('material-preparation') === 'original')
+            ? 'original' : legacyMaterialPreparation ? 'legacy' : 'variants' } });
       // Opt-in from startup to include the first terrain and model requests.
       if (query.get('trace') === '1') performanceTrace.start();
     }
@@ -3290,6 +3293,10 @@ async function start(): Promise<void> {
       try {
         await Promise.race([nearbyRat, new Promise<void>(resolve => { timeout = setTimeout(resolve, 1500); })]);
       } finally { clearTimeout(timeout); }
+    }
+    if (!legacyMaterialPreparation && !benchmarkLike && !overview && !inspection && startupSplash?.visible()) {
+      startupSplash.show('Preparing materials…');
+      await scene.prepareInitialMaterials();
     }
     const boatSnapshot = (craft?: Boat | null) => craft ? {
       ...craft.vehicle.snapshot(), pose:boatPose(craft),

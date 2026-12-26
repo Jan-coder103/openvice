@@ -1,5 +1,5 @@
 // #161: isolated CPU contact-query A/B; not a frame-time or GC benchmark.
-// node --experimental-strip-types scripts/benchmark-ground-queries.mjs [--reference ../base-checkout]
+// node --experimental-strip-types scripts/benchmark-ground-queries.mjs [--reference ../base-checkout [--index-only]]
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,7 +12,9 @@ import * as traction from '../src/vehicles/driving-traction.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
 
 const args = process.argv.slice(2);
-assert.ok(args.length === 0 || (args.length === 2 && args[0] === '--reference'), 'optional --reference <checkout>');
+const indexOnly = args.length === 3 && args[2] === '--index-only';
+assert.ok(args.length === 0 || ((args.length === 2 || indexOnly) && args[0] === '--reference'),
+  'optional --reference <checkout> [--index-only]');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const reference = args.length ? resolve(args[1]) : root;
 const oldWorld = await import(pathToFileURL(resolve(reference, 'src/world/island.ts')));
@@ -22,7 +24,9 @@ const oldParking = args.length
   ? (await import(pathToFileURL(resolve(reference, 'src/world/parking.ts')))).createParkingPlan('island-v1').sites : parking;
 assert.deepEqual(parking, oldParking, 'same authored parking layout');
 
+if (indexOnly) assert.equal(typeof oldTraction.sampleWheelGround, 'function', 'index-only reference must already contain A1');
 function oldWheel(point, wet, ground = oldWorld.surfaceAt, curb = oldWorld.curbHeightAt) {
+  if (indexOnly) return oldTraction.sampleWheelGround(point, oldParking, ground, curb, wet);
   const surface = oldTraction.surfaceWithParking(point, oldParking, ground);
   return { traction: oldTraction.tractionForSurface(surface, wet),
     height: surface === 'asphalt' && ground(point) === 'concrete' ? 0 : curb(point) };
@@ -31,9 +35,10 @@ const newWheel = (point, wet, ground = world.surfaceAt, curb = world.curbHeightA
   traction.sampleWheelGround(point, parking, ground, curb, wet);
 
 // 122 fixed Downtown lane centres; four synthetic wheel contacts per centre.
-const contacts = [];
+const contacts = [], centres = [];
 for (let i = 0; i < 122; i++) {
   const x = downtownPreviewCar.x + i, z = eastRoadCenter(x) + 3.6;
+  centres.push({x,z});
   for (const dx of [-1.45, 1.45]) for (const dz of [-.85, .85]) contacts.push({ x:x+dx, z:z+dz });
 }
 assert.ok(contacts.every(p => world.surfaceAt(p) === 'asphalt'), 'isolated lane contacts must remain asphalt');
@@ -51,7 +56,7 @@ for (let x=Math.ceil(min.x/20)*20;x<=max.x;x+=20) {
   for (const eps of [-1e-7,0,1e-7]) points.push({x:x+eps,z}, {x,z:z+eps});
 }
 const layers = world.getIslandMapLayers();
-for (let i=0;i<layers.length;i+=23) {
+for (let i=0;i<layers.length;i+=indexOnly?5:23) {
   const [a,b] = layers[i].polygon;
   if (!a || !b) continue;
   const x = (a.x+b.x)/2, z = (a.z+b.z)/2;
@@ -71,7 +76,7 @@ function count(sample, w) {
   return { base,curb,total:base+curb };
 }
 const counts = { A:count(oldWheel,oldWorld), B:count(newWheel,world) };
-assert.equal(counts.A.base,contacts.length*2);
+assert.equal(counts.A.base,contacts.length*(indexOnly?1:2));
 assert.equal(counts.B.base,contacts.length);
 assert.equal(counts.A.curb,counts.B.curb);
 const repeats = 50;
@@ -97,7 +102,9 @@ for (const variant of ['A','B','B','A','A','B','B','A']) {
 const median = values => { const s=[...values].sort((a,b)=>a-b); return (s[1]+s[2])/2; };
 const contactCount = repeats*contacts.length;
 const medians={A:median(times.A), B:median(times.B)};
-console.log(JSON.stringify({ node:process.version, reference:args.length?'separate checkout':'same point queries; caller-only A/B',
+console.log(JSON.stringify({ node:process.version, mode:indexOnly?'index-only A1 vs A2':'old caller vs current',
+  reference:args.length?'separate checkout':'same point queries; caller-only A/B',
+  centreCandidates:world.groundQueryIndexDiagnostics(centres), contactCandidates:world.groundQueryIndexDiagnostics(contacts),
   parityPoints:points.length, contactPoints:contacts.length, repeats, contactsPerRun:contactCount, counts,
   order:['A','B','B','A','A','B','B','A'], timesMs:times, medianMs:medians,
   reductionPct:100*(1-medians.B/medians.A), medianUsPerContact:{A:medians.A*1000/contactCount,B:medians.B*1000/contactCount},

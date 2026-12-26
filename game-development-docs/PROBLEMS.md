@@ -6,7 +6,9 @@
 
 ## Current baselines
 
-- Issue #162: sustained full-resolution GPU load; two owner ablations saved ~5 ms with ground detail disabled (not retained-detail savings). Compare A/B/C in Test modes at High, same browser/backend, DPR, route and viewport; record per-run GPU median/p95/sample count, FPS/P95/P99, route/collision waits. Inspect road/sidewalk joints, natural palette, coast seam and wet ground, motion tiling. Candidate defaults pending native laptop/Pixel measurements; #161 long stalls separate.
+- Issue #162: B selected after native dry High tests (D-167). Prior ablations saved ~5 ms GPU with detail disabled, not measured retained-detail savings. Retest wet/SSR, live gameplay, native motion tiling/coast and quality tiers, GPU timestamps if available. #161 long stalls separate; no claim that GC is fixed.
+
+- F013 existing F3 browser trace assertion: normal game default zoom 150%, test expects 100%; reproduced on unchanged c3a3587 and D-167 with software Chromium, 480×320 and extended startup allowance. Separate test maintenance, not a ground regression.
 
 - F131: High shadow material construction fixed; software Chromium WebGPU (SwiftShader Vulkan) and WebGL 2 roadside/skyline rear verified. Native Pixel ghost/shadow appearance, vehicle/Low/night and frame-tail comparison still open.
 
@@ -21,6 +23,21 @@
 - Three r188 migration: native Firefox/Pixel frame time and visual acceptance pending. Matched High WebGPU/WebGL 2, same viewport and route, dry + wet SSR checked separately; software results are not hardware FPS. Align Three declarations when published. Two F041 browser assertions (extra resident tiles; exact collider count after tier change) fail identically on r187 and r188 in software Chromium; not a new acceptance gate.
 
 - F091/F073 coastal/rain laptop (D-151/D-152): Firefox/WebGPU High 1735×801 DPR1. Dry Ocean 59.6→59.3 FPS; median GPU main 11.9→13.4 ms. Fixed gas-station Rain pooled FPS SSR off→on: original 53.0→46.6, revised 52.1→48.6. Revised+SSR: CPU render-call mean 4.4→6.6 ms; intervals ≥25 ms 14%→23%. No GPU timestamps SSR path. Short, no live traffic/agents/audio; repeat full gameplay; no Pixel inference.
+
+## F094: Ground shader baseline (D-167)
+
+- 2026-12-26, [PR #164](https://github.com/Jan-coder103/openvice/pull/164), merged `c3a3587`. Test modes → Ground shader comparison. A old noise, B packed maps, C B + material paths. Dry High shadows, 100% scale, 3 s warm-up, A/B/C/C/B/A, 1200 fixed steps per run, same 21 checkpoints within each device; traffic/residents/audio/weather off. Laptop Ubuntu Firefox 162 WebGPU 1735×801 DPR1; Pixel 10a Chrome 159 WebGPU 866×331 DPR2.625 (2273×868 buffer). 22/19 chunk activations respectively; two collision-wait frames each run. GPU timestamps unavailable on both devices.
+
+| Device / variant | Pooled FPS | p95/p99 ms | ≥25 ms | Worst ms | Individual FPS |
+|---|---:|---:|---:|---:|---|
+| Laptop A | 44.96 | 34/67 | 27.3% | 166 | 45.57 / 44.35 |
+| Laptop B | 52.77 | 33/34 | 12.5% | 133 | 53.70 / 51.85 |
+| Laptop C | 51.72 | 34/50 | 13.9% | 184 | 50.75 / 52.70 |
+| Pixel A | 59.50 | 16.8/16.8 | 0.8% | 50 | 59.41 / 59.60 |
+| Pixel B | 59.83 | 16.8/16.8 | 0.3% | 33.4 | 59.81 / 59.84 |
+| Pixel C | 59.95 | 16.8/16.8 | 0.1% | 33.3 | 60.00 / 59.89 |
+
+- B: laptop +17.4% FPS, −54.2% share of intervals ≥25 ms; Pixel near 60-Hz cap, no ≥100 ms intervals across all six runs. C lacks clear additional benefit; retain comparison, not default. Median frame 17/16.7 ms respectively; GPU savings not measurable with these exports, rare laptop stalls remain. Revisit with denser world and normal F3 traces.
 
 ## F013: Downtown FSR 1 baseline (D-147)
 
@@ -60,7 +77,7 @@
 
 - F078 night: Pixel visual lamp density/glow/brake tint/window share + night trace open. Not reported 2026-12-17 checklist. Lamp arms over carriageway re-check open. Real lights capped/tier, device-unmeasured. In progress.
 - F093/P-008 driving (R007): feel accepted conditional 14 cm curbs; curb + body roll/dive/squat re-check open. Tune provisional drive force/grip/curb; boat coast/drift/reverse/dock; car damage/grip. No per-wheel spring simulation; planar float, no waves.
-- F094 ground: patch/dry strength, fine-grain driving shimmer, Pixel cost open; estimate <0.5 ms, no profiler/device measurement. F094 in progress. Foundation verges D-140: authored walls only, not custom props/paved-slab buildings; visual/device open.
+- F094 ground: dry device comparison measured (D-167); patch/dry strength, wet/full-world visuals, fine-grain driving shimmer and native GPU timings open. F094 in progress. Foundation verges D-140: authored walls only, not custom props/paved-slab buildings; visual/device open.
 - F095 engine audio (R020,R053; D-128): listening road/boat/plane/heli open; one recording set shared, mapped per feed. Permission owner-confirmed Astra + friend verbal unrestricted, recorded asset-licenses/2026-12-15-engine-permission.md; not independent provenance/CC0. Keep legacy until explicit removal. Firefox/device mix/perf unmeasured.
 - F096 categories (R053,R064; D-129): no correctness failure. Device mix listening part P-013/F095; sliders don't approve legacy removal. Firefox/full suite not run.
 - F092 promenade: bench/lamp density, spurs, night glow Pixel playtest open; two bands join via town sidewalks, not continuous coastal path. In progress.

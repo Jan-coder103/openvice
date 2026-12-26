@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GROUND_DETAIL, GROUND_FINE_FADE, groundFineFade, groundNoise, groundTint,
+  GROUND_DETAIL, GROUND_FINE_FADE, createGroundLayer, groundFineFade, groundNoise, groundTint,
 } from '../src/rendering/ground.ts';
+import { DEFAULT_GROUND_VARIANT, parseGroundVariant } from '../src/rendering/ground-maps.ts';
+import { createSurfaceFinishes } from '../src/rendering/surface-texture.ts';
 import { FINISH } from '../src/world/surface-finish.ts';
 import { buildIslandMesh } from '../src/world/island.ts';
 
@@ -95,6 +97,25 @@ test('F094 island tiles label grass, sand, dirt, asphalt and concrete', () => {
     for (const finish of tile.finish) seen.add(finish);
   }
   for (const kind of kinds) assert.ok(seen.has(kind), `finish ${kind} present`);
+});
+
+test('packed maps are the scene default; explicit comparison variants stay selectable', () => {
+  assert.equal(DEFAULT_GROUND_VARIANT, 'maps');
+  for (const value of [null, '', 'unknown']) assert.equal(parseGroundVariant(value), 'maps');
+  for (const variant of ['original', 'maps', 'optimized']) {
+    assert.equal(parseGroundVariant(variant), variant);
+    const layer = createGroundLayer(false, variant);
+    assert.equal(layer.snapshot().variant, variant);
+    assert.equal(layer.textureBytes, variant === 'original' ? 0 : 1310720);
+    layer.dispose();
+  }
+  const layer = createGroundLayer();
+  const finishes = createSurfaceFinishes();
+  try {
+    assert.equal(layer.snapshot().variant, 'maps');
+    assert.equal(finishes.groundSnapshot().variant, 'maps');
+    assert.equal(finishes.textureBytes, 65536 + 1310720);
+  } finally { layer.dispose(); finishes.dispose(); }
 });
 
 test('packed ground maps preserve world scales, wrap continuously and retain variation', async () => {

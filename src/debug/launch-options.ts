@@ -76,7 +76,7 @@ export function launchGroups(places: LaunchPlaces) {
       { key: 'bubble', label: 'Occlusion bubble', description: 'Dither bubble that reveals the player behind buildings. Off is the A/B reference.', choices: labels('0:Off') },
       reference('rain-style', 'Rain style reference', 'Uses the earlier streaks, wet surfaces and outdoor rain mix.'),
       reference('shadows', 'Sun shadow reference', 'Uses the earlier shadow comparison path.'),
-      { key: 'ground', label: 'Ground shader candidate', description: 'Inspection only: packed generated maps, with or without cheaper material paths.', choices: labels('maps:Packed maps|optimized:Packed maps + material paths'), inspect: true },
+      { key: 'ground', label: 'Ground shader variant', description: 'Inspection only: compare the original procedural reference, default packed maps, and experimental material paths.', choices: labels('original:Original procedural|maps:Packed maps (default)|optimized:Packed maps + material paths'), inspect: true },
       reference('materials', 'Surface material reference', 'Disables the generated surface finishes.', true),
       reference('coast', 'Coast and terrain reference', 'Uses the older coast treatment.', true),
       reference('scenery', 'Scenery reference', 'Disables the added scenery set and dependent live systems.', true),

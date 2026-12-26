@@ -43,7 +43,7 @@ import { createNpcStressBenchmark, NPC_STRESS_CENTER, NPC_STRESS_MODE } from './
 import { createVehicleStressBenchmark, vehicleStressCamera, VEHICLE_STRESS_CENTER, VEHICLE_STRESS_MODE } from './profiling/vehicle-stress.ts';
 import { createResolutionBenchmark, RESOLUTION_MODE, UPSCALING_DRIVE_MODE, GROUND_COMPARISON_MODE } from './profiling/resolution.ts';
 import { resolutionDriveControls, RESOLUTION_DRIVE_MODE, groundDriveCar, GROUND_DRIVE_TARGET_MPS } from './profiling/resolution-route.ts';
-import { parseGroundVariant } from './rendering/ground-maps.ts';
+import { DEFAULT_GROUND_VARIANT, parseGroundVariant } from './rendering/ground-maps.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
@@ -782,7 +782,7 @@ async function start(): Promise<void> {
         ? { ...MOTEL.spawn, y: ISLAND_SPAWN.y } : initialSpawn);
     let performanceTrace: PerformanceTrace | undefined;
     const groundVariant = groundComparison ? driveBenchmark?.groundVariant() ?? 'original'
-      : inspection ? parseGroundVariant(query.get('ground')) : 'original';
+      : inspection ? parseGroundVariant(query.get('ground')) : DEFAULT_GROUND_VARIANT;
     const scene = await createMainScene(host, {
       groundVariant,
       trace: () => performanceTrace,

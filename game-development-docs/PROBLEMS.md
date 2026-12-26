@@ -8,6 +8,10 @@
 
 - Issue #162: B selected after native dry High tests (D-167). Prior ablations saved ~5 ms GPU with detail disabled, not measured retained-detail savings. Retest wet/SSR, live gameplay, native motion tiling/coast and quality tiers, GPU timestamps if available. #161 long stalls separate; no claim that GC is fixed.
 
+- Issue #161 A1: duplicate base query removed (D-168); CPU query timing improved, native frame tails and memory causality still open. Next A2 ordered X/Z point-only index, separate benchmark; keep mesh/streaming X bands and height/tie semantics. 70–82 ms Firefox GC slices, 107–142 ms gray tracing in #161; 185 ms Vsync IPC gap and historical >750 ms stalls unassigned. Recheck GC/gray duration/rate and live simulation ms per fixed step on matching native route, separately from mean FPS; Pixel control before deeper GC work. Local stall-diagnosis branch is not in main.
+
+- F027 browser fixture: forced synthetic callbacks attempt boarding while collision tile data pending (0 physics steps); same failure on cf867f1 and A1. Readiness-gated sync-tile wet van A/B (44 identical checkpoints, 224 steps, drive/brake/exit/disposal) passes; no runtime boarding regression. Keep existing test unchanged.
+
 - F013 existing F3 browser trace assertion: normal game default zoom 150%, test expects 100%; reproduced on unchanged c3a3587 and D-167 with software Chromium, 480×320 and extended startup allowance. Separate test maintenance, not a ground regression.
 
 - F131: High shadow material construction fixed; software Chromium WebGPU (SwiftShader Vulkan) and WebGL 2 roadside/skyline rear verified. Native Pixel ghost/shadow appearance, vehicle/Low/night and frame-tail comparison still open.
@@ -23,6 +27,12 @@
 - Three r188 migration: native Firefox/Pixel frame time and visual acceptance pending. Matched High WebGPU/WebGL 2, same viewport and route, dry + wet SSR checked separately; software results are not hardware FPS. Align Three declarations when published. Two F041 browser assertions (extra resident tiles; exact collider count after tier change) fail identically on r187 and r188 in software Chromium; not a new acceptance gate.
 
 - F091/F073 coastal/rain laptop (D-151/D-152): Firefox/WebGPU High 1735×801 DPR1. Dry Ocean 59.6→59.3 FPS; median GPU main 11.9→13.4 ms. Fixed gas-station Rain pooled FPS SSR off→on: original 53.0→46.6, revised 52.1→48.6. Revised+SSR: CPU render-call mean 4.4→6.6 ms; intervals ≥25 ms 14%→23%. No GPU timestamps SSR path. Short, no live traffic/agents/audio; repeat full gameplay; no Pixel inference.
+
+## F093/F013: Wheel query baseline (#161 A1, D-168)
+
+- 2026-12-26, Node 24.24 cloud CPU, reference `cf867f1`, `node --experimental-strip-types scripts/benchmark-ground-queries.mjs --reference ../base-checkout`. No renderer, Rapier steps, live actors or GC profiler. Wetness .8; 122 Downtown lane centres × four contacts, 50 repeats (24,400 contacts/run), warm-up then A/B/B/A/A/B/B/A. 4,869 parity points incl. seeded whole-map samples, map-layer edges, 20/40 m seams both signs, parking, quarry and non-finite/out-of-map. Exact surface kind/height, curb and wet/dry wheel samples; same parking plan.
+- A per 488 contacts: base 976 + curb 488 = 1,464 scans; B base 488 + curb 488 = 976 (−33.3% ordinary asphalt). A sample rounds 1170.65/1065.80/1187.92/1373.76 ms; B 753.63/721.11/761.81/918.92 ms. Median 1179.29→757.72 ms, 48.33→31.05 μs/contact (−35.7% isolated elapsed). Actual pad/other-surface mix differs; not a whole-frame estimate, GPU or GC result.
+- Without `--reference` comparator isolates the caller on current point queries (not old scalar/bounds behavior). A2 X/Z index not implemented; repeat after separate change. Device FPS and rare stalls require matched native F3/stall-diagnosis runs.
 
 ## F094: Ground shader baseline (D-167)
 

@@ -1,6 +1,10 @@
 import { ASPHALT_TRACTION } from './driving.ts';
 import type { DrivingTraction } from './driving.ts';
-import type { IslandSurface } from '../world/island.ts';
+import type { IslandSurface, Point } from '../world/island.ts';
+import type { WheelSample } from './wheel-physics.ts';
+
+type ParkingPad = { readonly pad: readonly Point[] };
+type SurfaceQuery = (point: Point) => IslandSurface;
 
 const grip = (longitudinal: number, lateral: number): DrivingTraction => Object.freeze({ longitudinal, lateral });
 const SURFACE_TRACTION = {
@@ -23,12 +27,8 @@ export function tractionForSurface(surface: IslandSurface, asphaltWetness = 0): 
 }
 
 /** Painted bays are built per tile rather than indexed by the base world
- * surface query. Recognize their exact convex footprint before sampling land. */
-export function surfaceWithParking(
-  position: { readonly x: number; readonly z: number },
-  parking: readonly { readonly pad: readonly { readonly x: number; readonly z: number }[] }[],
-  ground: (position: { readonly x: number; readonly z: number }) => IslandSurface,
-): IslandSurface {
+ * surface query. Share their exact convex footprint and boundary epsilon. */
+function onParkingPad(position: Point, parking: readonly ParkingPad[]): boolean {
   for (const { pad } of parking) {
     let sign = 0, inside = pad.length >= 3;
     for (let i = 0; i < pad.length && inside; i++) {
@@ -38,7 +38,25 @@ export function surfaceWithParking(
       if (sign && Math.sign(cross) !== sign) inside = false;
       sign = Math.sign(cross);
     }
-    if (inside) return 'asphalt';
+    if (inside) return true;
   }
-  return ground(position);
+  return false;
+}
+
+export function surfaceWithParking(
+  position: Point, parking: readonly ParkingPad[], ground: SurfaceQuery,
+): IslandSurface {
+  return onParkingPad(position, parking) ? 'asphalt' : ground(position);
+}
+
+/** F093: one base surface query per wheel contact. Paint changes traction,
+ * but only a painted pad over concrete suppresses the authored curb. */
+export function sampleWheelGround(
+  point: Point, parking: readonly ParkingPad[], ground: SurfaceQuery,
+  curb: (point: Point) => number, asphaltWetness: number,
+): WheelSample {
+  const base = ground(point);
+  const surface = base === 'asphalt' || onParkingPad(point, parking) ? 'asphalt' : base;
+  return { traction: tractionForSurface(surface, asphaltWetness),
+    height: surface === 'asphalt' && base === 'concrete' ? 0 : curb(point) };
 }

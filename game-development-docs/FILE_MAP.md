@@ -489,6 +489,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
+| scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
 | scripts/external-rapier-wasm.mjs | Externalizes verified physics binary |
 | tests/external-rapier-wasm.test.mjs | Verifies physics binary extraction |

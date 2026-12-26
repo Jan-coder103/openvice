@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialDrivingState, stepDriving } from '../src/vehicles/driving.ts';
-import { surfaceWithParking, tractionForSurface } from '../src/vehicles/driving-traction.ts';
+import { sampleWheelGround, surfaceWithParking, tractionForSurface } from '../src/vehicles/driving-traction.ts';
 import { createParkingPlan } from '../src/world/parking.ts';
-import { sampleIsland, surfaceAt } from '../src/world/island.ts';
+import { sampleIsland, surfaceAt, curbHeightAt, CURB_HEIGHT } from '../src/world/island.ts';
+
+import { createWheelVehicle, resetWheelVehicle, stepWheelVehicle } from '../src/vehicles/wheel-physics.ts';
 
 const dt = 1 / 60;
 const asphalt = surfaceAt({ x: -180, z: sampleIsland(-180).spine + 6 });
@@ -64,4 +66,71 @@ test('F073 equal-speed wet asphalt braking takes modestly longer; drying and oth
   assert.equal(tractionForSurface('asphalt',0),road);
   assert.equal(tractionForSurface('asphalt',NaN),road);
   assert.ok(tractionForSurface('asphalt',1).lateral < tractionForSurface('asphalt',.5).lateral);
+});
+
+// Keep the pre-A1 caller as an independent behavioral oracle.
+function oldWheelSample(point, parking, ground, curb, wet) {
+  const surface = surfaceWithParking(point, parking, ground);
+  return { traction: tractionForSurface(surface, wet),
+    height: surface === 'asphalt' && ground(point) === 'concrete' ? 0 : curb(point) };
+}
+
+test('#161 wheel sampler preserves pad winding, exact boundaries, curb and wetness while querying base once', () => {
+  const pad = [{x:0,z:0},{x:2,z:0},{x:2,z:2},{x:0,z:2}];
+  const points = [
+    [{x:1,z:1},true], [{x:0,z:1},true], [{x:2,z:2},true],
+    [{x:-1e-10,z:1},true], [{x:-1e-5,z:1},false], [{x:3,z:1},false],
+  ];
+  for (const shape of [pad, [...pad].reverse(), []]) for (const [point, inside] of points) {
+    const sites = [{pad: shape}];
+    const painted = shape.length >= 3 && inside;
+    for (const base of ['asphalt', 'concrete', 'dirt', 'grass', 'sand', 'wood', 'water']) {
+      let calls = 0, curbs = 0;
+      const ground = () => { calls++; return base; };
+      const curb = () => { curbs++; return CURB_HEIGHT; };
+      assert.equal(surfaceWithParking(point, sites, ground), painted ? 'asphalt' : base);
+      assert.equal(calls, painted ? 0 : 1, 'non-wheel callers retain the pad short-circuit');
+      for (const wet of [0,.5,1,NaN]) {
+        const expected = oldWheelSample(point, sites, ground, curb, wet);
+        calls = curbs = 0;
+        const actual = sampleWheelGround(point, sites, ground, curb, wet);
+        assert.deepEqual(actual, expected);
+        assert.equal(calls, 1, 'exactly one base query per contact');
+        assert.equal(curbs, painted && base === 'concrete' ? 0 : 1);
+        assert.equal(actual.height, painted && base === 'concrete' ? 0 : CURB_HEIGHT);
+      }
+    }
+  }
+});
+
+test('#161 ordinary asphalt uses eight terrain queries for four wheels instead of twelve', () => {
+  const state = createWheelVehicle('pickup', { massKg:1950, wheelbase:2.9 }, 1.7);
+  const input = { throttle:1, brake:0, steer:0 };
+  const counts = [];
+  for (const sample of [oldWheelSample, sampleWheelGround]) {
+    let calls = 0, curbs = 0;
+    resetWheelVehicle(state, { vx:0, vz:0, yawRate:0 }, 0);
+    stepWheelVehicle(state, input, dt, {x:0,z:0}, (x,z) => sample({x,z}, [],
+      () => { calls++; return 'asphalt'; }, () => { curbs++; return 0; }, .5));
+    counts.push([calls,curbs]);
+  }
+  assert.deepEqual(counts, [[8,4],[4,4]]);
+});
+
+test('#161 actual authored wheel contacts preserve fixed-step traction and body response', () => {
+  const parking = createParkingPlan('island-v1').sites;
+  const [siteX,,siteZ] = parking[0].pose.position;
+  const start = () => createWheelVehicle('pickup',{massKg:1950,wheelbase:2.9},1.7);
+  const a = start(), b = start();
+  for (const state of [a,b]) resetWheelVehicle(state,{vx:5,vz:0,yawRate:0},Math.PI/2);
+  // Prescribed contact positions cross road, curb, grass, parking and dirt.
+  for (let i=0;i<120;i++) {
+    const position = i<60 ? {x:-180+i*.2,z:sampleIsland(-180+i*.2).spine+5+i*.16}
+      : {x:siteX+(i-90)*.12,z:siteZ};
+    const input = {throttle:i<80?1:0,brake:i>=80?1:0,steer:Math.sin(i*.05)*.5};
+    const wet = i<60?0:.8;
+    stepWheelVehicle(a,input,dt,position,(x,z)=>oldWheelSample({x,z},parking,surfaceAt,curbHeightAt,wet));
+    stepWheelVehicle(b,input,dt,position,(x,z)=>sampleWheelGround({x,z},parking,surfaceAt,curbHeightAt,wet));
+    assert.deepEqual(b,a,'wheel state at step '+i);
+  }
 });

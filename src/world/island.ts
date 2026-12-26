@@ -23,6 +23,7 @@ import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
+import { buildOrderedPointIndex, pointIndexCell } from './point-index.ts';
 import { FINISH, wallFinish, windowLitAt } from './surface-finish.ts';
 import { emitFoundationTuft, FOUNDATION_DIRT, FOUNDATION_GRASS, foundationStrips } from './foundation-verges.ts';
 
@@ -1190,6 +1191,14 @@ for (const feature of media) {
     if (list) list.push(feature); else featureBands.set(band, [feature]);
   }
 }
+// #161 A2: point-only X/Z lookup. Keep the existing X bands for geometry,
+// clipping, streaming and the special quarry sand-ring scan.
+const pointIndexStarted = performance.now();
+const groundPointIndex = buildOrderedPointIndex(media, feature =>
+  typeof feature.y === 'number' && (surfaceKind(feature.shade) !== undefined || pavementShades.has(feature.shade)),
+  ISLAND_PLACEMENT_GRID_SIZE);
+const groundPointIndexBuildMs = performance.now() - pointIndexStarted;
+
 function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
   const min = bandAt(bounds.min.x), max = bandAt(bounds.max.x);
   const items = new Set<IslandFeature>();
@@ -1274,7 +1283,13 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
     return { kind: sand ? 'sand' : 'dirt', y: quarryHeightAt(point) };
   }
   let result: IslandSurface = 'water', top = -Infinity;
-  for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND) {
+  const cell = groundPointIndex ? pointIndexCell(groundPointIndex, point) : -1;
+  const indexed = cell >= 0 ? groundPointIndex : null;
+  const band = indexed ? EMPTY_FEATURE_BAND : featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND;
+  const first = indexed ? indexed.offsets[cell]! : 0;
+  const end = indexed ? indexed.offsets[cell + 1]! : band.length;
+  for (let i = first; i < end; i++) {
+    const feature = indexed ? media[indexed.indices[i]!]! : band[i]!;
     const kind = surfaceKind(feature.shade);
     if (!kind || typeof feature.y !== 'number' || feature.y <= top
       || !boundsContainPoint(feature.range, point) || !contains(feature.polygon, point)) continue;
@@ -1290,7 +1305,13 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
 export function curbHeightAt(point: Point): number {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return 0;
   let top = -Infinity, raised = false;
-  for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND) {
+  const cell = groundPointIndex ? pointIndexCell(groundPointIndex, point) : -1;
+  const indexed = cell >= 0 ? groundPointIndex : null;
+  const band = indexed ? EMPTY_FEATURE_BAND : featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND;
+  const first = indexed ? indexed.offsets[cell]! : 0;
+  const end = indexed ? indexed.offsets[cell + 1]! : band.length;
+  for (let i = first; i < end; i++) {
+    const feature = indexed ? media[indexed.indices[i]!]! : band[i]!;
     if (typeof feature.y !== 'number' || !pavementShades.has(feature.shade)
       || feature.y < top || !boundsContainPoint(feature.range, point)
       || !contains(feature.polygon, point)) continue;
@@ -1298,6 +1319,28 @@ export function curbHeightAt(point: Point): number {
     else if (feature.shade === 'sidewalk') raised = true;
   }
   return raised ? CURB_HEIGHT : 0;
+}
+
+/** Read-only benchmark counters for the ordinary point lookup, not the
+ * special quarry pit override. No counters or allocations in gameplay scans. */
+export function groundQueryIndexDiagnostics(points: readonly Point[]) {
+  let xBandCandidates = 0, pointCandidates = 0, fallbackPoints = 0;
+  for (const point of points) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) continue;
+    const band = featureBands.get(bandAt(point.x))?.length ?? 0;
+    xBandCandidates += band;
+    const cell = groundPointIndex ? pointIndexCell(groundPointIndex, point) : -1;
+    if (groundPointIndex && cell >= 0)
+      pointCandidates += groundPointIndex.offsets[cell + 1]! - groundPointIndex.offsets[cell]!;
+    else { pointCandidates += band; fallbackPoints++; }
+  }
+  return { features: media.length, xBandCandidates, pointCandidates, fallbackPoints,
+    cellSize: ISLAND_PLACEMENT_GRID_SIZE, gridCells: groundPointIndex ? groundPointIndex.width * groundPointIndex.height : 0,
+    eligibleFeatures: groundPointIndex?.eligibleFeatures ?? 0,
+    occupiedCells: groundPointIndex?.occupiedCells ?? 0, memberships: groundPointIndex?.indices.length ?? 0,
+    indexBytes: groundPointIndex ? groundPointIndex.offsets.byteLength + groundPointIndex.indices.byteLength : 0,
+    buildScratchBytes: groundPointIndex ? groundPointIndex.offsets.byteLength - Uint32Array.BYTES_PER_ELEMENT : 0,
+    buildMs: groundPointIndexBuildMs };
 }
 
 /** Conservative whole-canopy clearance on authored ground, not only the plant origin. */

@@ -214,6 +214,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/map-preparation.spec.mjs | Exercises splash and reuse |
 | src/world/index.ts | Manages world tile residency |
 | src/world/island.ts | Builds streamed island geometry |
+| src/world/point-index.ts | Indexes ordered ground candidates |
 | src/world/east-island.ts | Authors second island layout |
 | src/world/downtown.ts | Authors downtown street parcels |
 | src/world/downtown-shops.ts | Authors detailed downtown storefronts |
@@ -474,6 +475,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/motorcycle.spec.mjs | Verifies playable motorcycle lifecycle |
 | tests/weather.test.mjs | Verifies shower timing lifecycle |
 | tests/driving-traction.test.mjs | Compares surface traction behavior |
+| tests/point-index.test.mjs | Verifies ordered point indexing |
 | tests/driving-body.test.mjs | Verifies Rapier driving contacts |
 | tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |
 | tests/vehicle-damage-rendering.test.mjs | Verifies damage effect ownership |

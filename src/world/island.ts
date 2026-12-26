@@ -1012,6 +1012,10 @@ function plotClear({ min, max }: Bounds): boolean {
 function intersects(a: Bounds, b: Bounds): boolean {
   return a.min.x <= b.max.x && a.max.x >= b.min.x && a.min.z <= b.max.z && a.max.z >= b.min.z;
 }
+function boundsContainPoint(bounds: Bounds, point: Point): boolean {
+  return bounds.min.x <= point.x && bounds.max.x >= point.x
+    && bounds.min.z <= point.z && bounds.max.z >= point.z;
+}
 
 const originalDistrict = createDistrict((street, x, side) => {
   const [center, width] = ({
@@ -1178,6 +1182,7 @@ const media = surfaces.map((s, order) => ({
 // More curve segments need not increase the scan cost for an unrelated tile.
 type IslandFeature = typeof media[number];
 const featureBands = new Map<number, IslandFeature[]>();
+const EMPTY_FEATURE_BAND: readonly IslandFeature[] = [];
 const bandAt = (x: number) => Math.floor(x / ISLAND_PLACEMENT_GRID_SIZE);
 for (const feature of media) {
   for (let band = bandAt(feature.range.min.x); band <= bandAt(feature.range.max.x); band++) {
@@ -1263,16 +1268,16 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
   if (insideQuarryPit(point)) {
     // Sand shore ring keeps its classification for swim exit.
     let sand = false;
-    for (const feature of featureBands.get(bandAt(point.x)) ?? [])
+    for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND)
       if (feature.shade === 'beach' && typeof feature.y === 'number'
         && feature.y < -1 && contains(feature.polygon, point)) sand = true;
     return { kind: sand ? 'sand' : 'dirt', y: quarryHeightAt(point) };
   }
   let result: IslandSurface = 'water', top = -Infinity;
-  for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
+  for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND) {
     const kind = surfaceKind(feature.shade);
     if (!kind || typeof feature.y !== 'number' || feature.y <= top
-      || !intersects(feature.range, { min: point, max: point }) || !contains(feature.polygon, point)) continue;
+      || !boundsContainPoint(feature.range, point) || !contains(feature.polygon, point)) continue;
     result = kind;
     top = feature.y;
   }
@@ -1285,9 +1290,9 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
 export function curbHeightAt(point: Point): number {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return 0;
   let top = -Infinity, raised = false;
-  for (const feature of featureBands.get(bandAt(point.x)) ?? []) {
+  for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND) {
     if (typeof feature.y !== 'number' || !pavementShades.has(feature.shade)
-      || feature.y < top || !intersects(feature.range, { min: point, max: point })
+      || feature.y < top || !boundsContainPoint(feature.range, point)
       || !contains(feature.polygon, point)) continue;
     if (feature.y > top) { top = feature.y; raised = feature.shade === 'sidewalk'; }
     else if (feature.shade === 'sidewalk') raised = true;

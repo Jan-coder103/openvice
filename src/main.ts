@@ -160,7 +160,7 @@ import { createGoldenPalms, GOLDEN_PALMS } from './gameplay/golden-palms.ts';
 import { createMarket, marketSchedule, sampleMarketCast, MARKET_VENDORS } from './gameplay/market.ts';
 import { insideMarketFootprint, MARKET, MARKET_STALLS, MARKET_TRUCKS } from './world/market.ts';
 import { createMarketView } from './ui/market.ts';
-import { surfaceWithParking, tractionForSurface } from './vehicles/driving-traction';
+import { sampleWheelGround, surfaceWithParking } from './vehicles/driving-traction';
 import { createSceneryPlan, scenerySolidBoxes } from './world/scenery';
 import { createAmbientSelector, createAmbientSites } from './world/ambient';
 import { DEFAULT_QUALITY, parseQualityTier, qualityLabel, QUALITY_SETTINGS, QUALITY_SETTINGS_KEY, readGraphicsQuality, saveGraphicsQuality, PUDDLE_REFLECTIONS_KEY, readPuddleReflections, savePuddleReflections, WIREFRAME_VIEW_KEY, readWireframeView, saveWireframeView } from './quality/index';
@@ -974,7 +974,8 @@ async function start(): Promise<void> {
         catch (error) { physics.removeBody(body); throw error; }
       }
     }
-    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, parking?.sites ?? [], surfaceAt);
+    const drivingParkingPads = parking?.sites ?? [];
+    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads, surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
     const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
@@ -2689,14 +2690,9 @@ async function start(): Promise<void> {
         const motion = stepWheelVehicle(car.wheels, {
           throttle, brake,
           steer: resolutionDrive ? pilot?.steer ?? 0 : locked ? 0 : steer,
-        }, PHYSICS_STEP_SECONDS, pose.position, (x, z) => {
-          const point = { x, y: 0, z };
-          const surface = drivingSurface(point);
-          return { traction: tractionForSurface(surface, weather.asphaltWetness),
-            // Painted parking pads drop the curb like driveways do.
-            height: surface === 'asphalt' && surfaceAt(point) === 'concrete'
-              ? 0 : curbHeightAt(point) };
-        }, mounted!.vehicle.getDamage().accelerationScale
+        }, PHYSICS_STEP_SECONDS, pose.position, (x, z) =>
+          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, weather.asphaltWetness),
+        mounted!.vehicle.getDamage().accelerationScale
           * (fuelEnabled ? fuelPower(car.fuel, Math.hypot(actual.vx, actual.vz)) : 1));
         physics.setDrivingVelocity(car.body, motion);
         car.motor = motion;

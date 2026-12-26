@@ -50,7 +50,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - Lifecycle requested→loading→active→inactive→unloaded; render/physics/AI relevance separate; frustum+distance, predictive prefetch, hysteresis; cancel stale loads; bounded shared-asset cache.
 - Never unload player/occupied vehicle/required collision; protect mission entities; offscreen ≠ irrelevant if collision/visibility imminent.
 - `player` extensible locomotion/input ownership. `vehicles` identity/seat/input/camera/health/lifecycle; land/water dynamics separate.
-- Land mass/inertia/steering/slip/friction/traction; F093 player per-wheel model `vehicles/wheel-physics.ts` (friction ellipse, load transfer, Ackermann, drivetrain profiles, analytic curb `world/island.ts`), seeded Rapier velocity entry.
+- Land mass/inertia/steering/slip/friction/traction; F093 player per-wheel model `vehicles/wheel-physics.ts` (friction ellipse, load transfer, Ackermann, drivetrain profiles, analytic curb `world/island.ts`), seeded Rapier velocity entry. #161 A1: shared `sampleWheelGround` one base query/contact; pad asphalt traction, only painted concrete drops curb. Inclusive point bounds, X-band order unchanged; no cache or combined surface/curb policy.
 - NPC/police/parked cheap policies; Rapier position/contacts. Water stable float/thrust/drag/lateral slip/coast; extra strategies reserved.
 - Damage→visuals/smoke/power multiplier, clamp disabled; tuning data ≠ sim code.
 - Camera/minimap shared orientation, north-up walk, heading-follow drive (F029); minimap map-data, no second render; elevated narrow-FOV perspective; final pitch/FOV/zoom/smoothing/reverse **open**.

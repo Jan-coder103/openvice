@@ -6,7 +6,7 @@ import {
 import type { QualityTier } from '../quality/index.ts';
 import { FINISH } from '../world/surface-finish.ts';
 import { islandCoastNodes } from './island-coasts.ts';
-import { createGroundMap, GROUND_MAPS, type GroundVariant } from './ground-maps.ts';
+import { createGroundMap, DEFAULT_GROUND_VARIANT, GROUND_MAPS, type GroundVariant } from './ground-maps.ts';
 
 /**
  * F094 procedural ground texture. The island ground is flat vertex-colored
@@ -17,7 +17,7 @@ import { createGroundMap, GROUND_MAPS, type GroundVariant } from './ground-maps.
  * out with camera distance so it cannot shimmer while driving.
  *
  * High uses coarse and fine detail; Balanced omits the faded grain term,
- * and Low omits detail but keeps wet darkening. The experimental packed maps
+ * and Low omits detail but keeps wet darkening. The default packed maps
  * replace the five sine-hash fields with two filtered samples (issue #162).
  * Existing road/sidewalk detail, coast palette, and terrain material remain.
  */
@@ -119,7 +119,7 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
     largeTint[2] * fineMul * wetMul];
 }
 
-export function createGroundLayer(authoredIslands = false, variant: GroundVariant = 'original') {
+export function createGroundLayer(authoredIslands = false, variant: GroundVariant = DEFAULT_GROUND_VARIANT) {
   const coarseMap = variant === 'original' ? undefined : createGroundMap('coarse');
   const fineMap = variant === 'original' ? undefined : createGroundMap('fine');
   const largeAmt = uniform(GROUND_DETAIL.high.large).setGroup(renderGroup);

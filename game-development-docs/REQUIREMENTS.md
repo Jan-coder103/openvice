@@ -78,7 +78,7 @@
 | R069 | D-122 | Coastal/air landmarks: lighthouse, small airport existing runway, player fishing | F085, F086, F088 |
 | R070 | D-122 | Atmosphere/coast polish: lightning/fog, cheaper realistic water, proper promenade | F089, F091, F092 |
 | R071 | D-124 | Raised curbs + believable player-car handling: per-wheel grip/load transfer/drivetrain/surface grip driven vehicle only, no NPC cost | F093 |
-| R072 | D-127 | Textured not flat ground: procedural grass/sand/dirt/asphalt/concrete variation, no asset cost, tier-scaled, shimmer-safe | F094 |
+| R072 | D-127,D-167 | Textured not flat ground: procedural grass/sand/dirt/asphalt/concrete variation, no downloaded asset, bounded generated mipmaps, tier-scaled, shimmer-safe | F094 |
 | R073 | D-130 | Tile size measured: automatic 20/40/60 m + 20 m warm-cache control + 10/80 m extremes one route, area-scaled budget, frame percentiles/streaming/loads/residency reported | F097 |
 | R074 | D-131 | East/northeast bridge → second island ~original length 2× wide; rural + prison arrival, downtown far end; prison walkable yard two open gates, interiors separate; opposite bridge/original island/free-roam preserved; expand before story/release | F098, F099, F100, F101 (parent brief) |
 | R075 | D-133,D-134 | Connected far-end downtown dense avenue/cross-street grid, drivable streets, legible walking links, skyline, public spaces, two shop interiors, public parking, bounded activity; world/save scope preserved; dense pacing target phone + fallback verified before acceptance claim | F102, F103, F104, F105, F106, F107, F108 |

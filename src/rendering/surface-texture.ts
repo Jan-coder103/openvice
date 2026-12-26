@@ -12,7 +12,7 @@ import type { WaterLayer } from './water.ts';
 import type { createRainPuddles } from './rain-puddles.ts';
 import type { RainSky } from './rain-sky.ts';
 import { createGroundLayer } from './ground.ts';
-import type { GroundVariant } from './ground-maps.ts';
+import { DEFAULT_GROUND_VARIANT, type GroundVariant } from './ground-maps.ts';
 import type { QualityTier } from '../quality/index.ts';
 import type { SunShadow } from './shadows.ts';
 
@@ -93,7 +93,7 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
   puddles?: ReturnType<typeof createRainPuddles>, rainSky?: RainSky, rainExposure?: Node<'float'>,
-  applyOcclusionMask?: (material: Material) => void, groundVariant: GroundVariant = 'original') {
+  applyOcclusionMask?: (material: Material) => void, groundVariant: GroundVariant = DEFAULT_GROUND_VARIANT) {
   const pixels = buildFinishPixels();
   const map = new DataTexture(pixels, FINISH_SIZE, FINISH_SIZE, RGBAFormat);
   map.name = 'OpenVice asphalt / timber / plaster / concrete';

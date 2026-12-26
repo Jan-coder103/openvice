@@ -24,7 +24,8 @@ test('F040 renders shared finishes without changing the harbor geometry or colli
         && s.streaming.pendingLoads === 0 && !s.streaming.waitingForCollision && s.physics.steps > 20;
     }, { timeout: 12_000 }).toBe(true);
     let s = await read();
-    expect(s.materialTextureBytes).toBe(original ? 0 : 65536);
+    // Finish map plus the two default packed ground maps (base level bytes).
+    expect(s.materialTextureBytes).toBe(original ? 0 : 65536 + 1310720);
     expect(s.finishedModels.includes('boardwalk-deck-run-c1f678')).toBe(!original);
     expect(s.finishedModels.includes('pier-head-platform-63662b')).toBe(!original);
     expect(s.finishedModels.includes('one-storey-shop-row-83c958')).toBe(!original);

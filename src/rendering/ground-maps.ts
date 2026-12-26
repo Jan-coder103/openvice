@@ -7,8 +7,9 @@ export const GROUND_MAPS = {
 } as const;
 export type GroundMapKind = keyof typeof GROUND_MAPS;
 export type GroundVariant = 'original' | 'maps' | 'optimized';
+export const DEFAULT_GROUND_VARIANT: GroundVariant = 'maps';
 export const parseGroundVariant = (value: string | null): GroundVariant =>
-  value === 'maps' || value === 'optimized' ? value : 'original';
+  value === 'original' || value === 'maps' || value === 'optimized' ? value : DEFAULT_GROUND_VARIANT;
 
 const wrap = (n: number, period: number) => ((n % period) + period) % period;
 const ease = (n: number) => n * n * (3 - 2 * n);

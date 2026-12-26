@@ -45,6 +45,16 @@ test('F013 adds all authored destinations and attaches scenario prerequisites', 
   chooseLaunchValue(p,byKey.get('angle'),'oblique');
   assert.equal(p.get('start'),'skyline'); assert.equal(p.get('overview'),'1');
 });
+test('F094 launcher keeps all ground comparison paths accessible', () => {
+  const field = byKey.get('ground');
+  for (const variant of ['original', 'maps', 'optimized']) {
+    assert.ok(field.choices.some(ch => ch.value === variant));
+    const p = new URLSearchParams();
+    chooseLaunchValue(p, field, variant);
+    assert.equal(p.get('ground'), variant);
+    assert.equal(p.get('inspect'), '1');
+  }
+});
 test('F013 flags overlapping diagnostics without silently rewriting an existing link', () => {
   const p = new URLSearchParams('overview=1&profile=benchmark&trace=1&clock=run&reflections=fast&backend=webgl2');
   const before = p.toString();

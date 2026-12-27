@@ -248,6 +248,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/portside.ts | Authors Portside Works district |
 | src/world/wind-farm.ts | Authors North Ridge windfarm |
 | src/world/quarry.ts | Authors Heron Pit quarry |
+| src/world/coast-guard.ts | Authors coast guard station |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
@@ -418,6 +419,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/rendering/portside-smoke.ts | Renders bounded chimney smoke |
 | src/rendering/wind-farm-art.ts | Renders rotating wind turbines |
 | src/rendering/quarry-art.ts | Renders conveyor rock load |
+| src/rendering/coast-guard-art.ts | Renders station night beacon |
 
 ## Automated checks
 
@@ -459,6 +461,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/portside.test.mjs | Verifies Portside Works invariants |
 | tests/wind-farm.test.mjs | Verifies wind farm invariants |
 | tests/quarry.test.mjs | Verifies quarry lake benches |
+| tests/coast-guard.test.mjs | Verifies coast guard invariants |
 | tests/emergency.test.mjs | Verifies emergency callout rules |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/motel.spec.mjs | Exercises motel purchase, suite |
@@ -466,6 +469,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/portside.spec.mjs | Exercises Portside Works start |
 | tests/browser/wind-farm.spec.mjs | Exercises wind farm start |
 | tests/browser/quarry.spec.mjs | Exercises quarry conveyor start |
+| tests/browser/coast-guard.spec.mjs | Exercises coast guard trespass |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |

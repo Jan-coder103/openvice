@@ -123,10 +123,19 @@ export const COAST_GUARD = {
       shade: 'line' as const, y: .032 },
     { polygon: rect(pad.x - 1.6, pad.x + 1.6, pad.z - .35, pad.z + .35),
       shade: 'line' as const, y: .032 },
+    // Deck at charter-pier height with a ground collider, so the
+    // boarding point is walkable over the water.
     { polygon: rect(pier.l, pier.r, pier.n, pier.s),
-      shade: 'timber' as const, y: .55 },
+      shade: 'timber' as const, y: .058, ground: true as const },
   ],
   solids,
+  /** Character rails along the pier, east gap at the boarding point. */
+  rails: [
+    [pt(pier.l, pier.s), pt(pier.l, pier.n)],
+    [pt(pier.l, pier.n), pt(pier.r, pier.n)],
+    [pt(pier.r, pier.n), pt(pier.r, -524)],
+    [pt(pier.r, -518), pt(pier.r, pier.s)],
+  ] as readonly (readonly [Point, Point])[],
   /** Inspect spawn outside the south gate, clear of the zone. */
   preview: pt(1000, fence.s + 7),
 } as const;
@@ -263,17 +272,17 @@ export function emitCoastGuard(emit: Face): void {
   }
 
   // Pier: deck planks, piles, rails on the west side, bollards.
-  box(pier.l, pier.r, pier.n, pier.s, .38, .55, timber, '#a98a5f');
+  box(pier.l, pier.r, pier.n, pier.s, -.1, .058, timber, '#a98a5f');
   for (let z = pier.s - 2; z > pier.n; z -= 2.4)
-    box(pier.l, pier.r, z - .07, z + .07, .55, .6, timberDark, timber);
+    box(pier.l, pier.r, z - .07, z + .07, .058, .085, timberDark, timber);
   for (const x of [pier.l + .3, pier.r - .3])
     for (let z = -500; z >= -526; z -= 4.4)
-      box(x - .18, x + .18, z - .18, z + .18, -1.2, .5, timberDark, timber);
+      box(x - .18, x + .18, z - .18, z + .18, -1.2, .04, timberDark, timber);
   for (let z = -498; z >= -526; z -= 4)
-    box(pier.l + .05, pier.l + .17, z - .06, z + .06, .55, 1.45, steelDark, steel);
-  box(pier.l + .05, pier.l + .17, pier.n + .4, -497.6, 1.32, 1.45, steel, steelDark);
+    box(pier.l + .05, pier.l + .17, z - .06, z + .06, .06, 1.0, steelDark, steel);
+  box(pier.l + .05, pier.l + .17, pier.n + .4, -497.6, .88, 1.0, steel, steelDark);
   for (const z of [-512, -518, -524])
-    box(pier.r - .45, pier.r - .15, z - .15, z + .15, .55, 1.0, steelDark, steel);
+    box(pier.r - .45, pier.r - .15, z - .15, z + .15, .06, .55, steelDark, steel);
 
   // Crates, fuel drums, floodlight poles, entrance sign, flag pole.
   for (const c of crates) box(c.l, c.r, c.n, c.s, 0, c.h, crate, '#b89f72');

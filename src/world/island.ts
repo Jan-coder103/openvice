@@ -1075,7 +1075,9 @@ for (const surface of QUARRY.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
 // F124 coast guard track, apron, helicopter pad and pier deck.
 for (const surface of COAST_GUARD.surfaces)
-  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y,
+    ...('ground' in surface ? { ground: surface.ground } : {}) });
+barriers.push(...COAST_GUARD.rails);
 // Cars never enter the groundwater lake; swimmers walk through.
 for (let i = 0; i < QUARRY.lake.length; i++) {
   const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;

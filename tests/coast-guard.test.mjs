@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildIslandMesh, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
+import { COAST_GUARD, insideCoastGuardGrounds, insideCoastGuardSolid } from '../src/world/coast-guard.ts';
+import { PRISON } from '../src/world/prison.ts';
+import { EAST_ISLAND, eastNorthShore } from '../src/world/east-island.ts';
+import { GOLDEN_PALMS } from '../src/gameplay/golden-palms.ts';
+import { FIXED_AMBIENT_SITES } from '../src/world/ambient-scenes.ts';
+import { PATROL_BOAT, canDockBoat } from '../src/world/boating.ts';
+import { helicopterLandingHeight } from '../src/world/helipad.ts';
+import { createWanted } from '../src/police/wanted.ts';
+import { coastGuardState, createCoastGuardArt } from '../src/rendering/coast-guard-art.ts';
+import { createVegetationPlanner } from '../src/world/vegetation.ts';
+import { Group } from 'three/webgpu';
+
+const overlaps = (a, b) => a.min.x < b.max.x && a.max.x > b.min.x
+  && a.min.z < b.max.z && a.max.z > b.min.z;
+
+test('F124 station sits on the north coast east of the prison, clear of palms', () => {
+  assert.equal(overlaps(COAST_GUARD.zone, PRISON.bounds), false);
+  assert.ok(COAST_GUARD.zone.max.x < EAST_ISLAND.downtownStart);
+  assert.ok(COAST_GUARD.fence.n > eastNorthShore(COAST_GUARD.center.x) + 10);
+  for (const palm of GOLDEN_PALMS)
+    assert.ok(Math.hypot(COAST_GUARD.center.x - palm.x,
+      COAST_GUARD.center.z - palm.z) > 40, palm.id);
+  assert.equal(surfaceAt(COAST_GUARD.center), 'concrete');
+  assert.equal(surfaceAt(COAST_GUARD.pad), 'concrete');
+  assert.equal(surfaceAt(COAST_GUARD.preview), 'dirt');
+  assert.equal(insideCoastGuardGrounds(COAST_GUARD.preview), false);
+  assert.equal(insideCoastGuardGrounds(COAST_GUARD.center), true);
+  assert.equal(insideCoastGuardGrounds(COAST_GUARD.boarding), true);
+  assert.equal(insideCoastGuardSolid(COAST_GUARD.preview, .3), false);
+  assert.equal(insideCoastGuardSolid(COAST_GUARD.gate, .3), false);
+});
+
+test('F124 dirt track runs from the rural north road to the south gate', () => {
+  for (let z = -278; z >= -448; z -= 4)
+    assert.equal(surfaceAt({ x: 1000, z }), 'dirt', 'track z=' + z);
+  assert.equal(surfaceAt({ x: 1000, z: -260 }), 'asphalt');
+});
+
+test('F124 hangar, office, tower and fence are solid; door and gates stay open', () => {
+  assert.equal(insideCoastGuardSolid({ x: 988.2, z: -483 }, 0), true, 'hangar west wall');
+  assert.equal(insideCoastGuardSolid({ x: 1000, z: -483 }, 0), false, 'hangar interior');
+  assert.equal(insideCoastGuardSolid({ x: 1011.8, z: -483 }, 0), false, 'hangar door gap');
+  assert.equal(insideCoastGuardSolid({ x: 1011.8, z: -488 }, 0), true, 'hangar east wall');
+  assert.equal(insideCoastGuardSolid({ x: 1021, z: -462 }, 0), true, 'office');
+  assert.equal(insideCoastGuardSolid(COAST_GUARD.tower, 0), true, 'tower cab');
+  assert.equal(insideCoastGuardSolid({ x: 990, z: -450 }, 0), true, 'south fence');
+  assert.equal(insideCoastGuardSolid({ x: 1000, z: -450 }, 0), false, 'south gate');
+  assert.equal(insideCoastGuardSolid({ x: 1022, z: -498 }, 0), false, 'pier gap');
+  assert.equal(isInsideBuildingSolid({ x: 1021, z: -462 }, 0), true, 'bubble solid');
+  const tile = buildIslandMesh({ min: { x: 980, z: -500 }, max: { x: 1060, z: -440 } });
+  assert.ok(tile.collider.vertices.some((n, i) => i % 3 === 1 && n > 9),
+    'tower collider height');
+});
+
+test('F124 patrol boat berths in water beside a timber boarding point', () => {
+  assert.equal(surfaceAt(PATROL_BOAT.berth), 'water');
+  assert.equal(surfaceAt(PATROL_BOAT.boarding), 'wood');
+  assert.equal(canDockBoat(PATROL_BOAT.berth, Math.PI,
+    { vx: 0, vz: 0, yawRate: 0 }, PATROL_BOAT.berth), true);
+  assert.equal(insideCoastGuardSolid(PATROL_BOAT.boarding, .2), false);
+});
+
+test('F124 pad accepts a helicopter landing', () => {
+  const height = helicopterLandingHeight(COAST_GUARD.pad.x, COAST_GUARD.pad.z, 0,
+    () => 0);
+  assert.notEqual(height, null);
+});
+
+test('F124 trespass is a one-star offense with dispatch and decay', () => {
+  const wanted = createWanted();
+  wanted.report('trespass', { x: 1018, y: 1, z: -474 });
+  assert.equal(wanted.snapshot().stars, 1);
+  assert.equal(wanted.snapshot().reason, 'trespass');
+  for (let i = 0; i < 60 * 80; i++) wanted.step(1 / 60, null, false);
+  assert.equal(wanted.snapshot().stars, 0);
+});
+
+test('F124 apron stays free of planted vegetation', () => {
+  const plants = createVegetationPlanner('island-v1')(COAST_GUARD.bounds);
+  for (const plant of plants) {
+    const cx = (plant.clearance.min.x + plant.clearance.max.x) / 2;
+    const cz = (plant.clearance.min.z + plant.clearance.max.z) / 2;
+    assert.equal(insideCoastGuardGrounds({ x: cx, z: cz }), false,
+      plant.id + ' inside grounds');
+  }
+});
+
+test('F124 beacon pulses at night, pad lights steady, both dark by day', () => {
+  const day = coastGuardState(10, 0, 'high', COAST_GUARD.center);
+  assert.equal(day.visible, true);
+  assert.equal(day.beacon, 0);
+  assert.equal(day.padLights, 0);
+  const night = coastGuardState(0.4, 1, 'high', COAST_GUARD.center);
+  assert.ok(night.beacon > .9, 'beacon peak ' + night.beacon);
+  assert.equal(night.padLights, 1);
+  assert.equal(coastGuardState(0, 1, 'low', COAST_GUARD.center).glow, false);
+  assert.equal(coastGuardState(0, 1, 'high',
+    { x: COAST_GUARD.center.x + 400, z: COAST_GUARD.center.z }).visible, false);
+  const group = new Group();
+  const art = createCoastGuardArt(group);
+  art.update(3, 1, 'balanced', COAST_GUARD.center);
+  group.traverse(object => assert.notEqual(object.isLight, true));
+  assert.equal(art.snapshot().visible, true);
+  art.dispose();
+  assert.equal(group.children.length, 0);
+});
+
+test('F124 crew guards the gate around the clock, fuller by day', () => {
+  const site = FIXED_AMBIENT_SITES.find(entry => entry.id === 'coast-guard-crew');
+  assert.ok(site);
+  assert.equal(site.sample(0, { phase: 'day' }).length, 3);
+  assert.equal(site.sample(0, { phase: 'night' }).length, 1);
+  assert.equal(site.sample(0, { phase: 'day', raining: true }).length, 2);
+  for (let n = 0; n < 240; n++)
+    for (const actor of site.sample(n / 10, { phase: 'day' })) {
+      assert.equal(insideCoastGuardSolid(actor.pose, .18), false, actor.id);
+      assert.equal(surfaceAt(actor.pose), 'concrete', actor.id);
+    }
+});

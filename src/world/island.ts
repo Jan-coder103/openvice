@@ -1367,7 +1367,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds) || intersects(bounds,COAST_GUARD.bounds) || intersects(bounds,COAST_GUARD.trackBounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),

@@ -3374,7 +3374,7 @@ async function start(): Promise<void> {
         interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
-        coastGuard: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
+        coastGuardStation: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
           inside: insideCoastGuardGrounds(getPlayerPose().position) },
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),

@@ -12,7 +12,7 @@ const tick=(wanted,s,sight=null,area=false)=>{
 };
 test('F054 one-star offenses keep the incident point and dispatch after 20 simulated seconds',()=>{
   const wanted=createWanted();
-  for(const offense of ['run-over','aircraft-theft','witnessed-theft']){
+  for(const offense of ['run-over','aircraft-theft','witnessed-theft','trespass']){
     wanted.report(offense, place);
     assert.equal(wanted.snapshot().stars,1);
   }

@@ -34,6 +34,7 @@ import { createTracks, type TrackFeed } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
 import { createWindFarmArt } from './wind-farm-art.ts';
 import { createQuarryArt } from './quarry-art.ts';
+import { createCoastGuardArt } from './coast-guard-art.ts';
 import { PORTSIDE } from '../world/portside.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
@@ -199,6 +200,7 @@ export interface MainSceneSnapshot {
   readonly airportLights?: ReturnType<NightLights['airportSnapshot']>;
   readonly windFarm?: ReturnType<ReturnType<typeof createWindFarmArt>['snapshot']>;
   readonly quarry?: ReturnType<ReturnType<typeof createQuarryArt>['snapshot']>;
+  readonly coastGuard?: ReturnType<ReturnType<typeof createCoastGuardArt>['snapshot']>;
   readonly fuelCanopyTranslucent?: boolean;
   readonly skylineCrownHidden?: boolean;
   readonly skylineHiddenUpper?: readonly string[];
@@ -373,6 +375,7 @@ export async function createMainScene(
   // F122: turbines stay up in the overview too; they are the landmark.
   const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene);
   const quarry = options.roomBoxes || options.overview ? undefined : createQuarryArt(scene);
+  const coastGuard = options.roomBoxes || options.overview ? undefined : createCoastGuardArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
@@ -828,6 +831,7 @@ export async function createMainScene(
       portsideSmoke?.dispose();
       windFarm?.dispose();
       quarry?.dispose();
+      coastGuard?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
       deliveryMarker?.dispose();
@@ -1023,6 +1027,8 @@ export async function createMainScene(
       windFarm?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
         cameraPlacement.target);
       quarry?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
+        cameraPlacement.target);
+      coastGuard?.update(gait.seconds, sample?.nightFactor ?? 0, qualityTier,
         cameraPlacement.target);
       if (water && sample) {
         water.update(sample, gait.seconds, qualityTier, precipitation, reducedMotion?.matches ?? false);
@@ -1488,6 +1494,7 @@ export async function createMainScene(
         ...(nightLights?.airportSnapshot() ? { airportLights:nightLights.airportSnapshot() } : {}),
         ...(windFarm ? { windFarm: windFarm.snapshot() } : {}),
         ...(quarry ? { quarry: quarry.snapshot() } : {}),
+        ...(coastGuard ? { coastGuard: coastGuard.snapshot() } : {}),
         ...(fuelCanopyMeshes.size ? { fuelCanopyTranslucent } : {}),
         ...(skylineUpperMeshes.size ? {
           skylineCrownHidden:hiddenSkylineUpper.has('marlin-tower'),skylineHiddenUpper:[...hiddenSkylineUpper],

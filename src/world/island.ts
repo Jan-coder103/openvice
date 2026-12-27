@@ -20,6 +20,7 @@ import { emitHospital, HOSPITAL, insideHospitalSolid } from './hospital.ts';
 import { emitPortside, insidePortsideSolid, PORTSIDE } from './portside.ts';
 import { emitWindFarm, WIND_FARM } from './wind-farm.ts';
 import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts';
+import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guard.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -1072,6 +1073,11 @@ for (const surface of WIND_FARM.surfaces)
 // F123 quarry track, pit floor, bench tops, sand shore and lake.
 for (const surface of QUARRY.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// F124 coast guard track, apron, helicopter pad and pier deck.
+for (const surface of COAST_GUARD.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y,
+    ...('ground' in surface ? { ground: surface.ground } : {}) });
+barriers.push(...COAST_GUARD.rails);
 // Cars never enter the groundwater lake; swimmers walk through.
 for (let i = 0; i < QUARRY.lake.length; i++) {
   const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;
@@ -1363,7 +1369,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds) || intersects(bounds,COAST_GUARD.bounds) || intersects(bounds,COAST_GUARD.trackBounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
@@ -1507,6 +1513,18 @@ emitQuarry((a,b,c,hex,finish)=>{
     if(list) list.push(face); else quarryDetails.set(band,[face]);
   }
 }, (a,b,c)=>quarryCollision.push([a,b,c]));
+const coastGuardDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const coastGuardColors = new Map<string, number[]>();
+emitCoastGuard((a,b,c,hex,finish)=>{
+  let color=coastGuardColors.get(hex);
+  if (!color) { color=linearColor(hex); coastGuardColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=coastGuardDetails.get(band);
+    if(list) list.push(face); else coastGuardDetails.set(band,[face]);
+  }
+});
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const constructionColors = new Map<string, number[]>();
 function sampleConstructionSoil(x:number,z:number): readonly number[] {
@@ -1623,7 +1641,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || insideCoastGuardSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -1974,6 +1992,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         }
       }
     }
+  }
+  if (intersects(bounds,COAST_GUARD.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of coastGuardDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height} of COAST_GUARD.solids) appendSolid(corners,height);
   }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {

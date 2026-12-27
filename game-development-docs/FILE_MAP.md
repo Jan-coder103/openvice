@@ -249,6 +249,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/world/wind-farm.ts | Authors North Ridge windfarm |
 | src/world/quarry.ts | Authors Heron Pit quarry |
 | src/world/coast-guard.ts | Authors coast guard station |
+| src/world/village.ts | Authors Heron Village cluster |
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/browser/lifeguard.spec.mjs | Exercises lifeguard beach inspection |
 | tests/prison.test.mjs | Checks gates and geometry |
@@ -462,6 +463,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/wind-farm.test.mjs | Verifies wind farm invariants |
 | tests/quarry.test.mjs | Verifies quarry lake benches |
 | tests/coast-guard.test.mjs | Verifies coast guard invariants |
+| tests/village.test.mjs | Verifies village cluster invariants |
 | tests/emergency.test.mjs | Verifies emergency callout rules |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/motel.spec.mjs | Exercises motel purchase, suite |
@@ -470,6 +472,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/browser/wind-farm.spec.mjs | Exercises wind farm start |
 | tests/browser/quarry.spec.mjs | Exercises quarry conveyor start |
 | tests/browser/coast-guard.spec.mjs | Exercises coast guard trespass |
+| tests/browser/village.spec.mjs | Exercises village plaza loop |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/browser/lighthouse.spec.mjs | Exercises lighthouse night visit |

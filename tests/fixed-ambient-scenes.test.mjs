@@ -18,8 +18,8 @@ const supported = (point, site) => {
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116/F117/F121/F122/F123/F124 fixed scenes have twelve sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 12);
+test('F080/F090/F116/F117/F121/F122/F123/F124/F125 fixed scenes have thirteen sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 13);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');

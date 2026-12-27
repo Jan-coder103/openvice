@@ -23,6 +23,7 @@ import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
 import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
 import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
+import { VILLAGE } from './world/village.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -354,6 +355,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...QUARRY.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'coast-guard') {
     playerSpawn = { ...COAST_GUARD.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'village') {
+    playerSpawn = { ...VILLAGE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -502,6 +505,7 @@ async function start(): Promise<void> {
     { ...WIND_FARM.center, label: 'WF' as const },
     { ...QUARRY.center, label: 'QY' as const },
     { ...COAST_GUARD.center, label: 'CG' as const },
+    { ...VILLAGE.center, label: 'HV' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },

@@ -21,6 +21,7 @@ import { emitPortside, insidePortsideSolid, PORTSIDE } from './portside.ts';
 import { emitWindFarm, WIND_FARM } from './wind-farm.ts';
 import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts';
 import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guard.ts';
+import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -1078,6 +1079,11 @@ for (const surface of COAST_GUARD.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y,
     ...('ground' in surface ? { ground: surface.ground } : {}) });
 barriers.push(...COAST_GUARD.rails);
+// F125 village ring lane, side streets, green and approaches;
+// resident walks join the transverse list like the civic square.
+for (const surface of VILLAGE.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+transverseWalks.push(...VILLAGE.walks.map(walk => [...walk]));
 // Cars never enter the groundwater lake; swimmers walk through.
 for (let i = 0; i < QUARRY.lake.length; i++) {
   const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;
@@ -1369,6 +1375,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
     if (kind && kind !== 'grass' && intersects(feature.range, bounds)
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
+  if (VILLAGE.gardenBounds.some(garden => intersects(bounds,garden))) return false;
   if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds) || intersects(bounds,COAST_GUARD.bounds) || intersects(bounds,COAST_GUARD.trackBounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
@@ -1525,6 +1532,18 @@ emitCoastGuard((a,b,c,hex,finish)=>{
     if(list) list.push(face); else coastGuardDetails.set(band,[face]);
   }
 });
+const villageDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const villageColors = new Map<string, number[]>();
+emitVillage((a,b,c,hex,finish)=>{
+  let color=villageColors.get(hex);
+  if (!color) { color=linearColor(hex); villageColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=villageDetails.get(band);
+    if(list) list.push(face); else villageDetails.set(band,[face]);
+  }
+});
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const constructionColors = new Map<string, number[]>();
 function sampleConstructionSoil(x:number,z:number): readonly number[] {
@@ -1641,7 +1660,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || insideCoastGuardSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || insideCoastGuardSolid(point,padding) || insideVillageSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -2000,6 +2019,14 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
         if(intersects(bounds,face.range)) faces.add(face);
     appendDetails([...faces],true);
     if(physics) for(const {corners,height} of COAST_GUARD.solids) appendSolid(corners,height);
+  }
+  if (intersects(bounds,VILLAGE.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of villageDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) for(const {corners,height} of VILLAGE.solids) appendSolid(corners,height);
   }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {

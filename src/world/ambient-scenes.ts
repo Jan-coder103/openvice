@@ -5,6 +5,7 @@ import { PORTSIDE } from './portside.ts';
 import { WIND_FARM } from './wind-farm.ts';
 import { QUARRY, quarryPolar } from './quarry.ts';
 import { COAST_GUARD } from './coast-guard.ts';
+import { VILLAGE } from './village.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -294,6 +295,33 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'coast-guard:walker', role: 'shopper',
           pose: { x, z: -455.5, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
             seconds: seconds + 1, motion: 'walk' } },
+      ];
+    },
+  },
+  // F125 Heron Village: shopkeeper on the forecourt, a customer
+  // pacing the plaza path and a gardener on the green by day;
+  // the village sleeps at night and rain leaves the keeper alone.
+  {
+    id: 'heron-village', anchor: VILLAGE.shop,
+    bounds: { min: { x: 834.2, z: -232 }, max: { x: 852, z: -214 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      if (phase === 'night') return [];
+      const keeper: FixedAmbientActor = { id: 'village:keeper', role: 'vendor',
+        pose: { x: 834.5, z: -230.5, yaw: Math.PI / 4, seconds, motion: 'idle',
+          shopPose: 'serve' } };
+      if (conditions?.raining) return [keeper];
+      const span = 16, travelled = (seconds * 1.05) % (2 * span);
+      const eastbound = travelled < span;
+      const x = eastbound ? 835 + travelled : 851 - (travelled - span);
+      return [
+        keeper,
+        { id: 'village:customer', role: 'shopper',
+          pose: { x, z: -219, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+            seconds: seconds + 1, motion: 'walk' } },
+        { id: 'village:gardener', role: 'beachgoer',
+          pose: { x: 843, z: -215, yaw: Math.PI, seconds: seconds + 2,
+            motion: 'idle', ambientPose: 'picnic' } },
       ];
     },
   },

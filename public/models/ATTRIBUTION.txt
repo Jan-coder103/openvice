@@ -444,3 +444,403 @@ https://creativecommons.org/licenses/by/4.0/
 models/vegetation/codex-mangrove-tree.glb
 mangrove-tree created by Codex for OpenVice, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-airport-control-tower.glb
+Airport Control Tower by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-airport-floodlight.glb
+Airport Floodlight by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-airport-hangar.glb
+Airport Hangar by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-airport-terminal.glb
+Airport Terminal by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-airport-windsock.glb
+Airport Windsock by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/beach/procedural-beach-umbrella-blue.glb
+Beach Umbrella Blue by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/beach/procedural-beach-umbrella-coral.glb
+Beach Umbrella Coral by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/beach/procedural-beach-umbrella-teal.glb
+Beach Umbrella Teal by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-cafe-patio.glb
+Cafe Patio by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/marina/procedural-charter-counter.glb
+Charter Counter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-bollard.glb
+Civic Bollard by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-civic-fountain.glb
+Civic Fountain by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-civic-pergola.glb
+Civic Pergola by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-civic-planter.glb
+Civic Planter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-coast-guard-hangar.glb
+Coast Guard Hangar by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-coast-guard-office.glb
+Coast Guard Office by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/vehicles/water/procedural-coast-guard-rescue-ship.glb
+Coast Guard Rescue Ship by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-coast-guard-watchtower.glb
+Coast Guard Watchtower by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-construction-crane.glb
+Construction Crane by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-construction-dispatch-cabin.glb
+Construction Dispatch Cabin by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-construction-frame.glb
+Construction Frame by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-construction-storage-shed.glb
+Construction Storage Shed by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-dealership-showroom.glb
+Dealership Showroom by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-farm-barn.glb
+Farm Barn by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-farm-chicken-coop.glb
+Farm Chicken Coop by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-farm-hay-bale.glb
+Farm Hay Bale by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-farm-water-trough.glb
+Farm Water Trough by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-food-truck-counter.glb
+Food Truck Counter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-fuel-station.glb
+Fuel Station by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-hospital-emergency-annex.glb
+Hospital Emergency Annex by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-hospital-entrance.glb
+Hospital Entrance by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-hospital-main.glb
+Hospital Main by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-hospital-sign.glb
+Hospital Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-house.glb
+House by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-lighthouse.glb
+Lighthouse by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-marina-office.glb
+Marina Office by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-market-counter.glb
+Market Counter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-market-fish-stall.glb
+Market Fish Stall by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-market-fruit-stall.glb
+Market Fruit Stall by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-market-schedule-board.glb
+Market Schedule Board by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-motel-garage.glb
+Motel Garage by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-motel-main-wing.glb
+Motel Main Wing by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-motel-pool.glb
+Motel Pool by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-motel-reception.glb
+Motel Reception by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-motel-sign.glb
+Motel Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-paradise-records.glb
+Paradise Records by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-barrel.glb
+Portside Barrel by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-boxcar.glb
+Portside Boxcar by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-cable-drum.glb
+Portside Cable Drum by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-portside-cone.glb
+Portside Cone by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-container.glb
+Portside Container by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-crate.glb
+Portside Crate by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-dumpster.glb
+Portside Dumpster by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-portside-factory.glb
+Portside Factory by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-pallet.glb
+Portside Pallet by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-portside-sign.glb
+Portside Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-portside-tank-farm.glb
+Portside Tank Farm by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-portside-tank-wagon.glb
+Portside Tank Wagon by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-prison-block.glb
+Prison Block by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-prison-gatehouse.glb
+Prison Gatehouse by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-quarry-crusher.glb
+Quarry Crusher by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-quarry-sign.glb
+Quarry Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-quarry-site-office.glb
+Quarry Site Office by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-quarry-wheel-loader.glb
+Quarry Wheel Loader by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-roadside-food-stand.glb
+Roadside Food Stand by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-shop.glb
+Shop by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-bay.glb
+Skyline Bay by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-marlin-tower.glb
+Skyline Marlin Tower by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-palms.glb
+Skyline Palms by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-tide.glb
+Skyline Tide by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-tide-annex.glb
+Skyline Tide Annex by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-vista.glb
+Skyline Vista by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-skyline-vista-annex.glb
+Skyline Vista Annex by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-bathroom.glb
+Suite Bathroom by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-bed.glb
+Suite Bed by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-desk-and-wardrobe.glb
+Suite Desk And Wardrobe by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-dining.glb
+Suite Dining by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-kitchenette.glb
+Suite Kitchenette by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-lounge.glb
+Suite Lounge by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-suite-media.glb
+Suite Media by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-sunline-diner.glb
+Sunline Diner by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-supermarket.glb
+Supermarket by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/interior/procedural-supermarket-shelf.glb
+Supermarket Shelf by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-village-bench.glb
+Village Bench by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-village-chapel.glb
+Village Chapel by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-village-flag.glb
+Village Flag by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/garden/procedural-village-garden-pavilion.glb
+Village Garden Pavilion by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-village-lamp.glb
+Village Lamp by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-village-notice-board.glb
+Village Notice Board by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-village-sign.glb
+Village Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-village-water-tower.glb
+Village Water Tower by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-warehouse-bollard.glb
+Warehouse Bollard by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-warehouse-shell.glb
+Warehouse Shell by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-waterfront-path-light.glb
+Waterfront Path Light by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-waterfront-shelter.glb
+Waterfront Shelter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-wind-farm-sign.glb
+Wind Farm Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-wind-switch-shed.glb
+Wind Switch Shed by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-wind-transformer.glb
+Wind Transformer by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/industrial/procedural-wind-turbine-tower.glb
+Wind Turbine Tower by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-workshop.glb
+Workshop by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/

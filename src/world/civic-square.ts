@@ -347,9 +347,15 @@ const soil = '#6b4a33', timber = '#8a5f3d', timberDark = '#6e4a2f';
 const water = '#57b8c4', waterPale = '#cdeef2', cream = '#f5ead1', teal = '#2e6f73';
 const leafTones = ['#397456', '#4c8a52', '#5c9a5e'] as const;
 
+type CivicPrefabPart = 'civic-fountain' | 'civic-pergola' | 'civic-planter' | 'civic-bollard';
+
 /** Original low-poly art; lit fountain-rim studs reuse the F078 window
  * finish instead of adding a real light. */
-export function emitCivic(emit: Emit): void {
+export function emitCivic(emitFace: Emit, select?: CivicPrefabPart): void {
+  let part: CivicPrefabPart | undefined;
+  const emit: Emit = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: string, finish?: number) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
   };
@@ -397,6 +403,7 @@ export function emitCivic(emit: Emit): void {
     blob(center, radius, .42, .42 + radius * 1.35, leafTones[tone % 3]!);
   }
 
+  part = 'civic-fountain';
   // Fountain: stepped basin, still water, pedestal, upper bowl and
   // static arched jets falling back into the basin.
   prism(ring(fountain, 3.85, 12, Math.PI / 12), 0, .18, stoneDark, stone);
@@ -435,7 +442,9 @@ export function emitCivic(emit: Emit): void {
     box(q.x - .09, q.x + .09, q.z - .09, q.z + .09, .68, .8, cream, cream, FINISH.windowLit);
   }
 
+  part = 'civic-pergola';
   for (const g of pergolas) {
+    if (select && g !== pergolas[0]) continue;
     for (const x of [g.l + .35, g.r - .35])
       for (const z of [g.n + .35, g.s - .35]) {
         box(x - .11, x + .11, z - .11, z + .11, 0, 2.62, timber, timberDark);
@@ -448,13 +457,16 @@ export function emitCivic(emit: Emit): void {
       box(g.l - .25, g.r + .25, z - .09, z + .09, 2.68, 2.8, timber, timberDark);
   }
 
+  part = 'civic-planter';
   for (const [i, item] of planters.entries()) {
+    if (select && i !== 0) continue;
     prism(item.corners, 0, .5, terracotta, stoneDark);
     prism(item.soil, .5, .56, soil, soil);
     const c = item.corners.reduce((a, q) => p(a.x + q.x / 4, a.z + q.z / 4), p(0, 0));
     shrub(p(c.x - 1.15, c.z + .45), .42, i);
     shrub(p(c.x + 1.2, c.z - .4), .38, i + 1);
   }
+  part = undefined;
   for (const item of trees) tree(item);
   for (const hedge of hedges)
     box(hedge.l, hedge.r, hedge.n, hedge.s, 0, .48, '#2f6248', '#397456');
@@ -463,7 +475,9 @@ export function emitCivic(emit: Emit): void {
   for (const flower of flowers)
     box(flower.at.x - .09, flower.at.x + .09, flower.at.z - .09, flower.at.z + .09,
       .1, .34, flower.color, flower.color);
+  part = 'civic-bollard';
   for (const atPos of bollards) {
+    if (select && atPos !== bollards[0]) continue;
     box(atPos.x - .13, atPos.x + .13, atPos.z - .13, atPos.z + .13, 0, .68, teal, teal);
     box(atPos.x - .16, atPos.x + .16, atPos.z - .16, atPos.z + .16, .68, .78, cream, cream);
   }

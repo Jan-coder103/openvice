@@ -10,6 +10,8 @@ const facades = [
   ['#f1ae93', '#ce8c74', '#627c68', '#7d957b'],
   ['#b2d8e6', '#90b9cc', '#9c5946', '#b47158'],
 ] as const;
+export const BUILDING_STYLE_COUNT = facades.length;
+
 const cream = '#fff0d4';
 const window = '#408087';
 const windowShade = '#326272';

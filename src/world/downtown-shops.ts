@@ -43,7 +43,7 @@ const font: Record<string, string> = {
 type Emit = (a:Vertex,b:Vertex,c:Vertex,color:string,finish?:number)=>void;
 
 /** Street art shares the existing static tile mesh; painted details are not individual render objects. */
-export function emitDowntownShops(emit:Emit):void {
+export function emitDowntownShops(emit:Emit, select?: typeof designs[number]['id']):void {
   const quad=(a:Vertex,b:Vertex,c:Vertex,d:Vertex,col:string,finish?:number)=>{
     emit(a,b,c,col,finish); emit(a,c,d,col,finish);
   };
@@ -68,6 +68,7 @@ export function emitDowntownShops(emit:Emit):void {
     });
   };
   for (const s of DOWNTOWN_SHOPS) {
+    if (select && s.id !== select) continue;
     const {x,frontZ:z,backZ:n,width:w,height:h,diner}=s;
     const wall=diner?'#f2dfbd':'#e9ad91', accent=diner?red:plum, shadow=diner?'#9c6060':'#946f81';
     block(x,0,(z+n)/2,w,h,z-n,wall,shadow,diner?'#6c777c':'#595665');

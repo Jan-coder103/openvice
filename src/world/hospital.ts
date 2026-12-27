@@ -108,8 +108,14 @@ const glyphs: Record<string, readonly string[]> = {
   Y: ['10001', '10001', '01010', '00100', '00100'],
 };
 
+type HospitalPrefabPart = 'hospital-main' | 'hospital-entrance' | 'hospital-emergency-annex' | 'hospital-sign';
+
 /** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitHospital(emit: Face): void {
+export function emitHospital(emitFace: Face, select?: HospitalPrefabPart): void {
+  let part: HospitalPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const wall = '#eef0ea', wallShade = '#d9ded6', teal = '#2e7f86', tealDark = '#1f5a61',
     red = '#c63a32', redDark = '#a52e28', cream = '#f7efdb', roof = '#7d8a8c',
     roofDark = '#647274', glass = '#37505a', hedge = '#4a7a4a', hedgeDark = '#3a633c',
@@ -140,6 +146,7 @@ export function emitHospital(emit: Face): void {
     box(cx - arm, cx + arm, z - .06, z, cy - thick / 2, cy + thick / 2, color);
   };
 
+  part = 'hospital-main';
   // --- Main block: three ward floors, road front north, entrance south. ---
   box(241, 263, 13, 25, .02, 10.8, wall, wallShade);
   box(240.7, 263.3, 12.7, 25.3, 10.8, 11.15, roof, roofDark); // parapet slab
@@ -179,6 +186,7 @@ export function emitHospital(emit: Face): void {
   box(261.3, 262.44, 14.22, 14.32, 13.0, 13.1, '#5a6468');
   box(258.6, 260.6, 14.6, 16.6, 11.15, 12.5, '#c3d2cc', '#9aa5a3');
 
+  part = 'hospital-entrance';
   // --- Entrance front south: glass doors, canopy, desk, ramps, planters. ---
   box(249.6, 256.8, 25, 25.14, .35, 3.2, glass, glass, FINISH.windowLit);
   for (const x of [251.8, 254, 256.2]) box(x - .07, x + .07, 25.12, 25.2, .35, 3.2, tealDark);
@@ -215,6 +223,7 @@ export function emitHospital(emit: Face): void {
   box(250.22, 251.18, 25.22, 25.28, 1.85, 2.1, red);
   box(250.22, 251.18, 25.22, 25.28, 1.4, 1.72, teal);
 
+  part = 'hospital-emergency-annex';
   // --- Emergency annex east, ambulance bay in front of it to the road. ---
   box(263, 271, 14, 24, .02, 5.4, wall, wallShade);
   box(262.7, 271.3, 13.7, 24.3, 5.4, 5.72, roof, roofDark);
@@ -236,6 +245,7 @@ export function emitHospital(emit: Face): void {
     box(x, x + .35, z, z + .35, 0, 3.4, '#5a6468');
   for (const x of [265.8, 267.5, 269.2])
     box(x - .22, x + .22, 8.1, 8.55, 3.22, 3.4, '#f4c578', '#f4c578', FINISH.windowLit);
+  part = undefined;
   // Bay floor markings: red border and a keep-clear cross hatch.
   box(265.2, 269.8, 5.6, 5.82, .03, .055, red);
   box(265.2, 265.42, 5.6, 12.2, .03, .055, red);
@@ -268,6 +278,7 @@ export function emitHospital(emit: Face): void {
   box(259.75, 259.9, 29.95, 30.3, 0, .42, woodDark);
   box(261.1, 261.25, 29.95, 30.3, 0, .42, woodDark);
 
+  part = 'hospital-sign';
   // --- Sign pylon by the driveway mouth. ---
   box(245.05, 245.35, 7.35, 7.65, 0, 4.6, tealDark);
   box(242.2, 248.2, 7.28, 7.58, 2.7, 4.9, teal, tealDark);
@@ -277,6 +288,7 @@ export function emitHospital(emit: Face): void {
   box(243.4, 247, 7.3, 7.55, 1.7, 2.45, '#26363c');
   lettering('EMERGENCY', 245.2, 7.3, 2.36, .07, '#f4c578');
 
+  part = undefined;
   // --- Garden south and west: benches, palms, flower beds. ---
   for (const z of [27.4, 31.4]) {
     box(239.2, 240.4, z, z + 1.2, .42, .52, wood);

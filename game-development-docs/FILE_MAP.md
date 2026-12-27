@@ -16,6 +16,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | game-development-docs/GAME_DEVELOPMENT_PLAN.md | Orders implementation milestone gates |
 | game-development-docs/FEATURE_ROADMAP.md | Queues ordered implementation features |
 | game-development-docs/MAP_EDITOR_V2.md | Plans creative city editor |
+| game-development-docs/EDITOR_ASSET_INVENTORY.md | Classifies authored art families |
 | game-development-docs/REQUIREMENTS.md | Tracks original requirement coverage |
 | game-development-docs/PROGRESS.md | Records latest development progress |
 | game-development-docs/PROBLEMS.md | Tracks unresolved project issues |
@@ -406,6 +407,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/assets/README.md | Documents reviewed asset ownership |
 | src/assets/public-url.ts | Resolves public deployment paths |
 | src/assets/index.ts | Validates reviewed model metadata |
+| src/assets/catalog.ts | Indexes editor asset metadata |
+| src/assets/catalog-model-bounds.json | Stores measured model metadata |
+| src/assets/catalog-prefab-bounds.json | Stores authored prefab measurements |
+| src/world/prefab-art.ts | Adapts authored prefab geometry |
+| src/world/prefab-parts.ts | Selects reusable world geometry |
+| src/rendering/prefab-parts.ts | Extracts reusable rendered fixtures |
 
 | src/combat/index.ts | Advances arcade loadout actions |
 | src/input/combat.ts | Owns pointer, wheel, touch |
@@ -502,6 +509,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
+| tests/editor-catalog.test.mjs | Checks catalog coverage contracts |
 | scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
 | scripts/benchmark-cpu-hotpaths.mjs | Benchmarks recurring CPU paths |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
@@ -574,6 +582,7 @@ Future subsystem directories are described in ARCHITECTURE.md; add them only whe
 | public/models/manifest.json | Inventories reviewed model metadata |
 | public/models/ATTRIBUTION.txt | Credits redistributed Polyfork models |
 | asset-licenses/README.md | Records asset licensing evidence |
+| asset-licenses/2026-12-27-editor-prefabs.md | Records prefab distribution approvals |
 | asset-licenses/2026-12-09-model-intake.md | Records added model evidence |
 | public/models/vehicles/air/.gitkeep | Preserves aircraft asset directory |
 
@@ -585,6 +594,8 @@ Bulk GLBs are indexed by the model manifest rather than individual file rows.
 |---|---|
 | scripts/models/original-models.mjs | Authors original model geometry |
 | scripts/models/export-original-models.mjs | Exports original binary models |
+| scripts/models/measure-catalog-models.mjs | Measures reviewed model geometry |
+| scripts/models/export-prefab-samples.mjs | Exports staged prefab samples |
 | scripts/models/review.html | Previews generated exported models |
 | scripts/models/capture-review.mjs | Captures model review images |
 | asset-licenses/2026-12-10-codex-models.md | Records original model provenance |

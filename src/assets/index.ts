@@ -14,7 +14,8 @@ export interface ModelAsset {
   readonly attribution: string;
   readonly licenseEvidence: 'embedded-metadata-and-provider-policy'
     | 'owner-provided-polyfork-origin-and-provider-policy'
-    | 'original-codex-authored-owner-approved';
+    | 'original-codex-authored-owner-approved'
+    | 'original-openvice-prefab-owner-approved';
   readonly modified: boolean;
   readonly redistribution: Readonly<{
     status: 'approved';
@@ -35,6 +36,7 @@ const categories = new Set([
   'buildings', 'characters', 'vegetation', 'wildlife',
   'vehicles/land', 'vehicles/water', 'vehicles/air',
   'props/street', 'props/garden', 'props/beach', 'props/marina', 'props/small',
+  'props/industrial', 'props/interior',
 ]);
 
 function record(value: unknown): Record<string, unknown> {
@@ -86,7 +88,8 @@ function parseModel(value: unknown): ModelAsset {
   }
   if (model.licenseEvidence !== 'embedded-metadata-and-provider-policy'
     && model.licenseEvidence !== 'owner-provided-polyfork-origin-and-provider-policy'
-    && model.licenseEvidence !== 'original-codex-authored-owner-approved') {
+    && model.licenseEvidence !== 'original-codex-authored-owner-approved'
+    && model.licenseEvidence !== 'original-openvice-prefab-owner-approved') {
     throw new Error(`Missing recognized license evidence: ${id}.`);
   }
   const review = record(model.redistribution);

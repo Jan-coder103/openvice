@@ -17,3 +17,5 @@ Schema 2 requires IDs, safe categorized GLB paths, sizes, SHA-256, source/creato
 `npm run check:assets` verifies public-file coverage, actual hashes, shipping credits and referenced review evidence. A Vite build plugin calls the same checker before copying public files, including direct `vite build` invocations. See [license evidence and review workflow](../../asset-licenses/README.md). New models must be individually reviewed before they can be distributed.
 
 D-085 adds eleven original Codex models under the owner-selected CC BY 4.0 license (107 total). `original-codex-authored-owner-approved` distinguishes original creation evidence from the unchanged Polyfork evidence. The accepted model license remains CC BY 4.0.
+
+D-177 adds 100 owner-approved original OpenVice prefab GLBs (209 total). The catalog resolves the same stable recipe IDs to approved model URLs and retains placement metadata. The build checks each new GLB against the hash-bound evidence and shipping credit.

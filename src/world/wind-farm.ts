@@ -125,8 +125,14 @@ export function insideWindFarmSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
+type WindFarmPrefabPart = 'wind-switch-shed' | 'wind-transformer' | 'wind-farm-sign';
+
 /** Static substation, fences, sign and plinths baked into tile mesh. */
-export function emitWindFarm(emit: Face): void {
+export function emitWindFarm(emitFace: Face, select?: WindFarmPrefabPart): void {
+  let part: WindFarmPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const steel = '#8d979c', steelDark = '#5f6b70', shedWall = '#b9beb4',
     shedRoof = '#6d7a72', concrete = '#c8cbc2', gravel = '#a99f8d',
     cabinet = '#7e8b84', warning = '#d8b13c';
@@ -173,6 +179,7 @@ export function emitWindFarm(emit: Face): void {
   slab(footprint(pt(665.5, substation.s), pt(667.6, substation.s + 1.9), .035),
     1.32, 1.39, steel, steelDark);
 
+  part = 'wind-switch-shed';
   // Switch shed with a lit window, roof lip and warning stripe.
   box(shed.l, shed.r, shed.n, shed.s, .02, shed.h, shedWall, shedWall);
   box(shed.l - .25, shed.r + .25, shed.n - .25, shed.s + .25,
@@ -182,8 +189,10 @@ export function emitWindFarm(emit: Face): void {
   box(shed.r - 1.3, shed.r - .3, shed.s, shed.s + .08, .05, 2.1, steelDark, steel);
   box(shed.l, shed.r, shed.s + .02, shed.s + .1, .95, 1.12, warning, warning);
 
+  part = 'wind-transformer';
   // Transformer tanks with radiator fins and bushings.
   for (const x of transformers) {
+    if (select && x !== transformers[0]) continue;
     box(x - .8, x + .8, -231.4, -229.2, .12, 1.7, cabinet, '#93a198');
     for (let i = 0; i < 4; i++)
       box(x - .95, x + .95, -231.1 + i * .48, -230.94 + i * .48,
@@ -191,9 +200,11 @@ export function emitWindFarm(emit: Face): void {
     for (const dx of [-.45, 0, .45])
       box(x + dx - .07, x + dx + .07, -230.4, -230.26, 1.7, 2.25, '#4c565a', steel);
   }
+  part = undefined;
   // Cable trench strip from the yard toward the first pad.
   slab(footprint(pt(658, -228), pt(654.5, -234.5), .3), .03, .09, gravel, '#b7ac97');
 
+  part = 'wind-farm-sign';
   // Entrance sign: twin posts and a pale board facing the road.
   for (const dx of [-1.1, 1.1])
     box(sign.x + dx - .07, sign.x + dx + .07, sign.z - .07, sign.z + .07,

@@ -81,6 +81,8 @@
 
 ## Recent open follow-ups
 
+- F134/F137 (R065,R079) — verify editor previews, actual placement and finish/collision integration on shipped F132 sources. Local Three.js r187 differs from r188 pin; verified in isolated pinned copy.
+
 - F118 (D-153): Pixel play acceptance open: shift feel, timer/bonus, siren/light, patient load/bay stop.
 - F115/F116/F117 (D-148/D-149/D-150): Pixel play acceptance open. F117 death/treatment feel + price; F116 suite/bed/garage/spawn; F115 steering/spray/engine listening.
 - Road corners 2026-12-20: screenshots approved; in-game Pixel check open.
@@ -115,7 +117,7 @@
 - F082 fuel: consumption/reserve/prices provisional. Native/device feel unmeasured.
 - F067 infill: owner too sparse first pass; denser 458→540 plants re-check Pixel open. East oceanfront x≈305..347 open by design, shallow standard houses. `north-back-2` ranch reference never placed, harmless; clean if F066 revisited. Spec pinned `&shadows=original`.
 - F064 touch: Pixel joystick good; button margin, camera-button and aim/fire feel (toggle vs hold, soft-lock cone) re-check open. Boat/flight controls, rain run, Safari/iOS open. D-118 capture: 30 s WebGPU High walk/run/steal/drive 60 FPS p99 16.8/max 17.1 ms.
-- F132–F140 editor v2 (planned D-175): [implementation/acceptance plan](MAP_EDITOR_V2.md). Open: reusable art inventory/GLB parity, v1 migration and large-map native edit budgets/storage, procedural road/parcel/height seam correctness, all-asset placement roles, deterministic zoning and original-world copy coverage; desktop editor primary, Pixel gameplay separate. No runtime change or performance claim yet.
+- F133–F140 editor v2 (planned D-175): [implementation/acceptance plan](MAP_EDITOR_V2.md). Open: v1 migration and large-map native edit budgets/storage, procedural road/parcel/height seam correctness, all-asset placement roles, deterministic zoning and original-world copy coverage; desktop editor primary, Pixel gameplay separate. No runtime change or performance claim yet.
 - F075 editor v1: one local slot (JSON retain more), 192 m workspace, top-down, same-grade roads, sandbox. No bridge/tunnel, original-island edit, swim/aircraft, imports, missions, published maps. Device editor/play perf + advanced traffic policies open; D-118 covers original island, not editor.
 - F070 events: breakdown ambient idle non-blocking driver; no help/tow/burglary. D-116 supermarket/pier/café separate. Pacing feedback open. Pixel FPS evidence D-118 city/coast 60.
 - F077 shops: staff/customers non-blocking scripted local, no full navigation/purchase. Placement/pacing playtest open; no laptop/phone perf claim. Events F070 separate.

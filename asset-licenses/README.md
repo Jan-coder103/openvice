@@ -45,3 +45,9 @@ geometry with the existing Three.js Meshopt simplifier, preserving the original
 bone bindings, keyframes and material. The unchanged original remains public
 and is the player's model. The manifest binds both modified files to their own
 SHA-256 hashes.
+
+## Editor prefab exports (2026-12-27)
+
+- D-177 owner approval for 100 original OpenVice GLBs under CC BY 4.0.
+- [Exact hashes and approval](2026-12-27-editor-prefabs.md); shipping credits in `public/models/ATTRIBUTION.txt`.
+- 209 reviewed GLBs after intake; generated art source remains in the project code.

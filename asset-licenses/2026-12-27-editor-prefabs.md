@@ -1,0 +1,110 @@
+# Editor prefab distribution review
+
+- D-177, F132, R002/R020. Owner confirmed rights and approved all 100 files in the exact SHA-256 review list on 2026-12-27.
+- Approved distribution in the public OpenVice repository and game build under CC BY 4.0.
+- Credit format: “[asset label] by OpenVice contributors, CC BY 4.0”.
+- Source: original OpenVice procedural art; pinned Three.js r188 exports. Bytes copied from the approved review pack.
+- [License](https://creativecommons.org/licenses/by/4.0/) · [Source inventory](../game-development-docs/EDITOR_ASSET_INVENTORY.md)
+
+| Asset ID | SHA-256 | Bytes |
+|---|---|---:|
+| procedural-airport-control-tower | 731cef301c42d452903e9073d4fb54f62562857f4c9b9f440cd1a9a28257edc4 | 15108 |
+| procedural-airport-floodlight | b25278a4afe603b2c1d46277fda161cf664d0fb5baf7a7b6c065014a67261919 | 3416 |
+| procedural-airport-hangar | f9b4ae0e289ea529df353059bf74739b637c43dcb42119a765fec942e7d61b18 | 9476 |
+| procedural-airport-terminal | 4f954ce2abc9cf3f39f7b7997cae48b2e4e665e949e9e9774231ae23bbfcf6e2 | 9792 |
+| procedural-airport-windsock | 046f51bf6e046e51bd565bc1bd7440ab0324a0f701bc881856b0f905b755281e | 5576 |
+| procedural-beach-umbrella-blue | 874d4174c56f86ab303c54a268f4901355934f47e871aea94d9275a5cf32f23f | 11556 |
+| procedural-beach-umbrella-coral | 378163a4b7f3e9a540821f0a181654beb9f57dfbdb57a7a32b26a4afd5cd45d2 | 11560 |
+| procedural-beach-umbrella-teal | b1bc2839da97bfede610e99e9ed5957de4689ae52b068f98bd1476ad1d2082dd | 11560 |
+| procedural-cafe-patio | 4f88a34e731872c3dafb68451163f6abf4377970d23c7e47eebac619e6c7f5d2 | 29676 |
+| procedural-charter-counter | 636dc36dea9cf1b2deea8091cf45484f13b44e124b329101b0321d7c9eccc3ab | 75052 |
+| procedural-civic-bollard | add51e409f783a617649cf0fc417c46e2ae19ab8f10b151585c686cf367bc3b8 | 3556 |
+| procedural-civic-fountain | 5c4e6a0abe338e2d98fcc66fac726065346dc5bdbf6c7f4ff1ddaec2d4dd20ce | 76196 |
+| procedural-civic-pergola | 512f924f64bae3266f743765c5bf8d3141c9a10857e40a507e8161fe1dbdd248 | 44824 |
+| procedural-civic-planter | 954f6676725eb97fbd738458262a257982a17f5da09828795d423652e4eb5aba | 7020 |
+| procedural-coast-guard-hangar | ca2f05cb51c5ca32e25b61601656e936f7a447719af8d918e6b906443a87385b | 19084 |
+| procedural-coast-guard-office | abf29e7af2b43934ceda35d0058de52391f0bc3d155f47bd2f3dad7374d6aef5 | 11780 |
+| procedural-coast-guard-rescue-ship | a0a3834a9eb37323a0980476491561788e05c4088d8b8cd7955d72bc188a05f2 | 19296 |
+| procedural-coast-guard-watchtower | b9eb2b6f461ac3658267c448440019d78c775ddffba915c63733581e375db246 | 23704 |
+| procedural-construction-crane | e19ee4b5ef078167811e5a06f102d0a51603ecefe48c4e538c548e6dd4a77d71 | 376440 |
+| procedural-construction-dispatch-cabin | 22705b50b711bd960ac7286cac1769afb7a95ec1531750337b2807bf7d4f7d35 | 10544 |
+| procedural-construction-frame | 357455a7750011605116c1addb42f44a90bf4bc2bc8bfef4cc179e1a1b6862ee | 115340 |
+| procedural-construction-storage-shed | 8172e3846e402f15d949608f551f895013c67eec881fef2275a0c8bed66417ff | 29280 |
+| procedural-dealership-showroom | a41a3976b611727a497b0c9a9f8cc9dc276fa9e8abf32b85ac7444a87887126f | 306408 |
+| procedural-farm-barn | 73c9d08cf6ccc1785b6cf7fcd7f461956307fd87e92be07557578945576559e6 | 10488 |
+| procedural-farm-chicken-coop | 1911a89655198097d634e4fe75a39f3d259cf1fd0221e9a372ea7dc48f395f12 | 8700 |
+| procedural-farm-hay-bale | 51e8d2b8619e50f25757d9128efd7eb9f300fb6f4992f90b0fc73bf56722509e | 2252 |
+| procedural-farm-water-trough | 3ce931a6da7ffec7615a26135b64bbc3c65a63b09e4e8fa6af2380883e95cd58 | 2236 |
+| procedural-food-truck-counter | 622c3e5047ecc7bcb99482fe145219bee9ba07f8aaa1b806e01b06dd4deed23a | 6376 |
+| procedural-fuel-station | a69c839a67198bd96205257f2746e748eb07215e9d1a70bfbbf40c302b8fe49d | 19540 |
+| procedural-hospital-emergency-annex | e294324b60e049ee87c89215c689066d2b4a5cb9eb43eef76f28693a711dbdd7 | 260028 |
+| procedural-hospital-entrance | 2fad4144071a26df0f7e81ff7c7f05c72c8d0727e427dd04e97b75d132bce25b | 46388 |
+| procedural-hospital-main | f02e21477c17f9cf0235adabdb1cddaa3dc34de2a894bb05a0fee90cef650aa8 | 290312 |
+| procedural-hospital-sign | 5f7ca0fc24099c249ee2eaa5173a527fe64a077f9b8b8ec0e00b6151a8898216 | 236600 |
+| procedural-house | 0e8361b9ede9cbdc47443733fab150c38bb025061a6e692d566630ab8687372c | 10640 |
+| procedural-lighthouse | 10700cc016bef700bcffd196fe43dd0dd5e003c6b86cd8b09ebddc089fc42e68 | 52652 |
+| procedural-marina-office | 917f91a185e7509d89d87b9e0e74e56a53d208e12eb2e58d67c3568d7c1c0058 | 11744 |
+| procedural-market-counter | 9b20981696f7450cb7264b29a90c188245546d81547e47c668e17294868521e2 | 36620 |
+| procedural-market-fish-stall | e853ef558e4ce1a561a516badca3d53261a964766eba0e497952a848034b1da4 | 43968 |
+| procedural-market-fruit-stall | d9b272a861f07365dddee9b8466cf4dcd8189087c5e962ed02aa0eca6e1dc8a3 | 132096 |
+| procedural-market-schedule-board | 65aeebf76cd95c1e9430b251e28a7684bd80bdddd3d53cb98c9ec0d43247bdde | 3740 |
+| procedural-motel-garage | 70250d07c62685f58ecbaa7b3da76fbe97687c3eafa9172a3087dd26c14483ef | 73508 |
+| procedural-motel-main-wing | 9ba169bd42f53883149ffeaeab2916c76e5d65bfc4cef44107f6ac5aa73bbaaf | 367200 |
+| procedural-motel-pool | cb8d64d94e50ae0449eae97853e6af02c646f4531974af603e6b7f055cecbdfc | 63896 |
+| procedural-motel-reception | 716b105da8ee36c5893b2bf8cccda28d2f1aa3e7efb0402324d765a24e2be085 | 32468 |
+| procedural-motel-sign | 9622f985f78bc7f31735e24037bde879a12c440e8bf7363bf61ebc4ff2270c1d | 235616 |
+| procedural-paradise-records | 4374e2be293ac56a567f336a488df8338983fd555fd667fb1b6c6a68c316eaff | 207560 |
+| procedural-portside-barrel | dd17011bf9316acb8fdfca3671060df19bbeb00c36948e15382a12255ca64b92 | 10944 |
+| procedural-portside-boxcar | bb07596f0f757cf4a7693dd136a859c6dd87ff1c827a708273d8ac65874fbaab | 100124 |
+| procedural-portside-cable-drum | 12e1edad68b751a3d559a55a19cce15fd19f2110d6c34d437632a6a57e7a923c | 9420 |
+| procedural-portside-cone | b00c41b73b0c1b59d5ed56f4ab0d4ff3bda61ef0e4103bce81a5dd16b1628033 | 5508 |
+| procedural-portside-container | cef495254a463980f2769ad6c2712733e312cb43370e44919fa51dd3cc8b8b00 | 15880 |
+| procedural-portside-crate | 9817f79b46656f7047324a7d380abe2d390f8df37fc3dd7b564abacefd9a6da4 | 3984 |
+| procedural-portside-dumpster | ef97e7c04b2787c88fcb33b7b984f947701635e708b0781f8d37e7581f6df643 | 6536 |
+| procedural-portside-factory | d252c0aad098294c10a8a9333fb86d5ad2d43e8c048f32135fb6dfb6d6540d7b | 315344 |
+| procedural-portside-pallet | 07d2a26b1d29a5b7ff14e1907591cd7b9dbb76a897d8a5a0e83a8cd71992aa8a | 7284 |
+| procedural-portside-sign | 51d38b02f1b7ee06f41cbec1336ad2c1362e67563b65bf1c577f22e1a036c531 | 94988 |
+| procedural-portside-tank-farm | 6f9dd46ab4df85b59b42b03443e488412eaf9594b090000778871aff83c03f59 | 318324 |
+| procedural-portside-tank-wagon | 1411bc2b6c8e9e0754eb980843a64fa95603a67de570868fb151c44f84413d63 | 53456 |
+| procedural-prison-block | 83cf88013fed90a1fc4eb8510f39b4ce342d94284cd6c3eafe8c89ad2e3e39a8 | 151148 |
+| procedural-prison-gatehouse | df71b6c30171b1b598f724bfb4c6e261f2d3d5e64fd4cd4c1d16a58cb34ff159 | 6412 |
+| procedural-quarry-crusher | 39b2ab825eeb0195f67f95875ebb1257bcfc80f97103098c6dd068f7b9dc2809 | 4404 |
+| procedural-quarry-sign | 2de6d611a5532a78c9930a6cdb0e44465da22cfdf3ca4361c68153379f25a2a6 | 5492 |
+| procedural-quarry-site-office | 724c59418089a4be05a1194be8406840a796990ee13b5a7236e397d509a38f80 | 6380 |
+| procedural-quarry-wheel-loader | f3dc65df9bc7381a0db817916d6cc746eb999bd2c6685f70ea81a1f1c9671566 | 25852 |
+| procedural-roadside-food-stand | fd57dd20501eeafab4fc059c34ee3319848ead604f4cb7a75e045af945089d2b | 29704 |
+| procedural-shop | c335483d7605de263497b20adf7fa741813d412de51898764fdc47fe93e2f3ac | 9364 |
+| procedural-skyline-bay | e3003c419837dc8f91ba0212010230c728064ecd56c8025ab8383034bf1a39d7 | 135436 |
+| procedural-skyline-marlin-tower | b490dc48f924646819915b4ffc1295432fb33c26e0b906595d42f393f971d10f | 420196 |
+| procedural-skyline-palms | 7ee049b06893d4a136527b70fca3761a6f67dae7569ec1b49663eb9d318583fe | 125672 |
+| procedural-skyline-tide | 41d92d6f3f0561bc811493b0e56ffe95ec5f36ded811a49660a4818fe95d2fa7 | 160728 |
+| procedural-skyline-tide-annex | 22d572d0479fd18223b7e2b5480499faa170c4353643ee9a62652f64f6c7e284 | 49940 |
+| procedural-skyline-vista | a61e3884b7411270a09318b0913b53f1a0cd8b4ab258b1cd93cfd697b7111422 | 164616 |
+| procedural-skyline-vista-annex | cf0cd0c4591f1589e575969d207e3c12efbf88d66f3119e1ad6f050448ca0f04 | 49976 |
+| procedural-suite-bathroom | e08767c0dad9362c0f09e48ecd866b51de56ea1c1be6e74d5a8ebc836dc1b65c | 14144 |
+| procedural-suite-bed | 61e2aec0c03953eb20d94dc1cb38073d580529b23e139ec0f8dcc125ae3afe00 | 23168 |
+| procedural-suite-desk-and-wardrobe | 189f99e4397c3a47ec9cb9a25de9c45e010915f180bc03b58d60565c80ab5e7e | 16720 |
+| procedural-suite-dining | 0556c53055092e39a8bf7b9d9013545ec572c1cfc96bc6f883506efc7062bd03 | 16740 |
+| procedural-suite-kitchenette | 89ada9c9735e3a923454371f9b26c90f58cf7e5fec2cbe45302a15cc4dbbc942 | 19340 |
+| procedural-suite-lounge | bdb13d30983e2c69b901dcaf6334b24524085fe8bdf9f461cfdd0c8b201e4760 | 11552 |
+| procedural-suite-media | 96a6165e07c508437221209ab7d4bd11e54f49da19ed59cadc67d3ad9720ab03 | 8960 |
+| procedural-sunline-diner | 964d2afe4b0f0de88ab5258c3893896a46e27f8da43820bdbeab83b375c4f313 | 201732 |
+| procedural-supermarket | 3df6319d7c097450d8b8326c91c99613bbe1ccae5aa1f9826e2d098be55e595f | 11964 |
+| procedural-supermarket-shelf | 06d8fc6b4a570235aeee37980ddf1139ad740a47990740e7b322da71fb8c519f | 20628 |
+| procedural-village-bench | d9fe17c5e0086bafaf67ef48a41846e8b05591605ad3796d8d8362ab2e084b75 | 2200 |
+| procedural-village-chapel | 0bf85692e2fde600da71f14ca5c6fdf263e6dae86f91993d2aea441de48f2ad7 | 18316 |
+| procedural-village-flag | 869b15095052ad88f5399a38d5987a231b6737121ab3d2578a05d86df88195a1 | 3340 |
+| procedural-village-garden-pavilion | 49b265d483633f6c4e2049604c1bfcce1fc9e641c5edddfc5ee90825f2a689d6 | 7676 |
+| procedural-village-lamp | 4ceb97638c7f15c07e8819190caa3d654fb9a0fae4a0d593c29cec76bf0cbdd5 | 4228 |
+| procedural-village-notice-board | 692f59d5e4cc8aea97aa955fc22dc346e5b24e0df2a14aa12853fb5e33ade4cd | 5516 |
+| procedural-village-sign | f94dd1fce8e1ab48bb14e82070d34bb8129983daf925296eddf15cf166a32a46 | 5508 |
+| procedural-village-water-tower | 29a9b198bd28d6136dbcdff515a5e4b6622a3f845eabc9eb80ea3755a0495098 | 19588 |
+| procedural-warehouse-bollard | 9c9960d6f6442a19014c7817e3837de9d8527add4be39e7bf6f10df299987d04 | 7708 |
+| procedural-warehouse-shell | 1f03c1ab46c48378bfbde543f3e9d604680b0eb9f5e34d24f8ee07ed2485cf62 | 152884 |
+| procedural-waterfront-path-light | 27941af48e846ed48aacb1c395e380d7c23226e2a3f94503f5c7b44985b04e54 | 7488 |
+| procedural-waterfront-shelter | 85c95df578f100d81d12d836324770ba79bbcf365c2fe826c7c3624cb1b2823f | 33388 |
+| procedural-wind-farm-sign | fbf2a3a31a5c899a369080e66ea41b7825e796acc9365c8435eea7e716917ab6 | 5492 |
+| procedural-wind-switch-shed | d1af634d6980dfacafafe936d555dc2ffedc278bbf55f343f346165fb6fb018f | 7428 |
+| procedural-wind-transformer | 9a5b4b34b39b509c15ad51d197955c7708b6f05a3c319b728e42de6f51ed182b | 9824 |
+| procedural-wind-turbine-tower | 27d293b78d3d22626bc3f08aaf050a40868622c1e8035cbad43c215cf8c93dc6 | 26236 |
+| procedural-workshop | 219bdda24d00769c731406c5aef0fca6dd8b7a32108acc8a1c03a4cc3c66d571 | 42272 |

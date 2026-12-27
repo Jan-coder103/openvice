@@ -65,8 +65,14 @@ export function insideFarmSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex,b: Vertex,c: Vertex,color: string,finish?: number)=>void;
+type FarmPrefabPart = 'farm-barn' | 'farm-chicken-coop' | 'farm-water-trough' | 'farm-hay-bale';
+
 /** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitFarm(emit: Face): void {
+export function emitFarm(emitFace: Face, select?: FarmPrefabPart): void {
+  let part: FarmPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const timber = '#8a6844', timberDark = '#6d4f31', barnRed = '#a34a3c',
     roof = '#5d4a3a', cream = '#e8dcc0', hay = '#d9b45c';
   const world = ([x,y,z]: Vertex): Vertex => [cx+x, y, cz+z];
@@ -94,6 +100,7 @@ export function emitFarm(emit: Face): void {
   slab(footprint(pt(2.6,17),pt(4.6,14.6),.045), .45, .56, timber, timberDark);
   slab(footprint(pt(2.6,17),pt(4.6,14.6),.045), .92, 1.03, timber, timberDark);
 
+  part = 'farm-barn';
   // Barn: red walls, gambrel-ish stepped roof, cream door and lit window.
   box(barn.l,barn.r,barn.n,barn.s,.02,barn.h,barnRed,barnRed);
   box(barn.l-.35,barn.r+.35,barn.n-.35,barn.s+.35,barn.h,barn.h+.55,roof,roof);
@@ -104,6 +111,7 @@ export function emitFarm(emit: Face): void {
   box(barn.l+1,barn.l+2.1,barn.s,barn.s+.08,2.2,3.1,'#37505a','#46626e',FINISH.windowLit);
   box(barn.r-2.1,barn.r-1,barn.s,barn.s+.08,2.2,3.1,'#37505a','#46626e',FINISH.windowDark);
 
+  part = 'farm-chicken-coop';
   // Chicken coop on short legs with a ramp.
   for (const [x,z] of [[coop.l+.3,coop.n+.3],[coop.r-.3,coop.n+.3],[coop.l+.3,coop.s-.3],[coop.r-.3,coop.s-.3]] as const)
     box(x-.07,x+.07,z-.07,z+.07,0,.55,timberDark,timberDark);
@@ -112,6 +120,11 @@ export function emitFarm(emit: Face): void {
   box(-10.9,-10.1,coop.s,coop.s+1.6,.02,.5,timber,timber);
 
   // Water trough and hay bales in the pasture.
+  part = 'farm-water-trough';
   box(trough.l,trough.r,trough.n,trough.s,.02,.55,'#7d8a8c','#5f7d84');
-  for (const [x,z] of hayBales) box(x-.8,x+.8,z-.8,z+.8,.02,1.1,hay,'#e5c476');
+  part = 'farm-hay-bale';
+  for (const [i, [x,z]] of hayBales.entries()) {
+    if (select && i !== 0) continue;
+    box(x-.8,x+.8,z-.8,z+.8,.02,1.1,hay,'#e5c476');
+  }
 }

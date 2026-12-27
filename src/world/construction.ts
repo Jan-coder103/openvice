@@ -119,8 +119,14 @@ export function constructionSoilColor(x:number,z:number): string {
   return '#'+a.map((v,i)=>Math.round(v+(b[i]!-v)*(t-k)).toString(16).padStart(2,'0')).join('');
 }
 
+type ConstructionPrefabPart = 'construction-crane' | 'construction-frame' | 'construction-dispatch-cabin' | 'construction-storage-shed';
+
 /** Original opaque detail joins the tile batch; only the reviewed props stream as models. */
-export function emitConstruction(emit: Face): void {
+export function emitConstruction(emitFace: Face, select?: ConstructionPrefabPart): void {
+  let part: ConstructionPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   for(const {id,center,walls,height:h,gateX:g,minX:l,maxX:r,minZ:n,maxZ:s} of CONSTRUCTION) {
     const city = id==='city';
     const world = ([x,y,z]:Vertex):Vertex=>[x+center.x,y,z+center.z];
@@ -229,6 +235,7 @@ export function emitConstruction(emit: Face): void {
       box(x-.075,x+.075,front-dx*.09-.10,front-dx*.09+.10,.02,.81,steel,amber);
     }
     if(city) {
+      part = 'construction-crane';
       // Site-bounded hammerhead crane. The articulated shapes are static
       // scenery; only the foundation and mast footprint are ground blockers.
       const {x:mx,z:mz,tower,crown,heading}=crane, sy=Math.sin(heading), cy=Math.cos(heading);
@@ -296,6 +303,7 @@ export function emitConstruction(emit: Face): void {
       const hook=[cp(0,drop-.08,trolley),cp(0,drop-.35,trolley),cp(.11,drop-.49,trolley),cp(.29,drop-.40,trolley),cp(.32,drop-.25,trolley)];
       for(let i=1;i<hook.length;i++)beam(hook[i-1]!,hook[i]!,.045,steel);
 
+      part = 'construction-frame';
       // A framed concrete build: staggered floor plates, unfinished blockwork,
       // exposed rebar, formwork, and a continuous timber edge-protection rail.
       box(1,9,-14,5,yGround,.3,edge,concrete,FINISH.concrete);
@@ -326,6 +334,7 @@ export function emitConstruction(emit: Face): void {
         box(a!,b!,c!,d!,.38,.49,ply,ply,FINISH.timber);
         box(a!,b!,c!,d!,1.02,1.13,orange);
       }
+      part = undefined;
       for(const [x,z] of [[-9.4,-12.9],[-7,-12.9],[1.12,10.03]]) {
         crate(x!,z!,2.04,1.2,yGround,.62);
         crate(x!+.15,z!+.08,1.74,1.04,.62,1.10);
@@ -341,15 +350,18 @@ export function emitConstruction(emit: Face): void {
       for(const z of [3.15,5.25]) box(-9.92,-8.12,z,z+1.32,.024,.72,concrete,edge,FINISH.concrete);
       for(const [x,z] of [[-9.6,14.4],[-8.75,14.7],[-9.65,15.48]]) drums(x!,z!);
     } else {
+      part = 'construction-dispatch-cabin';
       // Dispatch cabin and pipe racks frame an open loading lane.
       box(-12,-7,4,11,yGround,2.58,'#b3a38b','#e3d7bd',FINISH.plasterXY);
       box(-12.28,-6.72,3.77,11.22,2.58,2.85,navy,'#61717a');
       box(-9.1,-7.8,3.945,4,.02,2.22,navy);
       box(-11.64,-9.6,3.935,4,.97,2.0,steel,'#acc4ca',FINISH.windowDark);
       for(const x of [-11.64,-10.65,-9.65]) box(x-.04,x+.04,3.89,3.94,.97,2.01,paper);
+      part = 'construction-storage-shed';
       box(5,12,5,11,yGround,2.78,'#556a6d','#748b8b');
       for(let x=5.18;x<12;x+=.29) box(x,x+.05,4.92,5,.06,2.71,steel);
       box(4.9,12.1,4.9,11.1,2.73,2.85,steel);
+      part = undefined;
       for(let i=0;i<3;i++){
         const x=-11.96+i*1.23;
         crate(x,-9.9,1.12,1.25,yGround,.60);

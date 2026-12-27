@@ -131,8 +131,14 @@ const glyphs: Record<string, readonly string[]> = {
   Y: ['10001', '10001', '01010', '00100', '00100'],
 };
 
+type MotelPrefabPart = 'motel-main-wing' | 'motel-reception' | 'motel-garage' | 'motel-pool' | 'motel-sign';
+
 /** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitMotel(emit: Face): void {
+export function emitMotel(emitFace: Face, select?: MotelPrefabPart): void {
+  let part: MotelPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const stucco = '#f0dfc2', stuccoShade = '#e2cda6', teal = '#2e7f86', tealDark = '#1f5a61',
     coral = '#d96a57', cream = '#f7efdb', roof = '#8e5a4a', roofDark = '#74463a',
     wood = '#8a6844', woodDark = '#6d4f31', glass = '#37505a', hedge = '#4a7a4a',
@@ -161,6 +167,7 @@ export function emitMotel(emit: Face): void {
     });
   };
 
+  part = 'motel-main-wing';
   // --- Main wing: two floors of rooms over a shaded walkway. ---
   box(-15, 15, 5, 10.5, .02, 6.2, stucco, stuccoShade);
   box(-15.35, 15.35, 4.7, 10.85, 6.2, 6.55, roof, roofDark); // roof slab
@@ -205,6 +212,7 @@ export function emitMotel(emit: Face): void {
   box(14.2, 14.32, 9.8, 9.92, 6.6, 8.6, '#5a6468');
   box(13.7, 14.82, 9.82, 9.9, 8.25, 8.33, '#5a6468');
 
+  part = 'motel-reception';
   // --- Reception wing with porch, office windows and striped awning. ---
   box(-15, -9.5, -4, 5, .02, 3.6, stucco, stuccoShade);
   box(-15.3, -9.2, -4.3, 5.3, 3.6, 3.92, roof, roofDark);
@@ -235,6 +243,7 @@ export function emitMotel(emit: Face): void {
     box(-8.9, -8.4, z + .05, z + .55, .5, .78, hedge);
   }
 
+  part = 'motel-garage';
   // --- Garage: open bay, workbench, shelves, tires, opener rail. ---
   box(9.5, 10.1, -6, 3.5, .02, 3.8, stuccoShade, stucco);
   box(14.4, 15, -6, 3.5, .02, 3.8, stuccoShade, stucco);
@@ -254,6 +263,7 @@ export function emitMotel(emit: Face): void {
   box(11.9, 12.6, -.4, .3, 2.72, 3.05, '#8a9494'); // opener motor
   box(11.6, 12.9, 2.82, 2.9, 2.5, 2.85, '#f4c578', '#f4c578', FINISH.windowLit); // bay light
 
+  part = 'motel-pool';
   // --- Pool court: water, coping, ladder, loungers, umbrellas. ---
   box(-8.2, -.8, -8.2, -1.8, .02, .1, '#e6ddc4'); // deck
   box(-7.7, -1.3, -7.7, -2.3, .1, .16, '#3fa8b8', '#57bcc9'); // water
@@ -284,6 +294,7 @@ export function emitMotel(emit: Face): void {
   box(-7.9, -6.9, -8.05, -7.55, .1, .55, coral); // life ring box
   box(-7.75, -7.05, -7.95, -7.65, .55, .68, white);
 
+  part = undefined;
   // --- Parking court markings, wheel stops and courtyard lamps. ---
   for (let i = 0; i < 4; i++) {
     const lz = -8.6 + i * 3.1;
@@ -297,6 +308,7 @@ export function emitMotel(emit: Face): void {
     box(lx - .24, lx + .24, lz - .24, lz + .24, 3.4, 3.72, '#f4c578', '#f4c578', FINISH.windowLit);
   }
 
+  part = 'motel-sign';
   // --- Sign pylon, vacancy board, flag and driveway planters. ---
   box(7.45, 7.75, -10.65, -10.35, 0, 5.6, tealDark);
   box(4.8, 10.4, -10.72, -10.42, 3.55, 5.85, teal, tealDark);
@@ -315,6 +327,7 @@ export function emitMotel(emit: Face): void {
       box(lx - .36 + f * .3, lx - .14 + f * .3, -11.05, -10.45, .95, 1.12, ['#d96a57', '#e4aa59', '#e8b4c8'][f]!);
   }
 
+  part = undefined;
   // --- Perimeter hedge, palms, shuffleboard, picnic corner, dumpster. ---
   for (const { a, b } of hedgeRuns) {
     rail(a[0], a[1], b[0], b[1], 0, .95, hedge, .64);

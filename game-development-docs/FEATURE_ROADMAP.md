@@ -5,7 +5,8 @@
 - Default dependency: preceding unfinished entry; deviations need owner approval. Phases/granularity proposed, no deadline/fixed count. Broad features may split into linked child tasks. Preserve all requirements.
 - Before starting: present next feature, paths, dependencies, verification plan; wait explicit approval (D-012). Recording ≠ approval.
 - F013 baseline Firefox only, Chrome deferred D-045/P-002. Earlier in-progress F041/F067/F056 kept ownership/criteria through reorders (F041/F056 later closed D-118); reorder never closes work or makes it prerequisite for F072.
-- Next pending in table order: F114 (in progress per D-145), then F119–F129, F132–F140, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
+- Owner-assigned exception (D-176): F132 before F126–F129; remaining queue order retained.
+- Next pending in table order: F114 (in progress per D-145), then F119–F129, F133–F140, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
 |---|---|---|---|---|---|
@@ -137,7 +138,7 @@
 | [~] | F130 | 16 | Ground tracks | R003,R019,R045 | Owner-assigned 2026-12-22, built: footprints player+NPC (30 m) dirt/sand, tyre tracks dirt/sand, hard-brake marks incl. NPC/police, clear-oversteer drift marks; one ring-buffer draw, 30 s life, rain washes faster, dark pressed-in, low tier off (D-160); Pixel acceptance open. |
 | [~] | F131 | 16 | Player occlusion bubble | R003,R019 | Owner-assigned 2026-12-22, built: building-only screen-space dither bubble (Three.js occlusion-dither technique), 90% centre ghost, medium radius, seated off, low tier on, screen-fixed hash, ?bubble=0 A/B (D-161); Pixel acceptance open. |
 | [ ] | F129 | 16 | Baked exterior shadows and indirect lighting | R003,R019,R043,R061,R065,R078 | Prototype one Downtown block dusk vs existing: sharper static shadows, visible bounce, moving actors lit + nearby live shadows; pass → plan per-tile four phases both islands + opt-in editor bake Custom Maps; keep 2 s transitions; validate visual/frame/load/memory before rollout (D-144); brief below. |
-| [ ] | F132 | 17 | Editor asset and prefab catalog | R002,R020,R065,R079 | Inventory existing GLBs + code art; reproducibly export reusable static assets; register every approved asset with footprint, origin, access, collision, role, LOD/variants; preserve main world. |
+| [x] | F132 | 17 | Editor asset and prefab catalog | R002,R020,R065,R079 | Inventory existing GLBs + code art; reproducibly export reusable static assets; register every approved asset with footprint, origin, access, collision, role, LOD/variants; preserve main world. D-176/D-177: 209 reviewed GLBs, including 100 hash-bound original exports; catalog, placement profiles, reproducible exports and build intake verified. |
 | [ ] | F133 | 17 | City document and shared map compilation | R005,R019,R065,R079,R082 | Versioned v2, v1 migration, named 512/1024/2048 m maps, tiled terrain/roads/zones/props, bounded undo, autosave + portable JSON, dirty tile compiler; original saves isolated. |
 | [ ] | F134 | 17 | Real 3D city editor and tool shell | R003,R019,R061,R065,R079 | Shared renderer and actual art, free camera, bottom nested tool bar, 3D picking/preview, tool conflict feedback/undo; laptop first. |
 | [ ] | F135 | 17 | Terraforming and landscape brushes | R004,R005,R065,R080 | Raise/lower/smooth/level/slope, land/water and material paint; size/strength/falloff, local tile/road/support updates and atomic undo. |

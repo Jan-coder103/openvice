@@ -122,8 +122,14 @@ export function insideWaterfrontSolid(point:Point,pad:number):boolean {
   return solids.some(({corners:[a,,b]})=>a&&b&&point.x>=a.x-pad&&point.x<=b.x+pad&&point.z>=a.z-pad&&point.z<=b.z+pad);
 }
 
+type WaterfrontPrefabPart = 'waterfront-shelter' | 'waterfront-path-light';
+
 /** Tile art: timber rim/piles, Art Deco pergolas, slatted benches, sunset medallion and capped guardrails. */
-export function emitWaterfront(emit:Emit):void {
+export function emitWaterfront(emitFace: Emit, select?: WaterfrontPrefabPart): void {
+  let part: WaterfrontPrefabPart | undefined;
+  const emit: Emit = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const quad=(a:Vertex,b:Vertex,c:Vertex,d:Vertex,col:string,finish?:number)=>{
     emit(a,b,c,col,finish);emit(a,c,d,col,finish);
   };
@@ -194,7 +200,9 @@ export function emitWaterfront(emit:Emit):void {
     box(at.x,at.z,.28,.28,.025,.77,cyan);
     box(at.x,at.z,.30,.30,.72,.84,brass,ivory);
   }
+  part = 'waterfront-shelter';
   for(const at of shelters){
+    if (select && at !== shelters[0]) continue;
     for(const d of [-1,1])for(const f of [-1,1]){
       const x=at.x+d*2.7,z=at.z+f*1.2;
       box(x,z,.24,.24,.025,2.91,cyan);
@@ -208,13 +216,16 @@ export function emitWaterfront(emit:Emit):void {
     for(let i=0;i<11;i++)box(at.x+(i-5)*.525,at.z,.22,2.94,3.14,3.28,'#b17f62','#d6b18c');
     for(const d of [-1,1]) box(at.x+d*1.88,at.z,.53,.42,2.69,2.80,lantern,lantern,FINISH.windowLit);
   }
+  part = 'waterfront-path-light';
   for(const at of pathLights){
+    if (select && at !== pathLights[0]) continue;
     box(at.x,at.z,.26,.26,.027,.41,cyan);
     box(at.x,at.z,.10,.10,.41,2.95,cyan);
     box(at.x,at.z,.39,.39,2.78,2.96,lantern,ivory,FINISH.windowLit);
     box(at.x,at.z,.44,.44,2.96,3.08,cyan);
     box(at.x,at.z,.23,.23,3.08,3.15,brass);
   }
+  part = undefined;
   // An inlaid compass/sun centered on the widened deck, with warm rail lanterns.
   for(let j=0;j<24;j++){
     const a=j*Math.PI/12,b=(j+1)*Math.PI/12;

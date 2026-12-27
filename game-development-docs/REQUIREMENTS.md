@@ -71,7 +71,7 @@
 | R062 | D098 | Earned cash workshop repair/repaint; store/retrieve one vehicle recognizable open-bay garage, cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers rain audio, wet asphalt, modest grip cut, drying; local surface water + main-road gutter flow (D-139); no flooding | F073, F089 |
 | R064 | D098,D102 | Local resume safe exterior, durable progress + stored garage vehicle; ambient actors regenerate; pause resume/exit/settings/confirmed reset; independent audio categories persist (D-129) | F074, F096 |
-| R065 | D098,D117 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic (shared directed adjacency/choice D-157), placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept | F075 |
+| R065 | D098,D117,D175 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic (shared directed adjacency/choice D-157), placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept; v1 retained/migrated to v2 | F075, F132–F140 |
 | R066 | D-114 | Supermarket/café/snack stand/food truck inhabited; bounded staff/customer routines; random events separate | F077 |
 | R067 | D-122 | Living world before story: daily routines, fixed ambient scenes, player reactions, fuller beach; streaming/residency bounded | F079, F080, F081, F090 |
 | R068 | D-122 | Purposeful places + simple economy: fuel, dealership, harbor boat sales/rental, supermarket delivery jobs, earned cash | F082, F083, F084, F087 |
@@ -85,6 +85,10 @@
 | R076 | D-141 | Second world-filling before story/release: jet ski rental, buyable motel safehouse night-skip bed, hospital death respawn, paid emergency callouts, golden palms, weekly civic-square market; reuse rental/save/routine systems existing caps | F115, F116, F117, F118, F119, F120 |
 | R077 | D-142 | Third world-filling before story/release: industrial district, wind farm, quarry, coast guard base, village, courthouse/police HQ, viewpoint hill, reservoir; original Florida districts existing streaming/caps | F121, F122, F123, F124, F125, F126, F127, F128 |
 | R078 | D-144 | Static exterior shadows/indirect light reusable baked data; local dynamic shadows + coherent actor lighting, four day states + short transitions, unbaked-map fallback; qualify visual/frame/load/memory before beyond-prototype expansion | F129 |
+| R079 | D175 | Creative standalone 3D editor, actual shared art and assets (all approved assets individually placeable), bottom categorized tools, free camera, no money/demand, laptop input first; reusable GLB prefabs with behavior/collision data, procedural geometry retained | F132,F133,F134,F137,F138,F140 |
+| R080 | D175 | Terrain raise/lower/smooth/level/slope and material painting; straight/curved/freehand/grid/upgrade road profiles including one-way, multi-lane, dirt, footpaths and bridges; independent snapping, auto furniture and manual overrides, safe grade-aware upgrades | F135,F136,F137 |
+| R081 | D175 | Residential/commercial/industrial/office zones and densities, automatic deterministic frontage-fit growth without economic prerequisites, persistent generated buildings/manual placement, pinning and conflict preview | F138 |
+| R082 | D175 | Multiple independent named 512/1024/2048 m cities, v1 migration + autosave and portable validated JSON, optional cars/no ambient pedestrians in editor, same-world build/play, later original-world copies, bounded tile/asset lifecycle; original gameplay/save safe | F133,F139,F140 |
 
 ## Verification index
 

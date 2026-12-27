@@ -408,11 +408,15 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/assets/public-url.ts | Resolves public deployment paths |
 | src/assets/index.ts | Validates reviewed model metadata |
 | src/assets/catalog.ts | Indexes editor asset metadata |
+| src/assets/catalog-canonical.ts | Identifies canonical catalog models |
 | src/assets/catalog-model-bounds.json | Stores measured model metadata |
 | src/assets/catalog-prefab-bounds.json | Stores authored prefab measurements |
-| src/world/prefab-art.ts | Adapts authored prefab geometry |
-| src/world/prefab-parts.ts | Selects reusable world geometry |
-| src/rendering/prefab-parts.ts | Extracts reusable rendered fixtures |
+| src/world/prefab-art.ts | Exports parametric prefab recipes |
+| src/world/prefab-parts.ts | Exports remaining fixture recipes |
+| src/world/catalog-placement-data.json | Stores authored catalog placements |
+| src/world/catalog-tile-art.ts | Decodes bounded catalog triangles |
+| src/world/catalog-box-art.ts | Prepares catalog fixture groups |
+| src/rendering/catalog-box-art.ts | Renders catalog fixture meshes |
 
 | src/combat/index.ts | Advances arcade loadout actions |
 | src/input/combat.ts | Owns pointer, wheel, touch |
@@ -510,6 +514,8 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | tests/startup.test.mjs | Verifies startup lifecycle behavior |
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | tests/editor-catalog.test.mjs | Checks catalog coverage contracts |
+| tests/catalog-main-world.test.mjs | Verifies catalog world integration |
+| tests/fixtures/f141-collider-golden.json | Stores baseline collision hashes |
 | scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
 | scripts/benchmark-cpu-hotpaths.mjs | Benchmarks recurring CPU paths |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
@@ -595,7 +601,7 @@ Bulk GLBs are indexed by the model manifest rather than individual file rows.
 | scripts/models/original-models.mjs | Authors original model geometry |
 | scripts/models/export-original-models.mjs | Exports original binary models |
 | scripts/models/measure-catalog-models.mjs | Measures reviewed model geometry |
-| scripts/models/export-prefab-samples.mjs | Exports staged prefab samples |
+| scripts/models/export-prefab-samples.mjs | Reproduces approved asset outputs |
 | scripts/models/review.html | Previews generated exported models |
 | scripts/models/capture-review.mjs | Captures model review images |
 | asset-licenses/2026-12-10-codex-models.md | Records original model provenance |

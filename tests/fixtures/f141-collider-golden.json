@@ -1,0 +1,937 @@
+[
+  {
+    "bounds": {
+      "min": {
+        "x": 0,
+        "z": -120
+      },
+      "max": {
+        "x": 40,
+        "z": -80
+      }
+    },
+    "vertices": "3ec73a876288af54cd54e79b9b88d542baf7dae43d0d04db23afdedc3d93a974",
+    "indices": "80ae4d9223577d0b52efa879f997f4c13c0a58b7254d362831eaceec7cc7237e",
+    "vehicleVertices": "378d336737c39a7bd2679f4575169758491b81e248557e37becfa52b09e1457b",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 540
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 0,
+        "z": -80
+      },
+      "max": {
+        "x": 40,
+        "z": -40
+      }
+    },
+    "vertices": "3d728e733c3294af48f8a5ab9b0db3170ddea5c5347251e4e17b3e11b37af743",
+    "indices": "4d01a1b73df2685a4681d0c42c55ac67c52e0ae6688294a820a4296bbd6cfc03",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2023
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": -80,
+        "z": -80
+      },
+      "max": {
+        "x": -40,
+        "z": -40
+      }
+    },
+    "vertices": "ebf8566d0f635a8d60a23e08ebaf977a17a35a1f71fbe61ff39fee243955c30b",
+    "indices": "b8d1b4b03859b4a424050befed192103e961f0c9eecd330c9a5773a3b6b850cb",
+    "vehicleVertices": "4faf32908b11214f4cd071b4ba762ba502ebd399095c1d1139c80ade915a196d",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 1443
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -160
+      },
+      "max": {
+        "x": 1200,
+        "z": -120
+      }
+    },
+    "vertices": "80e2bb7b71048cfe2a48c728fd5de7967c3c603c56719cef9b0bbf2b3d31e84c",
+    "indices": "49338414b6e53928fe2b6d598a871d0adb0c8a161e12d986e4a408f498b99aec",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 3250
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -200
+      },
+      "max": {
+        "x": 1200,
+        "z": -160
+      }
+    },
+    "vertices": "87551a974d56ff4e5993ebc27d65738cc237647fe842f78ba5761de951242da7",
+    "indices": "2e3b2c215d9819573b02a7c505924390b5b2c192e88a158d2e95f3672143130d",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1722
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -120
+      },
+      "max": {
+        "x": 1200,
+        "z": -80
+      }
+    },
+    "vertices": "c59acc849d944a8a314f645417b453218d1643042e8f1b89374923b5db852eed",
+    "indices": "2f7aa98a5bdc4aef0668c241c5cf094812ea5541ae338d15243d8e3adf3b1fc4",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1895
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -80
+      },
+      "max": {
+        "x": 1200,
+        "z": -40
+      }
+    },
+    "vertices": "8cf77c4c0dcfa2213ba21ef1df6a8188fc0963618750b49514ff6a83120f52d4",
+    "indices": "082edf1814f5e90bdf7c35cdb97d93fcfce4ac0ee97f915933ec6fee86c2baa3",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2443
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -520
+      },
+      "max": {
+        "x": 1000,
+        "z": -480
+      }
+    },
+    "vertices": "1477929eec80ca33c8dc4dacb24ea93e054b8a6b48a4be44c91ba3b7c23f3beb",
+    "indices": "13078918e86172f6fc4691afe111f004a0835d3b71e5dcaed86fa2c6be7f0da6",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 305
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -480
+      },
+      "max": {
+        "x": 1000,
+        "z": -440
+      }
+    },
+    "vertices": "4f012fb677c6e567a593d26cc08e483d6b1e69e04e2cd83fe9e10c70e44398d6",
+    "indices": "49aecd563216df02a9f38dd3771067ee9e92b02f02e849b13731c88445f354c5",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 369
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -520
+      },
+      "max": {
+        "x": 1040,
+        "z": -480
+      }
+    },
+    "vertices": "99538d8c041635925e12751609f7b00020c7b27f84ea790600732fd4b4759b65",
+    "indices": "b604a2bbd9600c41bb6fd1243ff70a303e11c7e5dae8333ca08c85311c0c4350",
+    "vehicleVertices": "f4bc1bb688767fb6b7165f66624415822656feb123306e877b09fa788a63b106",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6",
+    "triangles": 635
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -480
+      },
+      "max": {
+        "x": 1040,
+        "z": -440
+      }
+    },
+    "vertices": "dc53ab7c5faaa4839dadbcaf5e059d5e7a18c492c938938da506f549ffb2485f",
+    "indices": "2f1cdcf10983a9c9216c30c27e3504da2a352eda9c03ef378a15576395f73769",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 626
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": -520
+      },
+      "max": {
+        "x": 1080,
+        "z": -480
+      }
+    },
+    "vertices": "f028db6177e20c2be1561774a6d5f524fabd7cc7767134de10b00dca97504e27",
+    "indices": "3384778234d05dc42c23a56b9cc6c97f7144fdf3daa8e525d555e0b5c1b31bb6",
+    "vehicleVertices": "23a79c1501b89cf449d76c8b9091b516644ca45dd5f56cb8489d0f1d77a4293c",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6",
+    "triangles": 434
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -560
+      },
+      "max": {
+        "x": 1040,
+        "z": -520
+      }
+    },
+    "vertices": "f51faad2a38de50d67575a0c1e03fa049ed285cee7eec9f7653ca9003e383337",
+    "indices": "51dabcf58051efb30b1763e7e2cad36d35304b8fbc0ba0b93d5d8104ba72628f",
+    "vehicleVertices": "e46f57b67ab812c30709c2c2ad7c2ce1dfc8672c1de22edb2d1f0311e97b2b18",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 456
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -320
+      },
+      "max": {
+        "x": 1200,
+        "z": -280
+      }
+    },
+    "vertices": "072d51242412d1da067b796835c140a91ee164b2fd945539c1562b6e66d10254",
+    "indices": "f0c7c6cf3d8c155b8f3a414cac9325c56237ac47369f770fe8c7b6827d9619e6",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 5823
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -280
+      },
+      "max": {
+        "x": 1200,
+        "z": -240
+      }
+    },
+    "vertices": "995c24eecabe0f7678ba95a0bf73e661ccb28773643e653c1bdf4a928927a556",
+    "indices": "d7345ad8d42d2007d48bb8c70ba42874044ba00f1d80b9d3b3bcc253d119b3ad",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 4589
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -120
+      },
+      "max": {
+        "x": 960,
+        "z": -80
+      }
+    },
+    "vertices": "26089bca31268aa651b9030282f473b6ea33ed8b6a33f1226339235203d18dac",
+    "indices": "268c55edca138774f9a2bcf254d46349b2638aa2650924d7b234d5701a372342",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 3098
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1120,
+        "z": -160
+      },
+      "max": {
+        "x": 1160,
+        "z": -120
+      }
+    },
+    "vertices": "73c83f960b9667c4e8b99a642bba65818c920798da8cd79917c38de6a9ba3827",
+    "indices": "ff3aa9f2e24c854fc158c10fa18e0e05efbcfe992b30bdc36c1f6c8fb9d2fd07",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2785
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1200,
+        "z": -160
+      },
+      "max": {
+        "x": 1240,
+        "z": -120
+      }
+    },
+    "vertices": "fbcac6913212c1c77ca5ca6d54d5d09bbdf21d9269bd43ffde66a3d9628401a5",
+    "indices": "ff3aa9f2e24c854fc158c10fa18e0e05efbcfe992b30bdc36c1f6c8fb9d2fd07",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2947
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": 80
+      },
+      "max": {
+        "x": 1200,
+        "z": 120
+      }
+    },
+    "vertices": "618718b6d62673f610ca986f341595c526467c5ee3322b7b55baba84afbc3151",
+    "indices": "8be9e680467c6d82c10742bec6568c7948a8d06ec1bf7fcb27cf890ade38bd9a",
+    "vehicleVertices": "bc477cff1d9ec70656ccfac3d0a37ab02d32eb9bb7b83bf901bf775c2c7af8b0",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6",
+    "triangles": 3481
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -40
+      },
+      "max": {
+        "x": 1200,
+        "z": 0
+      }
+    },
+    "vertices": "45c4b31f752ccba82ef1a97cbb2cab943932cea366e111156e58522ca4a43a97",
+    "indices": "3f8964cd1d7f069d993a24ee7bda3a77f8794bc7148a28c562e638b74f501ba2",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1272
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": 0
+      },
+      "max": {
+        "x": 1200,
+        "z": 40
+      }
+    },
+    "vertices": "3889eb08bc7f71e122f04f3354462df551257a3520dbf403993b877e8c6bd60c",
+    "indices": "48e9b29acffd2f072849cb5d925d961caa0c99f8e73158047d1f3ffd442efc7d",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 157
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": 40
+      },
+      "max": {
+        "x": 1200,
+        "z": 80
+      }
+    },
+    "vertices": "885491642084b8c18e6d833c76cf3dd5c8078f8ab97e791ba39c729d756aebbd",
+    "indices": "ed025f12afe4d1ea083d1482372b04cf6f008c8b2cfdee09fc3b5a36ef5f5c9d",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 630
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1120,
+        "z": 80
+      },
+      "max": {
+        "x": 1160,
+        "z": 120
+      }
+    },
+    "vertices": "e5e62d5861d8751092ba9727a21be2a76ccb65d704a23b8fb239a66840a8680c",
+    "indices": "e9db71ea46e6e44bbc40d5d7461f3f9653222f6ad933d69e7e7cef98c1fdebff",
+    "vehicleVertices": "cbfa55936f1bf6f46a384a402e9db0a847a9ad2f092dfdfbbd7ec8b4423d8176",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6",
+    "triangles": 812
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1200,
+        "z": 80
+      },
+      "max": {
+        "x": 1240,
+        "z": 120
+      }
+    },
+    "vertices": "dcef81098913ae8921d205768b3f952379ec07a60018eb2651a706d2d625abbb",
+    "indices": "1195d25b0cfb7d5e9b7758db7b8109806e7a37b2d1640db999b13d11736abf00",
+    "vehicleVertices": "bc7dfc9434fdc145930381f392f5ceae5dc3d26b7667e7c74e3183f78ee57edd",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 441
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1200,
+        "z": 40
+      },
+      "max": {
+        "x": 1240,
+        "z": 80
+      }
+    },
+    "vertices": "91f1c6106544c1f130a36126e72b40f89f30e00a9e7a4ce6121f854021ac566b",
+    "indices": "7018126a2a1137aebd0952e57541f737afec396d08ee3b96dfdf934e8690d90b",
+    "vehicleVertices": "c5f130ac7a4652f262a5fbaca4d5d42004b78da9e1d4a3e12ad36b681b22affe",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6",
+    "triangles": 662
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 760,
+        "z": -320
+      },
+      "max": {
+        "x": 800,
+        "z": -280
+      }
+    },
+    "vertices": "de3a602757317ccb96f03f04c3dd58adddecc25b26997991020ecfb86f2e0dc5",
+    "indices": "34310b19b73c78eefc795519fd45224e362a0317e68dbb89e8a89600f3dc8f45",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 332
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 800,
+        "z": -320
+      },
+      "max": {
+        "x": 840,
+        "z": -280
+      }
+    },
+    "vertices": "ebc90f52c6bcea2eb4cebed6d0aeb6a3204686f2630e40acd8c632fbeb70395b",
+    "indices": "74ff78a15858a996ca19bccf8b3b230ffa4215d5ac02dd9d23f2114f3691033a",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 456
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 760,
+        "z": -280
+      },
+      "max": {
+        "x": 800,
+        "z": -240
+      }
+    },
+    "vertices": "ddae0b6ea40436e3adf10178ff2b25a7bd5e96c9f5161621f98e318111ef7793",
+    "indices": "47fc9af89304ee9974022e597a3a03bdaf1533f0d19631584e076917420efa75",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 945
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 800,
+        "z": -280
+      },
+      "max": {
+        "x": 840,
+        "z": -240
+      }
+    },
+    "vertices": "3599e9b029955196278614ee01444ffb70028663093131e99f62d299a8bb2175",
+    "indices": "d4ddb8d1fc5fda82181827cc057460659257edd10be15e1d7331f9aa944364da",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1969
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 240,
+        "z": 0
+      },
+      "max": {
+        "x": 280,
+        "z": 40
+      }
+    },
+    "vertices": "3f8e1dd00106ab2f54424bc1acf74385a38630aae09270810ebd436defd9f897",
+    "indices": "80d08805f0efc1eb4bae2d46fd3c0c4cc6adc1e75f84f6319ac3fdeb52794f1e",
+    "vehicleVertices": "548439cda2ae6e5aabf9f314aedf48ea856b30e53556d5c2fe3b6fbb42315c38",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 9702
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 360,
+        "z": -200
+      },
+      "max": {
+        "x": 400,
+        "z": -160
+      }
+    },
+    "vertices": "6b9c3c36d758e963f00776ca650e64a3e418603fa2386aa1d7b0386ce03f4e29",
+    "indices": "721f71a388aa58812f2f026196f3629f5453b25c32c960d6c465d795fe7e7aec",
+    "vehicleVertices": "2b79781b03401b7d103554f12a0b100d789a4fbe2bd67d6575e507f6d1c1ba84",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 1555
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 40,
+        "z": 0
+      },
+      "max": {
+        "x": 80,
+        "z": 40
+      }
+    },
+    "vertices": "5aa2e1de1a6b0ce5dc46de943f5a4465d80723c80b85df67defc76f032dcb8b3",
+    "indices": "a418c83260cba7def83f3e2f24edfb01736ccc30032767420f94fb4b530a36a6",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 5279
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 80,
+        "z": 0
+      },
+      "max": {
+        "x": 120,
+        "z": 40
+      }
+    },
+    "vertices": "3b10b69d118a98008634cf9a5fcb772712123e8861f96d4785f60e2dca07304d",
+    "indices": "d204169034bf57b4b5111c9b4dcebefc3993e91355f0e8fce1062e5a4f77e5cc",
+    "vehicleVertices": "adfef6cdf170f0af443f055cdd475b90bdb45a120157c8e28ddc14d6e7301559",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418",
+    "triangles": 2825
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 40,
+        "z": -40
+      },
+      "max": {
+        "x": 80,
+        "z": 0
+      }
+    },
+    "vertices": "50f8d37faee69f8f1ae2c196f84f18bff2ad89a804574e4292939ab822167c20",
+    "indices": "a0a73b911592129881a675526e88e19dde5522f6a17a7b55685d786f1a0fe11b",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 3329
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 80,
+        "z": -40
+      },
+      "max": {
+        "x": 120,
+        "z": 0
+      }
+    },
+    "vertices": "8af5e02caaa62d2cfc485af7d62add89548061027e8d0e22159361bff601a774",
+    "indices": "8320354d8cb7636b21309a870cd518d9c79ea9a1f331f5b6fb05ede51889c9fc",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2783
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 240,
+        "z": -200
+      },
+      "max": {
+        "x": 280,
+        "z": -160
+      }
+    },
+    "vertices": "c6b972e21a007b734f8d9f9dce2d1ad5618541abf6cd16f2bb492e62df79ae3f",
+    "indices": "b7f08e7b8d363bb7fb2a57ec761adb942e49f969ee64743193e6700615e65965",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 7308
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 240,
+        "z": -160
+      },
+      "max": {
+        "x": 280,
+        "z": -120
+      }
+    },
+    "vertices": "9db5ab1861f274c86544fd71b112be835284b43468ffcc4e7b012b59ab6cf3fe",
+    "indices": "64e8ba814dd58f833a1118fdf1f14b875c0ebc96e9604a2c74248d286d8e8565",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 6056
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 280,
+        "z": -200
+      },
+      "max": {
+        "x": 320,
+        "z": -160
+      }
+    },
+    "vertices": "174e1b37f737a0b2889b1f17c9a8d72c35ae6fd7786789c4650a7c44083056e1",
+    "indices": "7f072f42e21aadd61f9fdb2ef36cd87951432e7bed92a1a06a665d6630ab7b1e",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 5880
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 280,
+        "z": -160
+      },
+      "max": {
+        "x": 320,
+        "z": -120
+      }
+    },
+    "vertices": "c4b329502deb2e257468c05b38d9785d0de1a5b0778f09642da5ebc6c9b3cbf1",
+    "indices": "aecc2bc08e066cacbe2a811e9365af4881f6d263f0d7fc2b634b4605968566cb",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 6391
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 880,
+        "z": -360
+      },
+      "max": {
+        "x": 920,
+        "z": -320
+      }
+    },
+    "vertices": "c852f77859d56cdad7f62020b071e61e505645348170c31730b479b44b826f35",
+    "indices": "7dff1b3e92244d41bac4c8e17f302a304bf6d6a4dd1d65e0dd22ae7de29d1fb1",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 3590
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -40
+      },
+      "max": {
+        "x": 960,
+        "z": 0
+      }
+    },
+    "vertices": "df9c85a9b2da1fba01b1b03d858c0e2e5e86418d36b8794e58d23e4b9873f874",
+    "indices": "4c41adffc18758168b70043a2ca0a1e8fbbbde21c2b9cc5eb7e619c8be6041b9",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 920
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 840,
+        "z": -80
+      },
+      "max": {
+        "x": 880,
+        "z": -40
+      }
+    },
+    "vertices": "0ee656b6ee7b402f55349795c3611aa87b8599137267aeb640aa79af7b40ffeb",
+    "indices": "187d73641e52ea59f6201c7f01ec77f85fbc045b65760481aecf8e8ce9a0a1b4",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 838
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 800,
+        "z": -120
+      },
+      "max": {
+        "x": 840,
+        "z": -80
+      }
+    },
+    "vertices": "9ab72a83b4e7b70e688d9803edc8bb02be0b5a493855b220dc4cd32420fabe80",
+    "indices": "376af91d35bdc35f14813fd9b1b33c01808a0d9671db6e989a339ad9384b3f18",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1173
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1120,
+        "z": -240
+      },
+      "max": {
+        "x": 1160,
+        "z": -200
+      }
+    },
+    "vertices": "b4521a797878eb8c94e526e33cf2846bcef403f173bc1a93c2ba61f351710ffc",
+    "indices": "34dab94916638a03ab64781ea40f49e70b80f3a3f3ccb2d1ba21f4967c615f6a",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 4270
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1160,
+        "z": -240
+      },
+      "max": {
+        "x": 1200,
+        "z": -200
+      }
+    },
+    "vertices": "a3fa3e15ecb76fa9c658fe1e7e61f984c2ce3b5cf47b62902f4890a2b53bf9f2",
+    "indices": "b6babab80feba577023a5d38d36241dc6bec006b550d2b6853187521bf1d7dbd",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 4528
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1200,
+        "z": -240
+      },
+      "max": {
+        "x": 1240,
+        "z": -200
+      }
+    },
+    "vertices": "b1f3ad3c4b9fa6d6020a5cb312a9fb01b9936d9546a03a88c4c94c5454775969",
+    "indices": "e090cf34b68524eeb57043923a10daf4c2d035e32f16239c7913900e76dc1609",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 4144
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1240,
+        "z": -240
+      },
+      "max": {
+        "x": 1280,
+        "z": -200
+      }
+    },
+    "vertices": "4399d4c8aa97a8997846f095c8fed9d295d3aad08dea727eeef6045e6991aa3c",
+    "indices": "13c7da316e67be5c725426426f5779b23f4d21d0d1376214a54329f11f162976",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1119
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 800,
+        "z": -240
+      },
+      "max": {
+        "x": 840,
+        "z": -200
+      }
+    },
+    "vertices": "38073710f9db18ddf4b7e7a6b6f053daaea07d87d28a9d0c130270386f3d677e",
+    "indices": "3763b24d6facb85d0c4260f6e2e8e9e486e047ccca5a2e7c7901137b6392d434",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 2319
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 880,
+        "z": -240
+      },
+      "max": {
+        "x": 920,
+        "z": -200
+      }
+    },
+    "vertices": "3060b24371c21b3c9ea4a0d45c724725f1b98ba416408adbedb081d64060f390",
+    "indices": "30b949cdefcfd454b2d792d87bd1c912b87a28da9bac4e64946fb937d272e9c7",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 313
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 840,
+        "z": -240
+      },
+      "max": {
+        "x": 880,
+        "z": -200
+      }
+    },
+    "vertices": "44525d8952bfc1f8d54ab424588b9baf275c04ba2f4458fc0186d541e5b10328",
+    "indices": "5cd618845a27593759f6486eab1171fce625ca9c573791a0a28867bb20eefe1c",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1809
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 840,
+        "z": -280
+      },
+      "max": {
+        "x": 880,
+        "z": -240
+      }
+    },
+    "vertices": "fd3d992ec99769dd76cfd88166e04ff240bbc5815bb36f0be866314df9f921f5",
+    "indices": "a665f1bc270a7da1dfd7a70e0b2369f9b4ba8595d4b94f3b24a0797cc33a1769",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1517
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 640,
+        "z": -240
+      },
+      "max": {
+        "x": 680,
+        "z": -200
+      }
+    },
+    "vertices": "84d31b27dddd79a33a0efdda989043e99232747e3a93c5fc954f9420fd18eb3a",
+    "indices": "fabe13a7f3eb9ee2cb288279612bf44924fd968aea475b42511be26971647fa8",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1012
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 640,
+        "z": -200
+      },
+      "max": {
+        "x": 680,
+        "z": -160
+      }
+    },
+    "vertices": "5872f7c2fb1fcb5c1d6f803abb6f4e5bf80c6e0f2685a52ce5e9221d84732a05",
+    "indices": "dbc39451ceb11a4b927c7c50703a32cd6b0cab4198dce0293ee9104a78fe98ef",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 1440
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 880,
+        "z": -400
+      },
+      "max": {
+        "x": 920,
+        "z": -360
+      }
+    },
+    "vertices": "92c91a06de9b3bad13090657d0ad3e6c5c7b2c701bbf1b3d7753563243974b7a",
+    "indices": "8d00331010d084a9b2c0248684fb91b6b335cdd6cc795deaf521db54916afc25",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 6456
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -400
+      },
+      "max": {
+        "x": 960,
+        "z": -360
+      }
+    },
+    "vertices": "84104fd1654626aff312a332bec2ede690563c5043841585f0f379c7d36ec5ba",
+    "indices": "a779f8fdfe390810690aa7986927f6839b7b4fdf69b92ffc7b9a58b9eb9faae5",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "triangles": 4106
+  }
+]

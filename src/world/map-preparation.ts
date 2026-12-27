@@ -95,9 +95,9 @@ export function createMapPreparation(makeWorker = () => new Worker(new URL('./ma
         workerBuilds++;
       } catch (error) {
         if (disposed || speculative || !(error instanceof WorkerUnavailable)) throw error;
-        const { prepareMapData } = await import('./map-preparation-kernel.ts');
+        const { prepareMapDataAsync } = await import('./map-preparation-kernel.ts');
         if (disposed) throw cancelled();
-        result = { data: prepareMapData(request), source: 'fallback' };
+        result = { data: await prepareMapDataAsync(request), source: 'fallback' };
         fallbackBuilds++;
       }
       if (!disposed && (request.kind !== 'custom' || key === customKey)) cache.put(key, result.data);

@@ -1,3 +1,4 @@
+import { canonicalCatalogIds } from './catalog-canonical.ts';
 import modelBounds from './catalog-model-bounds.json' with { type: 'json' };
 import prefabBounds from './catalog-prefab-bounds.json' with { type: 'json' };
 import type { AssetRegistry } from './index.ts';
@@ -183,6 +184,7 @@ export function createEditorCatalog(registry: AssetRegistry) {
   for (const recipe of recipes) {
     const metadata = prefabBounds[recipe];
     const approved = approvedPrefabs.get(recipe);
+    if (canonicalCatalogIds.has(recipe) && !approved) throw new Error(`Missing canonical catalog GLB: ${recipe}`);
     if (approved && (approved.sha256 !== metadata.sha256 || approved.category !== metadata.category))
       throw new Error(`Approved prefab does not match catalog metadata: ${recipe}.`);
     const source: CatalogSource = approved ? { kind: 'model', modelId: approved.id } : { kind: 'procedural', recipe };

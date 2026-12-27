@@ -119,14 +119,10 @@ export function constructionSoilColor(x:number,z:number): string {
   return '#'+a.map((v,i)=>Math.round(v+(b[i]!-v)*(t-k)).toString(16).padStart(2,'0')).join('');
 }
 
-type ConstructionPrefabPart = 'construction-crane' | 'construction-frame' | 'construction-dispatch-cabin' | 'construction-storage-shed';
 
 /** Original opaque detail joins the tile batch; only the reviewed props stream as models. */
-export function emitConstruction(emitFace: Face, select?: ConstructionPrefabPart): void {
-  let part: ConstructionPrefabPart | undefined;
-  const emit: Face = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
+export function emitConstruction(emitFace: Face): void {
+  const emit: Face = emitFace;
   for(const {id,center,walls,height:h,gateX:g,minX:l,maxX:r,minZ:n,maxZ:s} of CONSTRUCTION) {
     const city = id==='city';
     const world = ([x,y,z]:Vertex):Vertex=>[x+center.x,y,z+center.z];
@@ -235,106 +231,11 @@ export function emitConstruction(emitFace: Face, select?: ConstructionPrefabPart
       box(x-.075,x+.075,front-dx*.09-.10,front-dx*.09+.10,.02,.81,steel,amber);
     }
     if(city) {
-      part = 'construction-crane';
-      // Site-bounded hammerhead crane. The articulated shapes are static
-      // scenery; only the foundation and mast footprint are ground blockers.
-      const {x:mx,z:mz,tower,crown,heading}=crane, sy=Math.sin(heading), cy=Math.cos(heading);
-      const cp=(across:number,y:number,along:number):Vertex=>[mx+across*cy+along*sy,y,mz-across*sy+along*cy];
-      const gold='#e6ac37', deepGold='#ae742b', bright='#f7cb5b', cable='#3a4141';
-      const beam=(a:Vertex,b:Vertex,r:number,color:string)=>{
-        const dv=b.map((v,i)=>v-a[i]!) as unknown as Vertex;
-        const m=Math.hypot(...dv), dir=dv.map(v=>v/m);
-        const ref=Math.abs(dir[1]!)>.9?[1,0,0]:[0,1,0];
-        const cross=(u:readonly number[],v:readonly number[])=>[
-          u[1]!*v[2]!-u[2]!*v[1]!,u[2]!*v[0]!-u[0]!*v[2]!,u[0]!*v[1]!-u[1]!*v[0]!,
-        ];
-        const raw=cross(dir,ref), len=Math.hypot(...raw);
-        const up=raw.map(v=>v/len), right=cross(dir,up);
-        const section=(p:Vertex)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
-          p.map((c,i)=>c+r*(u!*up[i]!+v!*right[i]!)) as unknown as Vertex);
-        const lo=section(a),hi=section(b);
-        for(let i=0;i<4;i++){const j=(i+1)%4;quad(lo[i]!,lo[j]!,hi[j]!,hi[i]!,color);}
-        quad(lo[3]!,lo[2]!,lo[1]!,lo[0]!,color);
-        quad(hi[0]!,hi[1]!,hi[2]!,hi[3]!,color);
-      };
-      box(mx-1.11,mx+1.11,mz-1.11,mz+1.11,.032,.64,edge,concrete,FINISH.concrete);
-      for(const x of [-.54,.54]) for(const z of [-.54,.54])
-        beam(cp(x,.57,z),cp(x,tower,z),.075,gold);
-      for(let y=.63,j=0;y<tower-.5;y+=1.36,j++){
-        const next=Math.min(tower,y+1.36), p0=j%2===0?-.54:.54,p1=-p0;
-        for(const z of [-.54,.54]){
-          beam(cp(-.54,y,z),cp(.54,y,z),.045,bright);
-          beam(cp(p0,y,z),cp(p1,next,z),.045,deepGold);
-        }
-        for(const x of [-.54,.54]){
-          beam(cp(x,y,-.54),cp(x,y,.54),.045,bright);
-          beam(cp(x,y,p1),cp(x,next,p0),.045,gold);
-        }
-      }
-      for(const x of [-.19,.19]) beam(cp(x,.68,-.60),cp(x,tower,-.60),.023,cable);
-      for(let y=.76;y<tower;y+=.33) beam(cp(-.19,y,-.61),cp(.19,y,-.61),.02,cable);
-      beam(cp(0,tower-.24,-.81),cp(0,tower+.02,.94),.67,steel);
-      beam(cp(.83,tower+.25,-.21),cp(.83,tower+.25,1.14),.45,'#646b68');
-      beam(cp(.86,tower+.61,.03),cp(.86,tower+.61,1.16),.31,'#598294');
-      beam(cp(.83,tower+.96,-.24),cp(.83,tower+.96,1.27),.34,bright);
-      beam(cp(0,tower+.91,0),cp(0,crown,0),.09,bright);
-      // Lower twin rails, one top chord, diagonal panel braces, support ties.
-      for(const [start,end] of [[-4.1,0],[0,23.1]]){
-        const panels=Math.ceil((end!-start!)/1.9);
-        for(let j=0;j<panels;j++){
-          const a=start!+(end!-start!)*j/panels,b=start!+(end!-start!)*(j+1)/panels;
-          const bottom=tower+.13, top=tower+1.21;
-          beam(cp(0,top,a),cp(0,top,b),.062,bright);
-          for(const s of [-1,1]){
-            beam(cp(s*.37,bottom,a),cp(s*.37,bottom,b),.055,gold);
-            beam(cp(s*.37,bottom,a),cp(0,top,a),.043,gold);
-            beam(cp(s*.37,bottom,a),cp(0,top,b),.036,deepGold);
-          }
-          beam(cp(-.37,bottom,a),cp(.37,bottom,a),.041,bright);
-        }
-      }
-      for(const dist of [-3.75,8.4,16.9])
-        beam(cp(0,crown,0),cp(0,tower+1.2,dist),.024,cable);
-      for(const dist of [-3.78,-3.23,-2.68]) beam(cp(0,tower-.38,dist),cp(0,tower+.24,dist),.29,'#8e8980');
-      const trolley=17.7, drop=10.4;
-      for(const dist of [trolley-.24,trolley+.24]) beam(cp(-.48,tower+.01,dist),cp(.48,tower+.01,dist),.115,deepGold);
-      for(const x of [-.12,.12]) beam(cp(x,tower,trolley),cp(x,drop,trolley),.019,cable);
-      beam(cp(-.22,drop,trolley),cp(.22,drop,trolley),.13,gold);
-      const hook=[cp(0,drop-.08,trolley),cp(0,drop-.35,trolley),cp(.11,drop-.49,trolley),cp(.29,drop-.40,trolley),cp(.32,drop-.25,trolley)];
-      for(let i=1;i<hook.length;i++)beam(hook[i-1]!,hook[i]!,.045,steel);
 
-      part = 'construction-frame';
+
       // A framed concrete build: staggered floor plates, unfinished blockwork,
       // exposed rebar, formwork, and a continuous timber edge-protection rail.
-      box(1,9,-14,5,yGround,.3,edge,concrete,FINISH.concrete);
-      for(const y of [2.83,5.63,8.43]) {
-        const last=y>8;
-        box(.62,9.43,-14.38,last?-4:5.38,y,y+.26,edge,concrete,FINISH.concrete);
-        for(const z of [-14,-8,-2,4]) {
-          if(last&&z>-5) continue;
-          for(const x of [1.18,8.82]) {
-            box(x-.21,x+.21,z-.23,z+.23,y-2.8,y+.23,concrete,'#c5bbac',FINISH.concrete);
-            if(last) for(const dx of [-.14,.14]) for(const dz of [-.14,.14])
-              box(x+dx-.018,x+dx+.018,z+dz-.018,z+dz+.018,y+.25,y+.94,rust);
-          }
-        }
-        const railZ=last?-4:5.38;
-        for(const x of [.8,2.9,5,7.1,9.1]) box(x-.043,x+.043,railZ-.08,railZ+.08,y+.26,y+1.18,steel);
-        for(const dy of [.59,1.05]) box(.8,9.1,railZ-.075,railZ+.075,y+dy,y+dy+.075,orange);
-      }
-      for(let i=0;i<5;i++){
-        const z=5-i*1.35;
-        box(.47,.59,z-.04,z+.04,.07,5.7,steel);
-        for(const y of [1.42,2.78,4.2,5.58]) box(.40,1.13,z-.12,z+.12,y,y+.10,ply,ply,FINISH.timber);
-      }
-      for(const y of [2.78,5.59]) box(.39,1.18,-.43,5.25,y,y+.12,ply,ply,FINISH.timber);
-      for(let i=0;i<6;i++) box(2+i*.97,2.93+i*.97,3.8,4.12,.3,1.47,'#ae9983','#bfa990');
-      for(const y of [.67,1.07]) box(2,7.78,3.77,3.81,y,y+.035,'#857870');
-      for(const [a,b,c,d] of [[1,1.07,-14,5],[8.93,9,-14,5],[1,9,-14,-13.93],[1,9,4.93,5]]) {
-        box(a!,b!,c!,d!,.38,.49,ply,ply,FINISH.timber);
-        box(a!,b!,c!,d!,1.02,1.13,orange);
-      }
-      part = undefined;
+
       for(const [x,z] of [[-9.4,-12.9],[-7,-12.9],[1.12,10.03]]) {
         crate(x!,z!,2.04,1.2,yGround,.62);
         crate(x!+.15,z!+.08,1.74,1.04,.62,1.10);
@@ -350,18 +251,10 @@ export function emitConstruction(emitFace: Face, select?: ConstructionPrefabPart
       for(const z of [3.15,5.25]) box(-9.92,-8.12,z,z+1.32,.024,.72,concrete,edge,FINISH.concrete);
       for(const [x,z] of [[-9.6,14.4],[-8.75,14.7],[-9.65,15.48]]) drums(x!,z!);
     } else {
-      part = 'construction-dispatch-cabin';
+
       // Dispatch cabin and pipe racks frame an open loading lane.
-      box(-12,-7,4,11,yGround,2.58,'#b3a38b','#e3d7bd',FINISH.plasterXY);
-      box(-12.28,-6.72,3.77,11.22,2.58,2.85,navy,'#61717a');
-      box(-9.1,-7.8,3.945,4,.02,2.22,navy);
-      box(-11.64,-9.6,3.935,4,.97,2.0,steel,'#acc4ca',FINISH.windowDark);
-      for(const x of [-11.64,-10.65,-9.65]) box(x-.04,x+.04,3.89,3.94,.97,2.01,paper);
-      part = 'construction-storage-shed';
-      box(5,12,5,11,yGround,2.78,'#556a6d','#748b8b');
-      for(let x=5.18;x<12;x+=.29) box(x,x+.05,4.92,5,.06,2.71,steel);
-      box(4.9,12.1,4.9,11.1,2.73,2.85,steel);
-      part = undefined;
+
+
       for(let i=0;i<3;i++){
         const x=-11.96+i*1.23;
         crate(x,-9.9,1.12,1.25,yGround,.60);

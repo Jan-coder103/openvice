@@ -1,7 +1,6 @@
 import { BUILDING_STYLE_COUNT, buildingSolids, emitBuilding } from './building-art.ts';
 import type { BuildingKind, Vertex } from './building-art.ts';
 import { fixedPrefabArt } from './prefab-parts.ts';
-import { emitPortside, PORTSIDE_WAREHOUSE_SHELL_SOLIDS } from './portside.ts';
 
 export interface PrefabBox {
   readonly min: Vertex;
@@ -45,10 +44,6 @@ function facade(kind: BuildingKind, width: number, depth: number) {
   };
 }
 
-function warehouseLocal([x, y, z]: Vertex): Vertex {
-  return [x - 262.5, y, z + 164.5];
-}
-
 export const prefabArt = {
   ...fixedPrefabArt,
   'procedural-house': facade('house', 10, 9),
@@ -56,25 +51,4 @@ export const prefabArt = {
   'procedural-fuel-station': facade('fuel-station', 16, 18),
   'procedural-supermarket': facade('supermarket', 23, 16),
   'procedural-marina-office': facade('marina', 12, 10),
-  'procedural-warehouse-shell': {
-    category: 'buildings', origin: [0, 0, 0] as Vertex, frontYaw: 0,
-    access: [warehouseLocal([262.25, 0, -156]), warehouseLocal([273, 0, -159.5])],
-    collision: PORTSIDE_WAREHOUSE_SHELL_SOLIDS.map(({corners, base = 0, height}): PrefabBox => ({
-      min: warehouseLocal([Math.min(...corners.map(p => p.x)), base, Math.min(...corners.map(p => p.z))]),
-      max: warehouseLocal([Math.max(...corners.map(p => p.x)), height, Math.max(...corners.map(p => p.z))]),
-    })),
-    emit(emit: PrefabFace) {
-      emitPortside((a, b, c, color, _finish, upper) =>
-        emit(warehouseLocal(a), warehouseLocal(b), warehouseLocal(c), color, upper ? 'roof' : undefined),
-      'warehouse-shell');
-    },
-  },
-  'procedural-warehouse-bollard': {
-    category: 'props/street', origin: [0, 0, 0] as Vertex, frontYaw: 0,
-    access: [], collision: [],
-    emit(emit: PrefabFace) {
-      const local = ([x, y, z]: Vertex): Vertex => [x - 258.6, y - .03, z + 156.9];
-      emitPortside((a, b, c, color) => emit(local(a), local(b), local(c), color), 'warehouse-bollard');
-    },
-  },
 } as const satisfies Readonly<Record<string, PrefabArt>>;

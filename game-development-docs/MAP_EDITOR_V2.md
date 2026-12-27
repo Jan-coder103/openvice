@@ -1,6 +1,6 @@
 # Map Editor 2.0 — creative city builder (D-175)
 
-Status: approved direction; F132 catalog and asset intake complete (D-177). F133–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
+Status: approved direction; F132 catalog and asset intake complete (D-177). F141 implemented (D-179), owner acceptance open; F133–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132, F141, F133–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
 
 ## Experience
 
@@ -27,7 +27,7 @@ Status: approved direction; F132 catalog and asset intake complete (D-177). F133
 - Scope: every static asset exported in F132 gets placed/loaded in main world from its GLB (same poses, collision, access, finish/night behavior); generator code for replaced assets removed, export tooling kept only where still needed to regenerate shipped GLBs. Inventory in EDITOR_ASSET_INVENTORY.md is the checklist; exclusions named explicitly, none silent.
 - Stays code/metadata: shape-dependent geometry (terrain, shoreline/water, roads/intersections/sidewalks, arbitrary-length fences/railings/piers, variable wall/roof forms), moving/mechanical parts (rotors, conveyor, doors), shaders, collision solids, behavior/interaction, site layout/composition. Facade variants beyond the exported sample need variant GLBs or stay parameterized — decide per family, record it.
 - Acceptance: owner visual test run on target device (places still look right day/night/rain, interiors/access intact) before F133+ continue; geometry/collision parity evidence, streaming/load/frame-tail check, asset gate green. Visual regression = fix or revert per family, not silent acceptance.
-- Recording is not implementation approval; F141 starts only on owner assignment after F132 merges.
+- Owner assigned F141 on 2026-12-27. D-179 implements 94 direct GLB IDs; see [inventory](EDITOR_ASSET_INVENTORY.md) for all 100 dispositions and native acceptance gates. F133 remains pending until owner visual check and assignment.
 
 ### F133 — Versioned city data, map sizes, storage and shared world compilation
 

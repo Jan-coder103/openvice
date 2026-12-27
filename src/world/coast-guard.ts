@@ -250,19 +250,15 @@ export function insideCoastGuardSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
-type CoastGuardPrefabPart = 'coast-guard-hangar' | 'coast-guard-office' | 'coast-guard-watchtower' | 'coast-guard-rescue-ship';
 
 /** Static station art baked into the tile mesh. */
-export function emitCoastGuard(emitFace: Face, select?: CoastGuardPrefabPart): void {
-  let part: CoastGuardPrefabPart | undefined;
-  const emit: Face = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
+export function emitCoastGuard(emitFace: Face): void {
+  const emit: Face = emitFace;
   const steel = '#8d979c', steelDark = '#4c565a', white = '#eef0e8',
-    orange = '#d96c2c', hangarWall = '#c9cdc2', hangarRoof = '#7d8a80',
-    officeWall = '#e3e0d2', officeRoof = '#5f6b70', timber = '#9a7a52',
+    orange = '#d96c2c', 
+    timber = '#9a7a52',
     timberDark = '#7a5f3e', concrete = '#c8cbc2', crate = '#a98f63',
-    drumBlue = '#3c5a72', glass = '#37505a';
+    drumBlue = '#3c5a72';
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex,
     color: string, finish?: number) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
@@ -297,71 +293,14 @@ export function emitCoastGuard(emitFace: Face, select?: CoastGuardPrefabPart): v
     slab(footprint(pt(gate.r, fence.s), pt(gate.r + 4.6, fence.s - 3.4), .04),
       y, y + .07, orange, steelDark);
 
-  part = 'coast-guard-hangar';
   // Hangar: walls, shallow gable roof, orange stripe, lit windows,
   // open east door with a dark interior and stored crates inside.
-  box(hangar.l, hangar.l + .4, hangar.n, hangar.s, 0, hangar.h, hangarWall);
-  box(hangar.l, hangar.r, hangar.n, hangar.n + .4, 0, hangar.h, hangarWall);
-  box(hangar.l, hangar.r, hangar.s - .4, hangar.s, 0, hangar.h, hangarWall);
-  box(hangar.r - .4, hangar.r, hangar.n, hangarDoor.n, 0, hangar.h, hangarWall);
-  box(hangar.r - .4, hangar.r, hangarDoor.s, hangar.s, 0, hangar.h, hangarWall);
-  box(hangar.r - .4, hangar.r, hangarDoor.n, hangarDoor.s, 5.2, hangar.h, hangarWall);
-  const ridgeZ = (hangar.n + hangar.s) / 2;
-  for (const [edge, signZ] of [[hangar.n - .5, -1], [hangar.s + .5, 1]] as const) {
-    quad([hangar.l - .5, hangar.h, edge], [hangar.r + .5, hangar.h, edge],
-      [hangar.r + .5, hangar.h + 1.6, ridgeZ], [hangar.l - .5, hangar.h + 1.6, ridgeZ],
-      hangarRoof);
-    quad([hangar.l - .5, hangar.h, edge], [hangar.l - .5, hangar.h + 1.6, ridgeZ],
-      [hangar.l - .5, hangar.h, ridgeZ], [hangar.l - .5, hangar.h, edge], hangarWall);
-    void signZ;
-  }
-  box(hangar.l - .06, hangar.r + .06, hangar.s, hangar.s + .1, 2.6, 3.3, orange, orange);
-  for (let i = 0; i < 4; i++)
-    box(hangar.l + 2.5 + i * 5.5, hangar.l + 5 + i * 5.5,
-      hangar.s, hangar.s + .08, 4.2, 5.6, glass, '#46626e', FINISH.windowLit);
-  box(hangar.l + .4, hangar.r - .4, hangar.n + .4, hangar.s - .4,
-    .02, .1, '#5a6058', '#666c62');
-  box(990, 993, -490, -487.6, .1, 1.6, crate, '#b89f72');
-  box(990.4, 992.4, -489.6, -488, 1.6, 2.7, '#97805a', crate);
-  box(1006, 1010.5, -477.5, -476.5, .1, 1.05, steelDark, steel);
 
-  part = 'coast-guard-office';
   // Office: flat roof, orange band, lit windows, door, antenna.
-  box(office.l, office.r, office.n, office.s, 0, office.h, officeWall);
-  box(office.l - .3, office.r + .3, office.n - .3, office.s + .3,
-    office.h, office.h + .3, officeRoof, '#6d7a72');
-  box(office.l - .05, office.r + .05, office.s, office.s + .09, 2.5, 3.0, orange, orange);
-  for (let i = 0; i < 3; i++)
-    box(office.l + 1.6 + i * 4.4, office.l + 4 + i * 4.4,
-      office.s, office.s + .08, 1.4, 2.3, glass, '#46626e', FINISH.windowLit);
-  box(office.r - 2.2, office.r - 1.2, office.s, office.s + .09, .05, 2.2, steelDark, steel);
-  box(office.l + 2, office.l + 2.14, office.n + 2, office.n + 2.14,
-    office.h, office.h + 3.4, steelDark, steel);
-  box(office.l + 1.2, office.l + 2.94, office.n + 2.02, office.n + 2.12,
-    office.h + 2.6, office.h + 2.72, steel, steelDark);
 
-  part = 'coast-guard-watchtower';
   // Watchtower: splayed legs, cross braces, cab with glass band
   // and a pyramid cap; the beacon head is dynamic art.
-  for (const dx of [-1.5, 1.5]) for (const dz of [-1.5, 1.5])
-    box(tower.x + dx - .2, tower.x + dx + .2, tower.z + dz - .2, tower.z + dz + .2,
-      0, tower.cab, steelDark, steel);
-  for (const y of [1.8, 3.8, 5.8]) {
-    box(tower.x - 1.7, tower.x + 1.7, tower.z - 1.7, tower.z - 1.5, y, y + .16, steel, steelDark);
-    box(tower.x - 1.7, tower.x + 1.7, tower.z + 1.5, tower.z + 1.7, y, y + .16, steel, steelDark);
-    box(tower.x - 1.7, tower.x - 1.5, tower.z - 1.7, tower.z + 1.7, y, y + .16, steel, steelDark);
-    box(tower.x + 1.5, tower.x + 1.7, tower.z - 1.7, tower.z + 1.7, y, y + .16, steel, steelDark);
-  }
-  box(tower.x - 2.1, tower.x + 2.1, tower.z - 2.1, tower.z + 2.1,
-    tower.cab, tower.cab + .9, white, white);
-  box(tower.x - 2.05, tower.x + 2.05, tower.z - 2.05, tower.z + 2.05,
-    tower.cab + .9, tower.cab + 2.0, glass, '#46626e', FINISH.windowLit);
-  box(tower.x - 2.4, tower.x + 2.4, tower.z - 2.4, tower.z + 2.4,
-    tower.cab + 2.0, tower.cab + 2.35, orange, '#e07f3a');
-  box(tower.x - .09, tower.x + .09, tower.z - .09, tower.z + .09,
-    tower.cab + 2.35, tower.cab + 3.5, steelDark, steel);
 
-  part = undefined;
   // Pad edge ring and tie-down blocks.
   slab(octagon(pad.x, pad.z, 7.7), .01, .07, concrete, '#d6d9d0');
   for (let i = 0; i < 8; i++) {
@@ -406,43 +345,10 @@ export function emitCoastGuard(emitFace: Face, select?: CoastGuardPrefabPart): v
   box(ambulanceBay.x - .7, ambulanceBay.x + .7, -439.08, -438.72,
     .03, .06, '#c23b2e', '#d04a3a');
 
-  part = 'coast-guard-rescue-ship';
   // Rescue ship west of the pier: white hull with orange sheer
   // stripe and raked bow, deck, wheelhouse with lit glass, mast
   // with radar bar, funnel, life rings and a gangway to the pier.
-  const hull = [pt(ship.x - ship.halfW, ship.z + ship.halfL),
-    pt(ship.x + ship.halfW, ship.z + ship.halfL),
-    pt(ship.x + ship.halfW, ship.z - ship.halfL + 3.4),
-    pt(ship.x, ship.z - ship.halfL),
-    pt(ship.x - ship.halfW, ship.z - ship.halfL + 3.4)];
-  slab(hull, -.9, ship.deck, white, '#d8dcd2');
-  slab(hull.map(q => pt(ship.x + (q.x - ship.x) * 1.04,
-    ship.z + (q.z - ship.z) * 1.015)), .55, 1.05, orange, '#e07f3a');
-  slab(hull.map(q => pt(ship.x + (q.x - ship.x) * .94,
-    ship.z + (q.z - ship.z) * .97)), ship.deck, ship.deck + .12,
-    '#8a9296', '#9aa2a6');
-  box(ship.x - 1.7, ship.x + 1.7, ship.z - 1.5, ship.z + 3.4,
-    ship.deck, ship.deck + 1.5, white, '#f2f3ec');
-  box(ship.x - 1.5, ship.x + 1.5, ship.z - 2.6, ship.z - .6,
-    ship.deck + 1.5, ship.deck + 3.1, white, '#f2f3ec');
-  box(ship.x - 1.52, ship.x + 1.52, ship.z - 2.62, ship.z - .58,
-    ship.deck + 2.35, ship.deck + 3.0, glass, '#46626e', FINISH.windowLit);
-  box(ship.x - 1.8, ship.x + 1.8, ship.z - 2.9, ship.z - .3,
-    ship.deck + 3.1, ship.deck + 3.35, orange, '#e07f3a');
-  box(ship.x - .09, ship.x + .09, ship.z - 1.7, ship.z - 1.52,
-    ship.deck + 3.35, ship.deck + 6.4, steelDark, steel);
-  box(ship.x - 1.1, ship.x + 1.1, ship.z - 1.68, ship.z - 1.54,
-    ship.deck + 5.7, ship.deck + 5.86, white, '#f2f3ec');
-  box(ship.x - .55, ship.x + .55, ship.z + 4.2, ship.z + 5.6,
-    ship.deck, ship.deck + 2.6, steelDark, '#2e383c');
-  box(ship.x - .57, ship.x + .57, ship.z + 4.18, ship.z + 5.62,
-    ship.deck + 2.0, ship.deck + 2.6, orange, '#e07f3a');
-  for (const dz of [-5.5, 1.5, 6.5])
-    box(ship.x + ship.halfW - .05, ship.x + ship.halfW + .12,
-      ship.z + dz - .35, ship.z + dz + .35, .8, 1.5, orange, '#e07f3a');
-  box(ship.x - 1.2, ship.x + 1.2, ship.z + 6.6, ship.z + 7.8,
-    ship.deck, ship.deck + .9, crate, '#b89f72');
-  part = undefined;
+
   // Gangway plank from the pier rail gap onto the ship deck edge.
   box(ship.x + ship.halfW - .3, pier.l + .2, ship.z - .7, ship.z + .7,
     .5, .62, timber, '#a98a5f');

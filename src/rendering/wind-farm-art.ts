@@ -1,5 +1,6 @@
+import { loadCatalogMeshForTests, type CatalogMeshPart } from '../world/catalog-tile-art.ts';
 import {
-  AdditiveBlending, BoxGeometry, CylinderGeometry, DataTexture, Group,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, Group,
   InstancedMesh, LinearFilter, Matrix4, MeshBasicMaterial,
   MeshStandardMaterial, Quaternion, RGBAFormat, SphereGeometry, Sprite,
   SpriteMaterial, Vector3,
@@ -56,7 +57,7 @@ function glowTexture(): DataTexture {
   return texture;
 }
 
-export function createWindFarmArt(parent: Object3D) {
+export function createWindFarmArt(parent: Object3D, source: readonly CatalogMeshPart[] = loadCatalogMeshForTests('procedural-wind-turbine-tower')) {
   const root = new Group();
   parent.add(root);
   const turbines = WIND_FARM.turbines;
@@ -75,7 +76,8 @@ export function createWindFarmArt(parent: Object3D) {
 
   const matrix = new Matrix4(), quaternion = new Quaternion(),
     position = new Vector3(), scale = new Vector3(1, 1, 1);
-  const staticInstanced = (geometry: BoxGeometry | CylinderGeometry | SphereGeometry,
+  const staticMeshes: InstancedMesh[] = [];
+  const staticInstanced = (geometry: BufferGeometry,
     material: MeshStandardMaterial,
     place: (turbine: typeof turbines[number]) => void) => {
     track(geometry);
@@ -90,31 +92,41 @@ export function createWindFarmArt(parent: Object3D) {
     });
     mesh.instanceMatrix.needsUpdate = true;
     root.add(mesh);
+    staticMeshes.push(mesh);
     return mesh;
   };
 
-  // Tapered tower, unit height scaled to each hub.
-  staticInstanced(new CylinderGeometry(.55, 1.05, 1, 10), shell, turbine => {
-    quaternion.identity();
-    position.set(turbine.x, turbine.hub / 2, turbine.z);
-    scale.set(1, turbine.hub, 1);
+  // Approved tower GLB contains the first hub's four fixed components in
+  // source order. Height affects only the shaft; the remaining pieces ride
+  // the hub. Preserve the original separate materials and smooth normals.
+  const sourceBody=source.find(p=>p.name==='body');
+  if(!sourceBody||sourceBody.positions.length!==696*3)throw new Error('Unexpected wind tower catalog topology');
+  const originZ=-.0827617943287;
+  function component(first:number,count:number,kind:'tower'|'box'|'spinner'|'platform') {
+    const positions=sourceBody!.positions.slice(first*3,(first+count)*3);
+    const normals=sourceBody!.normals.slice(first*3,(first+count)*3);
+    for(let i=0;i<positions.length;i+=3){
+      positions[i+2]=positions[i+2]!+originZ;
+      if(kind!=='tower')positions[i+1]=positions[i+1]!-23;
+      let x=0,y=0,z=0;
+      if(kind==='spinner'){x=positions[i]!;y=positions[i+1]!;z=(positions[i+2]!-1.75)/(1.5*1.5);}
+      else if((kind==='tower'||kind==='platform')&&Math.abs(normals[i+1]!)<.9){x=positions[i]!;z=positions[i+2]!;const r=Math.hypot(x,z);y=kind==='tower'?r*.5/23:0;}
+      else continue;
+      const length=Math.hypot(x,y,z);if(length){normals[i]=x/length;normals[i+1]=y/length;normals[i+2]=z/length;}
+    }
+    const geometry=new BufferGeometry();geometry.setAttribute('position',new BufferAttribute(positions,3));geometry.setAttribute('normal',new BufferAttribute(normals,3));return geometry;
+  }
+  staticInstanced(component(0,120,'tower'),shell,turbine=>{
+    quaternion.identity();position.set(turbine.x,0,turbine.z);scale.set(1,turbine.hub/23,1);
   });
-  // Nacelle behind the rotor plane, spinner cone in front of it.
-  staticInstanced(new BoxGeometry(1.5, 1.5, 4.4), shell, turbine => {
-    quaternion.identity();
-    position.set(turbine.x, turbine.hub, turbine.z - .6);
-    scale.set(1, 1, 1);
+  staticInstanced(component(120,36,'box'),shell,turbine=>{
+    quaternion.identity();position.set(turbine.x,turbine.hub,turbine.z);scale.set(1,1,1);
   });
-  staticInstanced(new SphereGeometry(.62, 10, 8), accent, turbine => {
-    quaternion.identity();
-    position.set(turbine.x, turbine.hub, turbine.z + 1.75);
-    scale.set(1, 1, 1.5);
+  staticInstanced(component(156,420,'spinner'),accent,turbine=>{
+    quaternion.identity();position.set(turbine.x,turbine.hub,turbine.z);scale.set(1,1,1);
   });
-  // Maintenance platform ring under the nacelle.
-  staticInstanced(new CylinderGeometry(1.05, 1.05, .14, 10), dark, turbine => {
-    quaternion.identity();
-    position.set(turbine.x, turbine.hub - 1.15, turbine.z);
-    scale.set(1, 1, 1);
+  staticInstanced(component(576,120,'platform'),dark,turbine=>{
+    quaternion.identity();position.set(turbine.x,turbine.hub,turbine.z);scale.set(1,1,1);
   });
 
   // Blades: flattened tapered cones pivoting at the hub, one dynamic
@@ -192,7 +204,7 @@ export function createWindFarmArt(parent: Object3D) {
     snapshot: () => state,
     dispose() {
       root.removeFromParent();
-      for (const mesh of [blades, tips, beacons]) mesh.dispose();
+      for (const mesh of [...staticMeshes, blades, tips, beacons]) mesh.dispose();
       for (const resource of disposables) resource.dispose();
     },
   };

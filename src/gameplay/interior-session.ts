@@ -47,6 +47,7 @@ export async function createInteriorSession(options: {
     walkingCamera: { fov: 40, pitchDegrees: 73, distance: room.cameraDistance ?? 19 },
     player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: options.assets, residents: Boolean(options.retail), originalMaterials: true, roomBoxes: room.boxes,
+    ...(room.catalogBoxes ? { roomCatalogBoxes: room.catalogBoxes } : {}),
     staticScenery: Boolean(room.decorations?.length),
   });
   const cleanups: (() => void)[] = [];

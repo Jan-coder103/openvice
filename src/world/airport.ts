@@ -1,7 +1,6 @@
 import type { Vertex } from './building-art.ts';
 import type { Bounds, Point } from './island.ts';
 import { PLANE_RUNWAY, runwayCoordinates, runwayPosition } from './runway.ts';
-import { FINISH } from './surface-finish.ts';
 
 /** F086: the F045 grass strip grows into a small airport. Everything is
  * authored in runway-local coordinates (along/across) on the grass south of
@@ -130,14 +129,10 @@ export const AIRPORT_MARKINGS = [
 
 type Emit = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
 
-type AirportPrefabPart = 'airport-control-tower' | 'airport-hangar' | 'airport-terminal' | 'airport-floodlight' | 'airport-windsock';
 
 /** Original low-poly tower, hangar, terminal, fence and windsock. */
-export function emitAirport(emitFace: Emit, select?: AirportPrefabPart): void {
-  let part: AirportPrefabPart | undefined;
-  const emit: Emit = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
+export function emitAirport(emitFace: Emit): void {
+  const emit: Emit = emitFace;
   const P = (u: number, y: number, v: number): Vertex => {
     const p = runwayPosition(u, v);
     return [p.x, y, p.z];
@@ -153,45 +148,14 @@ export function emitAirport(emitFace: Emit, select?: AirportPrefabPart): void {
     quad(P(u2, y1, v2), P(u2, y2, v2), P(u2, y2, v1), P(u2, y1, v1), color, finish);
     quad(P(u1, y1, v1), P(u1, y2, v1), P(u1, y2, v2), P(u1, y1, v2), color, finish);
   };
-  const ivory = '#efe6d0', teal = '#2f6f6a', glass = '#3d7d84', roof = '#8a5a44';
-  const steel = '#7e8a8d', dark = '#33414a', orange = '#e07b39';
+  const steel = '#7e8a8d', dark = '#33414a';
 
-  part = 'airport-control-tower';
   // Control tower: tapered-look shaft, lit cab, roof slab and beacon mast.
-  box(42.6, 45.4, -26.4, -23.6, 0, .5, steel);
-  box(42.9, 45.1, -26.1, -23.9, .5, 7, ivory);
-  box(43.7, 44.3, -23.86, -23.8, 1.2, 6.4, glass, glass, FINISH.windowDark);
-  box(42.45, 45.55, -26.55, -23.45, 7, 7.35, teal);
-  box(42.55, 45.45, -26.45, -23.55, 7.35, 9.1, glass, glass, FINISH.windowLit);
-  for (const u of [43.5, 44.5]) box(u - .07, u + .07, -23.52, -23.46, 7.35, 9.1, dark);
-  box(42.35, 45.65, -26.65, -23.35, 9.1, 9.45, teal, roof);
-  box(43.92, 44.08, -25.08, -24.92, 9.45, 10.6, dark);
-  box(43.8, 44.2, -25.2, -24.8, 10.18, 10.5, '#c93b2e');
-  box(43.55, 44.45, -23.88, -23.82, 0, 2.2, teal);
 
-  part = 'airport-hangar';
   // Hangar with a gabled roof and segmented door facing the apron.
-  box(15, 29, -29, -19.5, 0, 4.2, '#d8cfb8', '#d8cfb8');
-  quad(P(15, 4.2, -19.5), P(29, 4.2, -19.5), P(29, 6.1, -24.25), P(15, 6.1, -24.25), '#9c6a4e');
-  quad(P(29, 4.2, -29), P(15, 4.2, -29), P(15, 6.1, -24.25), P(29, 6.1, -24.25), '#8a5a44');
-  for (const u of [15, 29]) {
-    const flip = u === 15 ? 1 : -1;
-    emit(P(u, 4.2, -29), P(u, 4.2, -19.5), P(u, 6.1, -24.25), flip > 0 ? '#cfc3a6' : '#c2b496');
-  }
-  for (let i = 0; i < 5; i++)
-    box(16.2 + i * 2.35, 18.35 + i * 2.35, -19.56, -19.48, .15, 3.7,
-      i % 2 ? '#6d7f82' : '#7e9094');
-  box(15, 29, -19.58, -19.46, 3.7, 4.05, teal);
 
-  part = 'airport-terminal';
   // Small terminal: glass front, flat roof, sign band.
-  box(32, 40, -29, -24.5, 0, 3.4, ivory);
-  box(32.4, 39.6, -24.56, -24.46, .7, 2.7, glass, glass, FINISH.windowLit);
-  for (const u of [34.2, 36, 37.8]) box(u - .08, u + .08, -24.58, -24.44, .7, 2.7, dark);
-  box(31.8, 40.2, -29.2, -24.3, 3.4, 3.7, teal, roof);
-  box(33, 39, -24.6, -24.42, 2.85, 3.3, orange);
 
-  part = undefined;
   // Apron clutter: fuel drums and crates, kept off the parking boxes.
   for (const [u, v] of [[30.2, -27.8], [30.9, -27.5], [30.5, -26.8]] as const)
     box(u - .3, u + .3, v - .3, v + .3, 0, .95, '#b8542f', '#cf6a3d');
@@ -199,14 +163,8 @@ export function emitAirport(emitFace: Emit, select?: AirportPrefabPart): void {
   box(13.45, 14.15, -27.35, -26.65, 1, 1.65, '#97714a', '#ad8557');
 
   // Floodlight poles (glow discs join in the night layer).
-  part = 'airport-floodlight';
-  for (const [u, v] of [[17.5, -27.5], [49, -13.5]] as const) {
-    if (select && u !== 17.5) continue;
-    box(u - .09, u + .09, v - .09, v + .09, 0, 6.1, dark);
-    box(u - .55, u + .55, v - .16, v + .16, 6.1, 6.42, dark, steel);
-  }
 
-  part = undefined;
+
   // Perimeter fence: two rails and posts, gaps at taxiway and gate.
   const fence = (u1: number, u2: number, v1: number, v2: number) => {
     for (const y of [.55, 1.35])
@@ -222,10 +180,5 @@ export function emitAirport(emitFace: Emit, select?: AirportPrefabPart): void {
   fence(14, 44, -31.06, -30.94); fence(48, 52, -31.06, -30.94);
   fence(13.94, 14.06, -31, -10.5); fence(51.94, 52.06, -31, -10.5);
 
-  part = 'airport-windsock';
   // Windsock by the west threshold, clear of the strip.
-  box(-44.09, -43.91, -12.09, -11.91, 0, 4.6, steel);
-  box(-43.95, -42.9, -12.28, -11.72, 4.05, 4.6, orange, '#ef8f4d');
-  box(-42.9, -42.05, -12.2, -11.8, 4.13, 4.52, ivory);
-  box(-42.05, -41.45, -12.13, -11.87, 4.2, 4.45, orange);
 }

@@ -276,19 +276,14 @@ export function quarryUpperSupport(p: Point, current: number): number | null {
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
 type Collide = (a: Vertex, b: Vertex, c: Vertex) => void;
-type QuarryPrefabPart = 'quarry-crusher' | 'quarry-site-office' | 'quarry-wheel-loader' | 'quarry-sign';
 
 /** Pit shell below grade plus crusher, conveyor, piles and yard
  * detail baked into the tile mesh; the shell also emits collision. */
-export function emitQuarry(emitFace: Face, collide?: Collide, select?: QuarryPrefabPart): void {
-  let part: QuarryPrefabPart | undefined;
-  const emit: Face = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
+export function emitQuarry(emitFace: Face, collide?: Collide): void {
+  const emit: Face = emitFace;
   const rock = '#9a8a76', rockDark = '#7d6f5c', rockPale = '#b3a58c',
     gravel = '#b8ab90', gravelDark = '#a2947a', steel = '#6d7a80',
-    steelDark = '#4c565a', belt = '#3a3f42', rust = '#a8643c',
-    container = '#7e8b84', warning = '#d8b13c', tire = '#2c2f31';
+    steelDark = '#4c565a', belt = '#3a3f42', rust = '#a8643c';
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex,
     color: string, finish?: number, solid = false) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
@@ -383,16 +378,8 @@ export function emitQuarry(emitFace: Face, collide?: Collide, select?: QuarryPre
       mound.h * .55, mound.h, rock, rockPale, FINISH.dirt);
   }
 
-  part = 'quarry-crusher';
   // Crusher house on bench 1 with hopper and warning stripe.
-  box(crusher.x - 2.2, crusher.x + 2.2, crusher.z - 1.8, crusher.z + 1.8,
-    crusher.base, crusher.base + 2.6, steel, steelDark);
-  box(crusher.x - 1.4, crusher.x + 1.4, crusher.z - 1.1, crusher.z + 1.1,
-    crusher.base + 2.6, crusher.base + 3.5, rust, '#bc7648');
-  box(crusher.x - 2.2, crusher.x + 2.2, crusher.z + 1.8, crusher.z + 1.88,
-    crusher.base + .5, crusher.base + .75, warning, warning);
 
-  part = undefined;
   // Conveyor truss from crusher over the rim to the stockpile:
   // belt deck, side rails and legs down to pit/apron ground.
   const { from, to } = CONVEYOR;
@@ -423,35 +410,15 @@ export function emitQuarry(emitFace: Face, collide?: Collide, select?: QuarryPre
   }
   box(to.x - .8, to.x + .8, to.z - .8, to.z + .8, to.y - .7, to.y + .25, rust, '#bc7648');
 
-  part = 'quarry-site-office';
   // Site office container, weighbridge plate and fuel tank in yard.
-  box(office.l, office.r, office.n, office.s, .02, office.h, container, '#8b978f');
-  box(office.l - .2, office.r + .2, office.n - .2, office.s + .2,
-    office.h, office.h + .18, steelDark, steel);
-  box(office.l + .8, office.l + 2.6, office.s, office.s + .08, 1.35, 2.15,
-    '#37505a', '#46626e', FINISH.windowLit);
-  box(office.r - 1.4, office.r - .4, office.s, office.s + .08, .05, 2.05, steelDark, steel);
-  part = undefined;
+
   const weigh = quarryPolar(.3, 1.14);
   box(weigh.x - 4, weigh.x + 4, weigh.z - 1.2, weigh.z + 1.2, .02, .14, steel, '#7d8a90');
   const tank = quarryPolar(.58, 1.18);
   slab(blob(tank.x, tank.z, 1.3, 1.3, 3), .1, 1.6, rust, '#bc7648');
 
-  part = 'quarry-wheel-loader';
   // Wheel loader parked in the yard: body, cab, arms, bucket, wheels.
-  box(loader.x - 1.3, loader.x + 1.3, loader.z - 2.2, loader.z + 1.2, .7, 1.9, warning, '#e4c04e');
-  box(loader.x - 1, loader.x + 1, loader.z - 1.6, loader.z - .2, 1.9, 2.9, steelDark, steel);
-  box(loader.x - .9, loader.x + .9, loader.z - 1.5, loader.z - .3, 2.05, 2.75,
-    '#37505a', '#46626e', FINISH.windowDark);
-  for (const side of [-1, 1]) {
-    box(loader.x + side * 1.05 - .18, loader.x + side * 1.05 + .18,
-      loader.z + 1.2, loader.z + 2.7, 1.1, 1.55, warning, '#e4c04e');
-    for (const dz of [-1.7, 1.5])
-      slab(blob(loader.x + side * 1.35, loader.z + dz, .62, .62, dz), 0, 1.24, tire, tire);
-  }
-  box(loader.x - 1.7, loader.x + 1.7, loader.z + 2.55, loader.z + 3.3, .12, .95, steelDark, steel);
 
-  part = undefined;
   // Floodlight poles: east yard and pit floor, lit heads at night.
   for (const [at, base] of [[quarryPolar(-.05, 1.14), 0],
     [quarryPolar(2.6, .48), QUARRY_FLOOR_Y]] as const) {
@@ -470,13 +437,6 @@ export function emitQuarry(emitFace: Face, collide?: Collide, select?: QuarryPre
     }
     for (const y of [.55, 1.32]) slab(footprint(a, b, .035), y, y + .07, steel, steelDark);
   }
-  part = 'quarry-sign';
+
   // Entrance sign beside the track at the country road.
-  for (const dx of [-1.1, 1.1])
-    box(sign.x + dx - .07, sign.x + dx + .07, sign.z - .07, sign.z + .07,
-      0, 2.2, steelDark, steel);
-  box(sign.x - 1.6, sign.x + 1.6, sign.z - .09, sign.z + .09,
-    1.25, 2.25, '#eef0e8', '#f7f8f2');
-  box(sign.x - 1.6, sign.x + 1.6, sign.z + .09, sign.z + .14,
-    1.92, 2.25, rust, '#bc7648');
 }

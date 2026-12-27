@@ -1,10 +1,8 @@
 import { DOWNTOWN } from './downtown.ts';
-import { FINISH } from './surface-finish.ts';
 import { foodDisplay } from './food-display.ts';
 import { box, room } from './room-boxes.ts';
 import type { RoomBox, Interior, InteriorDoor } from './interiors.ts';
 import type { Point } from './island.ts';
-import type { Vertex } from './building-art.ts';
 
 const p = (x: number, z: number): Point => ({ x, z });
 const rect = (l: number, r: number, n: number, s: number) => [p(l,n),p(r,n),p(r,s),p(l,s)];
@@ -34,142 +32,6 @@ export const insideDowntownShopSolid = ({x,z}:Point,padding=0) => DOWNTOWN_SHOPS
   (x>=s.footprint[0]!.x-padding && x<=s.footprint[1]!.x+padding && z>=s.backZ-padding && z<=s.frontZ+padding)
   || s.planters.some(at=>Math.abs(x-at.x)<=1.13+padding && Math.abs(z-at.z)<=.46+padding));
 export const shopPlanterFootprint = (at:Point) => rect(at.x-1.13,at.x+1.13,at.z-.46,at.z+.46);
-
-const font: Record<string, string> = {
-  A:'010101111101101', C:'111100100100111', D:'110101101101110', E:'111100110100111',
-  I:'111010010010111', L:'100100100100111', N:'101111111111101', O:'111101101101111',
-  P:'110101110100100', R:'110101110101101', S:'111100111001111', U:'101101101101111',
-};
-type Emit = (a:Vertex,b:Vertex,c:Vertex,color:string,finish?:number)=>void;
-
-/** Street art shares the existing static tile mesh; painted details are not individual render objects. */
-export function emitDowntownShops(emit:Emit, select?: typeof designs[number]['id']):void {
-  const quad=(a:Vertex,b:Vertex,c:Vertex,d:Vertex,col:string,finish?:number)=>{
-    emit(a,b,c,col,finish); emit(a,c,d,col,finish);
-  };
-  const block = (x:number,y:number,z:number,w:number,h:number,d:number,front:string,side=front,top=side)=>{
-    const l=x-w/2,r=x+w/2,n=z-d/2,s=z+d/2,t=y+h;
-    quad([r,y,s],[r,t,s],[l,t,s],[l,y,s],front);
-    quad([l,y,n],[l,t,n],[r,t,n],[r,y,n],side);
-    quad([r,y,n],[r,t,n],[r,t,s],[r,y,s],side);
-    quad([l,y,s],[l,t,s],[l,t,n],[l,y,n],side);
-    quad([l,t,n],[l,t,s],[r,t,s],[r,t,n],top);
-    quad([l,y,s],[l,y,n],[r,y,n],[r,y,s],side);
-  };
-  const face = (x:number,y:number,z:number,w:number,h:number,c:string,f?:number) =>
-    quad([x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],[x-w/2,y,z],c,f);
-  const sign = (label:string,x:number,y:number,z:number,size:number,color:string)=>{
-    const left=x-(4*label.length-1)*size/2;
-    [...label].forEach((letter,j)=>{
-      const glyph=font[letter];
-      if(!glyph) return;
-      for(let row=0;row<5;row++) for(let col=0;col<3;col++)
-        if(glyph[3*row+col]==='1') face(left+(4*j+col+.5)*size,y+(4-row)*size,z,size*.92,size*.94,color);
-    });
-  };
-  for (const s of DOWNTOWN_SHOPS) {
-    if (select && s.id !== select) continue;
-    const {x,frontZ:z,backZ:n,width:w,height:h,diner}=s;
-    const wall=diner?'#f2dfbd':'#e9ad91', accent=diner?red:plum, shadow=diner?'#9c6060':'#946f81';
-    block(x,0,(z+n)/2,w,h,z-n,wall,shadow,diner?'#6c777c':'#595665');
-    block(x,.03,z+.29,w+.3,.16,.68,'#b4a79a');
-    for(let i=0;i<4;i++) block(x,h+i*.12,(z+n)/2,w+.55-i*.25,.12,z-n+.6-i*.2,
-      i%2?accent:cream,shadow,i===3?'#7a777e':cream);
-    for(const a of [-1,1]){
-      const flank=x+a*(w/2-.65);
-      block(flank,.2,z+.02,.78,h-.1,.22,accent,shadow);
-      for(let k=0;k<3;k++) block(flank-.24+k*.24,.65,z+.155,.055,h-.65,.05,cream);
-      for(let j=0;j<3;j++){
-        const wx=x+a*(2.15+j*(w/2-2.95)/3);
-        const pane=diner?'#4c7f87':'#4c646f';
-        block(wx,.68,z+.02,1.95,2.4,.15,chrome,shadow);
-        face(wx,.82,z+.102,1.73,2.13,pane,FINISH.windowLit);
-        face(wx,.81,z+.108,.055,2.13,cream);
-        face(wx,2.53,z+.107,1.68,.04,chrome);
-        for(let k=0;k<3;k++){
-          const px=wx-.56+k*.55;
-          face(px,1.03,z+.109,.3,.28,diner?'#bc4e53':palette[(k+j+a+8)%palette.length]!);
-          if(!diner) face(px,1.105,z+.115,.10,.10,ink);
-        }
-        // A short awning with individual colored panels and a contrasting edge.
-        for(let k=0;k<6;k++) block(wx-.81+k*.324,3.10,z+.46,.325,.17,.96,k%2?cream:accent);
-      }
-    }
-    block(x,0,z+.065,2.5,3.28,.21,accent,accent);
-    face(x,.12,z+.174,2.17,2.96,ink);
-    for(const a of [-1,1]){
-      face(x+a*.505,.28,z+.184,.93,2.52,'#487781',FINISH.windowDark);
-      face(x+a*.12,1.25,z+.192,.105,.28,recordGold);
-      face(x+a*.505,.62,z+.194,.9,.065,chrome);
-    }
-    block(x,3.67,z+.2,w-.9,1.04,.38,accent,shadow);
-    for(const y of [3.69,4.59]) face(x,y,z+.395,w-1.15,.049,chrome);
-    sign(s.sign,x,3.89,z+.402,diner?.111:.105,cream);
-    if(diner){
-      // A period-style rooftop blade and luminous stripes below the glass.
-      block(x-6,5.63,z-1.5,.39,1.86,.51,chrome);
-      block(x-6,6.12,z-1.33,4.26,1.19,.39,red,shadow);
-      sign('DINER',x-6,6.36,z-1.128,.128,cream);
-      for(const y of [.23,.39,.55])face(x,y,z+.108,w-.9,.049,chrome);
-    }else{
-      // Stepped center crown, record medallion and air-conditioning screens.
-      block(x,h+.46,z-1.2,5.25,.78,2.05,wall,shadow,cream);
-      block(x,h+1.24,z-1.2,3.55,.47,1.7,plum,shadow);
-      const disk=(cx:number,cy:number,cz:number,r:number,c:string)=>{
-        for(let k=0;k<20;k++){
-          const a=k*Math.PI/10,b=(k+1)*Math.PI/10;
-          emit([cx,cy,cz],[cx+r*Math.cos(a),cy+r*Math.sin(a),cz],
-            [cx+r*Math.cos(b),cy+r*Math.sin(b),cz],c);
-        }
-      };
-      disk(x,5.57,z+.02,.64,ink); disk(x,5.57,z+.023,.46,'#393951');
-      disk(x,5.57,z+.026,.22,recordGold); disk(x,5.57,z+.029,.062,ink);
-    }
-    for(const a of [-1,1]){
-      block(x+a*4.5,h,z-5.8,2.0,.62,1.4,'#afb3aa','#777e85');
-      for(let i=0;i<4;i++) face(x+a*4.5,h+.12+i*.10,z-5.092,1.6,.045,'#4d6067');
-    }
-    // Slender cornice and shaded side glass prevent each roof from reading as a flat blank.
-    for(const a of [-1,1]) {
-      const wallX=x+a*(w/2+.065);
-      for(let j=0;j<4;j++) {
-        const wz=z-2.5-j*2.35;
-        block(wallX,.91,wz,.14,2.4,1.56,accent,accent);
-        const outerX=wallX+a*.078;
-        const verts=[[outerX,1.07,wz-.67],[outerX,3.10,wz-.67],
-          [outerX,3.10,wz+.67],[outerX,1.07,wz+.67]] as const;
-        const [v0,v1,v2,v3]=verts;
-        if(a>0)quad(v0,v1,v2,v3,'#628b8b',FINISH.windowLit);
-        else quad(v3,v2,v1,v0,'#628b8b',FINISH.windowLit);
-        block(wallX+a*.105,2.51,wz,.036,.07,1.37,chrome);
-        block(wallX+a*.105,1.06,wz,.033,2.03,.047,chrome);
-      }
-    }
-    for(let i=0;i<5;i++) {
-      const roofZ=n+2+i*1.9;
-      block(x,h+.007,roofZ,w-1.8,.012,.026,'#878b8d');
-    }
-    for(const at of s.planters) {
-      block(at.x,.044,at.z,2.26,.55,.92,diner?'#b32e50':'#a96764',shadow,'#755750');
-      block(at.x,.55,at.z,2.30,.078,.96,chrome,accent,'#4e4b46');
-      for(let j=0;j<5;j++){
-        const px=at.x-.80+j*.4, pz=at.z+Math.sin(j*3)*.10;
-        const patches=['#5f8c56','#729d56','#44765d'];
-        for(let angle=0;angle<7;angle++){
-          const a=angle*Math.PI*2/7,b=(angle+1)*Math.PI*2/7;
-          emit([px,1.00+(j%2)*.13,pz],[px+.28*Math.cos(b),.65,pz+.31*Math.sin(b)],
-            [px+.28*Math.cos(a),.65,pz+.31*Math.sin(a)],patches[(j+angle)%patches.length]!);
-        }
-        block(px,1.03+(j%2)*.13,pz,.085,.045,.086,j%2?'#f0c868':'#efa995');
-      }
-    }
-    // Entry mats/seams in the small forecourt tie the facade to the public sidewalk.
-    for(let i=-6;i<=6;i++){
-      const tx=x+i*.8;
-      quad([tx,.046,z+.27],[tx,.046,-124.05],[tx+.032,.046,-124.05],[tx+.032,.046,z+.27],'#b3a5a0');
-    }
-  }
-}
 
 function dinerBoxes(): RoomBox[] {
   const b:RoomBox[] = [...room(17.6,12.4,'#f3e7d5','#e7c9a8',chrome)];

@@ -1,8 +1,9 @@
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOWNTOWN } from '../src/world/downtown.ts';
 import { buildIslandMesh,isInsideBuildingSolid,surfaceAt } from '../src/world/island.ts';
-import { emitSkyline,SKYLINE,skylineCrownOccludes,skylineUpperOccludes } from '../src/world/skyline.ts';
+import { SKYLINE,skylineCrownOccludes,skylineUpperOccludes } from '../src/world/skyline.ts';
 import { FINISH } from '../src/world/surface-finish.ts';
 
 test('F103 seven shells occupy only the three skyline parcels',()=>{
@@ -20,8 +21,8 @@ test('F103 seven shells occupy only the three skyline parcels',()=>{
     assert.equal(isInsideBuildingSolid({x:(min.x+max.x)/2,z:(min.z+max.z)/2},.35),false);
   }
   const seen=new Set();let max=0;
-  emitSkyline((a,b,c,color,finish)=>{seen.add(finish);max=Math.max(max,a[1],b[1],c[1]);assert.match(color,/^#[a-f0-9]{6}$/i);});
-  assert.equal(max,SKYLINE.tops.crown);
+  for (const {verts,color,finish} of catalogTileArtForTests(SKYLINE.viewBounds,'skyline')) {seen.add(finish);max=Math.max(max,...verts.map(v=>v[1]));assert(color.every(Number.isFinite));}
+  assert.ok(Math.abs(max-SKYLINE.tops.crown)<1e-5);
   assert(seen.has(FINISH.windowLit));assert(seen.has(FINISH.windowDark));
 });
 test('F103 the foreground sidewalk leads into an open arcade but not the lobby',()=>{

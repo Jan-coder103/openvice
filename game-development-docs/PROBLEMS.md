@@ -81,6 +81,7 @@
 
 ## Recent open follow-ups
 
+- F141 (D-179): owner visual walkthrough day/night/rain and native startup/streaming/frame-tail check on target Pixel/laptop outstanding. 55 collider/vehicle-barrier hashes identical; small Float32 seam visual-triangle difference. Variable facade/site dimensions retain source generation, embedded warehouse bollard no duplicate. F133 waits for acceptance.
 - F134/F137 (R065,R079) — verify editor previews, actual placement and finish/collision integration on shipped F132 sources. Local Three.js r187 differs from r188 pin; verified in isolated pinned copy.
 
 - F118 (D-153): Pixel play acceptance open: shift feel, timer/bonus, siren/light, patient load/bay stop.

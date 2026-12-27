@@ -19,3 +19,5 @@ Schema 2 requires IDs, safe categorized GLB paths, sizes, SHA-256, source/creato
 D-085 adds eleven original Codex models under the owner-selected CC BY 4.0 license (107 total). `original-codex-authored-owner-approved` distinguishes original creation evidence from the unchanged Polyfork evidence. The accepted model license remains CC BY 4.0.
 
 D-177 adds 100 owner-approved original OpenVice prefab GLBs (209 total). The catalog resolves the same stable recipe IDs to approved model URLs and retains placement metadata. The build checks each new GLB against the hash-bound evidence and shipping credit.
+
+D-179: fixed exterior catalog GLBs are canonical; world placements stream through the tile CPU mesh path, box/market/wind/beach visuals use the same approved sources. Remaining dimensional facade recipes stay parametric; 209 approved files and hashes unchanged. The exporter verifies and copies canonical bytes and regenerates only remaining recipes.

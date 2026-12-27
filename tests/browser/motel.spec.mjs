@@ -12,7 +12,7 @@ async function setup(page, seed) {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.addInitScript(({ key, seed }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
-      version: 1, place: { ...seed.place, worldRevision: 1 }, balance: seed.balance,
+      version: 1, place: { ...seed.place, worldRevision: 6 }, balance: seed.balance,
       completedDeliveries: [], vehicleDeliveries: 0, garage: null,
       ...(seed.owned ? { motelOwned: true } : {}),
     }));
@@ -34,7 +34,7 @@ async function setup(page, seed) {
   const read = () => page.locator('#scene-diagnostics').evaluate(out => JSON.parse(out.textContent));
   const advance = (n = 1, codes = [], ms = 1000 / 30) =>
     page.evaluate(([n, codes, ms]) => window.stepMotel(n, codes, ms), [n, codes, ms]);
-  await page.goto('/?inspect=1&motel=1&save=1&time=day&quality=balanced&backend=webgl2');
+  await page.goto('/?inspect=1&motel=1&interiors=1&save=1&time=day&quality=balanced&backend=webgl2');
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/, { timeout: 25000 });
   if (await status.getAttribute('data-state') === 'failed') {
@@ -49,8 +49,9 @@ async function setup(page, seed) {
 test('F116 buying the motel at reception persists ownership', async ({ page }) => {
   const { read, advance, errors } = await setup(page, { balance: 2000, place: RECEPTION });
   expect((await read()).motel.owned).toBe(false);
+  await expect.poll(async()=>{await advance(6);return page.locator('#vehicle-hint').textContent();},{timeout:20000}).toContain('Palms Motel');
   await advance(2, ['KeyE']);
-  const dialog = page.locator('.motel-view');
+  const dialog = page.locator('.motel-panel');
   await expect(dialog).toHaveJSProperty('open', true);
   await dialog.getByRole('button', { name: /Buy/ }).click();
   await advance(4);

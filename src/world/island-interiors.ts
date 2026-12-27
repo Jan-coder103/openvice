@@ -59,7 +59,9 @@ function shelf(x: number, offset: number): readonly RoomBox[] {
 
 export const supermarketShelfPrefab = () => shelf(0, 0);
 
+const firstSupermarketShelf=shelf(-2.15,0);
 const supermarket: Interior = {
+  catalogBoxes:[{id:'procedural-supermarket-shelf',boxes:firstSupermarketShelf}],
   id: 'supermarket', name: 'Supermarket', entrance: entrance('supermarket', .32, 1.05),
   spawn: { x: 0, z: 4.0 }, exit: { x: 0, z: 4.75 },
   decorations: foodDisplay('supermarket', 'baguette',
@@ -68,7 +70,7 @@ const supermarket: Interior = {
     ...room(17.2, 11.4, '#dedbc5', '#e7e2ca', '#579085'),
     ...Array.from({ length: 8 }, (_, i) => box('#b8c5b7', i * 2 - 7, 0, .024, 11.15, .004)),
     ...Array.from({ length: 5 }, (_, i) => box('#b8c5b7', 0, i * 2 - 4, 16.9, .024, .004)),
-    ...[-2.15, .12, 2.39].flatMap((x, i) => shelf(x, i)),
+    ...firstSupermarketShelf, ...shelf(.12,1), ...shelf(2.39,2),
     box('#567d84', 0, -4.97, 8.67, .88, 1.65, true),
     ...Array.from({ length: 7 }, (_, i) =>
       box(i % 2 ? '#c1d9d4' : '#9ebcc0', i * 1.19 - 3.57, -4.51, 1.04, .06, 1.31, false, .22)),
@@ -225,6 +227,7 @@ export const SUITE_FURNITURE = {
 } as const;
 
 const suite: Interior = {
+  catalogBoxes:Object.entries(SUITE_FURNITURE).map(([id,boxes])=>({id:`procedural-suite-${id}`,boxes})),
   id: 'motel-suite', name: 'Palms Motel suite', entrance: MOTEL.suiteDoor,
   spawn: { x: 0, z: 3.15 }, exit: { x: 0, z: 3.72 }, cameraDistance: 17.5,
   boxes: [

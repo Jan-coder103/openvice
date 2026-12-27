@@ -1,0 +1,1352 @@
+[
+  {
+    "id": "procedural-airport-control-tower",
+    "family": "airport",
+    "position": [
+      29.896978898,
+      0,
+      -81.556570787
+    ],
+    "path": "models/buildings/procedural-airport-control-tower.glb"
+  },
+  {
+    "id": "procedural-airport-hangar",
+    "family": "airport",
+    "position": [
+      8.96038573,
+      0,
+      -74.755690952
+    ],
+    "path": "models/buildings/procedural-airport-hangar.glb"
+  },
+  {
+    "id": "procedural-airport-terminal",
+    "family": "airport",
+    "position": [
+      22.977973182,
+      0,
+      -77.175947554
+    ],
+    "path": "models/buildings/procedural-airport-terminal.glb"
+  },
+  {
+    "id": "procedural-airport-floodlight",
+    "family": "airport",
+    "position": [
+      5.850174805,
+      0,
+      -70.143805437
+    ],
+    "path": "models/props/street/procedural-airport-floodlight.glb"
+  },
+  {
+    "id": "procedural-airport-floodlight",
+    "family": "airport",
+    "position": [
+      30.662210353,
+      0,
+      -94.073136642
+    ],
+    "path": "models/props/street/procedural-airport-floodlight.glb"
+  },
+  {
+    "id": "procedural-airport-windsock",
+    "family": "airport",
+    "position": [
+      -56.079571268,
+      0,
+      -64.048951484
+    ],
+    "path": "models/props/street/procedural-airport-windsock.glb"
+  },
+  {
+    "id": "procedural-civic-fountain",
+    "family": "civic",
+    "position": [
+      1184,
+      0,
+      -144.5
+    ],
+    "path": "models/props/garden/procedural-civic-fountain.glb"
+  },
+  {
+    "id": "procedural-civic-pergola",
+    "family": "civic",
+    "position": [
+      1173.8,
+      0,
+      -144.5
+    ],
+    "path": "models/props/garden/procedural-civic-pergola.glb"
+  },
+  {
+    "id": "procedural-civic-pergola",
+    "family": "civic",
+    "position": [
+      1194.2,
+      0,
+      -144.5
+    ],
+    "path": "models/props/garden/procedural-civic-pergola.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1182.1,
+      0,
+      -161.500633922
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1184,
+      0,
+      -161.500633922
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1185.9,
+      0,
+      -161.500633922
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1182.1,
+      0,
+      -127.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1184,
+      0,
+      -127.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1185.9,
+      0,
+      -127.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1171.5,
+      0,
+      -146.4
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1171.5,
+      0,
+      -144.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1171.5,
+      0,
+      -142.6
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1196.5,
+      0,
+      -146.4
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1196.5,
+      0,
+      -144.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1196.5,
+      0,
+      -142.6
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1182.5,
+      0,
+      -110.4
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1184,
+      0,
+      -110.4
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1185.5,
+      0,
+      -110.4
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1182.5,
+      0,
+      -64.6
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1184,
+      0,
+      -64.6
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1185.5,
+      0,
+      -64.6
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1169.6,
+      0,
+      -89
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1169.6,
+      0,
+      -87.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1169.6,
+      0,
+      -86
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1198.4,
+      0,
+      -89
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1198.4,
+      0,
+      -87.5
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-civic-bollard",
+    "family": "civic",
+    "position": [
+      1198.4,
+      0,
+      -86
+    ],
+    "path": "models/props/street/procedural-civic-bollard.glb"
+  },
+  {
+    "id": "procedural-coast-guard-hangar",
+    "family": "coast-guard",
+    "position": [
+      1000,
+      0,
+      -483
+    ],
+    "path": "models/buildings/procedural-coast-guard-hangar.glb"
+  },
+  {
+    "id": "procedural-coast-guard-office",
+    "family": "coast-guard",
+    "position": [
+      1021.5,
+      0,
+      -462
+    ],
+    "path": "models/buildings/procedural-coast-guard-office.glb"
+  },
+  {
+    "id": "procedural-coast-guard-watchtower",
+    "family": "coast-guard",
+    "position": [
+      1048,
+      0,
+      -490
+    ],
+    "path": "models/buildings/procedural-coast-guard-watchtower.glb"
+  },
+  {
+    "id": "procedural-coast-guard-rescue-ship",
+    "family": "coast-guard",
+    "position": [
+      1016.614,
+      0,
+      -531.5
+    ],
+    "path": "models/vehicles/water/procedural-coast-guard-rescue-ship.glb"
+  },
+  {
+    "id": "procedural-construction-frame",
+    "family": "construction",
+    "position": [
+      1188.91,
+      0.018,
+      -282.46
+    ],
+    "path": "models/buildings/procedural-construction-frame.glb"
+  },
+  {
+    "id": "procedural-construction-dispatch-cabin",
+    "family": "construction",
+    "position": [
+      928.5,
+      0.018,
+      -103.505
+    ],
+    "path": "models/buildings/procedural-construction-dispatch-cabin.glb"
+  },
+  {
+    "id": "procedural-construction-storage-shed",
+    "family": "construction",
+    "position": [
+      946.5,
+      0.018,
+      -103
+    ],
+    "path": "models/buildings/procedural-construction-storage-shed.glb"
+  },
+  {
+    "id": "procedural-construction-crane",
+    "family": "construction",
+    "position": [
+      1183.384291921,
+      0.032,
+      -285.809839596
+    ],
+    "path": "models/props/industrial/procedural-construction-crane.glb"
+  },
+  {
+    "id": "procedural-sunline-diner",
+    "family": "downtown-shops",
+    "position": [
+      1140,
+      0,
+      -134.075
+    ],
+    "path": "models/buildings/procedural-sunline-diner.glb"
+  },
+  {
+    "id": "procedural-paradise-records",
+    "family": "downtown-shops",
+    "position": [
+      1228,
+      0,
+      -134.825
+    ],
+    "path": "models/buildings/procedural-paradise-records.glb"
+  },
+  {
+    "id": "procedural-waterfront-shelter",
+    "family": "waterfront",
+    "position": [
+      1177.8,
+      0.025,
+      92.558333333
+    ],
+    "path": "models/props/street/procedural-waterfront-shelter.glb"
+  },
+  {
+    "id": "procedural-waterfront-shelter",
+    "family": "waterfront",
+    "position": [
+      1190.2,
+      0.025,
+      92.558333333
+    ],
+    "path": "models/props/street/procedural-waterfront-shelter.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1180.85,
+      0.027,
+      -35
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1190.9,
+      0.027,
+      -12
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1180.75,
+      0.027,
+      12
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1185.19,
+      0.027,
+      40
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1186.85,
+      0.027,
+      66
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1135,
+      0.027,
+      92.588679245
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1167,
+      0.027,
+      93.746226415
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1200,
+      0.027,
+      85.141666667
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-waterfront-path-light",
+    "family": "waterfront",
+    "position": [
+      1235,
+      0.027,
+      66.303488372
+    ],
+    "path": "models/props/street/procedural-waterfront-path-light.glb"
+  },
+  {
+    "id": "procedural-farm-barn",
+    "family": "farm",
+    "position": [
+      799.5,
+      0.02,
+      -286
+    ],
+    "path": "models/buildings/procedural-farm-barn.glb"
+  },
+  {
+    "id": "procedural-farm-chicken-coop",
+    "family": "farm",
+    "position": [
+      797.5,
+      0,
+      -266.575
+    ],
+    "path": "models/buildings/procedural-farm-chicken-coop.glb"
+  },
+  {
+    "id": "procedural-farm-water-trough",
+    "family": "farm",
+    "position": [
+      813.75,
+      0.02,
+      -291.9
+    ],
+    "path": "models/props/garden/procedural-farm-water-trough.glb"
+  },
+  {
+    "id": "procedural-farm-hay-bale",
+    "family": "farm",
+    "position": [
+      820,
+      0.02,
+      -277
+    ],
+    "path": "models/props/garden/procedural-farm-hay-bale.glb"
+  },
+  {
+    "id": "procedural-farm-hay-bale",
+    "family": "farm",
+    "position": [
+      820,
+      0.02,
+      -285
+    ],
+    "path": "models/props/garden/procedural-farm-hay-bale.glb"
+  },
+  {
+    "id": "procedural-farm-hay-bale",
+    "family": "farm",
+    "position": [
+      813,
+      0.02,
+      -265
+    ],
+    "path": "models/props/garden/procedural-farm-hay-bale.glb"
+  },
+  {
+    "id": "procedural-hospital-main",
+    "family": "hospital",
+    "position": [
+      252.09,
+      0.02,
+      19
+    ],
+    "path": "models/buildings/procedural-hospital-main.glb"
+  },
+  {
+    "id": "procedural-hospital-emergency-annex",
+    "family": "hospital",
+    "position": [
+      267,
+      0,
+      14.4875
+    ],
+    "path": "models/buildings/procedural-hospital-emergency-annex.glb"
+  },
+  {
+    "id": "procedural-hospital-sign",
+    "family": "hospital",
+    "position": [
+      245.2,
+      0,
+      7.415
+    ],
+    "path": "models/props/street/procedural-hospital-sign.glb"
+  },
+  {
+    "id": "procedural-hospital-entrance",
+    "family": "hospital",
+    "position": [
+      254.05,
+      0,
+      27.07
+    ],
+    "path": "models/buildings/procedural-hospital-entrance.glb"
+  },
+  {
+    "id": "procedural-lighthouse",
+    "family": "lighthouse",
+    "position": [
+      367,
+      0.032,
+      -190
+    ],
+    "path": "models/buildings/procedural-lighthouse.glb"
+  },
+  {
+    "id": "procedural-motel-main-wing",
+    "family": "motel",
+    "position": [
+      77.8864825,
+      0,
+      12.057248002
+    ],
+    "path": "models/buildings/procedural-motel-main-wing.glb"
+  },
+  {
+    "id": "procedural-motel-pool",
+    "family": "motel",
+    "position": [
+      69.76135,
+      0,
+      2.766045501
+    ],
+    "path": "models/props/garden/procedural-motel-pool.glb"
+  },
+  {
+    "id": "procedural-motel-sign",
+    "family": "motel",
+    "position": [
+      76.0030975,
+      0,
+      -6.191312
+    ],
+    "path": "models/props/street/procedural-motel-sign.glb"
+  },
+  {
+    "id": "procedural-motel-reception",
+    "family": "motel",
+    "position": [
+      64.5965975,
+      0,
+      9.5905075
+    ],
+    "path": "models/buildings/procedural-motel-reception.glb"
+  },
+  {
+    "id": "procedural-motel-garage",
+    "family": "motel",
+    "position": [
+      86.732525,
+      0.02,
+      -0.40508
+    ],
+    "path": "models/buildings/procedural-motel-garage.glb"
+  },
+  {
+    "id": "procedural-portside-factory",
+    "family": "portside",
+    "position": [
+      288.81,
+      0,
+      -166.615
+    ],
+    "path": "models/buildings/procedural-portside-factory.glb"
+  },
+  {
+    "id": "procedural-portside-tank-farm",
+    "family": "portside",
+    "position": [
+      287.75,
+      0.03,
+      -152.932341523
+    ],
+    "path": "models/buildings/procedural-portside-tank-farm.glb"
+  },
+  {
+    "id": "procedural-portside-container",
+    "family": "portside",
+    "position": [
+      252.9,
+      0.03,
+      -167.935
+    ],
+    "path": "models/props/industrial/procedural-portside-container.glb"
+  },
+  {
+    "id": "procedural-portside-boxcar",
+    "family": "portside",
+    "position": [
+      275.9398,
+      0.02,
+      -142.05
+    ],
+    "path": "models/props/industrial/procedural-portside-boxcar.glb"
+  },
+  {
+    "id": "procedural-portside-tank-wagon",
+    "family": "portside",
+    "position": [
+      288,
+      0.02,
+      -142.047697301
+    ],
+    "path": "models/props/industrial/procedural-portside-tank-wagon.glb"
+  },
+  {
+    "id": "procedural-portside-crate",
+    "family": "portside",
+    "position": [
+      255.85,
+      0.03,
+      -153.7
+    ],
+    "path": "models/props/industrial/procedural-portside-crate.glb"
+  },
+  {
+    "id": "procedural-portside-pallet",
+    "family": "portside",
+    "position": [
+      259.7,
+      0.03,
+      -153.73
+    ],
+    "path": "models/props/industrial/procedural-portside-pallet.glb"
+  },
+  {
+    "id": "procedural-portside-cable-drum",
+    "family": "portside",
+    "position": [
+      252.07,
+      0.03,
+      -147.5
+    ],
+    "path": "models/props/industrial/procedural-portside-cable-drum.glb"
+  },
+  {
+    "id": "procedural-portside-cable-drum",
+    "family": "portside",
+    "position": [
+      252.77,
+      0.03,
+      -147.5
+    ],
+    "path": "models/props/industrial/procedural-portside-cable-drum.glb"
+  },
+  {
+    "id": "procedural-portside-dumpster",
+    "family": "portside",
+    "position": [
+      274.25,
+      0.03,
+      -175.675
+    ],
+    "path": "models/props/industrial/procedural-portside-dumpster.glb"
+  },
+  {
+    "id": "procedural-portside-sign",
+    "family": "portside",
+    "position": [
+      274.75,
+      0,
+      -160.71
+    ],
+    "path": "models/props/street/procedural-portside-sign.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      260.2,
+      0.03,
+      -156.6
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      264.8,
+      0.03,
+      -156.6
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      262.5,
+      0.03,
+      -153.2
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      279.2,
+      0.03,
+      -150.2
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      283.4,
+      0.03,
+      -156.6
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      266.9,
+      0.03,
+      -141.6
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-portside-cone",
+    "family": "portside",
+    "position": [
+      268.1,
+      0.03,
+      -141.6
+    ],
+    "path": "models/props/street/procedural-portside-cone.glb"
+  },
+  {
+    "id": "procedural-warehouse-shell",
+    "family": "portside",
+    "position": [
+      262.5,
+      0,
+      -164.5
+    ],
+    "path": "models/buildings/procedural-warehouse-shell.glb",
+    "finishRuns": {
+      "body": [
+        [
+          536,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          260,
+          0
+        ],
+        [
+          40,
+          7
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          10,
+          5
+        ],
+        [
+          108,
+          0
+        ]
+      ],
+      "roof": [
+        [
+          12,
+          0
+        ],
+        [
+          40,
+          6
+        ],
+        [
+          260,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-prison-gatehouse",
+    "family": "prison",
+    "position": [
+      914,
+      0.04,
+      -330.7
+    ],
+    "path": "models/buildings/procedural-prison-gatehouse.glb"
+  },
+  {
+    "id": "procedural-quarry-site-office",
+    "family": "quarry",
+    "position": [
+      939.970950855,
+      0.02,
+      -11.223046919
+    ],
+    "path": "models/buildings/procedural-quarry-site-office.glb"
+  },
+  {
+    "id": "procedural-quarry-crusher",
+    "family": "quarry",
+    "position": [
+      863.423086886,
+      -2.4,
+      -54.822039924
+    ],
+    "path": "models/props/industrial/procedural-quarry-crusher.glb"
+  },
+  {
+    "id": "procedural-quarry-wheel-loader",
+    "family": "quarry",
+    "position": [
+      944.20713374,
+      0,
+      -26.371763879
+    ],
+    "path": "models/props/industrial/procedural-quarry-wheel-loader.glb"
+  },
+  {
+    "id": "procedural-quarry-sign",
+    "family": "quarry",
+    "position": [
+      833.5,
+      0,
+      -105.279985494
+    ],
+    "path": "models/props/street/procedural-quarry-sign.glb"
+  },
+  {
+    "id": "procedural-skyline-tide",
+    "family": "skyline",
+    "position": [
+      1133,
+      0,
+      -217.16790625
+    ],
+    "path": "models/buildings/procedural-skyline-tide.glb"
+  },
+  {
+    "id": "procedural-skyline-palms",
+    "family": "skyline",
+    "position": [
+      1146.5,
+      0,
+      -215.01790625
+    ],
+    "path": "models/buildings/procedural-skyline-palms.glb"
+  },
+  {
+    "id": "procedural-skyline-tide-annex",
+    "family": "skyline",
+    "position": [
+      1139,
+      0,
+      -233.18190625
+    ],
+    "path": "models/buildings/procedural-skyline-tide-annex.glb"
+  },
+  {
+    "id": "procedural-skyline-marlin-tower",
+    "family": "skyline",
+    "position": [
+      1184,
+      0,
+      -213.324528362
+    ],
+    "path": "models/buildings/procedural-skyline-marlin-tower.glb"
+  },
+  {
+    "id": "procedural-skyline-bay",
+    "family": "skyline",
+    "position": [
+      1221.1,
+      0,
+      -214.992813486
+    ],
+    "path": "models/buildings/procedural-skyline-bay.glb"
+  },
+  {
+    "id": "procedural-skyline-vista",
+    "family": "skyline",
+    "position": [
+      1234.7,
+      0,
+      -213.642813486
+    ],
+    "path": "models/buildings/procedural-skyline-vista.glb"
+  },
+  {
+    "id": "procedural-skyline-vista-annex",
+    "family": "skyline",
+    "position": [
+      1228.5,
+      0,
+      -231.456813486
+    ],
+    "path": "models/buildings/procedural-skyline-vista-annex.glb"
+  },
+  {
+    "id": "procedural-village-chapel",
+    "family": "village",
+    "position": [
+      812.293170497,
+      0.02,
+      -219
+    ],
+    "path": "models/buildings/procedural-village-chapel.glb"
+  },
+  {
+    "id": "procedural-village-water-tower",
+    "family": "village",
+    "position": [
+      887,
+      0,
+      -210
+    ],
+    "path": "models/buildings/procedural-village-water-tower.glb"
+  },
+  {
+    "id": "procedural-village-bench",
+    "family": "village",
+    "position": [
+      838,
+      0.42,
+      -223.5
+    ],
+    "path": "models/props/garden/procedural-village-bench.glb"
+  },
+  {
+    "id": "procedural-village-bench",
+    "family": "village",
+    "position": [
+      848,
+      0.42,
+      -223.5
+    ],
+    "path": "models/props/garden/procedural-village-bench.glb"
+  },
+  {
+    "id": "procedural-village-bench",
+    "family": "village",
+    "position": [
+      838,
+      0.42,
+      -214.5
+    ],
+    "path": "models/props/garden/procedural-village-bench.glb"
+  },
+  {
+    "id": "procedural-village-bench",
+    "family": "village",
+    "position": [
+      848,
+      0.42,
+      -214.5
+    ],
+    "path": "models/props/garden/procedural-village-bench.glb"
+  },
+  {
+    "id": "procedural-village-garden-pavilion",
+    "family": "village",
+    "position": [
+      843,
+      0,
+      -237
+    ],
+    "path": "models/props/garden/procedural-village-garden-pavilion.glb"
+  },
+  {
+    "id": "procedural-village-notice-board",
+    "family": "village",
+    "position": [
+      832.03,
+      0,
+      -219
+    ],
+    "path": "models/props/street/procedural-village-notice-board.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      822,
+      0,
+      -234
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      864,
+      0,
+      -234
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      824,
+      0,
+      -208
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      862,
+      0,
+      -208
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      843,
+      0,
+      -233
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-lamp",
+    "family": "village",
+    "position": [
+      843,
+      0,
+      -205
+    ],
+    "path": "models/props/street/procedural-village-lamp.glb"
+  },
+  {
+    "id": "procedural-village-sign",
+    "family": "village",
+    "position": [
+      814,
+      0,
+      -237.45174691
+    ],
+    "path": "models/props/street/procedural-village-sign.glb"
+  },
+  {
+    "id": "procedural-village-sign",
+    "family": "village",
+    "position": [
+      872,
+      0,
+      -245.577850718
+    ],
+    "path": "models/props/street/procedural-village-sign.glb"
+  },
+  {
+    "id": "procedural-village-flag",
+    "family": "village",
+    "position": [
+      846.27,
+      0,
+      -221.5
+    ],
+    "path": "models/props/street/procedural-village-flag.glb"
+  },
+  {
+    "id": "procedural-wind-switch-shed",
+    "family": "wind",
+    "position": [
+      661.5,
+      0.02,
+      -230.5
+    ],
+    "path": "models/buildings/procedural-wind-switch-shed.glb"
+  },
+  {
+    "id": "procedural-wind-transformer",
+    "family": "wind",
+    "position": [
+      666.2,
+      0.12,
+      -230.3
+    ],
+    "path": "models/props/industrial/procedural-wind-transformer.glb"
+  },
+  {
+    "id": "procedural-wind-transformer",
+    "family": "wind",
+    "position": [
+      668.6,
+      0.12,
+      -230.3
+    ],
+    "path": "models/props/industrial/procedural-wind-transformer.glb"
+  },
+  {
+    "id": "procedural-wind-farm-sign",
+    "family": "wind",
+    "position": [
+      646.8,
+      0,
+      -191.869844641
+    ],
+    "path": "models/props/street/procedural-wind-farm-sign.glb"
+  },
+  {
+    "id": "procedural-civic-planter",
+    "family": "civic",
+    "position": [
+      1173.9,
+      0,
+      -156.000633922
+    ],
+    "path": "models/props/garden/procedural-civic-planter.glb"
+  },
+  {
+    "id": "procedural-civic-planter",
+    "family": "civic",
+    "position": [
+      1194.1,
+      0,
+      -133
+    ],
+    "path": "models/props/garden/procedural-civic-planter.glb"
+  },
+  {
+    "id": "procedural-prison-block",
+    "family": "prison",
+    "position": [
+      906.08,
+      0.04,
+      -378.165
+    ],
+    "path": "models/buildings/procedural-prison-block.glb"
+  },
+  {
+    "id": "procedural-portside-barrel",
+    "family": "portside",
+    "position": [
+      296.5,
+      0.03,
+      -143.9
+    ],
+    "path": "models/props/industrial/procedural-portside-barrel.glb"
+  }
+]

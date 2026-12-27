@@ -1,3 +1,4 @@
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CIVIC } from '../src/world/civic-square.ts';
@@ -64,6 +65,7 @@ test('F107 artwork is bounded and adds only night-window finish for its lamps',(
     }
     assert.match(color,/^#[a-f0-9]{6}$/);
   });
+  for(const {verts,finish,color} of catalogTileArtForTests(w.bounds,'waterfront')) {count++;if(finish===6)glow++;for(const [x,y,z] of verts)assert.ok(Number.isFinite(y)&&x>=w.bounds.min.x-.00001&&x<=w.bounds.max.x+.00001&&z>=w.bounds.min.z-.00001&&z<=w.bounds.max.z+.00001);assert.ok(color.every(Number.isFinite));}
   assert.ok(count>1000&&count<8000,count);
   assert.ok(glow>20&&glow<=170,glow);
 });

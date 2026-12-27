@@ -73,14 +73,10 @@ export function insidePrisonSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex,b: Vertex,c: Vertex,color: string,finish?: number)=>void;
-type PrisonPrefabPart = 'prison-block' | 'prison-gatehouse';
 
 /** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitPrison(emitFace: Face, select?: PrisonPrefabPart): void {
-  let part: PrisonPrefabPart | undefined;
-  const emit: Face = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
+export function emitPrison(emitFace: Face): void {
+  const emit: Face = emitFace;
   const steel='#52676b', zinc='#a3b2ac', dark='#344950', amber='#dbb35e';
   const world = ([x,y,z]:Vertex):Vertex => [cx+x,y,cz+z];
   const quad = (a:Vertex,b:Vertex,c:Vertex,d:Vertex,color:string,finish?:number)=>{
@@ -149,9 +145,8 @@ export function emitPrison(emitFace: Face, select?: PrisonPrefabPart): void {
     if(i===2) box(x-.08,x+.08,z-.08,z+.08,7.13,8.62,steel,amber);
   }
 
-  part = 'prison-block';
   for(const [i,{l,r,n,s,h,trim}] of buildings.entries()){
-    if (select && i !== 0) continue;
+    if (i === 0) continue; // catalog instance
     box(l,r,n,s,.04,.48,'#98968a');
     box(l,r,n,s,.48,h-.21,i?'#c6b297':'#b9b8a7');
     box(l-.19,r+.19,n-.18,s+.18,h-.23,h,trim,i?'#a58c77':'#798a86');
@@ -184,13 +179,8 @@ export function emitPrison(emitFace: Face, select?: PrisonPrefabPart): void {
       for(let v=0;v<4;v++) box(x+xOff-.74,x+xOff+.74,n+1.59+v*.24,n+1.65+v*.24,h+.62,h+.66,dark);
     }
   }
-  part = 'prison-gatehouse';
-  box(6,10,34.4,38.2,.04,3,'#b9bdb1');
-  box(5.8,10.2,34.2,38.4,2.83,3.13,steel,'#789499');
-  box(5.97,6,34.65,37.9,1.22,2.36,'#37646b','#457683',FINISH.windowLit);
-  box(6.32,9.68,38.2,38.24,1.22,2.36,'#37646b','#457683',FINISH.windowLit);
 
-  part = undefined;
+
   // Two short court ends, painted keys and arcs, plus physical hoop posts.
   box(-31,-7,-5,22,.036,.049,'#487a70');
   box(-21.55,-16.45,17.1,21,.049,.051,'#a86c53');

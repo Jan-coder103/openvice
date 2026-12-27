@@ -21,7 +21,7 @@ test('F125 visits Heron Village plaza', async({page})=>{
   });
   const tick=n=>page.evaluate(n=>window.stepVillage(n),n);
   const read=()=>page.locator('#scene-diagnostics').evaluate(out=>JSON.parse(out.textContent));
-  await page.goto('/?inspect=1&start=village&backend=webgl2&quality=balanced&time=day');
+  await page.goto('/?inspect=1&start=village&backend=webgl2&quality=balanced&time=day&police=1');
   const status=page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state',/^(running|failed)$/,{timeout:25000});
   if(await status.getAttribute('data-state')==='failed')

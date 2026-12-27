@@ -2,13 +2,17 @@ import type { Vertex } from './building-art.ts';
 import { ruralRoadCenter } from './east-island.ts';
 import type { Bounds, Point } from './island.ts';
 import { FINISH } from './surface-finish.ts';
+import type { SceneryPlacement } from './scenery.ts';
 
 /**
  * F124: Heron Coast Guard station on the second island's north
  * coast, east of the prison and west of downtown. A fenced apron
  * holds a hangar, an outdoor helicopter pad, a watchtower and the
  * station office; a timber pier runs north into the shelf water
- * where the patrol boat berths. The grounds are restricted:
+ * where the patrol boat berths and the rescue ship moors west of
+ * it. South of the gate a paved driveway apron takes a visitor
+ * parking lot with car bays and a marked ambulance bay outside
+ * the fence. The grounds are restricted:
  * entering them is the game's first trespass offense (main.ts
  * reports it), and the pad helicopter is flyable loot. Static art
  * and collision live here with the authored world; the night
@@ -64,6 +68,22 @@ const pad = { x: 1037, z: -477 };
 const pier = { l: 1020.4, r: 1023.6, n: -528, s: -496 };
 const berth = { x: 1025.6, y: -.32, z: -521 };
 const boarding = pt(1022.6, -521);
+// Rescue ship moored west of the pier, bow north; static authored
+// hull (the patrol boat east of the pier stays the driveable one),
+// reached from the pier over a gangway plank.
+const ship = { x: 1016.6, z: -521, halfW: 2.3, halfL: 8.6, deck: 1.55 };
+// Visitor parking south of the gate, outside the fence: paved
+// driveway apron off the dirt track, four car bays along the fence
+// and a wider marked ambulance bay east of them.
+const parking = { l: 1004.5, r: 1032.5, n: -448.6, s: -435.4 };
+const carBays = [1008.2, 1011.4, 1014.6, 1017.8].map(x =>
+  ({ x, z: -445.4, w: 3, len: 6.2 }));
+const ambulanceBay = { x: 1026.6, z: -445, w: 4.6, len: 7.2 };
+const parkedCars = [
+  { id: 'staff-minivan', model: 'family-minivan-924de0', bay: 0, halfW: 1.02, halfL: 2.1 },
+  { id: 'staff-pickup', model: 'suburban-pickup-truck-d15ea2', bay: 2, halfW: .84, halfL: 2.35 },
+  { id: 'staff-van', model: 'boxy-delivery-van-a3ceae', bay: 3, halfW: .88, halfL: 2.52 },
+] as const;
 
 const crates = [
   { l: 1013.5, r: 1015.5, n: -492, s: -490, h: 1.2 },
@@ -74,7 +94,7 @@ const crates = [
 const drums = [1031.5, 1032.6, 1031.5].map((x, i) =>
   ({ x, z: -461 + (i === 2 ? 1.1 : 0) }));
 const floodlights = [pt(986, -494), pt(1050, -454), pt(1016, -452.5)];
-const sign = { x: 1005.5, z: fence.s + 2.5 };
+const sign = { x: 993.5, z: fence.s + 2.5 };
 
 const wall = (l: number, r: number, n: number, s: number, h: number) =>
   ({ corners: rect(l, r, n, s), height: h });
@@ -96,6 +116,15 @@ const solids = [
   ...drums.map(d => ({ corners: octagon(d.x, d.z, .42), height: .95 })),
   ...floodlights.map(p => wall(p.x - .14, p.x + .14, p.z - .14, p.z + .14, 5.6)),
   wall(sign.x - .12, sign.x + .12, sign.z - .12, sign.z + .12, 2.4),
+  // Parked staff cars and the standby ambulance are static solids.
+  ...parkedCars.map(car => { const bay = carBays[car.bay]!;
+    return wall(bay.x - car.halfW, bay.x + car.halfW,
+      bay.z - car.halfL, bay.z + car.halfL, 1.9); }),
+  wall(ambulanceBay.x - .93, ambulanceBay.x + .93,
+    ambulanceBay.z - 2.52, ambulanceBay.z + 2.52, 2.5),
+  // Rescue ship hull alongside the pier.
+  wall(ship.x - ship.halfW, ship.x + ship.halfW,
+    ship.z - ship.halfL, ship.z + ship.halfL, ship.deck + 1.1),
   // Pier piles at the water end; the deck itself is walkable wood.
   ...[pier.l + .3, pier.r - .3].flatMap(x => [-526, -518, -510].map(z =>
     wall(x - .18, x + .18, z - .18, z + .18, .8))),
@@ -106,7 +135,8 @@ export const COAST_GUARD = {
   center: pt(1018, -474),
   fence,
   gate: pt(1000, fence.s),
-  hangar, office, tower, pad, pier, berth, boarding, sign,
+  hangar, office, tower, pad, pier, berth, boarding, sign, ship,
+  parking, carBays, ambulanceBay,
   /** Restricted grounds incl. pier and berth water (trespass zone). */
   zone: { min: pt(fence.l, pier.n), max: pt(fence.r, fence.s) } as Bounds,
   bounds: { min: pt(978, pier.n - 2), max: pt(1058, roadZ - 2) } as Bounds,
@@ -123,6 +153,26 @@ export const COAST_GUARD = {
       shade: 'line' as const, y: .032 },
     { polygon: rect(pad.x - 1.6, pad.x + 1.6, pad.z - .35, pad.z + .35),
       shade: 'line' as const, y: .032 },
+    // Paved driveway apron from the gate to the visitor lot, the
+    // lot itself, and painted bay lines (ambulance bay outlined).
+    { polygon: rect(995.8, parking.l, -449, -434),
+      shade: 'approach' as const, y: .018 },
+    { polygon: rect(parking.l, parking.r, parking.n, parking.s),
+      shade: 'approach' as const, y: .02 },
+    ...carBays.flatMap(bay => [-bay.w / 2, bay.w / 2].map(dx => ({
+      polygon: rect(bay.x + dx - .07, bay.x + dx + .07,
+        bay.z - bay.len / 2, bay.z + bay.len / 2),
+      shade: 'line' as const, y: .03 }))),
+    ...[-ambulanceBay.w / 2, ambulanceBay.w / 2].map(dx => ({
+      polygon: rect(ambulanceBay.x + dx - .09, ambulanceBay.x + dx + .09,
+        ambulanceBay.z - ambulanceBay.len / 2,
+        ambulanceBay.z + ambulanceBay.len / 2),
+      shade: 'line' as const, y: .03 })),
+    { polygon: rect(ambulanceBay.x - ambulanceBay.w / 2,
+        ambulanceBay.x + ambulanceBay.w / 2,
+        ambulanceBay.z + ambulanceBay.len / 2 - .18,
+        ambulanceBay.z + ambulanceBay.len / 2),
+      shade: 'line' as const, y: .03 },
     // Deck at charter-pier height with a ground collider, so the
     // boarding point is walkable over the water.
     { polygon: rect(pier.l, pier.r, pier.n, pier.s),
@@ -131,7 +181,8 @@ export const COAST_GUARD = {
   solids,
   /** Character rails along the pier, east gap at the boarding point. */
   rails: [
-    [pt(pier.l, pier.s), pt(pier.l, pier.n)],
+    [pt(pier.l, pier.s), pt(pier.l, -518)],
+    [pt(pier.l, -524), pt(pier.l, pier.n)],
     [pt(pier.l, pier.n), pt(pier.r, pier.n)],
     [pt(pier.r, pier.n), pt(pier.r, -524)],
     [pt(pier.r, -518), pt(pier.r, pier.s)],
@@ -140,11 +191,29 @@ export const COAST_GUARD = {
   preview: pt(1000, fence.s + 7),
 } as const;
 
+/** Static parked vehicles on the visitor lot, streamed with their
+ * tiles like the Portside yard vehicles; solids above keep them
+ * solid. Staff cars nose-in to the fence, the standby ambulance
+ * nose-out so it can leave south down the driveway at once. */
+export const COAST_GUARD_PLACEMENTS: readonly SceneryPlacement[] = [
+  ...parkedCars.map(car => { const bay = carBays[car.bay]!; return {
+    id: `coast-guard:${car.id}`, model: car.model, yaw: Math.PI,
+    position: [bay.x, .027, bay.z] as const, scale: [.84, .84, .84] as const,
+    bounds: { min: { x: bay.x - car.halfW - .12, z: bay.z - car.halfL - .12 },
+      max: { x: bay.x + car.halfW + .12, z: bay.z + car.halfL + .12 } },
+  }; }),
+  { id: 'coast-guard:ambulance', model: 'ambulance-van-29919a', yaw: 0,
+    position: [ambulanceBay.x, .027, ambulanceBay.z],
+    scale: [.84, .84, .84],
+    bounds: { min: { x: ambulanceBay.x - 1.05, z: ambulanceBay.z - 2.64 },
+      max: { x: ambulanceBay.x + 1.05, z: ambulanceBay.z + 2.64 } } },
+];
+
 /** True inside the restricted grounds (fence rectangle + pier). */
 export function insideCoastGuardGrounds(p: Point): boolean {
   const inFence = p.x >= fence.l && p.x <= fence.r
     && p.z >= fence.n && p.z <= fence.s;
-  const onPier = p.x >= pier.l - 1 && p.x <= berth.x + 2
+  const onPier = p.x >= ship.x - ship.halfW - 1 && p.x <= berth.x + 2
     && p.z >= pier.n && p.z <= fence.n;
   return inFence || onPier;
 }
@@ -283,6 +352,66 @@ export function emitCoastGuard(emit: Face): void {
   box(pier.l + .05, pier.l + .17, pier.n + .4, -497.6, .88, 1.0, steel, steelDark);
   for (const z of [-512, -518, -524])
     box(pier.r - .45, pier.r - .15, z - .15, z + .15, .06, .55, steelDark, steel);
+
+  // Visitor lot: wheel stops at the fence end of each bay, a
+  // parking sign and two lot lamps; red cross painted by the
+  // ambulance bay mouth.
+  for (const bay of carBays)
+    box(bay.x - .8, bay.x + .8, bay.z - bay.len / 2 + .25,
+      bay.z - bay.len / 2 + .5, .02, .2, concrete, '#d6d9d0');
+  box(ambulanceBay.x - 1, ambulanceBay.x + 1,
+    ambulanceBay.z - ambulanceBay.len / 2 + .25,
+    ambulanceBay.z - ambulanceBay.len / 2 + .5, .02, .2, concrete, '#d6d9d0');
+  box(1031.2, 1031.36, -437.2, -437.04, 0, 2.6, steelDark, steel);
+  box(1030.5, 1032.06, -437.2, -437.04, 1.7, 2.6, '#2c5f8a', '#3a74a8');
+  for (const x of [1006, 1030]) {
+    box(x - .12, x + .12, -436.2, -435.96, 0, 5.2, steelDark, steel);
+    box(x - .55, x + .55, -436.24, -435.92, 5.2, 5.55,
+      '#2e383c', '#f5ead1', FINISH.windowLit);
+  }
+  box(ambulanceBay.x - .18, ambulanceBay.x + .18, -439.6, -438.2,
+    .03, .06, '#c23b2e', '#d04a3a');
+  box(ambulanceBay.x - .7, ambulanceBay.x + .7, -439.08, -438.72,
+    .03, .06, '#c23b2e', '#d04a3a');
+
+  // Rescue ship west of the pier: white hull with orange sheer
+  // stripe and raked bow, deck, wheelhouse with lit glass, mast
+  // with radar bar, funnel, life rings and a gangway to the pier.
+  const hull = [pt(ship.x - ship.halfW, ship.z + ship.halfL),
+    pt(ship.x + ship.halfW, ship.z + ship.halfL),
+    pt(ship.x + ship.halfW, ship.z - ship.halfL + 3.4),
+    pt(ship.x, ship.z - ship.halfL),
+    pt(ship.x - ship.halfW, ship.z - ship.halfL + 3.4)];
+  slab(hull, -.9, ship.deck, white, '#d8dcd2');
+  slab(hull.map(q => pt(ship.x + (q.x - ship.x) * 1.04,
+    ship.z + (q.z - ship.z) * 1.015)), .55, 1.05, orange, '#e07f3a');
+  slab(hull.map(q => pt(ship.x + (q.x - ship.x) * .94,
+    ship.z + (q.z - ship.z) * .97)), ship.deck, ship.deck + .12,
+    '#8a9296', '#9aa2a6');
+  box(ship.x - 1.7, ship.x + 1.7, ship.z - 1.5, ship.z + 3.4,
+    ship.deck, ship.deck + 1.5, white, '#f2f3ec');
+  box(ship.x - 1.5, ship.x + 1.5, ship.z - 2.6, ship.z - .6,
+    ship.deck + 1.5, ship.deck + 3.1, white, '#f2f3ec');
+  box(ship.x - 1.52, ship.x + 1.52, ship.z - 2.62, ship.z - .58,
+    ship.deck + 2.35, ship.deck + 3.0, glass, '#46626e', FINISH.windowLit);
+  box(ship.x - 1.8, ship.x + 1.8, ship.z - 2.9, ship.z - .3,
+    ship.deck + 3.1, ship.deck + 3.35, orange, '#e07f3a');
+  box(ship.x - .09, ship.x + .09, ship.z - 1.7, ship.z - 1.52,
+    ship.deck + 3.35, ship.deck + 6.4, steelDark, steel);
+  box(ship.x - 1.1, ship.x + 1.1, ship.z - 1.68, ship.z - 1.54,
+    ship.deck + 5.7, ship.deck + 5.86, white, '#f2f3ec');
+  box(ship.x - .55, ship.x + .55, ship.z + 4.2, ship.z + 5.6,
+    ship.deck, ship.deck + 2.6, steelDark, '#2e383c');
+  box(ship.x - .57, ship.x + .57, ship.z + 4.18, ship.z + 5.62,
+    ship.deck + 2.0, ship.deck + 2.6, orange, '#e07f3a');
+  for (const dz of [-5.5, 1.5, 6.5])
+    box(ship.x + ship.halfW - .05, ship.x + ship.halfW + .12,
+      ship.z + dz - .35, ship.z + dz + .35, .8, 1.5, orange, '#e07f3a');
+  box(ship.x - 1.2, ship.x + 1.2, ship.z + 6.6, ship.z + 7.8,
+    ship.deck, ship.deck + .9, crate, '#b89f72');
+  // Gangway plank from the pier rail gap onto the ship deck edge.
+  box(ship.x + ship.halfW - .3, pier.l + .2, -521.7, -520.3,
+    .5, .62, timber, '#a98a5f');
 
   // Crates, fuel drums, floodlight poles, entrance sign, flag pole.
   for (const c of crates) box(c.l, c.r, c.n, c.s, 0, c.h, crate, '#b89f72');

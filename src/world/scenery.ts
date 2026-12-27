@@ -6,6 +6,7 @@ import { CURB_HEIGHT, DISTRICT_BUILDINGS, DOCK, PROMENADE, curbHeightAt, getTraf
 import { createVegetationPlanner } from './vegetation.ts';
 import { CONSTRUCTION } from './construction.ts';
 import { PORTSIDE_PLACEMENTS } from './portside.ts';
+import { COAST_GUARD_PLACEMENTS } from './coast-guard.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
 import type { Bounds } from './island.ts';
@@ -278,6 +279,8 @@ export function createSceneryPlan(seed: string) {
     yaw: LIFEGUARD.yaw, bounds: LIFEGUARD.bounds });
   props.push(...CONSTRUCTION.flatMap(site=>site.placements));
   props.push(...PORTSIDE_PLACEMENTS);
+  // F124: staff cars + standby ambulance on the visitor lot.
+  props.push(...COAST_GUARD_PLACEMENTS);
   // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.

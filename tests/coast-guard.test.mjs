@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildIslandMesh, isInsideBuildingSolid, surfaceAt } from '../src/world/island.ts';
-import { COAST_GUARD, insideCoastGuardGrounds, insideCoastGuardSolid } from '../src/world/coast-guard.ts';
+import { COAST_GUARD, COAST_GUARD_PLACEMENTS, insideCoastGuardGrounds, insideCoastGuardSolid } from '../src/world/coast-guard.ts';
+import { createSceneryPlan } from '../src/world/scenery.ts';
 import { PRISON } from '../src/world/prison.ts';
 import { EAST_ISLAND, eastNorthShore } from '../src/world/east-island.ts';
 import { GOLDEN_PALMS } from '../src/gameplay/golden-palms.ts';
@@ -25,7 +26,7 @@ test('F124 station sits on the north coast east of the prison, clear of palms', 
       COAST_GUARD.center.z - palm.z) > 40, palm.id);
   assert.equal(surfaceAt(COAST_GUARD.center), 'concrete');
   assert.equal(surfaceAt(COAST_GUARD.pad), 'concrete');
-  assert.equal(surfaceAt(COAST_GUARD.preview), 'dirt');
+  assert.equal(surfaceAt(COAST_GUARD.preview), 'concrete', 'paved driveway apron');
   assert.equal(insideCoastGuardGrounds(COAST_GUARD.preview), false);
   assert.equal(insideCoastGuardGrounds(COAST_GUARD.center), true);
   assert.equal(insideCoastGuardGrounds(COAST_GUARD.boarding), true);
@@ -34,7 +35,7 @@ test('F124 station sits on the north coast east of the prison, clear of palms', 
 });
 
 test('F124 dirt track runs from the rural north road to the south gate', () => {
-  for (let z = -278; z >= -448; z -= 4)
+  for (let z = -278; z >= -432; z -= 4) // paved apron takes the last stretch
     assert.equal(surfaceAt({ x: 1000, z }), 'dirt', 'track z=' + z);
   assert.equal(surfaceAt({ x: 1000, z: -260 }), 'asphalt');
 });
@@ -119,4 +120,44 @@ test('F124 crew guards the gate around the clock, fuller by day', () => {
       assert.equal(insideCoastGuardSolid(actor.pose, .18), false, actor.id);
       assert.equal(surfaceAt(actor.pose), 'concrete', actor.id);
     }
+});
+
+test('F124 visitor parking with car bays and ambulance bay sits outside the fence', () => {
+  const { parking, carBays, ambulanceBay } = COAST_GUARD;
+  assert.ok(parking.n > COAST_GUARD.fence.s, 'lot south of the fence');
+  assert.equal(surfaceAt({ x: 1018, z: -438 }), 'concrete', 'lot surface');
+  assert.equal(surfaceAt({ x: ambulanceBay.x, z: ambulanceBay.z }), 'concrete');
+  for (const bay of carBays) {
+    assert.equal(insideCoastGuardGrounds(bay), false, 'bay outside restricted grounds');
+    assert.ok(bay.x - bay.w / 2 >= parking.l && bay.x + bay.w / 2 <= parking.r);
+  }
+  assert.equal(insideCoastGuardGrounds(ambulanceBay), false);
+  assert.ok(ambulanceBay.w > carBays[0].w, 'ambulance bay wider');
+  // Driveway lane from gate to lot stays clear of parked solids.
+  for (let z = -449; z <= -436; z += 2)
+    assert.equal(insideCoastGuardSolid({ x: 1000, z }, .3), false, 'driveway z=' + z);
+  // Parked staff cars and the standby ambulance are solid placements.
+  assert.equal(COAST_GUARD_PLACEMENTS.length, 4);
+  const plan = createSceneryPlan('island-v1');
+  for (const placement of COAST_GUARD_PLACEMENTS) {
+    assert.ok(plan.placements.some(entry => entry.id === placement.id), placement.id);
+    const [x, , z] = placement.position;
+    assert.equal(insideCoastGuardSolid({ x, z }, 0), true, placement.id + ' solid');
+    assert.equal(insideCoastGuardGrounds({ x, z }), false, placement.id + ' outside fence');
+  }
+  const ambulance = COAST_GUARD_PLACEMENTS.find(entry => entry.id.endsWith('ambulance'));
+  assert.equal(ambulance.model, 'ambulance-van-29919a');
+  assert.equal(ambulance.yaw, 0, 'ambulance nose-out for a fast exit');
+});
+
+test('F124 rescue ship moors west of the pier, patrol boat stays east', () => {
+  const { ship, pier } = COAST_GUARD;
+  assert.ok(ship.x + ship.halfW < pier.l, 'ship west of pier');
+  assert.ok(PATROL_BOAT.berth.x > pier.r, 'patrol boat east of pier');
+  assert.equal(surfaceAt({ x: ship.x - ship.halfW - 2, z: ship.z }), 'water');
+  assert.equal(insideCoastGuardSolid({ x: ship.x, z: ship.z }, 0), true, 'hull solid');
+  assert.equal(insideCoastGuardGrounds({ x: ship.x, z: ship.z }), true,
+    'ship inside restricted grounds');
+  assert.equal(insideCoastGuardSolid(COAST_GUARD.boarding, .2), false,
+    'patrol boarding still clear');
 });

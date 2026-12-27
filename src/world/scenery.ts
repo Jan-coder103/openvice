@@ -7,6 +7,7 @@ import { createVegetationPlanner } from './vegetation.ts';
 import { CONSTRUCTION } from './construction.ts';
 import { PORTSIDE_PLACEMENTS } from './portside.ts';
 import { COAST_GUARD_PLACEMENTS } from './coast-guard.ts';
+import { VILLAGE_PLACEMENTS } from './village.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
 import type { Bounds } from './island.ts';
@@ -23,7 +24,9 @@ export type SceneryModel = typeof models[keyof typeof models] | ParkingModel | F
   | 'ambulance-van-29919a' | 'city-bicycle-5b67d1' | 'park-bench-dc8b62' | 'fire-hydrant-b68b17'
   | 'bus-shelter-f786b4' | 'lifeguard-tower-183c37'
   | 'cargo-forklift-91f591' | 'crash-barrier-run-b47d1d' | 'lifting-barrier-arm-64a343'
-  | 'boxy-delivery-van-a3ceae' | 'suburban-pickup-truck-d15ea2';
+  | 'boxy-delivery-van-a3ceae' | 'suburban-pickup-truck-d15ea2'
+  | 'colonial-house-d6f8fd' | 'split-level-house-40fe1a' | 'modern-cube-house-453bc4'
+  | 'shopfront-house-43d94d' | 'corner-shop-5aec8c';
 type Trim = 'deck';
 /** Local-frame collision box: offset/half extents in model metres
  * (u along local +X, v along local +Z), base/height above placement Y. */
@@ -281,6 +284,8 @@ export function createSceneryPlan(seed: string) {
   props.push(...PORTSIDE_PLACEMENTS);
   // F124: staff cars + standby ambulance on the visitor lot.
   props.push(...COAST_GUARD_PLACEMENTS);
+  // F125: reserve-model village houses and corner shop.
+  props.push(...VILLAGE_PLACEMENTS);
   // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.

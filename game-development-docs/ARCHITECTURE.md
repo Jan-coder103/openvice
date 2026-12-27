@@ -132,7 +132,8 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - Explicit stop/restart resets progress.
 
 ## F075 editor/sandbox (R065)
-- V2 proposed only (D-175/F132–F140): [Map Editor 2.0](MAP_EDITOR_V2.md) defines common engine-free city data, asset/prefab metadata, shared chunk compiler/render+collision, dirty revisions, directed road graph, deterministic parcels and separate editor traffic/play lifetime. No direct original-world write; map copies independent. Existing v1 contract below remains current until acceptance.
+- F132 (D-176) — catalog over reviewed registry; stable procedural IDs switch to model sources only for matching reviewed hashes and categories. Role-specific support/collision; source bounds and metadata independent of render/physics handles. Static art partitioned at authored emitter boundaries; export tooling shares source and stays outside startup. [Inventory](EDITOR_ASSET_INVENTORY.md).
+- V2 downstream design (D-175/F133–F140): [Map Editor 2.0](MAP_EDITOR_V2.md) defines common engine-free city data, asset/prefab metadata, shared chunk compiler/render+collision, dirty revisions, directed road graph, deterministic parcels and separate editor traffic/play lifetime. No direct original-world write; map copies independent. Existing v1 contract below remains current until acceptance.
 - Versioned draft land/material grid/heights/knots/props/lasso/seed/spawn; only land/water brush mask; validate/bound pre-allocation.
 - JSON known fields only, reject unsupported/oversized; bounded undo/redo editor-local; separate storage key.
 - Shared Bézier ribbons/lanes editor+sandbox; invalid support/grade roads excluded; endpoint snap; crossings split connected graph.

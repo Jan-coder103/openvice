@@ -142,7 +142,7 @@ const glyphs: Readonly<Record<string,readonly string[]>> = {
 };
 
 /** Original low-poly, vertex-colored art; opaque panes use the existing F078 window finishes. */
-export function emitSkyline(emit:Emit):void {
+export function emitSkyline(emit:Emit, select?: string):void {
   let upper:string|undefined;
   const face:Emit=(a,b,c,color,finish)=>emit(a,b,c,color,finish,upper);
   const quad=(a:Vertex,b:Vertex,c:Vertex,d:Vertex,color:string,finish?:number)=>{
@@ -216,6 +216,7 @@ export function emitSkyline(emit:Emit):void {
   }
 
   for(const b of buildings){
+    if (select && b.id !== select) continue;
     const p=b.palette;
     prism(b,.0,.58,p.metal,p.metal,b.corner);
     prism(b,.58,b.height,p.wall,p.roof,b.corner,true);
@@ -269,6 +270,7 @@ export function emitSkyline(emit:Emit):void {
       }
     }
   }
+  if (select && select !== anchor.id) return;
   upper=anchor.id;
   let base=anchor.height;
   for(const [level,t] of crown.entries()){

@@ -43,9 +43,13 @@ export async function checkAssets({ publicDir = join(projectRoot, 'public'), evi
       throw new Error(`Missing shipping attribution: ${model.id}.`);
     }
     const evidence = join(evidenceRoot, model.redistribution.evidencePath);
-    if (!(await lstat(evidence)).isFile() || !(await readFile(evidence, 'utf8')).trim()
-      || !decisions.includes(model.redistribution.decision)) {
+    const review = (await lstat(evidence)).isFile() ? await readFile(evidence, 'utf8') : '';
+    if (!review.trim() || !decisions.includes(model.redistribution.decision)) {
       throw new Error(`Missing asset review evidence: ${model.id}.`);
+    }
+    if (model.licenseEvidence === 'original-openvice-prefab-owner-approved'
+      && !review.includes(`| ${model.id} | ${model.sha256} | ${model.bytes} |`)) {
+      throw new Error(`Prefab review does not cover these bytes: ${model.id}.`);
     }
   }
   const audioCount = await checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed });

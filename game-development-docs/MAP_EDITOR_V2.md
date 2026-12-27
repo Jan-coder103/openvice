@@ -1,6 +1,6 @@
 # Map Editor 2.0 — creative city builder (D-175)
 
-Status: approved direction / roadmap only, no implementation or completion implied. F075 remains the working v1 until replacement is independently usable. F132–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
+Status: approved direction; F132 catalog and asset intake complete (D-177). F133–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
 
 ## Experience
 

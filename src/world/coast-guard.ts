@@ -250,8 +250,14 @@ export function insideCoastGuardSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
+type CoastGuardPrefabPart = 'coast-guard-hangar' | 'coast-guard-office' | 'coast-guard-watchtower' | 'coast-guard-rescue-ship';
+
 /** Static station art baked into the tile mesh. */
-export function emitCoastGuard(emit: Face): void {
+export function emitCoastGuard(emitFace: Face, select?: CoastGuardPrefabPart): void {
+  let part: CoastGuardPrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const steel = '#8d979c', steelDark = '#4c565a', white = '#eef0e8',
     orange = '#d96c2c', hangarWall = '#c9cdc2', hangarRoof = '#7d8a80',
     officeWall = '#e3e0d2', officeRoof = '#5f6b70', timber = '#9a7a52',
@@ -291,6 +297,7 @@ export function emitCoastGuard(emit: Face): void {
     slab(footprint(pt(gate.r, fence.s), pt(gate.r + 4.6, fence.s - 3.4), .04),
       y, y + .07, orange, steelDark);
 
+  part = 'coast-guard-hangar';
   // Hangar: walls, shallow gable roof, orange stripe, lit windows,
   // open east door with a dark interior and stored crates inside.
   box(hangar.l, hangar.l + .4, hangar.n, hangar.s, 0, hangar.h, hangarWall);
@@ -318,6 +325,7 @@ export function emitCoastGuard(emit: Face): void {
   box(990.4, 992.4, -489.6, -488, 1.6, 2.7, '#97805a', crate);
   box(1006, 1010.5, -477.5, -476.5, .1, 1.05, steelDark, steel);
 
+  part = 'coast-guard-office';
   // Office: flat roof, orange band, lit windows, door, antenna.
   box(office.l, office.r, office.n, office.s, 0, office.h, officeWall);
   box(office.l - .3, office.r + .3, office.n - .3, office.s + .3,
@@ -332,6 +340,7 @@ export function emitCoastGuard(emit: Face): void {
   box(office.l + 1.2, office.l + 2.94, office.n + 2.02, office.n + 2.12,
     office.h + 2.6, office.h + 2.72, steel, steelDark);
 
+  part = 'coast-guard-watchtower';
   // Watchtower: splayed legs, cross braces, cab with glass band
   // and a pyramid cap; the beacon head is dynamic art.
   for (const dx of [-1.5, 1.5]) for (const dz of [-1.5, 1.5])
@@ -352,6 +361,7 @@ export function emitCoastGuard(emit: Face): void {
   box(tower.x - .09, tower.x + .09, tower.z - .09, tower.z + .09,
     tower.cab + 2.35, tower.cab + 3.5, steelDark, steel);
 
+  part = undefined;
   // Pad edge ring and tie-down blocks.
   slab(octagon(pad.x, pad.z, 7.7), .01, .07, concrete, '#d6d9d0');
   for (let i = 0; i < 8; i++) {
@@ -396,6 +406,7 @@ export function emitCoastGuard(emit: Face): void {
   box(ambulanceBay.x - .7, ambulanceBay.x + .7, -439.08, -438.72,
     .03, .06, '#c23b2e', '#d04a3a');
 
+  part = 'coast-guard-rescue-ship';
   // Rescue ship west of the pier: white hull with orange sheer
   // stripe and raked bow, deck, wheelhouse with lit glass, mast
   // with radar bar, funnel, life rings and a gangway to the pier.
@@ -431,6 +442,7 @@ export function emitCoastGuard(emit: Face): void {
       ship.z + dz - .35, ship.z + dz + .35, .8, 1.5, orange, '#e07f3a');
   box(ship.x - 1.2, ship.x + 1.2, ship.z + 6.6, ship.z + 7.8,
     ship.deck, ship.deck + .9, crate, '#b89f72');
+  part = undefined;
   // Gangway plank from the pier rail gap onto the ship deck edge.
   box(ship.x + ship.halfW - .3, pier.l + .2, ship.z - .7, ship.z + .7,
     .5, .62, timber, '#a98a5f');

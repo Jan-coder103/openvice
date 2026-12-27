@@ -92,7 +92,7 @@ Use `?inspect=1` and append these options. Inspections can disable live systems 
 
 ## Credits and project docs
 
-Code is MIT. The 96 Polyfork models and 11 original models are CC BY 4.0; see [shipping credits](public/models/ATTRIBUTION.txt) and [model approval records](asset-licenses/README.md). Audio uses reviewed CC0 recordings and procedural voices; see the [audio intake](asset-licenses/2026-12-10-freesound-audio.md) and [current catalog](public/audio/manifest.json). The production build rejects missing, altered or unreviewed public files. A clean asset check verifies existing records, not new legal permissions.
+Code is MIT. The 98 Polyfork models and 111 original OpenVice models are CC BY 4.0; see [shipping credits](public/models/ATTRIBUTION.txt) and [model approval records](asset-licenses/README.md). Audio uses reviewed CC0 recordings and procedural voices; see the [audio intake](asset-licenses/2026-12-10-freesound-audio.md) and [current catalog](public/audio/manifest.json). The production build rejects missing, altered or unreviewed public files. A clean asset check verifies existing records, not new legal permissions.
 
 - [Game design](game-development-docs/GAME_DESIGN.md) and [development plan](game-development-docs/GAME_DEVELOPMENT_PLAN.md)
 - [Architecture](game-development-docs/ARCHITECTURE.md) and [file map](game-development-docs/FILE_MAP.md)

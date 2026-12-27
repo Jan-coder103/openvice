@@ -5,7 +5,9 @@ import { MARKET, MARKET_STALLS, MARKET_TRUCKS } from '../world/market.ts';
 /** F120: procedural market stalls leased in only while the weekly
  * market stands. Food trucks themselves are the registered model,
  * leased beside this art in main; here only their counters and crates. */
-export function createMarketArt(parent: Object3D) {
+type MarketArtPart = 'fruit' | 'fish' | 'counter' | 'schedule-board';
+
+export function createMarketArt(parent: Object3D, select?: MarketArtPart) {
   const root = new Group();
   const unit = new BoxGeometry(1, 1, 1);
   const sphere = new SphereGeometry(.11, 7, 5);
@@ -40,6 +42,7 @@ export function createMarketArt(parent: Object3D) {
   } as const;
 
   for (const [index, stall] of MARKET_STALLS.entries()) {
+    if (select && (stall.kind !== select || MARKET_STALLS.findIndex(item => item.kind === select) !== index)) continue;
     const { x, z } = stall.center;
     // Counter, back shelf and side crates.
     box(x, .5, z + .55, 4.4, 1, 1.1, '#8a5f3d');
@@ -78,6 +81,7 @@ export function createMarketArt(parent: Object3D) {
 
   // Truck service counters and crates in front of each leased truck.
   for (const truck of MARKET_TRUCKS) {
+    if (select && (select !== 'counter' || truck !== MARKET_TRUCKS[0])) continue;
     const { x } = truck.center;
     box(x, .48, -132.15, 2.6, .96, .55, '#38786d');
     box(x, 1, -132.15, 2.75, .08, .68, '#ecd2a2');
@@ -93,20 +97,22 @@ export function createMarketArt(parent: Object3D) {
 
   // Bunting across the aisle between stall row and fountain.
   const flagColors = ['#e2703a', '#2e7f8c', '#f2d06b', '#d94f6a'];
-  for (const z of [-153.5, -135.5])
+  if (!select) for (const z of [-153.5, -135.5])
     for (let i = 0; i <= 24; i++) {
       const x = 1173 + i * .92;
       const sag = Math.sin(i / 24 * Math.PI) * -.35;
       const flag = box(x, 3.1 + sag, z, .34, .42, .03, flagColors[i % 4]!);
       flag.rotation.z = (i % 2 ? 1 : -1) * .12;
     }
-  for (const x of [1172.6, 1195.4]) for (const z of [-153.5, -135.5])
+  if (!select) for (const x of [1172.6, 1195.4]) for (const z of [-153.5, -135.5])
     box(x, 1.55, z, .1, 3.1, .1, '#6e4a2f');
 
   // Schedule board by the south sign, present with the market art only;
   // the closed-day hint points at the permanent square sign instead.
-  box(MARKET.sign.x, .75, MARKET.sign.z - 1.4, 1.5, 1.5, .08, '#2e6f73');
-  box(MARKET.sign.x, 1.32, MARKET.sign.z - 1.45, 1.3, .3, .04, '#f6dfac');
+  if (!select || select === 'schedule-board') {
+    box(MARKET.sign.x, .75, MARKET.sign.z - 1.4, 1.5, 1.5, .08, '#2e6f73');
+    box(MARKET.sign.x, 1.32, MARKET.sign.z - 1.45, 1.3, .3, .04, '#f6dfac');
+  }
 
   parent.add(root);
   return {

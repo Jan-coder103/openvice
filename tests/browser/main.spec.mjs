@@ -26,7 +26,7 @@ test('registered model bytes and shipping credits survive the production build',
   const response = await request.get('/models/manifest.json');
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
-  expect(manifest.models).toHaveLength(109);
+  expect(manifest.models).toHaveLength(209);
   const credits = await request.get('/models/ATTRIBUTION.txt');
   expect(credits.ok()).toBe(true);
   const attribution = await credits.text();
@@ -161,8 +161,8 @@ test('main application reloads, resizes and cleans up scene resources', async ({
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 1) await page.reload();
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
-    await expect(page.locator('#status')).toContainText('Three.js r187 · Rapier 0.21.0');
-    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 109 reviewed models');
+    await expect(page.locator('#status')).toContainText('Three.js r188 · Rapier 0.21.0');
+    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 209 reviewed models');
     await expect(page.locator('#backend-smoke')).toHaveCount(0);
     await requireMainScene(page, testInfo);
     await expect(page.locator('#world-view canvas')).toHaveCount(1);

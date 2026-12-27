@@ -57,6 +57,8 @@ function shelf(x: number, offset: number): readonly RoomBox[] {
   ];
 }
 
+export const supermarketShelfPrefab = () => shelf(0, 0);
+
 const supermarket: Interior = {
   id: 'supermarket', name: 'Supermarket', entrance: entrance('supermarket', .32, 1.05),
   spawn: { x: 0, z: 4.0 }, exit: { x: 0, z: 4.75 },
@@ -125,16 +127,8 @@ export const MOTEL_SUITE_POINTS = {
   shower: { x: 3.55, z: 2.75 },
   tv: { x: 4.15, z: -1.0 },
 } as const;
-const suite: Interior = {
-  id: 'motel-suite', name: 'Palms Motel suite', entrance: MOTEL.suiteDoor,
-  spawn: { x: 0, z: 3.15 }, exit: { x: 0, z: 3.72 }, cameraDistance: 17.5,
-  boxes: [
-    ...room(12, 8.4, '#b98d63', '#f2e3c8', '#2e7f86'),
-    // Floorboards and the big courtyard rug.
-    ...Array.from({ length: 11 }, (_, i) => box('#a67c52', 0, i * .76 - 3.8, 11.7, .025, .004)),
-    box('#2e7f86', -.6, .55, 4.6, 3.1, .014),
-    box('#d96a57', -.6, .55, 4.15, 2.65, .008, false, .014),
-    box('#f2e3c8', -.6, .55, 3.5, 2.05, .008, false, .022),
+export const SUITE_FURNITURE = {
+  'bed': [
     // Bed with headboard, pillows, folded blanket and nightstands.
     box('#6d4f31', -4.05, -3.95, 2.3, .28, 1.25, true),
     box('#8a6844', -4.05, -2.55, 2.15, 2.9, .42, true),
@@ -151,6 +145,8 @@ const suite: Interior = {
     ]),
     box('#c5604d', -2.65, -3.55, .3, .22, .05, false, .64), // alarm clock
     box('#37505a', -5.45, -3.5, .34, .26, .04, false, .64), // book
+  ],
+  'media': [
     // Dresser, TV and media shelf on the east wall.
     box('#8a6844', 5.45, -1.0, .72, 2.5, .78, true),
     box('#6d4f31', 5.45, -1.0, .8, 2.6, .07, false, .78),
@@ -158,6 +154,8 @@ const suite: Interior = {
     box('#57bcc9', 5.4, -1.0, .05, 1.68, .9, false, 1.0),
     box('#f7efdb', 5.37, -1.45, .04, .5, .3, false, 1.55),
     box('#37505a', 5.2, .28, .3, .18, .06, false, .85), // remote
+  ],
+  'kitchenette': [
     // Kitchenette along the north-east wall.
     box('#4a7a72', 3.3, -3.82, 4.4, .72, .92, true),
     box('#e8e2cc', 3.3, -3.82, 4.55, .82, .07, false, .92),
@@ -171,6 +169,8 @@ const suite: Interior = {
     box('#8a6844', 3.3, -4.05, 4.2, .34, .8, false, 1.72), // wall cabinets
     box('#e4aa59', 1.55, -3.8, .34, .34, .42, false, .99), // kettle
     box('#f7efdb', 4.85, -3.75, .3, .3, .09, false, .99), // mug
+  ],
+  'dining': [
     // Dining table with two chairs and a fruit bowl.
     box('#8a6844', 2.7, .75, 1.7, 1.05, .08, true, .72),
     ...[[2.0, .35], [3.4, .35], [2.0, 1.15], [3.4, 1.15]].map(([x, z]) =>
@@ -182,6 +182,8 @@ const suite: Interior = {
     box('#c5604d', 2.7, .75, .52, .52, .14, false, .8),
     box('#e4aa59', 2.58, .68, .2, .2, .18, false, .94),
     box('#88a657', 2.85, .84, .18, .18, .16, false, .94),
+  ],
+  'lounge': [
     // Sofa and coffee table facing the TV.
     box('#c97b5a', -1.7, .55, .95, 2.3, .48, true),
     box('#b96a4c', -2.22, .55, .24, 2.3, .82, false, .48),
@@ -191,6 +193,8 @@ const suite: Interior = {
     box('#8a6844', -.55, .55, .85, 1.5, .07, true, .42), // coffee table
     box('#37505a', -.55, .35, .42, .3, .05, false, .49), // magazine
     box('#f7efdb', -.55, .85, .2, .2, .1, false, .49), // cup
+  ],
+  'desk-and-wardrobe': [
     // Desk, chair, laptop and the wardrobe with the safe.
     box('#8a6844', -5.35, -.35, .85, 1.7, .07, true, .74),
     box('#37505a', -5.4, -.55, .5, .36, .04, false, .81),
@@ -204,6 +208,8 @@ const suite: Interior = {
     box('#c9a86a', -4.62, 3.55, .2, .2, .08, false, .5),
     box('#37505a', -4.35, 1.55, .62, .85, .55, true), // suitcase
     box('#d96a57', -4.35, 1.55, .66, .2, .12, false, .55),
+  ],
+  'bathroom': [
     // Bathroom corner: tub, shower head, toilet, sink and mirror.
     box('#eef4f2', 4.85, 3.35, 1.95, 1.35, .58, true),
     box('#8fd4de', 4.85, 3.35, 1.7, 1.1, .1, false, .5),
@@ -215,6 +221,26 @@ const suite: Interior = {
     box('#8fd4de', 2.35, 3.8, .6, .44, .06, false, .82),
     box('#b8d4de', 2.35, 4.14, .72, .05, .85, false, 1.05), // mirror
     box('#d96a57', 1.72, 3.9, .1, .55, .85, false, .75), // towel
+  ],
+} as const;
+
+const suite: Interior = {
+  id: 'motel-suite', name: 'Palms Motel suite', entrance: MOTEL.suiteDoor,
+  spawn: { x: 0, z: 3.15 }, exit: { x: 0, z: 3.72 }, cameraDistance: 17.5,
+  boxes: [
+    ...room(12, 8.4, '#b98d63', '#f2e3c8', '#2e7f86'),
+    // Floorboards and the big courtyard rug.
+    ...Array.from({ length: 11 }, (_, i) => box('#a67c52', 0, i * .76 - 3.8, 11.7, .025, .004)),
+    box('#2e7f86', -.6, .55, 4.6, 3.1, .014),
+    box('#d96a57', -.6, .55, 4.15, 2.65, .008, false, .014),
+    box('#f2e3c8', -.6, .55, 3.5, 2.05, .008, false, .022),
+    ...SUITE_FURNITURE['bed'],
+    ...SUITE_FURNITURE['media'],
+    ...SUITE_FURNITURE['kitchenette'],
+    ...SUITE_FURNITURE['dining'],
+    ...SUITE_FURNITURE['lounge'],
+    ...SUITE_FURNITURE['desk-and-wardrobe'],
+    ...SUITE_FURNITURE['bathroom'],
     // Wall art, window blinds, ceiling fan and the wall AC.
     box('#6d4f31', -.9, -4.14, 1.7, .07, 1.05, false, 1.35),
     box('#57bcc9', -.9, -4.1, 1.5, .04, .88, false, 1.44),

@@ -264,8 +264,14 @@ export function insideVillageSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
+type VillagePrefabPart = 'village-chapel' | 'village-water-tower' | 'village-notice-board' | 'village-bench' | 'village-flag' | 'village-garden-pavilion' | 'village-lamp' | 'village-sign';
+
 /** Static chapel, water tower, green, gardens and signs in the tile mesh. */
-export function emitVillage(emit: Face): void {
+export function emitVillage(emitFace: Face, select?: VillagePrefabPart): void {
+  let part: VillagePrefabPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const white = '#f2efe4', trim = '#d9d2bd', roof = '#7a4a3a', roofDark = '#63392c',
     steel = '#8d979c', steelDark = '#5f6b70', tank = '#b8c4c6', tankRoof = '#7d8a8c',
     wood = '#8a6a4a', woodDark = '#6e5439', stone = '#b5b0a2', glass = '#37505a';
@@ -294,6 +300,7 @@ export function emitVillage(emit: Face): void {
     slab([at(u0, v0), at(u0, v1), at(u1, v1), at(u1, v0)], lo, hi, c, top, finish);
   };
 
+  part = 'village-chapel';
   // Chapel facing the green from the west: white nave, steep gable
   // roof along the front axis, front tower with spire and cross,
   // lit lancet windows, churchyard fence and gravestones.
@@ -336,6 +343,7 @@ export function emitVillage(emit: Face): void {
       rbox(chapel, Math.min(sideU, sideU + Math.sign(sideU) * .1),
         Math.max(sideU, sideU + Math.sign(sideU) * .1),
         v - .55, v + .55, 1.7, 3.6, glass, '#46626e', FINISH.windowLit);
+  part = undefined;
   for (let i = 0; i < chapelYard.length; i++) {
     const a = chapelYard[i]!, b = chapelYard[(i + 1) % chapelYard.length]!;
     // Gate gap on the plaza-facing (front) edge.
@@ -351,6 +359,7 @@ export function emitVillage(emit: Face): void {
     box(p.x - .32, p.x + .32, p.z - .09, p.z + .09, .05, .95, stone, '#c6c1b2');
   }
 
+  part = 'village-water-tower';
   // Water tower east of the green: legs, braces, octagonal tank,
   // cone roof and lit beacon; village landmark from main street.
   for (const [dx, dz] of [[-2.2, -2.2], [2.2, -2.2], [2.2, 2.2], [-2.2, 2.2]] as const)
@@ -370,6 +379,7 @@ export function emitVillage(emit: Face): void {
   box(tower.x - .16, tower.x + .16, tower.z - .16, tower.z + .16,
     tower.tankHi + 2.1, tower.tankHi + 2.75, '#c0392b', '#e04a38', FINISH.windowLit);
 
+  part = undefined;
   // Front gardens: hedge runs with gate gaps, flower beds, mailboxes.
   for (const { a, b, color } of hedgeRuns)
     slab(footprint(a, b, .24), .02, .85, color, '#6a9a5c');
@@ -388,6 +398,7 @@ export function emitVillage(emit: Face): void {
   for (const [u, v, y] of [[4.6, 5.4, 0], [4.6, 6.3, 0], [4.6, 5.85, .62]] as const)
     rbox(shop, u - .4, u + .4, v - .4, v + .4, y, y + .6, wood, woodDark);
 
+  part = 'village-notice-board';
   // Village green: notice board, benches, flag pole, shade trees.
   box(notice.x - .12, notice.x + .12, notice.z - 1.1, notice.z + 1.1,
     .75, 1.9, wood, woodDark);
@@ -396,14 +407,19 @@ export function emitVillage(emit: Face): void {
   for (const dz of [-1.35, 1.35])
     box(notice.x - .07, notice.x + .07, notice.z + dz - .07, notice.z + dz + .07,
       0, 2.15, woodDark, wood);
+  part = 'village-bench';
   for (const [x, z, alongX] of [[838, -223.5, true], [848, -223.5, true],
-    [838, -214.5, true], [848, -214.5, true]] as const)
+    [838, -214.5, true], [848, -214.5, true]] as const) {
+    if (select && (x !== 838 || z !== -223.5)) continue;
     box(x - (alongX ? 1 : .25), x + (alongX ? 1 : .25),
       z - (alongX ? .25 : 1), z + (alongX ? .25 : 1), .42, .55, wood, woodDark);
+  }
+  part = 'village-flag';
   box(center.x + 2.44, center.x + 2.56, center.z - 2.56, center.z - 2.44,
     0, 6.4, steelDark, steel);
   box(center.x + 2.56, center.x + 4.1, center.z - 2.54, center.z - 2.46,
     5.55, 6.35, '#3f7d6b', '#4c8a76');
+  part = undefined;
   for (const [x, z] of [[834, -224], [852, -224], [834, -214], [852, -214]] as const) {
     box(x - .18, x + .18, z - .18, z + .18, 0, 2.2, woodDark, wood);
     slab(octagon(x, z, 1.9), 2.2, 3.6, '#4c7a45', '#6a9a5c');
@@ -417,19 +433,24 @@ export function emitVillage(emit: Face): void {
       box(x, x + 4.2, z, z + 1.05, .02, .3, '#6b4a33',
         row % 2 ? '#7fae6a' : '#c96a7a');
     }
+  part = 'village-garden-pavilion';
   for (const [dx, dz] of [[-2.2, -1.8], [2.2, -1.8], [2.2, 1.8], [-2.2, 1.8]] as const)
     box(843 + dx - .09, 843 + dx + .09, -237 + dz - .09, -237 + dz + .09,
       0, 2.6, woodDark, wood);
   slab(rect(840.2, 845.8, -239.4, -234.6), 2.6, 2.85, roof, roofDark);
   box(841.6, 844.4, -237.5, -236.5, .45, .62, wood, woodDark);
+  part = 'village-lamp';
   // Lane lamps around the ring.
   for (const lamp of lamps) {
+    if (select && lamp !== lamps[0]) continue;
     box(lamp.x - .07, lamp.x + .07, lamp.z - .07, lamp.z + .07, 0, 4.6, steelDark, steel);
     box(lamp.x - .28, lamp.x + .28, lamp.z - .28, lamp.z + .28,
       4.6, 4.95, '#f5e6b8', '#fff3c4', FINISH.windowLit);
   }
+  part = 'village-sign';
   // Village signs at both side-street mouths on main street.
   for (const sign of signs) {
+    if (select && sign !== signs[0]) continue;
     for (const dx of [-1.2, 1.2])
       box(sign.x + dx - .07, sign.x + dx + .07, sign.z - .07, sign.z + .07,
         0, 2.4, steelDark, steel);

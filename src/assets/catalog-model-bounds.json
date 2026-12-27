@@ -1,0 +1,1741 @@
+{
+  "ambulance-van-29919a": {
+    "animations": [],
+    "materials": [],
+    "sha256": "83c136225474249fe9595c86473c36e06fc0a6ccd96755c5b33eb94cabaf54d8",
+    "min": [
+      -1.123621,
+      0,
+      -3
+    ],
+    "max": [
+      1.123621,
+      2.725,
+      3
+    ]
+  },
+  "arched-black-cat-407cf6": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Run",
+      "Arch"
+    ],
+    "materials": [],
+    "sha256": "bb3df3368da67a028c6fb2eeb7b2353933b46405dd0e74ce7bf4b8e2a6e90284",
+    "min": [
+      -0.068871,
+      0,
+      -0.253091
+    ],
+    "max": [
+      0.068871,
+      0.460605,
+      0.253091
+    ]
+  },
+  "baguette-4eb3a2": {
+    "animations": [],
+    "materials": [],
+    "sha256": "f121722071a2d0fafaf50e12740fbbdcaf4a1fde9fedbfe7e98e9a3405608d83",
+    "min": [
+      -0.313,
+      0,
+      -0.048918
+    ],
+    "max": [
+      0.313,
+      0.096036,
+      0.048918
+    ]
+  },
+  "bangasa-paper-umbrella-402f7b": {
+    "animations": [],
+    "materials": [],
+    "sha256": "5228be15f9dc1c30b82e0a270bc30bb765df0c245d2c895bdf8af422922c4e17",
+    "min": [
+      -0.500001,
+      0,
+      -0.500001
+    ],
+    "max": [
+      0.500001,
+      0.87,
+      0.500001
+    ]
+  },
+  "bare-thorn-bush-91a238": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "a77056b73b03953ef292b9cde661b2bb9078fa866219b84b319d12614e354b1b",
+    "min": [
+      -0.694605,
+      0,
+      -0.189911
+    ],
+    "max": [
+      0.71527,
+      1.022542,
+      0.225951
+    ]
+  },
+  "berry-bush-ee4812": {
+    "animations": [],
+    "materials": [],
+    "sha256": "07743fd2ecd8cbbad35e11e01bf243b3a53d83c104e1f7e2b23531679a7ef055",
+    "min": [
+      -0.366083,
+      0,
+      -0.321112
+    ],
+    "max": [
+      0.366083,
+      0.974764,
+      0.328338
+    ]
+  },
+  "boardwalk-deck-run-c1f678": {
+    "animations": [],
+    "materials": [],
+    "sha256": "467e79bbd7c8b5c833fc84eb40cf32e53394b8f6fc2c22f29b2fc7340a269717",
+    "min": [
+      -2,
+      0,
+      -2
+    ],
+    "max": [
+      2,
+      1.96,
+      2
+    ]
+  },
+  "boat-launch-ramp-dbde11": {
+    "animations": [],
+    "materials": [],
+    "sha256": "d483e5055bbdc65bf1fb8584032361fba09738272f9bcaad0d1b0e518fa264e0",
+    "min": [
+      -2,
+      -0.65,
+      -4
+    ],
+    "max": [
+      2,
+      1.16875,
+      4
+    ]
+  },
+  "boat-shed-74c94f": {
+    "animations": [],
+    "materials": [],
+    "sha256": "68c705b62374a2155f262cca6e36d0ef67ae182cbb7eb8e5e3f2110de86e1556",
+    "min": [
+      -4,
+      0,
+      -4
+    ],
+    "max": [
+      4,
+      7.31617,
+      4
+    ]
+  },
+  "bottle-ca0f79": {
+    "animations": [],
+    "materials": [],
+    "sha256": "2e48bbae7961a8ade208d5acd7495c308d7f96fa381e5426b4dd949a54bd4aaa",
+    "min": [
+      -0.041466,
+      0,
+      -0.0436
+    ],
+    "max": [
+      0.041466,
+      0.282,
+      0.0436
+    ]
+  },
+  "boxy-delivery-van-a3ceae": {
+    "animations": [],
+    "materials": [],
+    "sha256": "9c296a3767873fce35b4c477fc1844026984edb906d16a155239ae963871a0ae",
+    "min": [
+      -1,
+      0,
+      -3
+    ],
+    "max": [
+      1.04,
+      2.9,
+      3
+    ]
+  },
+  "bus-shelter-f786b4": {
+    "animations": [],
+    "materials": [],
+    "sha256": "51c79fdc07d00c99d5d141ede139944f18380f3431bd877ff5fc0ddec8fd1317",
+    "min": [
+      -2,
+      0,
+      -0.95
+    ],
+    "max": [
+      2,
+      2.6,
+      0.95
+    ]
+  },
+  "bus-tub-trolley-a37f63": {
+    "animations": [],
+    "materials": [],
+    "sha256": "b847672cb14b41d20579d2b61d1ca0dff2b60311a906132a13ecbc62447bfced",
+    "min": [
+      -0.493,
+      0,
+      -0.291
+    ],
+    "max": [
+      0.493,
+      1.022517,
+      0.291
+    ]
+  },
+  "bush-8bb596": {
+    "animations": [],
+    "materials": [],
+    "sha256": "49c5cf79f9b810632a2f17b6382764baa19f5f587208e55420f47777025c49eb",
+    "min": [
+      -0.475,
+      0,
+      -0.41
+    ],
+    "max": [
+      0.475,
+      0.62,
+      0.41
+    ]
+  },
+  "cafe-table-set-1868d1": {
+    "animations": [],
+    "materials": [],
+    "sha256": "09e8b8617092e89fb79825ed5bebeaa994544a4b566d7e700a4589612c1f5350",
+    "min": [
+      -0.824027,
+      0,
+      -0.39
+    ],
+    "max": [
+      0.824027,
+      0.85,
+      0.8
+    ]
+  },
+  "campground-rail-fence-run-524013": {
+    "animations": [],
+    "materials": [],
+    "sha256": "103341e9738f209f5bc6ddba6a7356c36c818b622a3067f921700961cc6b97da",
+    "min": [
+      -1,
+      0,
+      -0.120214
+    ],
+    "max": [
+      1,
+      1.1,
+      0.102228
+    ]
+  },
+  "campus-bike-rack-386d4d": {
+    "animations": [],
+    "materials": [],
+    "sha256": "fee1631926944a33465d1700d9f0403f94b3e7dee454e59d29b21149161d945a",
+    "min": [
+      -1.5,
+      0,
+      -0.84
+    ],
+    "max": [
+      1.5,
+      1.136146,
+      0.84
+    ]
+  },
+  "cantina-table-ef03e3": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "1f17e4e5c8d9220360ce476050f522e5ef96df138bca44eafbd203be462acc3d",
+    "min": [
+      -0.678823,
+      0,
+      -0.678823
+    ],
+    "max": [
+      0.678823,
+      1.052,
+      0.678823
+    ]
+  },
+  "cargo-forklift-91f591": {
+    "animations": [],
+    "materials": [],
+    "sha256": "66a06e352ea58d7913f5fe16674fb7f2a2f8edcece84fae1fd20cc2292081db7",
+    "min": [
+      -0.65,
+      0.05,
+      -1.8
+    ],
+    "max": [
+      0.65,
+      2.32,
+      1.8
+    ]
+  },
+  "cat-option-b-base": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "fe1000964a0cd7165e42be3a5191193e2bc5ac5bb443fe0f793d368016ead420",
+    "min": [
+      -0.061492,
+      0,
+      -0.230225
+    ],
+    "max": [
+      0.061492,
+      0.331436,
+      0.230225
+    ]
+  },
+  "chain-link-fence-run-6c3d68": {
+    "animations": [],
+    "materials": [],
+    "sha256": "a6b79ba3b5d8a544118859d0ef20ff254357e945e08636edfd06aeae82e0ec6a",
+    "min": [
+      -2,
+      0,
+      -0.07
+    ],
+    "max": [
+      2,
+      1.75,
+      0.07
+    ]
+  },
+  "chicken-base": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "81f267aa7b10cfd154e1eac72d092117cb24670468078b82de6516cf9c70fc69",
+    "min": [
+      -0.18075,
+      0,
+      -0.26237
+    ],
+    "max": [
+      0.18075,
+      0.65,
+      0.26237
+    ]
+  },
+  "city-bicycle-5b67d1": {
+    "animations": [],
+    "materials": [],
+    "sha256": "478db923c3b539500688e6cc3ec33f51da8428ec2af0aa5749dfdaa1e1cf0a1d",
+    "min": [
+      -0.320734,
+      0,
+      -0.842903
+    ],
+    "max": [
+      0.320734,
+      1.044498,
+      0.85
+    ]
+  },
+  "city-bus-49fd97": {
+    "animations": [],
+    "materials": [],
+    "sha256": "877d2c4c25dc7516b60e212e42a62224e9a9b1373aeb99edad998b33ed94e9f8",
+    "min": [
+      -1.078785,
+      0,
+      -5.5
+    ],
+    "max": [
+      1.099373,
+      3.2,
+      5.5
+    ]
+  },
+  "clipped-boundary-hedge-run-c9027b": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "cb89029b729db41d5c23fe7541c42bff2063347686e93b56bd0a46879d08d31c",
+    "min": [
+      -2,
+      0,
+      -0.4
+    ],
+    "max": [
+      2,
+      1.655225,
+      0.4
+    ]
+  },
+  "clubhouse-8570d2": {
+    "animations": [],
+    "materials": [],
+    "sha256": "923329bfe30c22249a0a4686b8f879634fe86d550f4fc15e5da1072f2433bc8f",
+    "min": [
+      -6,
+      0,
+      -4
+    ],
+    "max": [
+      6,
+      3.95,
+      4
+    ]
+  },
+  "cobra-head-street-light-3e25b8": {
+    "animations": [],
+    "materials": [],
+    "sha256": "eadf638de8bccdf10f9f14806fe705af2052560cc777a7fc8bcea43981d4a924",
+    "min": [
+      -0.525,
+      0,
+      -1.5625
+    ],
+    "max": [
+      0.525,
+      8.012,
+      1.5625
+    ]
+  },
+  "coffee-cup-90be67": {
+    "animations": [],
+    "materials": [],
+    "sha256": "a711bc41b038d18b06b21c9ecc5a912f68e16dadc951484d58362b69bea32e29",
+    "min": [
+      -0.068,
+      0,
+      -0.068
+    ],
+    "max": [
+      0.068,
+      0.164,
+      0.068
+    ]
+  },
+  "colonial-house-d6f8fd": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "d8660ce7ba8bc238b4b78ccaf9e2cd291b7a94535508bddc5e47c8cf855d9b93",
+    "min": [
+      -3,
+      0,
+      -4
+    ],
+    "max": [
+      3,
+      8.49,
+      4
+    ]
+  },
+  "convenience-store-c30e1d": {
+    "animations": [],
+    "materials": [],
+    "sha256": "9b337b260fc01b992dd08c91a4a051130bdd7f77de2891fd7c9c237c2f136767",
+    "min": [
+      -4,
+      0,
+      -2
+    ],
+    "max": [
+      4,
+      3.42,
+      2
+    ]
+  },
+  "corner-shop-5aec8c": {
+    "animations": [],
+    "materials": [],
+    "sha256": "cd7a31531e37e163a5b3431e63d056f576b1b7d2f8be325842baec19928d7a1a",
+    "min": [
+      -4,
+      0,
+      -4
+    ],
+    "max": [
+      4.85,
+      7,
+      4.85
+    ]
+  },
+  "cow-base": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "fc2568047b4caf1511ed67df78464d5584470182cab6252d8d320fd39e33098e",
+    "min": [
+      -0.421,
+      0,
+      -1.169664
+    ],
+    "max": [
+      0.421,
+      1.462715,
+      1.169664
+    ]
+  },
+  "crash-barrier-run-b47d1d": {
+    "animations": [],
+    "materials": [],
+    "sha256": "5b8db434cd1e97f54e74c0946ed3fa767619bdf58436a26adfc9320d338fee41",
+    "min": [
+      -2,
+      0,
+      -0.3
+    ],
+    "max": [
+      2,
+      1.235,
+      0.3
+    ]
+  },
+  "creosote-bush-5b17d5": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [
+      "creosote-matte",
+      "creosote-satin"
+    ],
+    "sha256": "476bab9a2bb3116e484f5d6d660c46f033fdd75f5e1196c9733f352474aa2077",
+    "min": [
+      -0.837543,
+      0,
+      -0.52856
+    ],
+    "max": [
+      0.826464,
+      1.504614,
+      0.781671
+    ]
+  },
+  "crocodile-base": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "0cb92c071d6dad55f0448c8d45a2d3da8108eaf71a190fb8676ed1899df40b47",
+    "min": [
+      -0.476729,
+      0,
+      -1.728283
+    ],
+    "max": [
+      0.476729,
+      0.617837,
+      1.728283
+    ]
+  },
+  "crow-base": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Fly"
+    ],
+    "materials": [],
+    "sha256": "806da865f82ba5a4c73ea8ebcd9f6354fb6e6eac1ba2ca572a2ce78386fa782f",
+    "min": [
+      -0.086191,
+      0.000071,
+      -0.230354
+    ],
+    "max": [
+      0.086191,
+      0.32,
+      0.230354
+    ]
+  },
+  "family-minivan-924de0": {
+    "animations": [],
+    "materials": [],
+    "sha256": "5d6553ebd394cfcd7b5dee362392396ce86007b9e3b045fdd7a6f0567f9a0111",
+    "min": [
+      -1.207217,
+      0,
+      -2.49
+    ],
+    "max": [
+      1.207217,
+      1.84,
+      2.5
+    ]
+  },
+  "fire-hydrant-b68b17": {
+    "animations": [],
+    "materials": [],
+    "sha256": "4a19ff856624ac4523cfb3db46ce7d88e8e18c0c15a72d3e99664f9b5aec88a7",
+    "min": [
+      -0.254,
+      0,
+      -0.221731
+    ],
+    "max": [
+      0.254,
+      0.812,
+      0.28
+    ]
+  },
+  "fish-crate-3c3f7b": {
+    "animations": [],
+    "materials": [],
+    "sha256": "5b7351f0e2df3855ec2fbc0d5973710dd8870b3f8f9e5f74bbd295354ba096cd",
+    "min": [
+      -0.2,
+      0,
+      -0.319088
+    ],
+    "max": [
+      0.2,
+      0.259301,
+      0.319088
+    ]
+  },
+  "food-truck-3c4e0e": {
+    "animations": [],
+    "materials": [],
+    "sha256": "3264c2b02762778a5a8c2b11ffb5994c1996282cc3c1b3fdcfd7c04a554d2ab6",
+    "min": [
+      -1.56,
+      0,
+      -3.27
+    ],
+    "max": [
+      2.2,
+      3.28,
+      3.26
+    ]
+  },
+  "forklift-mechanic-base": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "164b33182eb2ab2d5cab201a8e97fb79968b3384f1716593c0445ec7a236470c",
+    "min": [
+      -0.814361,
+      0,
+      -0.196291
+    ],
+    "max": [
+      0.814361,
+      1.68362,
+      0.196291
+    ]
+  },
+  "forklift-operator-base": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "94965f4a680538b071c227efc3d6f957ab46d66ad982446af37c92f0fdab52de",
+    "min": [
+      -0.896147,
+      0,
+      -0.195412
+    ],
+    "max": [
+      0.896147,
+      1.776838,
+      0.195412
+    ]
+  },
+  "garbage-truck-a7ffbf": {
+    "animations": [],
+    "materials": [],
+    "sha256": "231a1fc5390083443738870002e758bcbce5ff2397da62072589188dcfe728f3",
+    "min": [
+      -1.437759,
+      0,
+      -3.995
+    ],
+    "max": [
+      1.437759,
+      3.49,
+      4
+    ]
+  },
+  "globe-gas-pump-b8e80d": {
+    "animations": [],
+    "materials": [],
+    "sha256": "d27edd63fac9e3dabc9242fae61b5257eda83513c0dc5dbc2d06748cba8ae041",
+    "min": [
+      -0.467,
+      0,
+      -0.277
+    ],
+    "max": [
+      0.572715,
+      2.26097,
+      0.277
+    ]
+  },
+  "hamburger-060fd6": {
+    "animations": [],
+    "materials": [],
+    "sha256": "204a10c6cdd0050ed5af0180f4daca9f6df2da1455b80b9835d34ac61752dfa5",
+    "min": [
+      -0.057682,
+      0,
+      -0.054866
+    ],
+    "max": [
+      0.057119,
+      0.0902,
+      0.057436
+    ]
+  },
+  "heavy-timber-picnic-table-1ac060": {
+    "animations": [],
+    "materials": [],
+    "sha256": "0e05deed284d042d32801ec168cfa3c8de3dbed93ba800062ec8bba6ef265e1f",
+    "min": [
+      -0.9,
+      0,
+      -0.75
+    ],
+    "max": [
+      0.9,
+      0.764,
+      0.75
+    ]
+  },
+  "helicopter-9d1986": {
+    "animations": [],
+    "materials": [],
+    "sha256": "95b63d736ca0c240ca98df9fb78bc04346a6472454f0b1f05bfe672dec614313",
+    "min": [
+      -3.984547,
+      0.05,
+      -6.98344
+    ],
+    "max": [
+      3.984547,
+      3.94,
+      4.42
+    ]
+  },
+  "hotdog-4e86d3": {
+    "animations": [],
+    "materials": [],
+    "sha256": "373395f81c0e41fb820e33c4c84362cd18d834d21776847677f167937ae807c6",
+    "min": [
+      -0.088,
+      0,
+      -0.033
+    ],
+    "max": [
+      0.088,
+      0.056583,
+      0.033
+    ]
+  },
+  "lakeside-swing-tree-02c084": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "389e393fba84e9a3c8d3a0c53efcd4ed501c134767cd2c5f90a9eed26e2cec36",
+    "min": [
+      -4.84391,
+      0,
+      -1.673032
+    ],
+    "max": [
+      2.770635,
+      9.009204,
+      2.427932
+    ]
+  },
+  "laurel-tree-b7d103": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "c9c6899289742872a15f9f1cd8ce813f0f13ce2a52717a4f6ab5c76fadf1f2ee",
+    "min": [
+      -1.699137,
+      0,
+      -1.630718
+    ],
+    "max": [
+      1.579598,
+      5.447327,
+      1.643874
+    ]
+  },
+  "life-jacket-post-15c73a": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "ab22a40dd18e0919b54e756ed7a077e6e3a0e26c92ad930aad3971a6c22ce79e",
+    "min": [
+      -0.86,
+      0,
+      -0.516765
+    ],
+    "max": [
+      0.86,
+      2.204863,
+      0.517098
+    ]
+  },
+  "lifebuoy-on-a-post-57421b": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "70baecce21a4d042bca82fc3eb86b4647cc7b7757fe5280871eb21c36eaebd41",
+    "min": [
+      -0.513361,
+      0,
+      -0.5
+    ],
+    "max": [
+      0.5,
+      1.55323,
+      0.5
+    ]
+  },
+  "lifeguard-321302": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "5e25bda74455cb791f3732a9dee0d42e1881162a0e57f825f1b97f44add1c00c",
+    "min": [
+      -0.836942,
+      0,
+      -0.164265
+    ],
+    "max": [
+      0.836942,
+      1.727114,
+      0.186
+    ]
+  },
+  "lifeguard-tower-183c37": {
+    "animations": [],
+    "materials": [],
+    "sha256": "1db31c54bd50f83d540adbd3136f87f7032ee7417095df0907cfef6e2ebb706b",
+    "min": [
+      -2,
+      0,
+      -2
+    ],
+    "max": [
+      2,
+      6.160313,
+      2
+    ]
+  },
+  "lifting-barrier-arm-64a343": {
+    "animations": [],
+    "materials": [],
+    "sha256": "6f54612a5246464bdadc90e6bc2058af149f678137e31023576f221782997a11",
+    "min": [
+      -2.115,
+      0,
+      -0.2595
+    ],
+    "max": [
+      2.115,
+      1.15,
+      0.2595
+    ]
+  },
+  "lineside-tree-97e02a": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "2ac1d7f608ff2fb7d32568e36cb80f362c9f19127d3347685dba98d56828fd5c",
+    "min": [
+      -3.028464,
+      -0.3,
+      -2.48671
+    ],
+    "max": [
+      3.006367,
+      8.928158,
+      2.552935
+    ]
+  },
+  "mahute-shrub-8df9e6": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "d23f0234eedb994002ea4b1e3ffd43fc8c5ac97c72f3765bb56189530404a373",
+    "min": [
+      -1.019721,
+      0,
+      -0.493795
+    ],
+    "max": [
+      0.779022,
+      2.500907,
+      0.745298
+    ]
+  },
+  "marram-grass-tuft-8c7a99": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "78f3332630e4426b073b353b05446d01d0673a251e2709edafa13253d8eb07ec",
+    "min": [
+      -0.661679,
+      0,
+      -0.564722
+    ],
+    "max": [
+      0.501697,
+      0.928295,
+      0.511669
+    ]
+  },
+  "modern-cube-house-453bc4": {
+    "animations": [],
+    "materials": [],
+    "sha256": "05affb824c424ea14de7bee22137be1aa4f8ee01827f14bd03b8baee3e0c6045",
+    "min": [
+      -4,
+      0,
+      -4
+    ],
+    "max": [
+      4,
+      6.3,
+      4
+    ]
+  },
+  "motel-room-run-089f71": {
+    "animations": [],
+    "materials": [],
+    "sha256": "819b5ee483c2f81729abe2fcb96d1adef93c4a635d06d76ee377952573347e3c",
+    "min": [
+      -10,
+      0,
+      -4
+    ],
+    "max": [
+      10,
+      3,
+      4
+    ]
+  },
+  "muffin-e3bd16": {
+    "animations": [],
+    "materials": [],
+    "sha256": "bf846d12a8fed377eaf8db6ba94ffc0b0335e03c33cc49f9ffc6a3e003474a2d",
+    "min": [
+      -0.047,
+      0,
+      -0.047
+    ],
+    "max": [
+      0.047,
+      0.073833,
+      0.047
+    ]
+  },
+  "one-storey-shop-row-83c958": {
+    "animations": [],
+    "materials": [],
+    "sha256": "1ab975e5b79c65869e73e5615d3385ded72b42e11c53e99dd689d2877d395a86",
+    "min": [
+      -6,
+      0,
+      -4
+    ],
+    "max": [
+      6,
+      4.66,
+      4.92
+    ]
+  },
+  "open-front-picking-bin-3d82ed": {
+    "animations": [],
+    "materials": [],
+    "sha256": "aaab15e9206c77040b7cc5b19ce7e22044d9d36f9720c7516c7eaf546a7bbd30",
+    "min": [
+      -0.1,
+      0,
+      -0.175
+    ],
+    "max": [
+      0.1,
+      0.15,
+      0.1792
+    ]
+  },
+  "palm-tree-a307da": {
+    "animations": [],
+    "materials": [],
+    "sha256": "2dfeb642fcc3222c01fc9971487cab1589a4ca2eb774825fd9fc0e6920bec773",
+    "min": [
+      -2.144545,
+      0,
+      -2.032871
+    ],
+    "max": [
+      2.144545,
+      5.969186,
+      2.032871
+    ]
+  },
+  "park-bench-dc8b62": {
+    "animations": [],
+    "materials": [],
+    "sha256": "dd4beebab421bf5a634801543d2dbe08684ec06e15d60d88f7ef3e15fdb9c605",
+    "min": [
+      -0.9,
+      0,
+      -0.36475
+    ],
+    "max": [
+      0.9,
+      0.93521,
+      0.36475
+    ]
+  },
+  "pier-head-platform-63662b": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "b79d53492a97ce5283c5b6c993bf83a62a281d369e74f92d948addff1544246d",
+    "min": [
+      -2,
+      0,
+      -2
+    ],
+    "max": [
+      2,
+      2.48,
+      1.995
+    ]
+  },
+  "pine-tree-3ea075": {
+    "animations": [],
+    "materials": [],
+    "sha256": "da4c8a67f961b33dcd4b5c8e29aabc0dbc612741d5b69b70ffa70495ceb29a5c",
+    "min": [
+      -0.701948,
+      0,
+      -0.648698
+    ],
+    "max": [
+      0.701948,
+      2.24,
+      0.72
+    ]
+  },
+  "plane-tree-01be2e": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "873e7b10facd652288ac9570df0a208e7ed1ecc758f597406e6cab79081dab5d",
+    "min": [
+      -3.814864,
+      0,
+      -2.586987
+    ],
+    "max": [
+      4.100892,
+      6.622702,
+      2.453506
+    ]
+  },
+  "police-cruiser-a2d25e": {
+    "animations": [],
+    "materials": [],
+    "sha256": "a2dee7d1487d355058eec6beb3d3362d00d5a179c7570b95f3cb73215b7c82fd",
+    "min": [
+      -0.977445,
+      0,
+      -2.41
+    ],
+    "max": [
+      0.977445,
+      1.6875,
+      2.3995
+    ]
+  },
+  "pump-island-canopy-c3aa62": {
+    "animations": [],
+    "materials": [],
+    "sha256": "1162822ae4c5915729ee849f761071c74709eb1d67c2e7ed9d1556f280937437",
+    "min": [
+      -6,
+      0,
+      -4
+    ],
+    "max": [
+      6,
+      5.66,
+      4
+    ]
+  },
+  "rabbit-base": {
+    "animations": [
+      "Walk",
+      "Idle",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "77f35cac878c872be7e536616eb803efe204803b64f04cfdfd95b61b93909ed5",
+    "min": [
+      -0.101808,
+      0,
+      -0.200449
+    ],
+    "max": [
+      0.101808,
+      0.3732,
+      0.200449
+    ]
+  },
+  "railway-telegraph-pole-run-bb9354": {
+    "animations": [],
+    "materials": [],
+    "sha256": "8d64256d6bc7eafaa4cbc624e39b6c610bc03de64c9011da822fd93ad619c0bb",
+    "min": [
+      -1.2,
+      0,
+      -0.21
+    ],
+    "max": [
+      2.623279,
+      8,
+      12.0004
+    ]
+  },
+  "rat-base": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "6b04d126d189ff8179b84958d2ef7447c723e6abf0bbe25e3b80cd58f83bc9ca",
+    "min": [
+      -0.2436,
+      0,
+      -0.367744
+    ],
+    "max": [
+      0.2436,
+      0.413243,
+      0.367744
+    ]
+  },
+  "roll-out-wheelie-bin-3b540e": {
+    "animations": [],
+    "materials": [],
+    "sha256": "58b80f7f81300ad6e5de82873a9a6de88f11f66eca3d29b4e603a3b679f73cd5",
+    "min": [
+      -0.3325,
+      0,
+      -0.343266
+    ],
+    "max": [
+      0.3325,
+      1.109197,
+      0.343
+    ]
+  },
+  "seafront-toilet-block-c3f643": {
+    "animations": [],
+    "materials": [],
+    "sha256": "32c1bc8dcb0e8a0ecec84bedcfd1819b69549eab4a0d7c9860f48979ae9c63b3",
+    "min": [
+      -2,
+      0,
+      -2
+    ],
+    "max": [
+      2,
+      3.212278,
+      2
+    ]
+  },
+  "shopfront-house-43d94d": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "83127aa297483811313966469ac959ae68b61ee6ed35fa93aa7358378341a7c2",
+    "min": [
+      -4,
+      0,
+      -4
+    ],
+    "max": [
+      4,
+      7.44,
+      4
+    ]
+  },
+  "shore-crab-6889f5": {
+    "animations": [
+      "Walk Sideways"
+    ],
+    "materials": [],
+    "sha256": "10541315343d63f377891daaf9e2ed74d161aefa6cc84388b4d54f6ecbf98bf6",
+    "min": [
+      -0.107345,
+      0.000012,
+      -0.093387
+    ],
+    "max": [
+      0.107345,
+      0.135273,
+      0.093387
+    ]
+  },
+  "shovel-997c4d": {
+    "animations": [],
+    "materials": [],
+    "sha256": "03ef28ced19357ec6a0b307456204599d8999d9493a80824a008e9b1e001f64a",
+    "min": [
+      -0.112,
+      0,
+      -0.0145
+    ],
+    "max": [
+      0.112,
+      0.862,
+      0.0145
+    ]
+  },
+  "single-engine-light-aircraft-24478f": {
+    "animations": [],
+    "materials": [],
+    "sha256": "64b4e171957c91003ef0f8c8d764f00d87bbb0fc530fa6a91e839abcb8901088",
+    "min": [
+      -5.450656,
+      0.05,
+      -5.08
+    ],
+    "max": [
+      5.450656,
+      2.895,
+      2.92
+    ]
+  },
+  "single-storey-ranch-house-3880ea": {
+    "animations": [],
+    "materials": [],
+    "sha256": "9f351d4df146a1c80084a1bf4a9fecf092b2efc80cec78e7f43d5a27d6e18aaa",
+    "min": [
+      -6,
+      0,
+      -4
+    ],
+    "max": [
+      6,
+      5.9,
+      4
+    ]
+  },
+  "slipway-ramp-1e595f": {
+    "animations": [],
+    "materials": [],
+    "sha256": "e1575e5f1779b31c41453c353ba7ce5da6e0e2c74544e33f447bbc58d8b56b46",
+    "min": [
+      -2,
+      0,
+      -4
+    ],
+    "max": [
+      2,
+      1.664,
+      4
+    ]
+  },
+  "small-fishing-boat-4ac0e3": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "145b6da37ae723198b17a584ac3c6bb509750790754d457d5160521e6f5ea18c",
+    "min": [
+      -1.155389,
+      0,
+      -3.42308
+    ],
+    "max": [
+      1.20875,
+      2.853609,
+      3.419755
+    ]
+  },
+  "split-level-house-40fe1a": {
+    "animations": [],
+    "materials": [],
+    "sha256": "2a25302f7a343b1521696cca385cf68928d989199806a350d1e51778b331bb7e",
+    "min": [
+      -6,
+      0,
+      -4
+    ],
+    "max": [
+      6,
+      7.277,
+      4
+    ]
+  },
+  "stingray-base": {
+    "animations": [
+      "Swim",
+      "Idle",
+      "Swim fast"
+    ],
+    "materials": [],
+    "sha256": "5821181a38db22e58093c415087b49e466b65c3da764148de969ba7b5fcd8d32",
+    "min": [
+      -0.5607,
+      0,
+      -0.693007
+    ],
+    "max": [
+      0.5607,
+      0.207731,
+      0.693007
+    ]
+  },
+  "street-sign-post-c621b4": {
+    "animations": [],
+    "materials": [],
+    "sha256": "018867fc801ecf2de6a7a021e93c56c5d782ffbea13be0185f3f5d1aaa74011e",
+    "min": [
+      -0.36,
+      0,
+      -0.2
+    ],
+    "max": [
+      0.36,
+      2.4,
+      0.2
+    ]
+  },
+  "striped-deck-chair-70b506": {
+    "animations": [],
+    "materials": [],
+    "sha256": "70fad3d55967e5cbca3be6f106e1b6b18490160436b3a49724f3d70d97453480",
+    "min": [
+      -0.304,
+      0,
+      -0.442754
+    ],
+    "max": [
+      0.304,
+      0.899032,
+      0.441632
+    ]
+  },
+  "striped-river-lighthouse-90d74d": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "ba7a43b3cba3f9c16bb1b2bd516655cb9c3a2e087e9aa63b7840a9e44eafc277",
+    "min": [
+      -2.413148,
+      0,
+      -2.385229
+    ],
+    "max": [
+      2.413148,
+      11.95,
+      2.390708
+    ]
+  },
+  "suburban-pickup-truck-d15ea2": {
+    "animations": [],
+    "materials": [],
+    "sha256": "2e4fc724c6ff22842593ff9bfc9b0504d11f09977cb274283617b46ded98fb7d",
+    "min": [
+      -1,
+      0,
+      -2.8
+    ],
+    "max": [
+      1,
+      1.9,
+      2.8
+    ]
+  },
+  "suburban-resident-a9db9c": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "850bf584c7e05a9c2236a7b54699aaa0f4eaaa3a7a797949316dff042c5697d1",
+    "min": [
+      -0.836942,
+      0,
+      -0.150057
+    ],
+    "max": [
+      0.836942,
+      1.728757,
+      0.203923
+    ]
+  },
+  "suburban-resident-a9db9c-lod2": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "e62f2dfc660f13b3a22f91b3e44eea592f4c5a39ea5569962167621d8ebeecdc",
+    "min": [
+      -0.836942,
+      0,
+      -0.150057
+    ],
+    "max": [
+      0.836942,
+      1.728757,
+      0.203923
+    ]
+  },
+  "suburban-resident-a9db9c-lod3": {
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run"
+    ],
+    "materials": [],
+    "sha256": "fd3e559b5a5cffc23a07fd005713526ff52e3ca530fd7d3eda21a1793e2087c1",
+    "min": [
+      -0.836942,
+      0,
+      -0.150057
+    ],
+    "max": [
+      0.836942,
+      1.728757,
+      0.203923
+    ]
+  },
+  "sycamore-fig-tree-f57765": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "3fdac7a4606c02ed542bf69cf67e54a2a39bb0e26d72e847b605445379ea78d1",
+    "min": [
+      -4.684756,
+      0,
+      -4.502454
+    ],
+    "max": [
+      4.045971,
+      8.153029,
+      4.694863
+    ]
+  },
+  "tide-post-11a866": {
+    "animations": [],
+    "materials": [],
+    "sha256": "cbaa420c6226ecd5bed4ddb7687e578d3c592111ea162126058a7dfbc41fb250",
+    "min": [
+      -0.239549,
+      0,
+      -0.182288
+    ],
+    "max": [
+      0.239549,
+      2.4,
+      0.183847
+    ]
+  },
+  "toromiro-tree-a50794": {
+    "animations": [
+      "tick"
+    ],
+    "materials": [],
+    "sha256": "22d5a351159b52db4f0de925742c4ad73c322bd322e9e087d82ca3776c68893e",
+    "min": [
+      -1.161999,
+      0,
+      -1.303128
+    ],
+    "max": [
+      1.124389,
+      2.965406,
+      1.288547
+    ]
+  },
+  "traffic-light-5e5ae6": {
+    "animations": [],
+    "materials": [],
+    "sha256": "50c3780a9c0ca998d7b2c231af578b480efbc02c3ccc56794c3fc395ea49ac15",
+    "min": [
+      -0.23,
+      0,
+      -0.2695
+    ],
+    "max": [
+      0.23,
+      3.1905,
+      0.2695
+    ]
+  },
+  "tropical-fern-bush-c70147": {
+    "animations": [],
+    "materials": [],
+    "sha256": "2b852dbf6779c0ec4815d2ec389d29019c0372b488969552fb2067979d190bd1",
+    "min": [
+      -0.518368,
+      0,
+      -0.555993
+    ],
+    "max": [
+      0.518368,
+      0.878232,
+      0.555993
+    ]
+  },
+  "wastepaper-bin-8f76b5": {
+    "animations": [],
+    "materials": [],
+    "sha256": "47dc3497c36662b950e57d84348a639411c64fa01bb0e71a1b46fa8d7b697c5a",
+    "min": [
+      -0.14,
+      0,
+      -0.14
+    ],
+    "max": [
+      0.14,
+      0.34,
+      0.14
+    ]
+  },
+  "wooden-bench-661da4": {
+    "animations": [],
+    "materials": [],
+    "sha256": "d97106f178e467a64c70c4a584b5ebf8b8c481723477fa67c4ac69e286408ef9",
+    "min": [
+      -0.8,
+      0,
+      -0.2515
+    ],
+    "max": [
+      0.8,
+      0.859,
+      0.2515
+    ]
+  },
+  "codex-sport-motorbike": {
+    "animations": [],
+    "materials": [],
+    "sha256": "86258fc86023ba3a2baacd350447f21a50ff1380cce43c76349f5f26402728d5",
+    "min": [
+      -0.485,
+      0,
+      -1.05
+    ],
+    "max": [
+      0.485,
+      1.38,
+      1.05
+    ]
+  },
+  "codex-compact-sedan": {
+    "animations": [],
+    "materials": [],
+    "sha256": "146e24cdf4648f54d9b4027623e3ebd7619eb76164739deb55aa3edd8b602f9f",
+    "min": [
+      -1.058,
+      0,
+      -2.1625
+    ],
+    "max": [
+      1.058,
+      1.4825,
+      2.1825
+    ]
+  },
+  "codex-sports-coupe": {
+    "animations": [],
+    "materials": [],
+    "sha256": "6aea5a34d63c053ab633bad04c21d020d8bdc81fb3ffb1a4d2359553305b9ebc",
+    "min": [
+      -1.124,
+      0,
+      -2.2875
+    ],
+    "max": [
+      1.124,
+      1.2925,
+      2.3075
+    ]
+  },
+  "codex-supercar": {
+    "animations": [],
+    "materials": [],
+    "sha256": "95872b2236d719bc9a579ed883ab5b6f966f429d89900beb5171b639a3b6968a",
+    "min": [
+      -1.19,
+      0,
+      -2.3625
+    ],
+    "max": [
+      1.19,
+      1.1625,
+      2.3825
+    ]
+  },
+  "codex-motor-scooter": {
+    "animations": [],
+    "materials": [],
+    "sha256": "317bb41e01f03b5d7548f5d6f953970cc88bd8067ab7a811cfc38f39b90f568b",
+    "min": [
+      -0.485,
+      0,
+      -0.97
+    ],
+    "max": [
+      0.485,
+      1.38,
+      0.97
+    ]
+  },
+  "codex-jet-ski": {
+    "animations": [],
+    "materials": [],
+    "sha256": "bf71c274d7050b17f0d6146145b58a69321a28ed522f183e36ca67e29a1387f4",
+    "min": [
+      -0.59,
+      0.08,
+      -1.55
+    ],
+    "max": [
+      0.59,
+      1.054641,
+      1.41
+    ]
+  },
+  "codex-police-station": {
+    "animations": [],
+    "materials": [],
+    "sha256": "44decf267c832af6ba0f51f5dde7e2a639e2660756259c9c1c21e29dfe9dd417",
+    "min": [
+      -8.2,
+      0,
+      -8.205
+    ],
+    "max": [
+      8.2,
+      8,
+      6.2
+    ]
+  },
+  "codex-big-mall": {
+    "animations": [],
+    "materials": [],
+    "sha256": "64fa3c288c8f02f629a2201e7b8b4517ac16f69f18bc4d045bd18046ba6baab1",
+    "min": [
+      -20.200001,
+      0,
+      -15.205
+    ],
+    "max": [
+      20.200001,
+      10.15,
+      13.2
+    ]
+  },
+  "codex-supermarket": {
+    "animations": [],
+    "materials": [],
+    "sha256": "e1b10b727ca89d3c9a882413eede60d954ac19601c049f7ad190d48d13d25372",
+    "min": [
+      -11.2,
+      0,
+      -9.705
+    ],
+    "max": [
+      11.2,
+      5.94,
+      7.7
+    ]
+  },
+  "codex-stilt-beach-house": {
+    "animations": [],
+    "materials": [],
+    "sha256": "773aa8278698b64f5c31f2bdbb49da243f62776c6dc0a18e060759c9c891af46",
+    "min": [
+      -5.586143,
+      0,
+      -9
+    ],
+    "max": [
+      5.586143,
+      7.5,
+      5.586143
+    ]
+  },
+  "codex-mangrove-tree": {
+    "animations": [],
+    "materials": [],
+    "sha256": "1f552fde7ac28dcc7ffa47c98e2d271b21972547af53ec23605348355b71f839",
+    "min": [
+      -1.945639,
+      0,
+      -1.996168
+    ],
+    "max": [
+      2.013183,
+      4.642337,
+      1.996168
+    ]
+  }
+}

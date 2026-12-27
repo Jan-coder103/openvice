@@ -82,26 +82,7 @@ const roofs = [190,196,202].flatMap(cx => [
   box(dark,cx-3,midRoof,.14,7.99,.18,false,4.99),
   box(ivory,cx,glassBack-1.0,5.82,.15,.13,false,4.96),
 ]);
-const gate = DEALERSHIP.gate;
-export const DEALER_BOXES: readonly FixtureBox[] = [
-  box(paving,(west+east)/2,(front+back)/2,east-west-.32,back-front-.30,.044,false,-.013),
-  box('#cabcab', gate.x, drivewayZ, 1.08, DEALER_WALKWAY.max.z-DEALER_WALKWAY.min.z, .026, false,.012),
-  box('#cabcab', gate.x, -69.45, 2.1, 7.7,.024,false,.032),
-  box('#cabcab', (x+gate.x)/2, -66.3, x-gate.x+1.48,1.40,.028,false,.032),
-  ...yard.flatMap(cx => [
-    box('#788181',cx,-69.84,2.77,5.64,.016,false,.030),
-    ...[-1,1].map(side=>box(ivory,cx+side*1.41,-69.84,.074,5.69,.008,false,.048)),
-    box(ivory,cx,-72.7,2.82,.08,.008,false,.048),
-  ]),
-  ...fence(west+.18,front+.18,gate.x-gate.width/2,front+.18),
-  ...fence(gate.x+gate.width/2,front+.18,east-.18,front+.18),
-  ...fence(west+.18,front+.18,west+.18,back-.18),
-  ...fence(east-.18,front+.18,east-.18,back-.18),
-  ...fence(west+.18,back-.18,east-.18,back-.18),
-  ...[-1,1].flatMap(side=>[
-    box('#c8b996',gate.x+side*gate.width/2,front+.18,.36,.38,1.86,true,.031),
-    box(gold,gate.x+side*gate.width/2,front+.18,.42,.45,.12,false,1.885),
-  ]),
+export const DEALER_SHOWROOM_BOXES: readonly FixtureBox[] = [
   // Stone floor, walk-in glass front and a tall illuminated fascia.
   box(ivory,x,midRoof,22.4,10.2,.045,false,.030),
   ...Array.from({length:11},(_,i)=>box('#cfcbc0',186+i*2,midRoof,.023,10.1,.006,false,.076)),
@@ -125,6 +106,28 @@ export const DEALER_BOXES: readonly FixtureBox[] = [
     box('#ded4bd',cx,-60.72,3.15,6.05,.035,false,.075),
     box(gold,cx,-63.72,3.10,.047,.006,false,.111),
   ]),
+];
+const gate = DEALERSHIP.gate;
+export const DEALER_BOXES: readonly FixtureBox[] = [
+  box(paving,(west+east)/2,(front+back)/2,east-west-.32,back-front-.30,.044,false,-.013),
+  box('#cabcab', gate.x, drivewayZ, 1.08, DEALER_WALKWAY.max.z-DEALER_WALKWAY.min.z, .026, false,.012),
+  box('#cabcab', gate.x, -69.45, 2.1, 7.7,.024,false,.032),
+  box('#cabcab', (x+gate.x)/2, -66.3, x-gate.x+1.48,1.40,.028,false,.032),
+  ...yard.flatMap(cx => [
+    box('#788181',cx,-69.84,2.77,5.64,.016,false,.030),
+    ...[-1,1].map(side=>box(ivory,cx+side*1.41,-69.84,.074,5.69,.008,false,.048)),
+    box(ivory,cx,-72.7,2.82,.08,.008,false,.048),
+  ]),
+  ...fence(west+.18,front+.18,gate.x-gate.width/2,front+.18),
+  ...fence(gate.x+gate.width/2,front+.18,east-.18,front+.18),
+  ...fence(west+.18,front+.18,west+.18,back-.18),
+  ...fence(east-.18,front+.18,east-.18,back-.18),
+  ...fence(west+.18,back-.18,east-.18,back-.18),
+  ...[-1,1].flatMap(side=>[
+    box('#c8b996',gate.x+side*gate.width/2,front+.18,.36,.38,1.86,true,.031),
+    box(gold,gate.x+side*gate.width/2,front+.18,.42,.45,.12,false,1.885),
+  ]),
+  ...DEALER_SHOWROOM_BOXES,
 ];
 
 const yardModels = [0,1,0,2,0,1,2];

@@ -45,13 +45,7 @@ const fenceRuns: readonly (readonly [number, number, number, number])[] = [
   [250.95, 251.25, -173.6, -140.1],
 ];
 
-const solids: readonly PortsideSolid[] = [
-  ...fenceRuns.map(([l, r, n, s]) => solid(l, r, n, s, 2.2)),
-  // Open truck-gate leaves, swung flat inside the fence.
-  solid(260.65, 260.95, -176.4, -173.9, 2.1), solid(266.05, 266.35, -176.4, -173.9, 2.1),
-  solid(258.3, 260.5, -175.9, -173.5, 2.7), // guard booth, west of the gate
-  solid(266.9, 267.2, -174.6, -174.3, 1.05), // barrier post
-
+export const PORTSIDE_WAREHOUSE_SHELL_SOLIDS: readonly PortsideSolid[] = [
   // Marlin Freight warehouse walls (walk-in; south roller door open,
   // pedestrian door in the east wall, lintels above both).
   solid(252.5, 272.5, -171.5, -171.15, 7.2),
@@ -62,6 +56,16 @@ const solids: readonly PortsideSolid[] = [
   solid(259, 265.5, -157.85, -157.5, 7.2, 4.3),
   solid(252.2, 272.8, -171.8, -157.2, 7.55, 7.2), // roof slab (cutaway)
   solid(266, 272.5, -157.5, -155.6, .95), // loading dock platform
+];
+
+const solids: readonly PortsideSolid[] = [
+  ...fenceRuns.map(([l, r, n, s]) => solid(l, r, n, s, 2.2)),
+  // Open truck-gate leaves, swung flat inside the fence.
+  solid(260.65, 260.95, -176.4, -173.9, 2.1), solid(266.05, 266.35, -176.4, -173.9, 2.1),
+  solid(258.3, 260.5, -175.9, -173.5, 2.7), // guard booth, west of the gate
+  solid(266.9, 267.2, -174.6, -174.3, 1.05), // barrier post
+
+  ...PORTSIDE_WAREHOUSE_SHELL_SOLIDS,
   // Warehouse interior: rack rows, office corner partitions and desk.
   solid(254, 262, -170.8, -169.6, 4.6), solid(262.8, 270, -170.8, -169.6, 4.6),
   solid(253.2, 254.4, -169, -163, 4.6), solid(253.2, 254.4, -162.2, -159.6, 4.6),
@@ -225,8 +229,21 @@ const glyphs: Record<string, readonly string[]> = {
   '2': ['01110', '10001', '00110', '01000', '11111'],
 };
 
-/** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitPortside(emit: Face): void {
+type PortsideArtPart = 'warehouse-shell' | 'warehouse-bollard'
+  | 'portside-sign'
+  | 'portside-factory'
+  | 'portside-tank-farm'
+  | 'portside-container'
+  | 'portside-boxcar'
+  | 'portside-tank-wagon' | 'portside-crate' | 'portside-pallet' | 'portside-barrel'
+  | 'portside-cable-drum' | 'portside-dumpster' | 'portside-cone';
+
+/** Emit the full tile art, or one named source for offline prefab export. */
+export function emitPortside(emitFace: Face, select?: PortsideArtPart): void {
+  let part: PortsideArtPart | undefined;
+  const emit: Face = select === undefined ? emitFace : (...face) => {
+    if (part === select) emitFace(...face);
+  };
   const steel = '#5d686e', steelDark = '#454f54', rust = '#9a5a3c', rustDark = '#7c452c',
     cream = '#f2ead2', mark = '#e8e2cc', amber = '#e8a83c', orange = '#d96f32',
     teal = '#2e7f86', tealDark = '#1f5a61', navy = '#2c4a63', glass = '#37505a',
@@ -403,6 +420,7 @@ export function emitPortside(emit: Face): void {
   beam([267.05, 1.05, -174.45], [263.75, 2.6, -174.45], .055, cream);
   beam([266.25, 1.42, -174.45], [265.45, 1.8, -174.45], .06, red);
   beam([264.85, 2.08, -174.45], [264.05, 2.46, -174.45], .06, red);
+  part = 'portside-sign';
   // Sign pylon outside the gate, readable from the north road.
   box(259.05, 259.35, -177.6, -177.3, 0, 5.2, steelDark);
   box(255.7, 262.7, -177.72, -177.18, 3.1, 5.5, navy, tealDark);
@@ -416,6 +434,7 @@ export function emitPortside(emit: Face): void {
     [254.5, -174.5], [276, -168]] as const) lampPost(x, z);
 
   // --- Marlin Freight warehouse: corrugated walls, open roller door. ---
+  part = 'warehouse-shell';
   const hallA = '#b8c4c2', hallAShade = '#9fb0ac', hallATrim = tealDark;
   box(252.5, 272.5, -171.5, -171.15, .02, 7.2, hallAShade, hallA);
   box(252.5, 252.85, -171.5, -157.5, .02, 7.2, hallA, hallAShade);
@@ -442,8 +461,10 @@ export function emitPortside(emit: Face): void {
   pipe('x', 259.1, 265.4, -157.95, 4.62, .34, steel, steelDark);
   for (const x of [258.92, 265.42]) box(x, x + .16, -157.7, -157.42, .03, 4.35, steelDark);
   for (const x of [258.6, 265.9]) {
+    if (x === 258.6 && select === 'warehouse-bollard') part = 'warehouse-bollard';
     cyl(x, -156.9, .14, .03, .95, amber, amber, 10);
     cyl(x, -156.9, .145, .55, .72, steelDark, steelDark, 10);
+    part = 'warehouse-shell';
   }
   // Closed second roller door west of the opening, pedestrian door east.
   rollerDoor(254.2, 257.8, -157.48, 3.6, '#8fa5a0');
@@ -472,6 +493,7 @@ export function emitPortside(emit: Face): void {
   for (const x of [255.5, 264.5]) boxU(x, x + 3, -171.2, -169.4, 7.55, 8.5, '#9aa5a3', '#7d8a8c');
   for (let i = 0; i < 4; i++)
     boxU(253.5 + i * 4.4, 257.2 + i * 4.4, -158.9, -157.7, 7.62, 7.8, navy, '#37597a');
+  part = undefined;
   // Interior: rack frames with beams and stored crates, office corner.
   const rack = (l: number, r: number, n: number, s: number) => {
     const alongX = (r - l) > (s - n);
@@ -541,6 +563,7 @@ export function emitPortside(emit: Face): void {
   cyl(271.5, -158.35, .34, .5, 1.15, green, '#4a7a4a', 8, .55);
   lettering('OFFICE', 269.6, -161.72, 3.02, .075, tealDark);
 
+  part = 'portside-factory';
   // --- Heron Bay Packing factory: brick hall, office annex, chimneys. ---
   const brick = '#a86a52', brickShade = '#8f5741';
   box(280, 297, -174, -162, .02, 8.6, brick, brickShade);
@@ -607,6 +630,7 @@ export function emitPortside(emit: Face): void {
   pipe('x', 284, 295, -174.6, 6.4, .42, steel, steelDark);
   for (const x of [289, 295]) pipe('z', -175.3, -174.2, x, 6.4, .42, steel, steelDark);
 
+  part = 'portside-tank-farm';
   // --- Bayshore Tanks: bund, four tanks, two silos, pipe rack. ---
   box(281, 297.2, -156.15, -155.85, .03, .55, concrete, concreteDark, FINISH.concrete);
   box(281, 297.2, -145.05, -144.75, .03, .55, concrete, concreteDark, FINISH.concrete);
@@ -663,6 +687,7 @@ export function emitPortside(emit: Face): void {
     cyl(x, -150.15, .28, 2.35, 2.48, red, red, 10);
   }
 
+  part = undefined;
   // --- Containers with corrugation, doors and roof ribs. ---
   const container = (l: number, r: number, n: number, s: number, lo: number, c: string,
     shade: string) => {
@@ -697,7 +722,9 @@ export function emitPortside(emit: Face): void {
       else box(l + d, l + d + .18, n + .15, s - .15, lo + 2.6, lo + 2.68, shade);
     }
   };
+  part = 'portside-container';
   container(251.7, 254.1, -171, -165, .03, teal, tealDark);
+  part = undefined;
   container(251.7, 254.1, -171, -165, 2.68, rust, rustDark);
   container(251.7, 254.1, -164.6, -158.6, .03, navy, '#21384c');
   container(251.7, 254.1, -158.2, -155.2, .03, orange, '#b85a28');
@@ -706,15 +733,24 @@ export function emitPortside(emit: Face): void {
   container(275, 281, -149.2, -146.8, 2.68, teal, tealDark);
 
   // --- Yard groups: crates, pallets, barrels, drums, dumpsters. ---
-  crate(255.1, -154.5, 1.5, 1.6, .03, .95); crate(256.8, -154.4, 1.5, 1.5, .03, 1.35, '#7a8a6a');
+  part = 'portside-crate';
+  crate(255.1, -154.5, 1.5, 1.6, .03, .95);
+  part = undefined;
+  crate(256.8, -154.4, 1.5, 1.5, .03, 1.35, '#7a8a6a');
   crate(255.4, -154.2, 1.2, 1.1, .95, 1.42);
-  pallet(259.1, -154.3, .03, wood); pallet(259.1, -153.1, .03, null);
+  part = 'portside-pallet';
+  pallet(259.1, -154.3, .03, wood);
+  part = undefined;
+  pallet(259.1, -153.1, .03, null);
   crate(276.9, -156.7, 1.4, 1.2, .03, 1.15, '#8a6a4a');
   crate(287.6, -160.5, 2, 1.2, .03, 1.2); crate(287.9, -160.3, 1.4, .9, 1.2, 1.95, '#7a8a6a');
+  part = 'portside-barrel';
   for (const [x, z, c] of [[296.5, -143.9, teal], [297.15, -143.85, rust],
     [296.55, -143.25, navy], [253.9, -144.2, green], [254.55, -144.15, rust]] as const)
-    barrel(x, z, c);
+    if (!select || x === 296.5) barrel(x, z, c);
+  part = 'portside-cable-drum';
   for (const x of [252.45, 253.15]) { // cable drums on their sides
+    if (select && x !== 252.45) continue;
     pipe('x', x - .32, x + .32, -147.5, .72, .62, woodDark, wood);
     cyl(x - .38, -147.5, .72, .03, .12, wood, ply, 12);
   }
@@ -724,10 +760,15 @@ export function emitPortside(emit: Face): void {
     box(l, r, (n + s) / 2 + .06, s, 1.25, 1.38, '#2e4f3a');
     for (const x of [l + .3, r - .55]) box(x, x + .25, s, s + .05, .35, .95, steelDark);
   };
+  part = 'portside-dumpster';
   dumpster(273, 275.5, -176.3, -175.1);
+  part = undefined;
   dumpster(279.9, 282.2, -157.2, -156);
+  part = 'portside-cone';
   for (const [x, z] of [[260.2, -156.6], [264.8, -156.6], [262.5, -153.2],
-    [279.2, -150.2], [283.4, -156.6], [266.9, -141.6], [268.1, -141.6]] as const) cone(x, z);
+    [279.2, -150.2], [283.4, -156.6], [266.9, -141.6], [268.1, -141.6]] as const)
+    if (!select || x === 260.2) cone(x, z);
+  part = undefined;
   // Pallet stacks and a hand pallet jack by the dock.
   for (let i = 0; i < 5; i++) pallet(271.2, -154.9, .03 + i * .14, null);
   box(265.9, 266.15, -153.9, -152.6, .12, .24, red);
@@ -763,6 +804,7 @@ export function emitPortside(emit: Face): void {
     for (const dx of [-.75, .75]) for (const z of [-142.75, -141.45])
       cyl(cx + dx, z, .42, .02, .2, '#2c3134', steelDark, 12);
   };
+  part = 'portside-boxcar';
   // Boxcar with sliding door, ribs and roof walk.
   bogie(272.2); bogie(279.3);
   box(270, 281.5, -143.5, -140.7, .62, 3.55, '#7a4a3a', '#633c30');
@@ -776,6 +818,7 @@ export function emitPortside(emit: Face): void {
   box(270.4, 281.1, -142.35, -141.85, 3.72, 3.82, woodDark);
   lettering('MARLIN', 272.1, -140.6, 3.15, .13, cream);
   lettering('FREIGHT', 279.4, -140.6, 3.15, .13, cream);
+  part = 'portside-tank-wagon';
   // Tank wagon with dome, walkway, ladder and placards.
   bogie(285.2); bogie(290.8);
   box(283, 293, -143.2, -141, .5, .78, steelDark);
@@ -786,6 +829,7 @@ export function emitPortside(emit: Face): void {
     box(x, x + .55, -140.86, -140.76, 1.7, 2.3, amber);
   for (let y = .7; y < 3.3; y += .55)
     box(287.75, 288.25, -140.82, -140.74, y, y + .06, steelDark);
+  part = undefined;
   const buffer = (x: number) => {
     box(x, x + .8, -143, -141.2, .2, .75, rustDark);
     box(x + .1, x + .7, -142.9, -141.3, .75, 1.12, rust);

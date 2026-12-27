@@ -8,7 +8,7 @@
 | ID | Source | Requirement | Planned coverage |
 |---|---|---|---|
 | R001 | N01–02 | GTA-inspired top-down fully 3D world | F005 |
-| R002 | N03–04 | Mainly Polyfork assets; simpler models OK at camera distance | F004 |
+| R002 | N03–04,D177 | Mainly Polyfork assets; simpler models OK at camera distance; owner-approved original prefab exports | F004,F132 |
 | R003 | N05 | Suitable Three.js lighting/graphics | F005, F018, F041, F078 |
 | R004 | N06 | Florida look: water, beaches, colors, boats, alligators | F014, F017, F047 (first wildlife pass; distinct alligator deferred per D-077), F090 |
 | R005 | N07 | Tile load/unload for FPS | F010, F011, F021 |
@@ -26,7 +26,7 @@
 | R017 | N11 | Physics largely render-FPS independent | F006 |
 | R018 | N12 | Later entry animations, NPC reactions, separately scoped random events | F048, F050, F070 |
 | R019 | N13 | Good visuals despite simpler models | F018, F041, F078 |
-| R020 | N14 | Later texture/material upgrades initial models | F004, F040, F068 |
+| R020 | N14,D177 | Later texture/material upgrades initial models; review hashes and shipping credits for original prefab exports | F004,F040,F068,F132 |
 | R021 | N15 | Fixed graphics presets Settings-selected, saved independent progress; frame timing never switches preset (D-143 supersedes N15 auto) | F022 |
 | R022 | N15 | High speed defer small detail; lazy load slow/stopped | F023 |
 | R023 | N16 | F3 collision/hitboxes, FPS, triangles, optional camera calibration, chunk overview, directed traffic arrows, performance trace | F012, F013 |
@@ -85,7 +85,7 @@
 | R076 | D-141 | Second world-filling before story/release: jet ski rental, buyable motel safehouse night-skip bed, hospital death respawn, paid emergency callouts, golden palms, weekly civic-square market; reuse rental/save/routine systems existing caps | F115, F116, F117, F118, F119, F120 |
 | R077 | D-142 | Third world-filling before story/release: industrial district, wind farm, quarry, coast guard base, village, courthouse/police HQ, viewpoint hill, reservoir; original Florida districts existing streaming/caps | F121, F122, F123, F124, F125, F126, F127, F128 |
 | R078 | D-144 | Static exterior shadows/indirect light reusable baked data; local dynamic shadows + coherent actor lighting, four day states + short transitions, unbaked-map fallback; qualify visual/frame/load/memory before beyond-prototype expansion | F129 |
-| R079 | D175 | Creative standalone 3D editor, actual shared art and assets (all approved assets individually placeable), bottom categorized tools, free camera, no money/demand, laptop input first; reusable GLB prefabs with behavior/collision data, procedural geometry retained | F132,F133,F134,F137,F138,F140 |
+| R079 | D175,D177 | Creative standalone 3D editor, actual shared art and assets (all approved assets individually placeable), bottom categorized tools, free camera, no money/demand, laptop input first; reusable GLB prefabs with behavior/collision data, procedural geometry retained | F132,F133,F134,F137,F138,F140 |
 | R080 | D175 | Terrain raise/lower/smooth/level/slope and material painting; straight/curved/freehand/grid/upgrade road profiles including one-way, multi-lane, dirt, footpaths and bridges; independent snapping, auto furniture and manual overrides, safe grade-aware upgrades | F135,F136,F137 |
 | R081 | D175 | Residential/commercial/industrial/office zones and densities, automatic deterministic frontage-fit growth without economic prerequisites, persistent generated buildings/manual placement, pinning and conflict preview | F138 |
 | R082 | D175 | Multiple independent named 512/1024/2048 m cities, v1 migration + autosave and portable validated JSON, optional cars/no ambient pedestrians in editor, same-world build/play, later original-world copies, bounded tile/asset lifecycle; original gameplay/save safe | F133,F139,F140 |

@@ -1,4 +1,5 @@
 import { CHARTER_PIER } from './charter-pier.ts';
+import { COAST_GUARD } from './coast-guard.ts';
 import { DOCK, ISLAND_BOUNDS } from './island.ts';
 import type { VehicleDefinition } from '../vehicles/index.ts';
 import type { SceneryPlacement } from './scenery.ts';
@@ -51,6 +52,19 @@ const jetSkiPlacement: SceneryPlacement = {
     max: { x: jetSkiBerth.x + JET_SKI_HALF.x, z: jetSkiBerth.z + JET_SKI_HALF.z },
   },
 };
+/** F124: patrol boat east of the coast guard pier, orange hull. */
+export const PATROL_BOAT_ID = 'boat:patrol';
+const patrolPlacement: SceneryPlacement = {
+  ...BOAT_PLACEMENT, id: PATROL_BOAT_ID,
+  position: [COAST_GUARD.berth.x, COAST_GUARD.berth.y, COAST_GUARD.berth.z],
+  bounds: { min: { x: COAST_GUARD.berth.x - BOAT_HALF.x, z: COAST_GUARD.berth.z - BOAT_HALF.z },
+    max: { x: COAST_GUARD.berth.x + BOAT_HALF.x, z: COAST_GUARD.berth.z + BOAT_HALF.z } },
+};
+export const PATROL_BOAT: BoatSite = { id: PATROL_BOAT_ID, berth: COAST_GUARD.berth,
+  boarding: COAST_GUARD.boarding, placement: patrolPlacement,
+  color: '#d96c2c', definition: FISHING_BOAT, half: BOAT_HALF, massKg: 1100,
+  kind: 'boat', seatY: .92 };
+
 export const JET_SKI_SITE: BoatSite = { id: JET_SKI_ID, berth: jetSkiBerth,
   boarding: { x: boarding.x, z: jetSkiBerth.z }, placement: jetSkiPlacement,
   definition: JET_SKI, half: JET_SKI_HALF, massKg: 320, kind: 'jet-ski', seatY: .72 };

@@ -22,6 +22,7 @@ import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
 import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
+import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -148,7 +149,7 @@ import { motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { BOAT_TUNING, JET_SKI_TUNING, stepBoating } from './vehicles/boating';
-import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PUBLIC_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
+import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PATROL_BOAT, PATROL_BOAT_ID, PUBLIC_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
 import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
 import { createMarinaCharterView } from './ui/marina-charter.ts';
@@ -250,9 +251,17 @@ async function start(): Promise<void> {
     ?? parking?.sites.find(site => site.id === 'parked:6');
   const flightEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || inspectionStart === 'helicopter' || inspectionStart === 'plane'
-    || inspectionStart === 'airport');
+    || inspectionStart === 'airport' || inspectionStart === 'coast-guard');
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
     id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
+    controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on clear ground to exit',
+    step: stepHelicopter,
+  }, {
+    id: 'air:coast-guard-helicopter', name: 'coast guard helicopter',
+    definition: HELICOPTER,
+    origin: { ...COAST_GUARD.pad, y: HELICOPTER_SPAWN.y, yaw: 0, speed: 0,
+      verticalSpeed: 0, grounded: true },
+    scale: HELICOPTER_SCALE,
     controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on clear ground to exit',
     step: stepHelicopter,
   }, {
@@ -343,6 +352,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...WIND_FARM.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'quarry') {
     playerSpawn = { ...QUARRY.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'coast-guard') {
+    playerSpawn = { ...COAST_GUARD.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -446,7 +457,8 @@ async function start(): Promise<void> {
   // Existing fixed inspection/benchmark routes remain repeatable; the
   // benchmark keeps its traffic-free route unchanged.
   const policeEnabled = includeScenery && combatEnabled &&
-    (query.get('inspect') !== '1' || query.get('police') === '1');
+    (query.get('inspect') !== '1' || query.get('police') === '1'
+    || inspectionStart === 'coast-guard');
   const trafficEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || trafficReactionInspection || inspectionStart === 'pedestrians' || junctionInspection !== null || busInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || busInspection !== null || query.get('signals') === '1');
@@ -489,6 +501,7 @@ async function start(): Promise<void> {
     { ...PORTSIDE.center, label: 'PW' as const },
     { ...WIND_FARM.center, label: 'WF' as const },
     { ...QUARRY.center, label: 'QY' as const },
+    { ...COAST_GUARD.center, label: 'CG' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -927,6 +940,7 @@ async function start(): Promise<void> {
     const traffic = trafficEnabled ? createLocalTraffic(physics,scene,junctionInspection !== null,
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection,trafficReactionInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
+    let coastGuardInside = false;
     const propSites=includeScenery ? [...createPropSites(worldDefinition.seed,props.get), ...createStreetLightSites(props.get)] : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];
@@ -1028,7 +1042,7 @@ async function start(): Promise<void> {
     function updateBoats(): void {
       if (!includeScenery) return;
       const viewer = getPlayerPose().position;
-      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT, JET_SKI_SITE] : [PUBLIC_BOAT]) {
+      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT, JET_SKI_SITE, PATROL_BOAT] : [PUBLIC_BOAT, PATROL_BOAT]) {
         const { berth, placement, id } = site;
         const distance = Math.hypot(viewer.x - berth.x, viewer.z - berth.z);
         const craft = boats.get(id);
@@ -3063,6 +3077,14 @@ async function start(): Promise<void> {
         }
       }
       if(police){
+        // F124: restricted grounds. Edge trigger plus re-report
+        // once the stars decayed while staying inside; the height
+        // gate keeps a high overflight legal.
+        const pose = getPlayerPose().position;
+        const inside = pose.y < 3 && insideCoastGuardGrounds(pose);
+        if (inside && (!coastGuardInside || police.snapshot().stars === 0))
+          police.wanted.report('trespass', pose);
+        coastGuardInside = inside;
         const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
           (mounted ? driven.get(mounted.site.id)?.body : undefined) ??
           traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
@@ -3153,8 +3175,12 @@ async function start(): Promise<void> {
           // quieter on the night skeleton shift.
           const portsideDistance = Math.hypot(position.x - PORTSIDE.center.x,
             position.z - PORTSIDE.center.z);
-          audio.setIndustrialHum(Math.max(0, 1 - portsideDistance / 55)
-            * (phase === 'night' ? .45 : 1));
+          const coastGuardDistance = Math.hypot(position.x - COAST_GUARD.center.x,
+            position.z - COAST_GUARD.center.z);
+          audio.setIndustrialHum(Math.max(
+            Math.max(0, 1 - portsideDistance / 55) * (phase === 'night' ? .45 : 1),
+            // F124: station generator hum, quieter at night.
+            Math.max(0, 1 - coastGuardDistance / 55) * (phase === 'night' ? .5 : .8)));
           // F122: rotor whoosh by nearest turbine, day and night.
           const turbineDistance = Math.min(...WIND_FARM.turbines.map(turbine =>
             Math.hypot(position.x - turbine.x, position.z - turbine.z)));
@@ -3348,6 +3374,8 @@ async function start(): Promise<void> {
         interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
+        coastGuard: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
+          inside: insideCoastGuardGrounds(getPlayerPose().position) },
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
@@ -3425,6 +3453,7 @@ async function start(): Promise<void> {
         : boat?.site.kind === 'jet-ski' ? 'WASD · Jet ski · S brake/reverse · E dock/swim'
         : 'WASD · Boat · S reverse thrust · E dock/swim'
         : boardingBoat ? boardingBoat.site.id === JET_SKI_ID ? 'E · Board jet ski'
+          : boardingBoat.site.id === PATROL_BOAT_ID ? 'E · Board patrol boat'
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat' : 'E · Board boat'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
         : noSafeExit ? 'Engine disabled · No safe place to exit' : 'Engine disabled · E · Exit vehicle'
@@ -3463,6 +3492,7 @@ async function start(): Promise<void> {
         else if (!roadNearby && !takeover && taxiAction === 'hail') label = 'Hail taxi';
         else if (aboard) label = boat?.site.kind === 'jet-ski' ? 'Exit jet ski' : 'Exit boat';
         else if (boardingBoat) label = boardingBoat.site.id === JET_SKI_ID ? 'Board jet ski'
+          : boardingBoat.site.id === PATROL_BOAT_ID ? 'Board patrol boat'
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat' : 'Board boat';
         else if (mounted || advanced) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';

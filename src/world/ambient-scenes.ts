@@ -4,6 +4,7 @@ import { HOSPITAL } from './hospital.ts';
 import { PORTSIDE } from './portside.ts';
 import { WIND_FARM } from './wind-farm.ts';
 import { QUARRY, quarryPolar } from './quarry.ts';
+import { COAST_GUARD } from './coast-guard.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -265,6 +266,33 @@ export const FIXED_AMBIENT_SITES = [
         hand,
         { id: 'quarry:walker', role: 'shopper',
           pose: { x: at.x, z: at.z, yaw: southbound ? 0 : Math.PI,
+            seconds: seconds + 1, motion: 'walk' } },
+      ];
+    },
+  },
+  // F124 Heron Coast Guard Station: gate guard around the clock,
+  // a mechanic at the hangar door and an apron walker by day; at
+  // night only the guard stays, in rain the walker shelters.
+  {
+    id: 'coast-guard-crew', anchor: COAST_GUARD.center,
+    bounds: { min: { x: 982, z: -498 }, max: { x: 1054, z: -450 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const guard: FixedAmbientActor = { id: 'coast-guard:guard', role: 'vendor',
+        pose: { x: 1005.5, z: -453.5, yaw: 0, seconds, motion: 'idle',
+          shopPose: 'serve' } };
+      if (phase === 'night') return [guard];
+      const mechanic: FixedAmbientActor = { id: 'coast-guard:mechanic', role: 'vendor',
+        pose: { x: 1014.5, z: -483, yaw: -Math.PI / 2, seconds: seconds + 2,
+          motion: 'idle', shopPose: 'serve' } };
+      if (conditions?.raining) return [guard, mechanic];
+      const span = 24, travelled = (seconds * 1.15) % (2 * span);
+      const eastbound = travelled < span;
+      const x = eastbound ? 1006 + travelled : 1030 - (travelled - span);
+      return [
+        guard, mechanic,
+        { id: 'coast-guard:walker', role: 'shopper',
+          pose: { x, z: -455.5, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
             seconds: seconds + 1, motion: 'walk' } },
       ];
     },

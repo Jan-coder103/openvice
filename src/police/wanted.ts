@@ -4,7 +4,7 @@ export const STAR_SECONDS = 30;
 const RESPONSE_GRACE = 28;
 const SHOT_WINDOW = 10;
 const SHOT_LIMIT = 10;
-export type Offense = 'run-over' | 'aircraft-theft' | 'witnessed-theft' | 'gunfire' | 'shot-npc';
+export type Offense = 'run-over' | 'aircraft-theft' | 'witnessed-theft' | 'gunfire' | 'shot-npc' | 'trespass';
 export const distance = (a: Pick<Point3,"x"|"z">, b: Pick<Point3,"x"|"z">) => Math.hypot(a.x-b.x,a.z-b.z);
 
 export function createWanted() {

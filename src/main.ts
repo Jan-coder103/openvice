@@ -3401,7 +3401,7 @@ async function start(): Promise<void> {
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
         coastGuardStation: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
-          inside: insideCoastGuardGrounds(getPlayerPose().position) },
+          inside: !physics.getSnapshot().disposed && insideCoastGuardGrounds(getPlayerPose().position) },
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),

@@ -320,7 +320,7 @@ export const FIXED_AMBIENT_SITES = [
           pose: { x, z: -225.2, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
             seconds: seconds + 1, motion: 'walk' } },
         { id: 'village:gardener', role: 'beachgoer',
-          pose: { x: 742.5, z: -223.4, yaw: Math.PI, seconds: seconds + 2,
+          pose: { x: 740, z: -223.4, yaw: Math.PI, seconds: seconds + 2,
             motion: 'idle', ambientPose: 'picnic' } },
       ];
     },

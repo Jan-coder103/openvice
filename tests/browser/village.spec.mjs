@@ -1,6 +1,6 @@
 import { expect,test } from '@playwright/test';
 
-test('F125 visits Heron Village main street', async({page})=>{
+test('F125 visits Heron Village plaza', async({page})=>{
   test.setTimeout(95000);
   await page.setViewportSize({width:1320,height:840});
   const errors=[];

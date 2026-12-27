@@ -298,29 +298,29 @@ export const FIXED_AMBIENT_SITES = [
       ];
     },
   },
-  // F125 Heron Village: shopkeeper and a customer pacing the shop
-  // forecourt by day, a gardener at the green in fair weather; the
-  // village sleeps at night and rain leaves the shopkeeper alone.
+  // F125 Heron Village: shopkeeper on the forecourt, a customer
+  // pacing the plaza path and a gardener on the green by day;
+  // the village sleeps at night and rain leaves the keeper alone.
   {
     id: 'heron-village', anchor: VILLAGE.shop,
-    bounds: { min: { x: 733.5, z: -227 }, max: { x: 746.5, z: -221.6 } }, boxes: [],
+    bounds: { min: { x: 834.2, z: -232 }, max: { x: 852, z: -214 } }, boxes: [],
     sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
       const phase = conditions?.phase ?? 'day';
       if (phase === 'night') return [];
       const keeper: FixedAmbientActor = { id: 'village:keeper', role: 'vendor',
-        pose: { x: 737, z: -222.6, yaw: 0, seconds, motion: 'idle',
+        pose: { x: 834.5, z: -230.5, yaw: Math.PI / 4, seconds, motion: 'idle',
           shopPose: 'serve' } };
       if (conditions?.raining) return [keeper];
-      const span = 9, travelled = (seconds * 1.05) % (2 * span);
+      const span = 16, travelled = (seconds * 1.05) % (2 * span);
       const eastbound = travelled < span;
-      const x = eastbound ? 735 + travelled : 744 - (travelled - span);
+      const x = eastbound ? 835 + travelled : 851 - (travelled - span);
       return [
         keeper,
         { id: 'village:customer', role: 'shopper',
-          pose: { x, z: -225.2, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+          pose: { x, z: -219, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
             seconds: seconds + 1, motion: 'walk' } },
         { id: 'village:gardener', role: 'beachgoer',
-          pose: { x: 740, z: -223.4, yaw: Math.PI, seconds: seconds + 2,
+          pose: { x: 843, z: -215, yaw: Math.PI, seconds: seconds + 2,
             motion: 'idle', ambientPose: 'picnic' } },
       ];
     },

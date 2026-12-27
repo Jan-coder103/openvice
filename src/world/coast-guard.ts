@@ -65,17 +65,22 @@ const tower = { x: 1048, z: -490, cab: 7.4 };
 const pad = { x: 1037, z: -477 };
 // Timber pier north into the water; patrol boat berths east of it,
 // parallel to the Z axis so the dock check can pass.
-const pier = { l: 1020.4, r: 1023.6, n: -528, s: -496 };
+const pier = { l: 1020.4, r: 1023.6, n: -542, s: -496 };
 const berth = { x: 1025.6, y: -.32, z: -521 };
 const boarding = pt(1022.6, -521);
 // Rescue ship moored west of the pier, bow north; static authored
 // hull (the patrol boat east of the pier stays the driveable one),
-// reached from the pier over a gangway plank.
-const ship = { x: 1016.6, z: -521, halfW: 2.3, halfL: 8.6, deck: 1.55 };
+// reached from the pier over a gangway plank. Centre z=-531.5 keeps
+// the whole hull afloat: the stern (-522.9) clears the north shore
+// (about -517.5 here) by over 5 m, so nothing rests on the beach.
+const ship = { x: 1016.6, z: -531.5, halfW: 2.3, halfL: 8.6, deck: 1.55 };
 // Visitor parking south of the gate, outside the fence: paved
 // driveway apron off the dirt track, four car bays along the fence
-// and a wider marked ambulance bay east of them.
-const parking = { l: 1004.5, r: 1032.5, n: -448.6, s: -435.4 };
+// and a wider marked ambulance bay east of them. The lot's north
+// edge meets the fence line and the driveway paving overlaps the
+// station apron through the gate, so lot, driveway and main apron
+// read as one connected paved ground with no grass strip between.
+const parking = { l: 1004.5, r: 1032.5, n: fence.s, s: -435.4 };
 const carBays = [1008.2, 1011.4, 1014.6, 1017.8].map(x =>
   ({ x, z: -445.4, w: 3, len: 6.2 }));
 const ambulanceBay = { x: 1026.6, z: -445, w: 4.6, len: 7.2 };
@@ -126,7 +131,7 @@ const solids = [
   wall(ship.x - ship.halfW, ship.x + ship.halfW,
     ship.z - ship.halfL, ship.z + ship.halfL, ship.deck + 1.1),
   // Pier piles at the water end; the deck itself is walkable wood.
-  ...[pier.l + .3, pier.r - .3].flatMap(x => [-526, -518, -510].map(z =>
+  ...[pier.l + .3, pier.r - .3].flatMap(x => [-538, -530, -522, -514, -506].map(z =>
     wall(x - .18, x + .18, z - .18, z + .18, .8))),
 ];
 
@@ -143,46 +148,61 @@ export const COAST_GUARD = {
   trackBounds: { min: pt(995, fence.s), max: pt(1005, roadZ) } as Bounds,
   surfaces: [
     { polygon: track, shade: 'dirt' as const, y: .014 },
-    { polygon: rect(fence.l + 1, fence.r - 1, fence.n + 1, fence.s - 1),
+    { polygon: rect(fence.l, fence.r, fence.n, fence.s),
       shade: 'approach' as const, y: .02 },
     { polygon: octagon(pad.x, pad.z, 7.4), shade: 'approach' as const, y: .026 },
     // Pad H marking, painted strips above the pad concrete.
     { polygon: rect(pad.x - 1.6, pad.x - .9, pad.z - 2.2, pad.z + 2.2),
-      shade: 'line' as const, y: .032 },
+      shade: 'line' as const, y: .054 },
     { polygon: rect(pad.x + .9, pad.x + 1.6, pad.z - 2.2, pad.z + 2.2),
-      shade: 'line' as const, y: .032 },
+      shade: 'line' as const, y: .054 },
     { polygon: rect(pad.x - 1.6, pad.x + 1.6, pad.z - .35, pad.z + .35),
-      shade: 'line' as const, y: .032 },
+      shade: 'line' as const, y: .054 },
     // Paved driveway apron from the gate to the visitor lot, the
     // lot itself, and painted bay lines (ambulance bay outlined).
-    { polygon: rect(995.8, parking.l, -449, -434),
+    { polygon: rect(995.8, parking.l, fence.s - 2, -434),
       shade: 'approach' as const, y: .018 },
     { polygon: rect(parking.l, parking.r, parking.n, parking.s),
       shade: 'approach' as const, y: .02 },
-    ...carBays.flatMap(bay => [-bay.w / 2, bay.w / 2].map(dx => ({
-      polygon: rect(bay.x + dx - .07, bay.x + dx + .07,
-        bay.z - bay.len / 2, bay.z + bay.len / 2),
-      shade: 'line' as const, y: .03 }))),
+    // Bay paint sits at road-paint height (.054), above the .032
+    // pavement render height, or the lines sink under the apron.
+    // Car bays get both side lines plus a closed south end; the
+    // ambulance bay is outlined on all four sides.
+    ...carBays.flatMap(bay => [
+      ...[-bay.w / 2, bay.w / 2].map(dx => ({
+        polygon: rect(bay.x + dx - .09, bay.x + dx + .09,
+          bay.z - bay.len / 2, bay.z + bay.len / 2),
+        shade: 'line' as const, y: .054 })),
+      { polygon: rect(bay.x - bay.w / 2, bay.x + bay.w / 2,
+          bay.z + bay.len / 2 - .18, bay.z + bay.len / 2),
+        shade: 'line' as const, y: .054 },
+    ]),
     ...[-ambulanceBay.w / 2, ambulanceBay.w / 2].map(dx => ({
-      polygon: rect(ambulanceBay.x + dx - .09, ambulanceBay.x + dx + .09,
+      polygon: rect(ambulanceBay.x + dx - .11, ambulanceBay.x + dx + .11,
         ambulanceBay.z - ambulanceBay.len / 2,
         ambulanceBay.z + ambulanceBay.len / 2),
-      shade: 'line' as const, y: .03 })),
+      shade: 'line' as const, y: .054 })),
     { polygon: rect(ambulanceBay.x - ambulanceBay.w / 2,
         ambulanceBay.x + ambulanceBay.w / 2,
-        ambulanceBay.z + ambulanceBay.len / 2 - .18,
+        ambulanceBay.z + ambulanceBay.len / 2 - .22,
         ambulanceBay.z + ambulanceBay.len / 2),
-      shade: 'line' as const, y: .03 },
+      shade: 'line' as const, y: .054 },
+    { polygon: rect(ambulanceBay.x - ambulanceBay.w / 2,
+        ambulanceBay.x + ambulanceBay.w / 2,
+        ambulanceBay.z - ambulanceBay.len / 2,
+        ambulanceBay.z - ambulanceBay.len / 2 + .22),
+      shade: 'line' as const, y: .054 },
     // Deck at charter-pier height with a ground collider, so the
     // boarding point is walkable over the water.
     { polygon: rect(pier.l, pier.r, pier.n, pier.s),
       shade: 'timber' as const, y: .058, ground: true as const },
   ],
   solids,
-  /** Character rails along the pier, east gap at the boarding point. */
+  /** Character rails along the pier; west gap at the ship gangway,
+   * east gap at the patrol boarding point. */
   rails: [
-    [pt(pier.l, pier.s), pt(pier.l, -518)],
-    [pt(pier.l, -524), pt(pier.l, pier.n)],
+    [pt(pier.l, pier.s), pt(pier.l, ship.z + 2.5)],
+    [pt(pier.l, ship.z - 2.5), pt(pier.l, pier.n)],
     [pt(pier.l, pier.n), pt(pier.r, pier.n)],
     [pt(pier.r, pier.n), pt(pier.r, -524)],
     [pt(pier.r, -518), pt(pier.r, pier.s)],
@@ -345,12 +365,14 @@ export function emitCoastGuard(emit: Face): void {
   for (let z = pier.s - 2; z > pier.n; z -= 2.4)
     box(pier.l, pier.r, z - .07, z + .07, .058, .085, timberDark, timber);
   for (const x of [pier.l + .3, pier.r - .3])
-    for (let z = -500; z >= -526; z -= 4.4)
+    for (let z = -500; z >= -540; z -= 4.4)
       box(x - .18, x + .18, z - .18, z + .18, -1.2, .04, timberDark, timber);
-  for (let z = -498; z >= -526; z -= 4)
-    box(pier.l + .05, pier.l + .17, z - .06, z + .06, .06, 1.0, steelDark, steel);
-  box(pier.l + .05, pier.l + .17, pier.n + .4, -497.6, .88, 1.0, steel, steelDark);
-  for (const z of [-512, -518, -524])
+  for (let z = -498; z >= -540; z -= 4)
+    if (Math.abs(z - ship.z) > 2.5)
+      box(pier.l + .05, pier.l + .17, z - .06, z + .06, .06, 1.0, steelDark, steel);
+  box(pier.l + .05, pier.l + .17, pier.n + .4, ship.z - 2.5, .88, 1.0, steel, steelDark);
+  box(pier.l + .05, pier.l + .17, ship.z + 2.5, -497.6, .88, 1.0, steel, steelDark);
+  for (const z of [-512, -518, -524, -536])
     box(pier.r - .45, pier.r - .15, z - .15, z + .15, .06, .55, steelDark, steel);
 
   // Visitor lot: wheel stops at the fence end of each bay, a
@@ -410,7 +432,7 @@ export function emitCoastGuard(emit: Face): void {
   box(ship.x - 1.2, ship.x + 1.2, ship.z + 6.6, ship.z + 7.8,
     ship.deck, ship.deck + .9, crate, '#b89f72');
   // Gangway plank from the pier rail gap onto the ship deck edge.
-  box(ship.x + ship.halfW - .3, pier.l + .2, -521.7, -520.3,
+  box(ship.x + ship.halfW - .3, pier.l + .2, ship.z - .7, ship.z + .7,
     .5, .62, timber, '#a98a5f');
 
   // Crates, fuel drums, floodlight poles, entrance sign, flag pole.

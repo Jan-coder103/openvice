@@ -124,7 +124,21 @@ test('F124 crew guards the gate around the clock, fuller by day', () => {
 
 test('F124 visitor parking with car bays and ambulance bay sits outside the fence', () => {
   const { parking, carBays, ambulanceBay } = COAST_GUARD;
-  assert.ok(parking.n > COAST_GUARD.fence.s, 'lot south of the fence');
+  assert.equal(parking.n, COAST_GUARD.fence.s,
+    'lot paving meets the fence line, no grass strip to the main apron');
+  // Driveway paving runs unbroken from the lot through the gate
+  // into the station apron: one connected paved ground.
+  for (let z = -453; z <= -436; z += 1)
+    assert.equal(surfaceAt({ x: 1000, z }), 'concrete', 'connected paving z=' + z);
+  assert.equal(surfaceAt({ x: 1020, z: parking.n + .2 }), 'concrete', 'lot north edge');
+  assert.equal(surfaceAt({ x: 1020, z: parking.n - .2 }), 'concrete', 'apron south edge');
+  // Bay paint must sit above the .032 pavement render height or it
+  // sinks under the apron and vanishes (owner correction).
+  const paint = COAST_GUARD.surfaces.filter(surface => surface.shade === 'line'
+    && surface.polygon.every(q => q.z > COAST_GUARD.fence.s));
+  assert.ok(paint.length >= carBays.length * 3 + 4, 'bay outlines painted: ' + paint.length);
+  for (const line of paint)
+    assert.ok(line.y > .032, 'paint above pavement height');
   assert.equal(surfaceAt({ x: 1018, z: -438 }), 'concrete', 'lot surface');
   assert.equal(surfaceAt({ x: ambulanceBay.x, z: ambulanceBay.z }), 'concrete');
   for (const bay of carBays) {
@@ -155,6 +169,15 @@ test('F124 rescue ship moors west of the pier, patrol boat stays east', () => {
   assert.ok(ship.x + ship.halfW < pier.l, 'ship west of pier');
   assert.ok(PATROL_BOAT.berth.x > pier.r, 'patrol boat east of pier');
   assert.equal(surfaceAt({ x: ship.x - ship.halfW - 2, z: ship.z }), 'water');
+  // Whole hull afloat, nothing stranded on the beach: stern clears
+  // the shoreline and every hull corner/end sits in water.
+  assert.ok(ship.z + ship.halfL < eastNorthShore(ship.x) - 3,
+    'stern clear of the shore');
+  for (const dx of [-ship.halfW, 0, ship.halfW])
+    for (const dz of [-ship.halfL + .5, 0, ship.halfL - .5])
+      assert.equal(surfaceAt({ x: ship.x + dx, z: ship.z + dz }), 'water',
+        'hull in water dx=' + dx + ' dz=' + dz);
+  assert.ok(pier.n < ship.z - ship.halfL, 'pier reaches past the bow');
   assert.equal(insideCoastGuardSolid({ x: ship.x, z: ship.z }, 0), true, 'hull solid');
   assert.equal(insideCoastGuardGrounds({ x: ship.x, z: ship.z }), true,
     'ship inside restricted grounds');

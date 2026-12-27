@@ -15,6 +15,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | game-development-docs/ARCHITECTURE.md | Defines proposed technical boundaries |
 | game-development-docs/GAME_DEVELOPMENT_PLAN.md | Orders implementation milestone gates |
 | game-development-docs/FEATURE_ROADMAP.md | Queues ordered implementation features |
+| game-development-docs/MAP_EDITOR_V2.md | Plans creative city editor |
 | game-development-docs/REQUIREMENTS.md | Tracks original requirement coverage |
 | game-development-docs/PROGRESS.md | Records latest development progress |
 | game-development-docs/PROBLEMS.md | Tracks unresolved project issues |

@@ -5,7 +5,7 @@
 - Default dependency: preceding unfinished entry; deviations need owner approval. Phases/granularity proposed, no deadline/fixed count. Broad features may split into linked child tasks. Preserve all requirements.
 - Before starting: present next feature, paths, dependencies, verification plan; wait explicit approval (D-012). Recording ≠ approval.
 - F013 baseline Firefox only, Chrome deferred D-045/P-002. Earlier in-progress F041/F067/F056 kept ownership/criteria through reorders (F041/F056 later closed D-118); reorder never closes work or makes it prerequisite for F072.
-- Next pending in table order: F114 (in progress per D-145), then F119–F129, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
+- Next pending in table order: F114 (in progress per D-145), then F119–F129, F132–F140, F060, F063; in-progress `[~]` rows await owner acceptance noted per row. F101 = parent brief only, not a task.
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
 |---|---|---|---|---|---|
@@ -137,10 +137,21 @@
 | [~] | F130 | 16 | Ground tracks | R003,R019,R045 | Owner-assigned 2026-12-22, built: footprints player+NPC (30 m) dirt/sand, tyre tracks dirt/sand, hard-brake marks incl. NPC/police, clear-oversteer drift marks; one ring-buffer draw, 30 s life, rain washes faster, dark pressed-in, low tier off (D-160); Pixel acceptance open. |
 | [~] | F131 | 16 | Player occlusion bubble | R003,R019 | Owner-assigned 2026-12-22, built: building-only screen-space dither bubble (Three.js occlusion-dither technique), 90% centre ghost, medium radius, seated off, low tier on, screen-fixed hash, ?bubble=0 A/B (D-161); Pixel acceptance open. |
 | [ ] | F129 | 16 | Baked exterior shadows and indirect lighting | R003,R019,R043,R061,R065,R078 | Prototype one Downtown block dusk vs existing: sharper static shadows, visible bounce, moving actors lit + nearby live shadows; pass → plan per-tile four phases both islands + opt-in editor bake Custom Maps; keep 2 s transitions; validate visual/frame/load/memory before rollout (D-144); brief below. |
+| [ ] | F132 | 17 | Editor asset and prefab catalog | R002,R020,R065,R079 | Inventory existing GLBs + code art; reproducibly export reusable static assets; register every approved asset with footprint, origin, access, collision, role, LOD/variants; preserve main world. |
+| [ ] | F133 | 17 | City document and shared map compilation | R005,R019,R065,R079,R082 | Versioned v2, v1 migration, named 512/1024/2048 m maps, tiled terrain/roads/zones/props, bounded undo, autosave + portable JSON, dirty tile compiler; original saves isolated. |
+| [ ] | F134 | 17 | Real 3D city editor and tool shell | R003,R019,R061,R065,R079 | Shared renderer and actual art, free camera, bottom nested tool bar, 3D picking/preview, tool conflict feedback/undo; laptop first. |
+| [ ] | F135 | 17 | Terraforming and landscape brushes | R004,R005,R065,R080 | Raise/lower/smooth/level/slope, land/water and material paint; size/strength/falloff, local tile/road/support updates and atomic undo. |
+| [ ] | F136 | 17 | Road profiles, upgrades and snapping | R011,R013,R019,R065,R080 | Straight/curve/freehand/grid/upgrade; local/one-way/multi-lane/dirt/footpaths/bridges, independent snaps; connected grade-aware nodes/lanes, automatic lamps/furniture, protected overrides. |
+| [ ] | F137 | 17 | Full individual asset placement | R002,R020,R065,R079,R080 | All approved catalog entries individually placeable, search, preview, move/rotate/duplicate/delete, lines/areas/vegetation, manual/generated ownership and supported prefab roles. |
+| [ ] | F138 | 17 | Zoning and automatic building growth | R036,R065,R079,R081 | Road-frontage lots, residential/commercial/industry/office and densities, paint/marquee/fill, deterministic fit/growth without demand or money, pin/manual and edit persistence. |
+| [ ] | F139 | 17 | Live traffic toggle and integrated Custom Map play | R005,R013,R016,R019,R059,R061,R065,R082 | Cars optional in editor, no autonomous editor pedestrians; build/play switch same real world/collision, validated spawn and supported free roam, native large-map pacing and disposal. |
+| [ ] | F140 | 17 | Editable original-world copies | R005,R019,R065,R079,R082 | Shared v2 read-only adapter, neighborhood prototype → both islands copy, exact supported content/explicit incompatibilities; independent maps and untouched authored world/save. |
 | [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142); story scope separate owner approval; free roam independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142) after world filling + story: license clearance, setup docs, tests, benchmark evidence complete. |
 
 ## Ordering decisions
+
+- D-175 (2026-12-27): [Map Editor 2.0](MAP_EDITOR_V2.md), phase 17 F132–F140, asset/prefab inventory first; existing F126–F129 order retained, new sequence before F060/F063. Creative 3D city builder, no money/demand, desktop editing first, optional traffic/no ambient editor pedestrians, custom cities and original-world copies. F075 remains usable through migration. Docs approval only; each implementation separately assigned.
 
 - D-098 (2026-12-11) set nine-feature queue; later decisions extend it. Phase = grouping, table order = priority.
 - World filling before story/release (D-122, 2026-12-13): F079–F092 before F060/F063, each own scope/approval (D-012). Dependencies: F082–F084/F087 on cash/garage/save F072/F074 (R062); F079–F081/F090 extend NPC/event F038/F039/F050/F070/F077 (P-009); F085/F092 reuse F078 lighting; F089 extends F073 rain (R063); F091 prove target-phone cost. Foundations not duplicates: F077/F070, F073, gas/marina/runway geometry F016/F031/F045, beach/boardwalk F017/F066.

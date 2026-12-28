@@ -418,9 +418,10 @@ export function openCityEditor(host:HTMLElement,options:Options){
           range.addEventListener('input',()=>{areaRadius=Number(range.value);wrap.firstChild!.textContent='Radius '+areaRadius+' m ';});
           wrap.append(range);options.append(wrap);
         }
+        const legacyCategory=(id:string)=>id==='legacy:house'?'buildings':'vehicles/land';
         const legacy=stage.assets.filter(asset=>asset.id.startsWith('legacy:')
           &&(!objectQuery||asset.label.toLowerCase().includes(objectQuery.toLowerCase()))
-          &&(!objectCategory||objectCategory==='buildings'||objectCategory.startsWith('vehicles'))
+          &&(!objectCategory||objectCategory===legacyCategory(asset.id))
           &&(!objectRole||objectRole==='static'));
         const results=searchObjects(stage.catalog,objectQuery,objectCategory||undefined,
           (objectRole||undefined) as 'static'|'vehicle-spawn'|'actor-marker'|undefined);
@@ -428,20 +429,20 @@ export function openCityEditor(host:HTMLElement,options:Options){
         grid.setAttribute('aria-label','Asset catalog');
         root.dataset.objectResults=String(results.length+legacy.length);
         const thumb=(footprint:{minX:number;maxX:number;minZ:number;maxZ:number},height:number,cat:string)=>{
-          const canvas=el('canvas');canvas.width=56;canvas.height=40;canvas.className='city-editor__thumb';
-          canvas.setAttribute('aria-hidden','true');
+          const canvas=el('canvas');canvas.width=56;canvas.height=32;canvas.className='city-editor__thumb';
+          canvas.setAttribute('aria-hidden','true');canvas.style.width='56px';canvas.style.height='32px';
           const ctx=canvas.getContext('2d');if(!ctx)return canvas;
           const colors:Record<string,string>={buildings:'#e8c99a',vegetation:'#7fc97f',characters:'#e2a1c9',wildlife:'#a9d97c'};
-          ctx.fillStyle='#17333d';ctx.fillRect(0,0,56,40);
+          ctx.fillStyle='#17333d';ctx.fillRect(0,0,56,32);
           const w=Math.max(.4,footprint.maxX-footprint.minX),d=Math.max(.4,footprint.maxZ-footprint.minZ);
-          const scale=Math.min(44/w,26/d);
+          const scale=Math.min(44/w,20/d);
           ctx.fillStyle=colors[cat]??(cat.startsWith('vehicles')?'#8ec9e8':cat.startsWith('props')?'#b8d7d5':'#d5efeb');
-          ctx.fillRect(28-w*scale/2,20-d*scale/2,Math.max(3,w*scale),Math.max(3,d*scale));
-          ctx.fillStyle='#8de2d2';ctx.fillRect(50,38-Math.min(34,height*1.6),3,Math.min(34,height*1.6));
+          ctx.fillRect(28-w*scale/2,16-d*scale/2,Math.max(3,w*scale),Math.max(3,d*scale));
+          ctx.fillStyle='#8de2d2';ctx.fillRect(50,30-Math.min(26,height*1.2),3,Math.min(26,height*1.2));
           return canvas;
         };
         for(const asset of legacy){
-          const item=button(asset.label+' (legacy)',()=>{model=asset.id;placeRole='static';objectScale=1;choose('place');});
+          const item=button('',()=>{model=asset.id;placeRole='static';objectScale=1;choose('place');});item.append(el('span',asset.label+' (legacy)'));
           item.className='city-editor__object';item.dataset.asset=asset.id;
           item.setAttribute('aria-pressed',String(tool==='place'&&model===asset.id));
           const e=objectEntry(stage.catalog,asset.id);
@@ -449,14 +450,14 @@ export function openCityEditor(host:HTMLElement,options:Options){
           grid.append(item);
         }
         for(const result of results.slice(0,72)){
-          const item=button(result.label,()=>{model=result.id;
+          const item=button('',()=>{model=result.id;
             placeRole=objectRole&&result.roles.includes(objectRole as never)?objectRole:'static';
             if(!scaleVariants(result).includes(objectScale))objectScale=1;
-            choose(tool==='line'||tool==='area'?tool:'place');});
+            choose(tool==='line'||(tool==='area'&&result.category==='vegetation')?tool:'place');});
           item.className='city-editor__object';item.dataset.asset=result.id;
           item.title=result.label+' · '+result.category+' · '+result.dimensions.map(n=>n.toFixed(1)).join(' × ')+' m · '+result.roles.join(', ');
           item.setAttribute('aria-pressed',String(model===result.id&&tool!=='select'));
-          item.prepend(thumb(result.footprint,result.dimensions[1],result.category));
+          item.append(thumb(result.footprint,result.dimensions[1],result.category),el('span',result.label));
           const meta=el('small',result.category+' · '+result.dimensions[0].toFixed(0)+'×'+result.dimensions[2].toFixed(0)+' m');
           item.append(meta);grid.append(item);
         }

@@ -352,8 +352,8 @@ export function planLineObjects(doc: CityDocument, catalog: EditorCatalog,
 export function planAreaObjects(doc: CityDocument, catalog: EditorCatalog,
   base: Omit<ObjectCandidate, 'point'>, center: Point, radius: number, seed?: number): ObjectPlan {
   const entry = objectEntry(catalog, base.assetId);
-  const spacing = Math.max(2, Math.max(entry?.dimensions[0] ?? 3, entry?.dimensions[2] ?? 3) * .55);
-  const target = Math.min(160, Math.max(1, Math.round(Math.PI * radius * radius / (spacing * spacing))));
+  const spacing = Math.max(5, Math.max(entry?.dimensions[0] ?? 3, entry?.dimensions[2] ?? 3) * .8);
+  const target = Math.min(96, Math.max(1, Math.round(Math.PI * radius * radius / (spacing * spacing))));
   const random = seededRandom(seed ?? hashSeed(
     doc.seed + ':' + base.assetId + ':' + Math.round(center.x) + ',' + Math.round(center.z) + ':' + radius));
   const variants = scaleVariants(entry);

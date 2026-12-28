@@ -58,9 +58,9 @@
 .city-editor__object-filters input[type=search]{width:13rem}
 .city-editor__object-options label,.city-editor__object-options span{color:#c0d8d8;font-size:.78rem;display:flex;align-items:center;gap:.3rem}
 .city-editor__object-options input[type=checkbox]{accent-color:var(--accent)}
-.city-editor__object-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr));gap:.4rem;width:100%;max-height:11.5rem;overflow:auto;padding:.15rem}
+.city-editor__object-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr));grid-auto-rows:max-content;align-content:start;gap:.4rem;width:100%;max-height:8.6rem;overflow:auto;padding:.15rem}
 .city-editor__object{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .3rem;font-size:.68rem;line-height:1.15;text-align:center}
 .city-editor__object small{color:#9fc3c3;font-size:.6rem}
-.city-editor__thumb{width:56px;height:40px;border-radius:.25rem;flex:none}
+.city-editor__thumb{width:56px;height:32px;border-radius:.25rem;flex:none}
 .city-editor__selected{border-top:1px solid var(--border);padding-top:.45rem;width:100%}
 .city-editor__selected strong{color:#e8c99a;font-size:.78rem}

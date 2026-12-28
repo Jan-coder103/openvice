@@ -136,7 +136,7 @@ export function openMapEditor(host:HTMLElement, options:Options) {
     options.test(structuredClone(map));
   });
   const home=button('Main menu',()=>options.exit());
-  const libraryHost=el('div');libraryHost.hidden=true;
+  const libraryHost=el('div');libraryHost.hidden=true;libraryHost.style.gridColumn='1/-1';
   let library:{dispose():void;refresh():Promise<void>}|undefined;
   const cities=button('Cities',()=>{
     libraryHost.hidden=!libraryHost.hidden;

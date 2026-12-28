@@ -131,3 +131,27 @@ test('F075 authors, exports, imports and plays a custom island without changing 
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('original sentinel');
   expect(errors).toEqual([]);
 });
+
+test('F133 city library creates, migrates and compiles without touching original save',async({page})=>{
+  await page.setViewportSize({width:1150,height:770});
+  await page.addInitScript(()=>localStorage.setItem('openvice.progress','original sentinel'));
+  await page.goto('/?inspect=1&backend=webgl2&quality=low');
+  const scene=page.locator('#scene-status');
+  await expect(scene).toHaveAttribute('data-state',/^(running|failed)$/,{timeout:20000});
+  test.skip(await scene.getAttribute('data-state')==='failed','No usable WebGL 2.');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Exit',exact:true}).click();
+  await page.getByRole('button',{name:'Map editor',exact:true}).click();
+  await page.getByRole('button',{name:'Cities',exact:true}).click();
+  const library=page.getByRole('region',{name:'City library'});
+  await expect(library).toBeVisible();
+  await page.getByLabel('New city name').fill('Heron Bay');
+  await page.getByLabel('City size').selectOption('1024');
+  await page.getByRole('button',{name:'Create city',exact:true}).click();
+  await expect(library.getByRole('button',{name:/Heron Bay · 1024 m/})).toBeVisible();
+  await page.getByRole('button',{name:'Migrate this island',exact:true}).click();
+  await expect(library.getByRole('button',{name:/192 m/})).toBeVisible();
+  await page.getByRole('button',{name:'Compile check',exact:true}).click();
+  await expect(page.locator('.map-editor__status')).toContainText(/Compiled \d+ chunks/);
+  expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('original sentinel');
+});

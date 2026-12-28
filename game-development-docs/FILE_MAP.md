@@ -121,6 +121,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/retail.ts | Samples bounded shop routines |
 | src/editor/map.ts | Validates versioned island drafts |
+| src/editor/city.ts | Validates versioned city documents |
+| src/editor/city-store.ts | Stores named cities safely |
+| src/editor/city-compiler.ts | Compiles dirty city chunks |
+| src/editor/city-library.ts | Manages named city library |
+| tests/city-document.test.mjs | Verifies city document contracts |
 | src/editor/roads.ts | Builds directed Bézier lanes |
 | src/editor/terrain.ts | Builds custom terrain geometry |
 | src/editor/traffic.ts | Animates bounded custom traffic |

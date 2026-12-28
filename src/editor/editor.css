@@ -23,6 +23,9 @@
 .map-editor__help{color:#a8cbc9;line-height:1.4;}
 .map-editor__stage{position:relative;min-width:0;min-height:0;}
 .map-editor canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+.city-library{grid-column:1/-1;padding:.6rem .8rem;border-top:1px solid var(--border);max-height:46vh;overflow:auto}
+.city-library h3{margin:0 0 .45rem;font-size:.95rem}
+.city-library__list{list-style:none;margin:0 0 .45rem;padding:0;display:flex;flex-wrap:wrap;gap:.35rem}
 .map-editor__status{grid-column:1/-1;padding:.42rem .75rem;min-height:1.1rem;border-top:1px solid var(--border);}
 .map-editor__status[data-state=error]{color:#ffb7a3;}
 @media(max-width:710px){.map-editor{grid-template-columns:9rem 1fr}.map-editor__top{gap:.24rem;padding:.35rem}.map-editor__sidebar{padding:.35rem}}

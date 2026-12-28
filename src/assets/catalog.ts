@@ -153,6 +153,7 @@ function createEntry(id: string, category: string, source: CatalogSource, bounds
 }
 
 /** F132: query metadata without loading, placing, or allocating model resources. */
+export type EditorCatalog = ReturnType<typeof createEditorCatalog>;
 export function createEditorCatalog(registry: AssetRegistry) {
   const geometry: Readonly<Record<string, { min: number[]; max: number[]; sha256: string; materials: string[]; animations: string[] }>> = modelBounds;
   const approvedPrefabs = new Map(registry.models

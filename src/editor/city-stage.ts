@@ -11,7 +11,9 @@ import { createCityCompiler, expandDirty } from './city-compiler.ts';
 import { cityChunkSurface, cityGround, cityOverview, cityWater, detailTileKeys, legacyTestIsland } from './city-view-data.ts';
 import { buildCustomTerrain, customPlants, PROP_SIZES } from './terrain.ts';
 import { buildRoadNetwork } from './roads.ts';
-import { roadProfile, roadSupported, edgePath, roadHalf, carriageHalf, project } from './city-road-profiles.ts';
+import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
+import { LEGACY_OBJECT_ASSETS, footprintCorners, objectLabel, validatePlacement } from './city-objects.ts';
+import type { ObjectCandidate } from './city-objects.ts';
 import { cityLaneGraph, roadRoute, roadDeckY, joinedRoadView } from './city-road-network.ts';
 import { buildCityRoadMesh } from './city-road-mesh.ts';
 import type { RoadEdge } from './city.ts';
@@ -22,18 +24,14 @@ export const STARTER_ASSETS = [
   'legacy:house','legacy:minivan','legacy:pickup','procedural-village-chapel','palm-tree-a307da',
   'cobra-head-street-light-3e25b8','street-sign-post-c621b4','traffic-light-5e5ae6',
 ] as const;
-const legacyModels = {
-  'legacy:house': {id:'single-storey-ranch-house-3880ea',scale:[.67,.82,.78] as const,label:'Ranch house'},
-  'legacy:minivan': {id:'family-minivan-924de0',scale:[.84,.84,.84] as const,label:'Minivan'},
-  'legacy:pickup': {id:'suburban-pickup-truck-d15ea2',scale:[.84,.84,.84] as const,label:'Pickup'},
-};
+const legacyModels = Object.fromEntries(Object.entries(LEGACY_OBJECT_ASSETS).map(([id,v])=>[id,{id:v.modelId,scale:v.scale,label:v.label}]));
 type CameraPose={x:number;z:number;yaw:number;pitch:number;distance:number};
 const disposeClone=(object:Object3D)=>{
   object.removeFromParent();
   object.traverse(o=>{const mesh=o as Mesh<Mesh['geometry'],Mesh['material'],Object3DEventMap&{dispose:object}>;
     if(mesh.isMesh)mesh.dispatchEvent({type:'dispose'});});
 };
-const labelFor=(id:string)=>legacyModels[id as keyof typeof legacyModels]?.label;
+const labelFor=(id:string)=>(legacyModels as Record<string,{label:string}>)[id]?.label;
 type Handle={dispose():void};
 
 /** F134 owns only editor geometry and borrowed actual GLB instances; the
@@ -152,10 +150,10 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     }};
   }
   function modelFor(id:string){
-    const legacy=legacyModels[id as keyof typeof legacyModels];
+    const legacy=(legacyModels as Record<string,{id:string;scale:readonly[number,number,number];label:string}>)[id];
     if(legacy)return {id:legacy.id,scale:legacy.scale,origin:[0,0,0] as const,label:legacy.label};
     const entry=catalog.get(id);
-    if(!entry||entry.source.kind!=='model'||entry.category==='characters'||entry.category==='wildlife')return null;
+    if(!entry||entry.source.kind!=='model')return null;
     return {id:entry.source.modelId,scale:[1,1,1] as const,origin:entry.origin,label:entry.label};
   }
   const objects=new Map<string,{placement:Placement;root:Group;art?:Object3D;release():void;dispose():void}>();
@@ -175,7 +173,9 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   }
   function pose(p:Placement,root:Group){
     const ground=cityGround(doc,p.point);
-    root.position.set(p.point.x,ground.y+(p.role==='road-fixture'?.195:.025),p.point.z);root.rotation.y=p.yaw;root.scale.setScalar(p.scale);
+    const entry=catalog.get(p.assetId);
+    const draft=ground.surface==='water'&&entry?Math.min(.4,entry.dimensions[1]*.16):0;
+    root.position.set(p.point.x,ground.y-draft+(p.role==='road-fixture'?.195:.025),p.point.z);root.rotation.y=p.yaw;root.scale.setScalar(p.scale);
   }
   function attach(id:string,root:Group,definition:NonNullable<ReturnType<typeof modelFor>>,art:Object3D){
     art.position.set(-definition.origin[0]*definition.scale[0],-definition.origin[1]*definition.scale[1],-definition.origin[2]*definition.scale[2]);
@@ -255,10 +255,12 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     art.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh)delete mesh.userData.cityPlacement;});
     onProgress();
   }
-  function showGhost(point:Point|null,yaw:number,valid:boolean){
+  function showGhost(point:Point|null,yaw:number,valid:boolean,scale=1){
     if(!ghost)return;
     ghost.root.visible=!!point;
-    if(point){ghost.root.position.set(point.x,cityGround(doc,point).y+.04,point.z);ghost.root.rotation.y=yaw;}
+    if(point){const ground=cityGround(doc,point);const entry=ghostId?catalog.get(ghostId):undefined;
+      const draft=ground.surface==='water'&&entry?Math.min(.4,entry.dimensions[1]*.16):0;
+      ghost.root.position.set(point.x,ground.y-draft+.04,point.z);ghost.root.rotation.y=yaw;ghost.root.scale.setScalar(scale);}
     ghost.material.color.set(valid?new Color('#73ead0'):new Color('#ff7777'));request();
   }
   const brushRing=new Line(new BufferGeometry(),new LineBasicMaterial({color:'#b1f5df',depthTest:false,transparent:true,opacity:.94}));
@@ -266,6 +268,14 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   const strokeMaterial=new MeshBasicMaterial({color:'#7ce7bf',wireframe:true,transparent:true,opacity:.8,depthTest:false,depthWrite:false});
   const strokeMesh=new Mesh(new BufferGeometry(),strokeMaterial);
   strokeMesh.visible=false;strokeMesh.renderOrder=9;viewport.mount(strokeMesh);
+  const guideLine=new Line(new BufferGeometry(),new LineBasicMaterial({color:'#ffe6a1',depthTest:false,transparent:true,opacity:.95}));
+  guideLine.visible=false;guideLine.renderOrder=10;viewport.mount(guideLine);
+  function showGuideLine(a:Point|null,b:Point|null){
+    guideLine.visible=!!a&&!!b;guideLine.geometry.dispose();guideLine.geometry=new BufferGeometry();
+    if(a&&b)guideLine.geometry.setAttribute('position',new Float32BufferAttribute(
+      [a.x,cityGround(doc,a).y+.25,a.z,b.x,cityGround(doc,b).y+.25,b.z],3));
+    request();
+  }
   function showBrush(point:Point|null,radius:number,blocked=false){
     brushRing.visible=!!point;brushRing.material.color.set(blocked?'#ff8377':'#b1f5df');
     if(point){
@@ -310,7 +320,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     const definition=modelFor(p.assetId);
     const f=catalog.get(definition?.id??p.assetId)?.footprint;
     if(!f)return null;
-    const [sx,,sz]=definition?.scale??[1,1,1];
+    const [sx,,sz]=(definition?.scale??[1,1,1]).map(v=>v*p.scale) as [number,number,number];
     // For migrated legacy assets, preserve at least the sandbox collider
     // footprint, even if its visual model is smaller.
     const legacy=PROP_SIZES[p.assetId.slice(7) as keyof typeof PROP_SIZES];
@@ -324,38 +334,44 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   function pick(x:number,y:number){
     const ground=viewport.pick(x,y);
     const object=viewport.pick(x,y,[...objects.values()].filter(o=>o.art).map(o=>o.root));
-    return {point:ground?{x:ground.point.x,z:ground.point.z}:null,
-      id:object&&(!ground||object.distance<=ground.distance+.03)?String(object.object.userData.cityPlacement):null};
-  }
-  let roadCheckRevision=-1,roadCheckModel='';let roadChecks:{points:Point[];width:number}[]=[];
-  function canPlace(id:string,p:Point,yaw:number){
-    const definition=modelFor(id);if(!definition||doc.placements.length>512||doc.roadEdges.length>128||doc.roadEdges.some(e=>!roadSupported(e)))return false;
-    const entry=catalog.get(definition.id);if(!entry)return false;
-    const floor=cityGround(doc,p);
-    if(floor.surface==='water'||floor.y<=doc.settings.waterLevel)return false;
-    const c=Math.cos(yaw),s=Math.sin(yaw);
-    const f=entry.footprint, [sx,,sz]=definition.scale;
-    for(const x of [f.minX*sx,0,f.maxX*sx])for(const z of [f.minZ*sz,0,f.maxZ*sz]){
-      const corner=cityGround(doc,{x:p.x+x*c+z*s,z:p.z-x*s+z*c});
-      if(corner.surface==='water'||Math.abs(corner.y-floor.y)>.45)return false;
+    let id=object&&(!ground||object.distance<=ground.distance+.03)?String(object.object.userData.cityPlacement):null;
+    if(!id&&ground){
+      // Unloaded/far placements stay selectable by their footprint.
+      const point={x:ground.point.x,z:ground.point.z};
+      let best=Infinity;
+      for(const p of doc.placements){
+        const corners=footprintCorners(catalog,p);
+        const inside=corners.every((corner,i)=>{
+          const next=corners[(i+1)%4]!;
+          return (next.x-corner.x)*(point.z-corner.z)-(next.z-corner.z)*(point.x-corner.x)>=-.01;
+        })||corners.every((corner,i)=>{
+          const next=corners[(i+1)%4]!;
+          return (next.x-corner.x)*(point.z-corner.z)-(next.z-corner.z)*(point.x-corner.x)<=.01;
+        });
+        const d=Math.hypot(p.point.x-point.x,p.point.z-point.z);
+        if(inside&&d<best){best=d;id=p.id;}
+      }
     }
-    const radius=Math.hypot(Math.max(Math.abs(f.minX),Math.abs(f.maxX))*sx,Math.max(Math.abs(f.minZ),Math.abs(f.maxZ))*sz);
-    if(doc.spawn&&Math.hypot(doc.spawn.x-p.x,doc.spawn.z-p.z)<radius+.6)return false;
-    if(roadCheckRevision!==doc.revision||roadCheckModel!==id){roadCheckRevision=doc.revision;roadCheckModel=id;roadChecks=doc.roadEdges.filter(roadSupported).map(e=>{const p=roadProfile(e.profile)!;const fixture=['cobra-head-street-light-3e25b8','street-sign-post-c621b4','traffic-light-5e5ae6'].includes(id);return {points:edgePath(e),width:2*(fixture?carriageHalf(p):roadHalf(p))};});}
-    if(roadChecks.some(r=>(project(r.points,p)?.d??Infinity)<radius+r.width/2))return false;
-    return !doc.placements.some(other=>{
-      const existing=modelFor(other.assetId),size=existing?catalog.get(existing.id)?.dimensions:undefined;
-      const r=size?Math.hypot(size[0]*existing!.scale[0],size[2]*existing!.scale[2])*.5*other.scale:2;
-      return Math.hypot(other.point.x-p.x,other.point.z-p.z)<radius+r;
-    });
+    return {point:ground?{x:ground.point.x,z:ground.point.z}:null,id};
   }
-  const assets=STARTER_ASSETS.filter(id=>modelFor(id)!==null).map(id=>({id,label:labelFor(id)??catalog.get(id)!.label}));
+  function placementCheck(candidate:ObjectCandidate,ignoreId?:string){
+    if(doc.placements.length>32768||doc.roadEdges.length>128||doc.roadEdges.some(e=>!roadSupported(e)))
+      return {ok:false,errors:['City exceeds the current editing budget.'],warnings:[] as string[]};
+    return validatePlacement(doc,catalog,candidate,ignoreId);
+  }
+  function canPlace(id:string,p:Point,yaw:number,scale=1,role='static'){
+    return placementCheck({assetId:id,point:p,yaw,scale,role}).ok;
+  }
+  const assets=[
+    ...STARTER_ASSETS.filter(id=>id.startsWith('legacy:')).map(id=>({id,label:labelFor(id)!})),
+    ...catalog.entries.map(entry=>({id:entry.id,label:entry.label})),
+  ];
   updateCamera();void refreshTerrain();refreshObjects();
-  return {canvas,backend:scene.backend,assets,updateDocument,orbit,pan,zoom,
+  return {canvas,backend:scene.backend,assets,catalog,label:(id:string)=>objectLabel(catalog,id),updateDocument,orbit,pan,zoom,
     top(){camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();},
     overview(){camera.x=0;camera.z=0;camera.distance=doc.extent*1.25;camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();scheduleDetail();},
     terrainReady:()=>terrainRevision===geometryVersion,
-    pick,pickTerrain,roadAt,showRoadPreview,showBrush,showStroke,terrainFootprint,canPlace,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
+    pick,pickTerrain,roadAt,showRoadPreview,showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
     ghostReady:()=>!!ghost?.art&&ghostId!==null,
     stats:()=>{updateLaneStats();const vegetation=scene.getSnapshot().vegetation;return {tiles:detail.size,overview:doc.tiles.length-readyKeys.size,models:[...objects.values()].filter(o=>o.art).length,skipped,failed:failed+Object.values(vegetation.models).filter(s=>s==='unavailable').length,deferredRoads:Math.max(0,doc.roadEdges.length-renderedRoads),...laneStats,loading:objects.size-[...objects.values()].filter(o=>o.art).length+Object.values(vegetation.models).filter(s=>s==='loading').length,plants:Object.values(vegetation.instances).reduce((a,b)=>a+(b??0),0),compiled:compiler.stats(),counts:scene.getRenderCounts()};},
     async dispose(){
@@ -365,6 +381,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();water.dispose();
       roadPreview.removeFromParent();roadPreview.geometry.dispose();roadPreviewMaterial.dispose();
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();
+      guideLine.removeFromParent();guideLine.geometry.dispose();guideLine.material.dispose();
       strokeMesh.removeFromParent();strokeMesh.geometry.dispose();strokeMaterial.dispose();
       boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnRing.removeFromParent();spawnRing.geometry.dispose();spawnRing.material.dispose();
       await scene.dispose();

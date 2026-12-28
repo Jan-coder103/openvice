@@ -20,6 +20,8 @@ import type { RoadEdge } from './city.ts';
 import type { Point } from '../world/island.ts';
 import type { BrushPreview, Footprint } from './city-terrain-brush.ts';
 import { ZONE_COLORS } from './city-zoning.ts';
+import { createCityTraffic } from './city-traffic.ts';
+import type { CityTraffic } from './city-traffic.ts';
 import type { BuildingZone, ZonePreview } from './city-zoning.ts';
 
 export const STARTER_ASSETS = [
@@ -53,12 +55,19 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   const compiler=createCityCompiler({maxChunks:256});
   const camera:CameraPose={x:0,z:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
+  let trafficSim:CityTraffic|null=null,trafficLast=0;
+  const trafficVisuals=new Map<string,{root:Group;art?:Object3D;release():void;dispose():void}>();
   function render(){frame=0;if(dead||!dirty)return;dirty=false;
+    if(trafficSim&&trafficSim.size){
+      const now=performance.now(),dt=trafficLast?Math.min(.05,(now-trafficLast)/1000):0;trafficLast=now;
+      if(dt>0){trafficSim.step(dt);syncTrafficVisuals();}
+    }
     const now=performance.now();let settled=false;for(const [id,g] of growing){const t=Math.min(1,Math.max(0,(now-g.start)/420));g.root.scale.y=g.scale*Math.max(.015,t*t*(3-2*t));if(t===1){growing.delete(id);settled=true;}}
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
     try{scene.renderFrame();}catch(error){options.onError(error);}
+    if(trafficSim&&trafficSim.size)request();
   }
   const resize=new ResizeObserver(request);resize.observe(host);
   const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
@@ -233,6 +242,40 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       onProgress();
     })();
   }
+  const TRAFFIC_MODELS=['family-minivan-924de0','suburban-pickup-truck-d15ea2','boxy-delivery-van-a3ceae'];
+  function syncTrafficVisuals(){
+    const snapshot=trafficSim?.snapshot()??[];
+    const wanted=new Set(snapshot.map(car=>car.id));
+    for(const [id,item] of trafficVisuals)if(!wanted.has(id)){item.dispose();trafficVisuals.delete(id);}
+    for(const [index,car] of snapshot.entries()){
+      let item=trafficVisuals.get(car.id);
+      if(!item){
+        const modelId=TRAFFIC_MODELS[index%TRAFFIC_MODELS.length]!;
+        const definition=modelFor(modelId);if(!definition)continue;
+        const root=new Group(),lease=borrow(definition.id);
+        item={root,release:lease.release,dispose(){if(item!.art)disposeClone(item!.art);root.removeFromParent();lease.release();}};
+        trafficVisuals.set(car.id,item);
+        void lease.load().then(art=>{
+          if(!art||trafficVisuals.get(car.id)!==item){if(art)disposeClone(art);return;}
+          item!.art=art;attach(car.id,root,definition,art);art.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh)delete mesh.userData.cityPlacement;});
+          root.scale.setScalar(.84);onProgress();
+        });
+      }
+      item.root.position.set(car.x,car.y+.02,car.z);item.root.rotation.y=car.yaw;
+      if(item.art)item.root.scale.setScalar(.84);
+    }
+    canvas.dataset.trafficCars=String(snapshot.length);
+    canvas.dataset.traffic=trafficSim?'on':'off';
+  }
+  function setTraffic(enabled:boolean){
+    if(enabled&&!trafficSim&&!dead){
+      trafficSim=createCityTraffic(doc);trafficLast=0;syncTrafficVisuals();request();
+    }else if(!enabled&&trafficSim){
+      trafficSim.dispose();trafficSim=null;trafficLast=0;syncTrafficVisuals();request();
+    }
+    canvas.dataset.traffic=trafficSim?'on':'off';
+    canvas.dataset.trafficCars=String(trafficSim?.size??0);
+  }
   function updateDocument(next:CityDocument,geometryChanged=true,keys?:readonly string[],infrastructureChanged=true){
     doc=next;if(infrastructureChanged)roadRevision++;
     if(geometryChanged){
@@ -240,6 +283,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       if(infrastructureChanged&&(doc.migratedFrom===1||!keys||keys.some(k=>roadTiles.has(k))))roadMeshDirty=true;
       canvas.dataset.terrainReady='false';if(!keys||keys.some(k=>!detail.has(k)))overviewDirty=true;geometryVersion++;for(const k of keys?expandDirty(doc,keys):detail.keys())invalid.add(k);void refreshTerrain();}
     refreshObjects();updateSpawn();refreshZoneOverlay();updateCamera();
+    if(trafficSim){trafficSim.updateDocument(doc);syncTrafficVisuals();request();}
   }
   function scheduleDetail(){
     window.clearTimeout(assetTimer);assetTimer=window.setTimeout(()=>{if(!dead){void refreshTerrain();refreshObjects();}},150);
@@ -415,12 +459,14 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     top(){camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();},
     overview(){camera.x=0;camera.z=0;camera.distance=doc.extent*1.25;camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();scheduleDetail();},
     terrainReady:()=>terrainRevision===geometryVersion,
-    pick,pickTerrain,roadAt,showRoadPreview,showZoning,animateGrowth,showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
+    pick,pickTerrain,roadAt,showRoadPreview,showZoning,animateGrowth,setTraffic,
+    trafficSnapshot:()=>trafficSim?.snapshot()??[],
+    cameraPose:()=>({...camera}),setCameraPose(pose:CameraPose){Object.assign(camera,pose);updateCamera();scheduleDetail();},showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
     ghostReady:()=>!!ghost?.art&&ghostId!==null,
-    stats:()=>{updateLaneStats();const vegetation=scene.getSnapshot().vegetation;return {tiles:detail.size,overview:doc.tiles.length-readyKeys.size,models:[...objects.values()].filter(o=>o.art).length,skipped,failed:failed+Object.values(vegetation.models).filter(s=>s==='unavailable').length,deferredRoads:Math.max(0,doc.roadEdges.length-renderedRoads),...laneStats,loading:objects.size-[...objects.values()].filter(o=>o.art).length+Object.values(vegetation.models).filter(s=>s==='loading').length,plants:Object.values(vegetation.instances).reduce((a,b)=>a+(b??0),0),compiled:compiler.stats(),counts:scene.getRenderCounts()};},
+    stats:()=>{updateLaneStats();const vegetation=scene.getSnapshot().vegetation;return {tiles:detail.size,overview:doc.tiles.length-readyKeys.size,models:[...objects.values()].filter(o=>o.art).length,skipped,failed:failed+Object.values(vegetation.models).filter(s=>s==='unavailable').length,deferredRoads:Math.max(0,doc.roadEdges.length-renderedRoads),trafficCars:trafficSim?.size??0,...laneStats,loading:objects.size-[...objects.values()].filter(o=>o.art).length+Object.values(vegetation.models).filter(s=>s==='loading').length,plants:Object.values(vegetation.instances).reduce((a,b)=>a+(b??0),0),compiled:compiler.stats(),counts:scene.getRenderCounts()};},
     async dispose(){
       if(dead)return;dead=true;generation++;terrainGeneration++;compiler.invalidateAll();window.clearTimeout(assetTimer);resize.disconnect();if(frame)cancelAnimationFrame(frame);
-      clearGhost();setSelection(null);setHover(null);for(const item of objects.values())item.dispose();objects.clear();
+      setTraffic(false);clearGhost();setSelection(null);setHover(null);for(const item of objects.values())item.dispose();objects.clear();
       for(const src of sources.values())src.loader.dispose();sources.clear();
       for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();water.dispose();
       growing.clear();growthQueue.clear();zoneMesh.removeFromParent();zoneMesh.geometry.dispose();zoneMaterial.dispose();zoneLines.removeFromParent();zoneLines.geometry.dispose();zoneLineMaterial.dispose();

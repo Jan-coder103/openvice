@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, REVISION } from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { renderedPrefabArt } from '../../src/rendering/prefab-parts.ts';
 import { prefabArt } from '../../src/world/prefab-art.ts';
+import { canonicalCatalogIds } from '../../src/assets/catalog-canonical.ts';
 
 const { dependencies } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 const expectedRevision = dependencies.three.split('.')[1];
@@ -25,7 +25,27 @@ if (!check && !destination) throw new Error('Provide an output directory for the
 
 const loader = new GLTFLoader();
 const metadata = {};
-for (const [id, prefab] of Object.entries({ ...prefabArt, ...renderedPrefabArt })) {
+const originalIndex = JSON.parse(await readFile(new URL('../../src/assets/catalog-prefab-bounds.json', import.meta.url), 'utf8'));
+const manifest = JSON.parse(await readFile(new URL('../../public/models/manifest.json', import.meta.url), 'utf8'));
+const recipes = prefabArt;
+for (const id of Object.keys(originalIndex)) {
+  if (canonicalCatalogIds.has(id)) {
+    const model = manifest.models.find(model => model.id === id);
+    if (!model) throw new Error(`Missing canonical catalog asset: ${id}`);
+    const bytes = await readFile(new URL(`../../public/${model.path}`, import.meta.url));
+    const recorded = originalIndex[id];
+    if (bytes.length !== recorded.bytes || createHash('sha256').update(bytes).digest('hex') !== recorded.sha256) throw new Error(`Canonical catalog asset changed: ${id}`);
+    metadata[id] = recorded;
+    if (destination) {
+      await mkdir(destination, { recursive: true });
+      const output = resolve(destination, `${id}.glb`);
+      if (check) { if (!(await readFile(output)).equals(bytes)) throw new Error(`Canonical export changed: ${id}`); }
+      else await writeFile(output, bytes);
+    }
+    continue;
+  }
+  const prefab = recipes[id];
+  if (!prefab) throw new Error(`Missing parametric prefab recipe: ${id}`);
   const parts = new Map();
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];

@@ -1,3 +1,4 @@
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIXED_AMBIENT_SITES } from '../src/world/ambient-scenes.ts';
@@ -100,6 +101,7 @@ test('F121 tiles clip the district and the warehouse roof is a cutaway part', ()
   assert.ok(roof > 0, 'warehouse roof in the cutaway slot');
   let triangles = 0;
   emitPortside(() => triangles++);
+  triangles+=catalogTileArtForTests(PORTSIDE.bounds,'portside').length;
   assert.ok(triangles > 8000 && triangles < 22000, `district triangles ${triangles}`);
 });
 

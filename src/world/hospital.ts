@@ -90,35 +90,14 @@ export function insideHospitalSolid(p: Point, padding: number): boolean {
 }
 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
-const glyphs: Record<string, readonly string[]> = {
-  A: ['01110', '10001', '11111', '10001', '10001'],
-  C: ['01111', '10000', '10000', '10000', '01111'],
-  E: ['11111', '10000', '11110', '10000', '11111'],
-  G: ['01111', '10000', '10111', '10001', '01110'],
-  H: ['10001', '10001', '11111', '10001', '10001'],
-  I: ['01110', '00100', '00100', '00100', '01110'],
-  L: ['10000', '10000', '10000', '10000', '11111'],
-  M: ['10001', '11011', '10101', '10001', '10001'],
-  N: ['10001', '11001', '10101', '10011', '10001'],
-  O: ['01110', '10001', '10001', '10001', '01110'],
-  P: ['11110', '10001', '11110', '10000', '10000'],
-  R: ['11110', '10001', '11110', '10100', '10010'],
-  S: ['01111', '10000', '01110', '00001', '11110'],
-  T: ['11111', '00100', '00100', '00100', '00100'],
-  Y: ['10001', '10001', '01010', '00100', '00100'],
-};
 
-type HospitalPrefabPart = 'hospital-main' | 'hospital-entrance' | 'hospital-emergency-annex' | 'hospital-sign';
 
 /** Low-poly original shapes baked into the corresponding terrain tiles. */
-export function emitHospital(emitFace: Face, select?: HospitalPrefabPart): void {
-  let part: HospitalPrefabPart | undefined;
-  const emit: Face = select === undefined ? emitFace : (...face) => {
-    if (part === select) emitFace(...face);
-  };
-  const wall = '#eef0ea', wallShade = '#d9ded6', teal = '#2e7f86', tealDark = '#1f5a61',
-    red = '#c63a32', redDark = '#a52e28', cream = '#f7efdb', roof = '#7d8a8c',
-    roofDark = '#647274', glass = '#37505a', hedge = '#4a7a4a', hedgeDark = '#3a633c',
+export function emitHospital(emitFace: Face): void {
+  const emit: Face = emitFace;
+  const tealDark = '#1f5a61',
+    red = '#c63a32', redDark = '#a52e28', 
+    hedge = '#4a7a4a', hedgeDark = '#3a633c',
     white = '#f4f1e6', mark = '#e8e2cc', wood = '#8a6844', woodDark = '#6d4f31';
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: string, finish?: number) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
@@ -131,121 +110,30 @@ export function emitHospital(emitFace: Face, select?: HospitalPrefabPart): void 
   const box = (l: number, r: number, n: number, s: number, lo: number, hi: number,
     c: string, top = c, finish?: number) => slab(rect(l, r, n, s), lo, hi, c, top, finish);
   // Lettering on a north-facing panel (sign pylon, fascia boards).
-  const lettering = (text: string, centerX: number, z: number, topY: number, scale: number, color: string) => {
-    const width = (text.length * 6 - 1) * scale;
-    [...text].forEach((glyph, i) => {
-      (glyphs[glyph] ?? []).forEach((row, rz) => [...row].forEach((pixel, cx) => {
-        if (pixel !== '1') return;
-        const x = centerX - width / 2 + (i * 6 + cx) * scale;
-        box(x, x + scale * .92, z - .045, z, topY - (rz + 1) * scale, topY - rz * scale, color);
-      }));
-    });
-  };
   const cross = (cx: number, z: number, cy: number, arm: number, thick: number, color: string) => {
     box(cx - thick / 2, cx + thick / 2, z - .06, z, cy - arm, cy + arm, color);
     box(cx - arm, cx + arm, z - .06, z, cy - thick / 2, cy + thick / 2, color);
   };
 
-  part = 'hospital-main';
   // --- Main block: three ward floors, road front north, entrance south. ---
-  box(241, 263, 13, 25, .02, 10.8, wall, wallShade);
-  box(240.7, 263.3, 12.7, 25.3, 10.8, 11.15, roof, roofDark); // parapet slab
-  for (const z of [12.92, 25]) {
-    box(241, 263, z, z + .08, 3.42, 3.72, teal); // floor bands
-    box(241, 263, z, z + .08, 7.02, 7.32, teal);
-    box(241, 263, z, z + .08, 10.14, 10.8, tealDark); // fascia bands
-  }
-  lettering('HOSPITAL', 254, 12.92, 10.68, .085, cream);
-  cross(244.6, 12.94, 10.47, .3, .2, red);
-  cross(262.2, 12.94, 10.47, .3, .2, red);
-  for (let floor = 0; floor < 3; floor++) {
-    const base = floor * 3.6;
-    for (let i = 0; i < 9; i++) {
-      const x = 243.1 + i * 2.35;
-      box(x, x + 1.5, 12.9, 13, base + 1.05, base + 2.55, glass, glass,
-        (i + floor) % 3 ? FINISH.windowLit : FINISH.windowDark);
-      box(x - .08, x + 1.58, 12.86, 12.92, base + .95, base + 1.05, tealDark); // sill
-      box(x + .68, x + .82, 12.88, 12.94, base + 1.05, base + 2.55, wallShade); // mullion
-      if (floor === 0 && x > 249 && x < 259) continue; // entrance front
-      box(x, x + 1.5, 25, 25.1, base + 1.05, base + 2.55, glass, glass,
-        (i + floor) % 3 ? FINISH.windowDark : FINISH.windowLit);
-      box(x - .08, x + 1.58, 25.08, 25.14, base + .95, base + 1.05, tealDark);
-    }
-    for (let i = 0; i < 4; i++) {
-      const z = 14.6 + i * 2.7;
-      box(240.9, 241, z, z + 1.5, base + 1.05, base + 2.55, glass, glass,
-        (i + floor) % 2 ? FINISH.windowLit : FINISH.windowDark);
-      box(263, 263.1, z, z + 1.5, base + 1.05, base + 2.55, glass, glass, FINISH.windowDark);
-    }
-  }
+// parapet slab
   // Roof furniture: HVAC boxes, vents, solar row, antenna, water tank.
-  for (const x of [244, 250, 256]) box(x, x + 2.4, 17.6, 20, 11.15, 12.05, '#9aa5a3', '#7d8a8c');
-  for (const x of [246.5, 253.5, 260]) box(x, x + .7, 14.7, 15.4, 11.15, 11.85, '#8a9494');
-  for (const x of [243, 247.5, 252]) box(x, x + 3.6, 21.4, 23.6, 11.3, 11.46, '#2c4a63', '#37597a');
-  box(261.8, 261.94, 14.2, 14.34, 11.15, 13.4, '#5a6468');
-  box(261.3, 262.44, 14.22, 14.32, 13.0, 13.1, '#5a6468');
-  box(258.6, 260.6, 14.6, 16.6, 11.15, 12.5, '#c3d2cc', '#9aa5a3');
 
-  part = 'hospital-entrance';
   // --- Entrance front south: glass doors, canopy, desk, ramps, planters. ---
-  box(249.6, 256.8, 25, 25.14, .35, 3.2, glass, glass, FINISH.windowLit);
-  for (const x of [251.8, 254, 256.2]) box(x - .07, x + .07, 25.12, 25.2, .35, 3.2, tealDark);
-  box(249.6, 256.8, 25.12, 25.2, 3.2, 3.42, tealDark);
-  box(253.89, 254.11, 25.14, 25.2, 2.38, 3.06, red); // cross over the doors
-  box(253.66, 254.34, 25.14, 25.2, 2.61, 2.83, red);
-  box(249, 257.2, 25, 29, 3.2, 3.55, teal, tealDark); // canopy slab
-  box(249, 257.2, 29, 29.08, 3.55, 3.85, cream); // canopy edge board
-  box(253.89, 254.11, 29.08, 29.14, 3.56, 3.84, red);
-  box(253.8, 254.2, 29.08, 29.14, 3.65, 3.75, red);
-  for (const [x, z] of [[249.3, 28.35], [256.55, 28.35], [249.3, 25.45], [256.55, 25.45]] as const)
-    box(x, x + .35, z, z + .35, 0, 3.2, tealDark);
-  for (const x of [250.6, 254, 257.4]) // canopy lamps
-    box(x - .22, x + .22, 26.95, 27.4, 3.02, 3.2, '#f4c578', '#f4c578', FINISH.windowLit);
-  box(252.2, 255.8, 25.3, 26.1, .04, 1.02, wood, woodDark); // treatment desk
-  box(252.2, 255.8, 26.06, 26.14, .62, .92, teal);
-  box(253.7, 254.3, 25.65, 25.95, 1.02, 1.18, white); // desk bell / forms block
-  box(249.4, 257, 25, 26.8, .02, .09, '#cbb894'); // entrance step pad
-  box(249.4, 251.2, 26.8, 28.8, .02, .07, '#b8a888'); // wheelchair ramps
-  box(255.2, 256.8, 26.8, 28.8, .02, .07, '#b8a888');
-  for (const x of [247.9, 259.1]) {
-    box(x, x + 1.1, 27.5, 28.6, .03, .52, '#a9714f');
-    box(x + .06, x + 1.04, 27.56, 28.54, .52, .82, hedge);
-    for (let f = 0; f < 3; f++)
-      box(x + .14 + f * .32, x + .38 + f * .32, 27.72, 28.38, .82, .99,
-        ['#d96a57', '#e4aa59', '#e8b4c8'][f]!);
-  }
+// cross over the doors
+// canopy slab
+// canopy edge board
+// treatment desk
+// desk bell / forms block
+// entrance step pad
+// wheelchair ramps
   // Wheelchair waiting by the desk and a notice board.
-  box(256.1, 256.75, 26.05, 26.7, .42, .5, tealDark);
-  box(256.1, 256.75, 26.05, 26.18, .5, 1.05, tealDark);
-  box(256.02, 256.14, 26.1, 26.65, .06, .42, '#2e3438');
-  box(256.66, 256.78, 26.1, 26.65, .06, .42, '#2e3438');
-  box(250.1, 251.3, 25.14, 25.22, 1.25, 2.25, cream);
-  box(250.22, 251.18, 25.22, 25.28, 1.85, 2.1, red);
-  box(250.22, 251.18, 25.22, 25.28, 1.4, 1.72, teal);
 
-  part = 'hospital-emergency-annex';
   // --- Emergency annex east, ambulance bay in front of it to the road. ---
-  box(263, 271, 14, 24, .02, 5.4, wall, wallShade);
-  box(262.7, 271.3, 13.7, 24.3, 5.4, 5.72, roof, roofDark);
-  box(263, 271, 13.92, 14, 4.55, 5.4, redDark); // annex fascia
-  lettering('EMERGENCY', 267, 13.92, 5.3, .09, cream);
-  box(264.2, 269.8, 13.86, 14, .35, 3.1, glass, glass, FINISH.windowLit); // bay doors
-  for (const x of [266.1, 267.5, 268.9]) box(x - .07, x + .07, 13.8, 13.88, .35, 3.1, redDark);
-  cross(267.5, 13.82, 3.75, .3, .2, red);
-  for (let i = 0; i < 3; i++) {
-    const z = 16 + i * 2.7;
-    box(271, 271.1, z, z + 1.5, 1.4, 2.9, glass, glass, i % 2 ? FINISH.windowDark : FINISH.windowLit);
-    box(271, 271.1, z, z + 1.5, 3.9, 4.9, glass, glass, FINISH.windowLit);
-    box(264.4 + i * 2.2, 265.9 + i * 2.2, 24, 24.1, 1.4, 2.9, glass, glass, FINISH.windowLit);
-  }
-  box(264.2, 270.8, 4.8, 12.6, 3.4, 3.75, red, redDark); // bay canopy
-  box(264.2, 270.8, 4.72, 4.8, 3.75, 4.0, cream);
-  lettering('AMBULANCE', 267.5, 4.72, 3.96, .045, redDark);
-  for (const [x, z] of [[264.5, 5.2], [270.15, 5.2], [264.5, 11.6], [270.15, 11.6]] as const)
-    box(x, x + .35, z, z + .35, 0, 3.4, '#5a6468');
-  for (const x of [265.8, 267.5, 269.2])
-    box(x - .22, x + .22, 8.1, 8.55, 3.22, 3.4, '#f4c578', '#f4c578', FINISH.windowLit);
-  part = undefined;
+// annex fascia
+// bay doors
+// bay canopy
+
   // Bay floor markings: red border and a keep-clear cross hatch.
   box(265.2, 269.8, 5.6, 5.82, .03, .055, red);
   box(265.2, 265.42, 5.6, 12.2, .03, .055, red);
@@ -278,17 +166,8 @@ export function emitHospital(emitFace: Face, select?: HospitalPrefabPart): void 
   box(259.75, 259.9, 29.95, 30.3, 0, .42, woodDark);
   box(261.1, 261.25, 29.95, 30.3, 0, .42, woodDark);
 
-  part = 'hospital-sign';
   // --- Sign pylon by the driveway mouth. ---
-  box(245.05, 245.35, 7.35, 7.65, 0, 4.6, tealDark);
-  box(242.2, 248.2, 7.28, 7.58, 2.7, 4.9, teal, tealDark);
-  box(242.35, 248.05, 7.24, 7.28, 2.85, 4.75, cream);
-  cross(245.2, 7.24, 4.32, .3, .2, red);
-  lettering('HOSPITAL', 245.2, 7.24, 3.72, .115, tealDark);
-  box(243.4, 247, 7.3, 7.55, 1.7, 2.45, '#26363c');
-  lettering('EMERGENCY', 245.2, 7.3, 2.36, .07, '#f4c578');
 
-  part = undefined;
   // --- Garden south and west: benches, palms, flower beds. ---
   for (const z of [27.4, 31.4]) {
     box(239.2, 240.4, z, z + 1.2, .42, .52, wood);

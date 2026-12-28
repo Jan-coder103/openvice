@@ -1,20 +1,24 @@
+import { loadCatalogMesh, type CatalogMeshPart } from '../world/catalog-tile-art.ts';
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Mesh, MeshStandardMaterial } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { BeachUmbrella } from '../world/beach-life.ts';
 import type { RoomBox } from '../world/interiors.ts';
 
 type Vertex = readonly [number, number, number];
+const umbrellaIds: Record<string,string> = {'#277f86':'procedural-beach-umbrella-teal','#cb654d':'procedural-beach-umbrella-coral','#5d79a5':'procedural-beach-umbrella-blue'};
+export async function prepareBeachUmbrellas(umbrellas:readonly BeachUmbrella[]) {
+  const ids=[...new Set(umbrellas.map(u=>umbrellaIds[u.color]??''))];
+  if(ids.includes(''))throw new Error('Unknown beach umbrella catalog variant');
+  return new Map(await Promise.all(ids.map(async id=>[id,await loadCatalogMesh(id)] as const)));
+}
 
 /** One static, colored batch for a beach pocket; no texture fetch or prop entities. */
-export function addBeachFixtures(parent: Object3D, boxes: readonly RoomBox[], umbrellas: readonly BeachUmbrella[]) {
+export function addBeachFixtures(parent: Object3D, boxes: readonly RoomBox[], umbrellas: readonly BeachUmbrella[], sources: ReadonlyMap<string,readonly CatalogMeshPart[]>) {
   const positions: number[] = [], colors: number[] = [];
   const color = new Color();
   function point([x,y,z]: Vertex) {
     positions.push(x,y,z);
     colors.push(color.r,color.g,color.b);
-  }
-  function triangle(a: Vertex,b: Vertex,c: Vertex) {
-    point(a); point(b); point(c);
   }
 
   const unitBox = new BoxGeometry(1,1,1);
@@ -28,22 +32,15 @@ export function addBeachFixtures(parent: Object3D, boxes: readonly RoomBox[], um
   }
   for(const {position:p,halfExtents:h,color:paint} of boxes) appendBox(p.x,p.y,p.z,h.x*2,h.y*2,h.z*2,paint);
   for(const umbrella of umbrellas) {
-    const {x,z,radius} = umbrella;
-    appendBox(x,.12,z,.31,.21,.31,'#827767');
-    appendBox(x,1.13,z,.074,2.18,.074,'#a7835d');
-    const sectors=12;
-    const ring=(i:number, r:number, y:number):Vertex =>
-      [x+Math.cos(i*Math.PI*2/sectors)*r,y,z+Math.sin(i*Math.PI*2/sectors)*r];
-    for(let i=0;i<sectors;i++) {
-      color.set(i%2 ? '#f5ead0' : umbrella.color);
-      const a=ring(i,radius,1.85),b=ring(i+1,radius,1.85);
-      const a1=ring(i,radius,.16+1.85),b1=ring(i+1,radius,.16+1.85);
-      const c=ring(i,radius*.55,2.22),d=ring(i+1,radius*.55,2.22);
-      triangle([x,2.35,z],d,c);
-      triangle(c,d,b1); triangle(c,b1,a1);
-      triangle(a1,b1,b); triangle(a1,b,a);
+    const parts=sources.get(umbrellaIds[umbrella.color]!);
+    if(!parts)throw new Error('Beach umbrella catalog source not prepared');
+    const ratio=umbrella.radius/1.27;
+    for(const part of parts)for(let i=0;i<part.positions.length;i+=3){
+      // Only the canopy radius varies; pole, base and cap remain the same size.
+      const canopy=i>=72*3&&i<(72+180)*3;
+      positions.push(umbrella.x+part.positions[i]!*(canopy?ratio:1),.015+part.positions[i+1]!,umbrella.z+part.positions[i+2]!*(canopy?ratio:1));
+      colors.push(part.colors[i]!,part.colors[i+1]!,part.colors[i+2]!);
     }
-    appendBox(x,2.365,z,.081,.065,.081,'#a7835d');
   }
   unitBox.dispose();
   const geometry=new BufferGeometry();

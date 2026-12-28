@@ -1,17 +1,18 @@
+import { catalogTileArtForTests, type CatalogTileArt } from './catalog-tile-art.ts';
 import { busStopPaint, busShelterPads } from './bus-stops.ts';
 import { CONSTRUCTION, constructionSoilColor, emitConstruction, insideConstructionSolid } from './construction.ts';
 import { WATERFRONT, emitWaterfront, insideWaterfrontSolid } from './downtown-waterfront.ts';
-import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
+import { DOWNTOWN_SHOPS, insideDowntownShopSolid, shopPlanterFootprint } from './downtown-shops.ts';
 import { EAST_ISLAND, EAST_SHORE, EAST_WORLD_EXTENT, eastRoadCenter, eastNorthShore, eastSouthShore, RURAL_ROADS, ruralRoadCenter, ruralLotXs } from './east-island.ts';
 import { DOWNTOWN, downtownSidewalkWidth } from './downtown.ts';
-import { emitSkyline, insideSkylineSolid, SKYLINE } from './skyline.ts';
+import { insideSkylineSolid, SKYLINE } from './skyline.ts';
 import { PUBLIC_PARKING, emitPublicParking } from './public-parking.ts';
 import { CIVIC, emitCivic, insideCivicSolid } from './civic-square.ts';
 import { CHARTER_PIER } from './charter-pier.ts';
 import type { ParkingSite } from './parking.ts';
 import { buildingSolids, emitBuilding } from './building-art.ts';
 import type { Vertex } from './building-art.ts';
-import { emitLighthouse, insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
+import { insideLighthouseFootprint, LIGHTHOUSE } from './lighthouse.ts';
 import { emitPrison, insidePrisonSolid, PRISON } from './prison.ts';
 import { emitFarm, FARM, insideFarmSolid } from './farm.ts';
 import { LIFEGUARD, insideLifeguardSolid } from './lifeguard.ts';
@@ -1563,19 +1564,7 @@ emitConstruction((a,b,c,hex,finish)=>{
     if(list) list.push(face); else constructionDetails.set(band,[face]);
   }
 });
-const skylineDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
-const skylineColors = new Map<string, number[]>();
-emitSkyline((a,b,c,hex,finish,upperId)=>{
-  let color=skylineColors.get(hex);
-  if(!color){ color=linearColor(hex); skylineColors.set(hex,color); }
-  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
-  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish}),
-    ...(upperId?{slot:`skyline-upper:${upperId}`}:{})};
-  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
-    const list=skylineDetails.get(band);
-    if(list) list.push(face); else skylineDetails.set(band,[face]);
-  }
-});
+
 const civicDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const civicColors = new Map<string, number[]>();
 emitCivic((a,b,c,hex,finish)=>{
@@ -1588,14 +1577,7 @@ emitCivic((a,b,c,hex,finish)=>{
     if(list) list.push(face); else civicDetails.set(band,[face]);
   }
 });
-const downtownShopDetails: (BuildingTriangle & { range: Bounds })[] = [];
-const downtownShopColors = new Map<string, number[]>();
-emitDowntownShops((a,b,c,hex,finish)=>{
-  let color=downtownShopColors.get(hex);
-  if(!color){ color=linearColor(hex); downtownShopColors.set(hex,color); }
-  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
-  downtownShopDetails.push({verts:[a,b,c],color,range,...(finish===undefined?{}:{finish})});
-});
+
 const parkingDeckDetails: BuildingTriangle[] = [];
 const parkingDeckCollision: (readonly Vertex[])[] = [];
 function parkingFace(upper:boolean) {
@@ -1623,13 +1605,7 @@ PROMENADE.emitDetails((a,b,c,hex)=>{
   if (!color) { color=linearColor(hex); promenadeColors.set(hex,color); }
   promenadeDetails.push({verts:[a,b,c],color});
 });
-const lighthouseDetails: BuildingTriangle[] = [];
-const lighthouseColors = new Map<string, number[]>();
-emitLighthouse((a,b,c,hex)=>{
-  let color=lighthouseColors.get(hex);
-  if (!color) { color=linearColor(hex); lighthouseColors.set(hex,color); }
-  lighthouseDetails.push({verts:[a,b,c],color});
-});
+
 
 const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
   const { center, side, kind, style, width, depth } = building;
@@ -1815,7 +1791,7 @@ export type TileMeshPhase = 'ground' | 'structures' | 'foundations' | 'parking' 
 /** Clip authored features to exact world-cell borders; physics and visuals share the top surface. */
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'overview-detail' = 'tile',
   replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = [], foundations = true,
-  phaseEnded?: (phase: TileMeshPhase) => void): IslandMesh {
+  phaseEnded?: (phase: TileMeshPhase) => void, catalogArt?: CatalogTileArt): IslandMesh {
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const frame:number[]=[];
@@ -2049,11 +2025,6 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if(physics) for(const {corners,height} of PRISON.solids) appendSolid(corners,height);
   }
   if (SKYLINE.parcels.some(p=>intersects(bounds,p))) {
-    const faces = new Set<BuildingTriangle>();
-    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
-      for(const face of skylineDetails.get(i) ?? [])
-        if(intersects(bounds,face.range)) faces.add(face);
-    appendDetails([...faces],true);
     if(physics) for(const {corners,height,base} of SKYLINE.solids) appendSolid(corners,height,base);
   }
   if (CIVIC.bounds.some(bound=>intersects(bounds,bound))) {
@@ -2065,7 +2036,6 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if(physics) for(const {corners,height,base} of CIVIC.solids) appendSolid(corners,height,base);
   }
   if (DOWNTOWN_SHOPS.some(shop=>intersects(bounds,shop.bounds))) {
-    appendDetails(downtownShopDetails.filter(face=>intersects(bounds,face.range)),true);
     if(physics) for(const shop of DOWNTOWN_SHOPS)
       if(intersects(bounds,shop.bounds)) {
         appendSolid(shop.footprint,shop.height);
@@ -2096,7 +2066,6 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if (physics) for (const { corners, height } of AIRPORT.solids) appendSolid(corners,height);
   }
   if (intersects(bounds,LIGHTHOUSE.towerBounds)) {
-    appendDetails(lighthouseDetails);
     if (physics) appendSolid(LIGHTHOUSE.footprint,LIGHTHOUSE.towerHeight);
   }
   const lightCenter=LIGHTHOUSE.center;
@@ -2108,6 +2077,7 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     appendDetails(building.triangles);
     if (physics) for (const { corners,height } of building.solids) appendSolid(corners,height);
   }
+  appendDetails(catalogArt ?? catalogTileArtForTests(bounds), true);
   phaseEnded?.('structures');
   if (physics && foundations) {
     const patches = new Set<ContactPatch>();

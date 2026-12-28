@@ -96,6 +96,7 @@ Full early notes/test records: [pre-cleanup architecture](https://github.com/Jan
 - Playwright production preview Firefox/Chrome, forced/auto backend, red pixel, missing GPU; neither backend skip capability evidence; software ≠ native GPU evidence.
 
 ## F004 assets gate (R002,R020)
+- F141 / D-179: canonical catalog GLB IDs own fixed exterior art; `catalog-tile-art.ts` demand-decodes reviewed static triangle lists into existing tile clip/finish/upper/rain-cover stream. Byte-bounded 8 MiB immutable cache per preparation context, no full-world load; worker and main fallback prepare before activation. Box fixtures borrow GLB parts, authored solids remain independent; wind components use hub transforms, market assets prepared before lease, beach variants only when feature enabled. No duplicate replaced render geometry, variable facade/site geometry stays parametric; [inventory](EDITOR_ASSET_INVENTORY.md).
 - Immutable schema-2 registry: categorized GLB paths, unique ID/path, integrity/source/credit/hash approval; unknown ID throws; main checks pre-startup; stable IDs, no gameplay filenames.
 - Build `scripts/check-assets.mjs` pre-copy + `npm run check:assets`: registry validation, reject unregistered/symlinks, size/hash/credits/evidence exact.
 - Validates evidence not legal permission: D-035/P-001.

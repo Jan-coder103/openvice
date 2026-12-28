@@ -1,7 +1,8 @@
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOWNTOWN } from '../src/world/downtown.ts';
-import { DOWNTOWN_SHOPS, emitDowntownShops, insideDowntownShopSolid } from '../src/world/downtown-shops.ts';
+import { DOWNTOWN_SHOPS, insideDowntownShopSolid } from '../src/world/downtown-shops.ts';
 import { buildIslandMesh, surfaceAt } from '../src/world/island.ts';
 import { getIslandInterior, ISLAND_INTERIOR_DOORS } from '../src/world/island-interiors.ts';
 import { createPhysicsSimulation, initializePhysicsDependency } from '../src/physics/index.ts';
@@ -13,10 +14,10 @@ test('F105 ships two bounded, distinctly colored facades on their own reservatio
   await initializePhysicsDependency();
   let faces=0;
   const colors=new Set();
-  emitDowntownShops((a,b,c,color)=>{
-    faces++; colors.add(color);
-    for(const v of [a,b,c])assert.ok(v.every(Number.isFinite));
-  });
+  for(const {verts,color} of catalogTileArtForTests({min:{x:-500,z:-600},max:{x:1500,z:300}},'downtown-shops')) {
+    faces++; colors.add(color.join(','));
+    for(const v of verts)assert.ok(v.every(Number.isFinite));
+  }
   assert.ok(faces>500 && faces<4500);
   assert.ok(colors.size>=20);
   for(const shop of DOWNTOWN_SHOPS){

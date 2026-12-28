@@ -1,10 +1,14 @@
+import { loadCatalogMesh } from '../world/catalog-tile-art.ts';
+import { BEACH_LIFE_SITES } from '../world/beach-life.ts';
+import { mountCatalogBoxArt } from './catalog-box-art.ts';
+import { prepareCatalogBoxArt, remainingFixtureBoxes, type CatalogBoxPlacement, type CatalogBoxArt } from '../world/catalog-box-art.ts';
 import type { BenchmarkRenderScale } from '../profiling/resolution.ts';
 import type { DriveUpscaling } from './drive-upscaling.ts';
 import { ActorVisibilityPipeline } from './actor-visibility.ts';
 import { PUBLIC_PARKING } from '../world/public-parking.ts';
 import { skylineUpperOccludes } from '../world/skyline.ts';
 import type { Bounds } from '../world/island.ts';
-import { addBeachFixtures as mountBeachFixtures } from './beach-fixtures.ts';
+import { addBeachFixtures as mountBeachFixtures, prepareBeachUmbrellas } from './beach-fixtures.ts';
 import type { BeachUmbrella } from '../world/beach-life.ts';
 import { createLineFishing } from './line-fishing.ts';
 import { CLOSE_CAMERA_ZOOM } from './camera.ts';
@@ -21,7 +25,7 @@ import type { NightLights, NightVehicleState } from './night-lights.ts';
 import type { AtmosphereSample, SurfaceWaterSample, WeatherSample } from '../gameplay/weather.ts';
 import { createDeliveryMarker } from './delivery-marker.ts';
 import { createGoldenPalmArt } from './golden-palm-art.ts';
-import { createMarketArt } from './market-art.ts';
+import { createMarketArt, type MarketCatalogArt } from './market-art.ts';
 import { createEmergencyLights } from './emergency-lights.ts';
 import type { EmergencyLightPose } from './emergency-lights.ts';
 import { createSignalArt } from './signals.ts';
@@ -251,7 +255,7 @@ export interface MainScene {
   getGroundDirections(): GroundDirections;
   setDeliveryMarker(point:GroundPoint|null):void;
   updateGoldenPalms(seconds:number, focus:{x:number;z:number}, collected:readonly string[]):void;
-  addMarketArt(): ReturnType<typeof createMarketArt>;
+  addMarketArt(source: MarketCatalogArt): ReturnType<typeof createMarketArt>;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
   setRainStyle(revised: boolean): void;
   setPuddleReflections(enabled: boolean): void;
@@ -266,7 +270,7 @@ export interface MainScene {
   prepareInitialMaterials(): Promise<void>;
   wildlifeArt(): ReturnType<ReturnType<typeof createWildlifeLayer>['snapshot']>;
   addDecorations(placements: readonly SceneryPlacement[]): { dispose(): void };
-  addFixtureBoxes(boxes: readonly FixtureBox[]): { dispose(): void };
+  addFixtureBoxes(boxes: readonly FixtureBox[], catalogArt?: readonly CatalogBoxArt[]): { dispose(): void };
   addBeachFixtures(boxes: readonly RoomBox[], umbrellas: readonly BeachUmbrella[]): { dispose(): void };
   addLineFishing(): ReturnType<typeof createLineFishing>;
   addAnglerArt(): ReturnType<typeof createAnglerArt>;
@@ -319,6 +323,9 @@ export async function createMainScene(
     readonly trace?: () => PerformanceTrace | undefined;
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
+    readonly roomCatalogBoxes?: readonly CatalogBoxPlacement[];
+    readonly landmarkCatalogBoxes?: readonly CatalogBoxPlacement[];
+    readonly beachCatalog?: boolean;
     readonly outdoorWeather?: boolean;
     readonly overviewBounds?: Bounds;
     readonly obliqueOverview?: boolean;
@@ -357,6 +364,10 @@ export async function createMainScene(
   let cycleStart: number | undefined, cycleMilliseconds = 0;
   const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
+  const roomCatalog = await prepareCatalogBoxArt(options.roomCatalogBoxes ?? []);
+  const landmarkCatalog = await prepareCatalogBoxArt(options.landmarkCatalogBoxes ?? []);
+  const windCatalog=options.roomBoxes?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
+  const beachCatalog=options.beachCatalog?await prepareBeachUmbrellas(BEACH_LIFE_SITES.flatMap(site=>site.umbrellas??[])):new Map();
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
   const rain = options.outdoorWeather ? createRainLayer(scene) : undefined;
@@ -373,7 +384,7 @@ export async function createMainScene(
   const tracks = options.overview ? undefined : createTracks(scene);
   const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
-  const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene);
+  const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene,windCatalog!);
   const quarry = options.roomBoxes || options.overview ? undefined : createQuarryArt(scene);
   const coastGuard = options.roomBoxes || options.overview ? undefined : createCoastGuardArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
@@ -583,7 +594,9 @@ export async function createMainScene(
     return material;
   };
   let roomBatch:InstancedMesh|undefined;
-  const roomBoxes = options.roomBoxes ?? [];
+  const roomCatalogVisual = mountCatalogBoxArt(scene,roomCatalog,false);
+  const landmarkCatalogVisual = mountCatalogBoxArt(scene,landmarkCatalog,true);
+  const roomBoxes = remainingFixtureBoxes(options.roomBoxes ?? [],roomCatalog);
   if (roomBoxes.length >= 80) {
     // A tile, record sleeve or trim strip is not a separate submission.
     const batch = new InstancedMesh(obstacleGeometry, boxMaterial('#ffffff'), roomBoxes.length);
@@ -611,7 +624,7 @@ export async function createMainScene(
     const transform = new Object3D();
     const tint = new Color();
     for (const part of ['paint', 'shell', 'cutaway'] as const) {
-      const boxes = landmarkBoxes.filter(box => box.part === part);
+      const boxes = remainingFixtureBoxes(landmarkBoxes,landmarkCatalog).filter(box => box.part === part);
       if (!boxes.length) continue;
       const batch = new InstancedMesh(obstacleGeometry, boxMaterial('#ffffff'), boxes.length);
       for (const [i, box] of boxes.entries()) {
@@ -628,7 +641,7 @@ export async function createMainScene(
       scene.add(batch);
     }
   }
-  const workshopRoof = landmarkBatches.get('cutaway');
+  const workshopRoof = landmarkCatalogVisual.roof ?? landmarkBatches.get('cutaway');
   const playerGeometry = options.player ? new CapsuleGeometry(options.player.halfExtents.x, (options.player.halfExtents.y - options.player.halfExtents.x) * 2, 4, 8) : undefined;
   const playerMaterial = new MeshStandardMaterial({ color: '#285dce', roughness: 0.8 });
   const player = playerGeometry ? new Mesh(playerGeometry, playerMaterial) : undefined;
@@ -870,6 +883,7 @@ export async function createMainScene(
       obstacleGeometry.dispose();
       obstacleMaterial.dispose();
       roomBatch?.dispose();
+      roomCatalogVisual.dispose(); landmarkCatalogVisual.dispose();
       for (const material of roomMaterials.values()) material.dispose();
       playerGeometry?.dispose();
       playerMaterial.dispose();
@@ -1076,7 +1090,7 @@ export async function createMainScene(
     return {
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       updateGoldenPalms: (seconds, focus, collected)=>goldenPalmArt?.update(seconds, focus, collected),
-      addMarketArt: () => createMarketArt(scene),
+      addMarketArt: source => createMarketArt(scene,source),
       setPoliceVisuals: art=>policeArt?.update(art),
       setEmergencyLights: (pose, seconds)=>emergencyLights?.update(pose, seconds),
       setTrafficSignals: heads=>signalArt?.update(heads),
@@ -1165,10 +1179,11 @@ export async function createMainScene(
       addDecorations(placements) {
         return scenery?.addTile(placements, noFallbacks) ?? { dispose() {} };
       },
-      addFixtureBoxes(boxes) {
+      addFixtureBoxes(boxes,catalogArt=[]) {
         if (disposed) throw Error('Fixture art unavailable.');
         const groups = new Map<string, FixtureBox[]>();
-        for (const box of boxes) {
+        const catalogVisual=mountCatalogBoxArt(terrainGroup,catalogArt,true);
+        for (const box of remainingFixtureBoxes(boxes,catalogArt)) {
           const key = box.color + ':' + (box.opacity ?? 1);
           const list = groups.get(key);
           if (list) list.push(box);
@@ -1200,6 +1215,7 @@ export async function createMainScene(
           removed = true;
           for (const mesh of meshes) { mesh.removeFromParent(); mesh.dispose(); }
           for (const material of glazing) material.dispose();
+          catalogVisual.dispose();
           vehicleHandles.delete(handle);
           shadows?.invalidate();
         } };
@@ -1208,7 +1224,7 @@ export async function createMainScene(
       },
       addBeachFixtures(boxes,umbrellas) {
         if (disposed) throw Error('Beach fixtures unavailable.');
-        const art=mountBeachFixtures(terrainGroup,boxes,umbrellas);
+        const art=mountBeachFixtures(terrainGroup,boxes,umbrellas,beachCatalog);
         shadows?.invalidate();
         let removed=false;
         const handle={ dispose() {

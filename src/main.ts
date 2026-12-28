@@ -1,3 +1,6 @@
+import { prepareMarketArt, type MarketCatalogArt } from './rendering/market-art.ts';
+import { prepareCatalogBoxArt, type CatalogBoxArt } from './world/catalog-box-art.ts';
+import { prepareCatalogTileArt } from './world/catalog-tile-art.ts';
 import { hasVisibleVehicleDamage, type VehicleDamageVisual } from './rendering/vehicle-damage.ts';
 import type { TrackVehicle, TrackWalker } from './rendering/tracks.ts';
 import { createOceanComparison, oceanCamera, OCEAN_COMPARISON_MODE } from './profiling/ocean-comparison.ts';
@@ -32,7 +35,7 @@ import { FUEL_BAY, FUEL_BAY_MARKS, isAtFuelBay } from './world/fuel-station.ts';
 import { createFuelView } from './ui/fuel.ts';
 import { DEALER_OFFERS } from './gameplay/dealership.ts';
 import type { DealerModel } from './gameplay/dealership.ts';
-import { DEALERSHIP, DEALER_BOXES, DEALER_DISPLAYS, DEALER_WALKWAY } from './world/dealership.ts';
+import { DEALERSHIP, DEALER_BOXES, DEALER_SHOWROOM_BOXES, DEALER_DISPLAYS, DEALER_WALKWAY } from './world/dealership.ts';
 import { createDealerView } from './ui/dealership.ts';
 import { parkedRoutineIsHidden, retailRoutineGap, routineFor } from './gameplay/daily-routines.ts';
 import type { LightPhase } from './rendering/day-night.ts';
@@ -441,7 +444,7 @@ async function start(): Promise<void> {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview') : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -813,7 +816,7 @@ async function start(): Promise<void> {
         : signalInspection || eastInspection ? {walkingCamera:{...DEFAULT_WALKING_CAMERA,distance:eastInspection?100:65}} : {}),
       trafficSignals: signalsEnabled, residents: npcStressMode || residentsEnabled || policeEnabled || retailEnabled || fixedAmbientEnabled || breakdownEnabled || neighborhoodEnabled || cafeShelterEnabled || hospitalEnabled || economyEnabled, police:policeEnabled, wildlife: wildlifeEnabled, combat:combatEnabled, ...(dayNight ? { dayNight } : {}),
       deliveries: economyEnabled, goldenPalms: economyEnabled && !overview,
-      outdoorWeather: weatherEnabled,
+      outdoorWeather: weatherEnabled, beachCatalog: fixedAmbientEnabled,
       benchmarkUpscaling: upscalingDrive,
       originalOcean: oceanComparisonMode,
       fastRainReflections: weatherEnabled && (!fixedDiagnostic || requestedReflections === 'fast'),
@@ -832,6 +835,7 @@ async function start(): Promise<void> {
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
+      ...(garage ? {landmarkCatalogBoxes:[{id:'procedural-workshop',boxes:WORKSHOP_BOXES.filter(box=>box.part!=='paint')}]} : {}),
     });
     scene.setPuddleReflections(puddleReflections);
     scene.setWireframeView(wireframeView);
@@ -1229,7 +1233,7 @@ async function start(): Promise<void> {
     let marinaPresent = false;
     let dealerLeaseCount = 0;
     let releaseDealer: (() => void) | undefined;
-    function retainDealer(): () => void {
+    function retainDealer(catalogArt: readonly CatalogBoxArt[]): () => void {
       if (!dealerLeaseCount) {
         const bodies: ReturnType<typeof physics.createCuboid>[] = [];
         const art: {dispose(): void}[] = [];
@@ -1240,7 +1244,7 @@ async function start(): Promise<void> {
         try {
           for (const item of [...DEALER_BOXES.filter(b=>b.solid), ...DEALER_DISPLAYS.map(item=>item.collision)])
             bodies.push(physics.createCuboid({kind:'fixed',position:item.position,halfExtents:item.halfExtents}));
-          art.push(scene.addFixtureBoxes(DEALER_BOXES));
+          art.push(scene.addFixtureBoxes(DEALER_BOXES,catalogArt));
           for (const display of DEALER_DISPLAYS) {
             art.push(scene.addVehicle(display.placement,display.size));
             scene.paintVehicle(display.placement.id,display.color);
@@ -1323,7 +1327,7 @@ async function start(): Promise<void> {
     };
     const prepareTile = (tile: ReturnType<typeof world.getTile>, signal: AbortSignal) => {
       const { key, request, carSites, nightPads } = tileRequest(tile);
-      const ready = (data: ReturnType<typeof buildIslandMesh>) => {
+      const ready = async (data: ReturnType<typeof buildIslandMesh>) => {
         const plannedPlants = vegetationFor?.(tile.bounds);
         const plants = flightEnabled
           ? plannedPlants?.filter(p => !intersectsHelipad(p.clearance) && !intersectsRunway(p.clearance, 2)
@@ -1333,6 +1337,15 @@ async function start(): Promise<void> {
           const { min, max } = tile.bounds;
           return f.anchor.x >= min.x && f.anchor.x < max.x && f.anchor.z >= min.z && f.anchor.z < max.z;
         });
+        const fixtureCatalog = await Promise.all(fixtures.map(fixture=>prepareCatalogBoxArt([{
+          id:fixture.id==='sunset-snacks'?'procedural-roadside-food-stand':fixture.id==='boulevard-food-truck'?'procedural-food-truck-counter':'procedural-cafe-patio',
+          boxes:fixture.id==='boulevard-food-truck'?fixture.boxes.slice(1,5):fixture.boxes.slice(1),
+        }])));
+        const dealerCatalog=dealerEnabled&&overlapsRetail(DEALERSHIP.bounds,tile.bounds)
+          ?await prepareCatalogBoxArt([{id:'procedural-dealership-showroom',boxes:DEALER_SHOWROOM_BOXES}]):[];
+        const charterCatalog=marinaTile?.id===tile.id
+          ?await prepareCatalogBoxArt([{id:'procedural-charter-counter',boxes:CHARTER_BOXES.filter(box=>box.position.y>.18)}]):[];
+        if(signal.aborted)throw new DOMException('Tile preparation cancelled','AbortError');
         const retailPlants = localFixtures.length || dealerEnabled ? plants?.filter(p =>
           !localFixtures.some(f => overlapsRetail(p.clearance, f.bounds)) &&
           (!dealerEnabled || (!overlapsRetail(p.clearance,DEALERSHIP.bounds) && !overlapsRetail(p.clearance,DEALER_WALKWAY)))) : plants;
@@ -1354,18 +1367,18 @@ async function start(): Promise<void> {
             };
             try {
               if (dealerEnabled && overlapsRetail(DEALERSHIP.bounds,tile.bounds))
-                retailArt.push({dispose:retainDealer()});
+                retailArt.push({dispose:retainDealer(dealerCatalog)});
               if (flightEnabled && overlapsRetail(AIRPORT.bounds,tile.bounds))
                 retailArt.push({dispose:retainAirport()});
               if (marinaTile?.id === tile.id) {
                 for (const item of CHARTER_BOXES)
                   if (item.solid) retailBodies.push(physics.createCuboid({kind:'fixed',position:item.position,halfExtents:item.halfExtents}));
-                retailArt.push(scene.addFixtureBoxes(CHARTER_BOXES));
+                retailArt.push(scene.addFixtureBoxes(CHARTER_BOXES,charterCatalog));
               }
-              for (const fixture of fixtures) {
+              for (const [fixtureIndex,fixture] of fixtures.entries()) {
                 for (const box of [...fixture.boxes, ...(fixture.collision ? [fixture.collision] : [])])
                   if (box.solid) retailBodies.push(physics.createCuboid({ kind: 'fixed', position: box.position, halfExtents: box.halfExtents }));
-                retailArt.push(scene.addFixtureBoxes(fixture.boxes));
+                retailArt.push(scene.addFixtureBoxes(fixture.boxes,fixtureCatalog[fixtureIndex]!));
                 if (fixture.decorations) retailArt.push(scene.addDecorations(fixture.decorations));
                 if (fixture.truck) retailArt.push(scene.addVehicle(fixture.truck.placement, fixture.truck.size));
               }
@@ -1442,15 +1455,18 @@ async function start(): Promise<void> {
           return ready(result.data);
         });
       }
+      return prepareCatalogTileArt(request.bounds).then(catalogArt => {
+      if (signal.aborted) throw new DOMException('Tile preparation cancelled', 'AbortError');
       const meshSpan = performanceTrace?.span();
       let phaseSpan = meshSpan ? performanceTrace?.span() : undefined;
       const data = buildIslandMesh(request.bounds, 'tile', request.replace, carSites, true, nightPads, foundations,
         meshSpan ? (phase: TileMeshPhase) => {
           if (phaseSpan) performanceTrace?.event(`chunk-mesh-${phase}`, tile.id, phaseSpan);
           phaseSpan = performanceTrace?.span();
-        } : undefined);
+        } : undefined, catalogArt);
       if (meshSpan) performanceTrace?.event('chunk-mesh', tile.id, meshSpan);
       return ready(data);
+      });
     };
     const streaming = createTileStreamer(world, { maxResident: tileBudget, maxConcurrentLoads: 1, workPerUpdate: 1,
       onError: failScene, load: prepareTile });
@@ -2202,6 +2218,8 @@ async function start(): Promise<void> {
       ? { weekday: 'Saturday', marketDay: true, open: true, nextMarketInDays: 0 }
       : marketSchedule(progress.worldDay, marketPhase());
     let marketLease: { dispose(): void } | null = null;
+    let marketCatalog: MarketCatalogArt | undefined;
+    let marketCatalogPending=false;
     let marketCast: { id: string; visual: ReturnType<typeof scene.addResident> }[] = [];
     const marketSnapshot = () => ({ ...scheduleNow(), worldDay: progress.worldDay,
       present: marketLease !== null });
@@ -2210,6 +2228,10 @@ async function start(): Promise<void> {
       const near = Math.hypot(point.x - MARKET.center.x, point.z - MARKET.center.z) < 95;
       const desired = economyEnabled && scheduleNow().open && near;
       if (desired && !marketLease) {
+        if(!marketCatalog){
+          if(!marketCatalogPending){marketCatalogPending=true;void prepareMarketArt().then(art=>{marketCatalog=art;}).catch(failScene);}
+          return;
+        }
         if (insideMarketFootprint(point, .5)) return;
         const bodies: ReturnType<typeof physics.createCuboid>[] = [];
         const art: { dispose(): void }[] = [];
@@ -2222,7 +2244,7 @@ async function start(): Promise<void> {
               halfExtents: { x: (site.bounds.max.x - site.bounds.min.x) / 2, y: height / 2,
                 z: (site.bounds.max.z - site.bounds.min.z) / 2 } }));
           }
-          art.push(scene.addMarketArt());
+          art.push(scene.addMarketArt(marketCatalog));
           for (const truck of MARKET_TRUCKS)
             art.push(scene.addVehicle({ id: truck.id, model: 'food-truck-3c4e0e',
               position: [truck.center.x, .035, truck.center.z], yaw: -Math.PI / 2,
@@ -3379,7 +3401,7 @@ async function start(): Promise<void> {
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
         coastGuardStation: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
-          inside: insideCoastGuardGrounds(getPlayerPose().position) },
+          inside: !physics.getSnapshot().disposed && insideCoastGuardGrounds(getPlayerPose().position) },
         ...(playerFishing ? { playerFishing:{stage:playerFishing.state()?.stage??null,caught:progress.fishCaught} } : {}),
         ...(marinaEnabled ? { marina:{ charter:progress.marinaCharter, boat:boatSnapshot(boats.get(CHARTER_BOAT_ID)),
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),

@@ -1,12 +1,12 @@
+import { canonicalCatalogIds } from '../src/assets/catalog-canonical.ts';
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import prefabMetadata from '../src/assets/catalog-prefab-bounds.json' with { type: 'json' };
 import { createEditorCatalog } from '../src/assets/catalog.ts';
 import { createAssetRegistry } from '../src/assets/index.ts';
-import { renderedPrefabArt } from '../src/rendering/prefab-parts.ts';
 import { prefabArt } from '../src/world/prefab-art.ts';
-import { emitPortside } from '../src/world/portside.ts';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
 const registry = createAssetRegistry(manifest);
@@ -14,7 +14,7 @@ const catalog = createEditorCatalog(registry);
 
 test('F132 indexes the reviewed manifest and procedural recipes exactly once', () => {
   assert.equal(catalog.entries.length, registry.models.length);
-  assert.deepEqual(Object.keys({ ...prefabArt, ...renderedPrefabArt }).sort(),
+  assert.deepEqual([...canonicalCatalogIds,...Object.keys(prefabArt)].sort(),
     registry.models.filter(model => model.licenseEvidence === 'original-openvice-prefab-owner-approved')
       .map(model => model.id).sort());
   for (const asset of registry.models) {
@@ -40,17 +40,10 @@ test('F132 refuses measured geometry bound to different model bytes', () => {
 });
 
 test('F132 warehouse export preserves authored faces, roof grouping and open entrances', () => {
-  const all = new Set();
-  emitPortside((...face) => all.add(JSON.stringify(face.slice(0, 4))));
-  let count = 0;
-  let roofCount = 0;
-  prefabArt['procedural-warehouse-shell'].emit((a, b, c, color, slot) => {
-    count++;
-    if (slot === 'roof') roofCount++;
-    const world = ([x, y, z]) => [x + 262.5, y, z - 164.5];
-    assert.ok(all.has(JSON.stringify([world(a), world(b), world(c), color])));
-  });
-  assert.ok(count > roofCount && roofCount > 0 && count < all.size);
+  const faces = catalogTileArtForTests({min:{x:250,z:-175},max:{x:276,z:-154}},'portside');
+  const roof = faces.filter(face => face.slot === 'skyline-upper:portside-warehouse');
+  assert.ok(roof.length > 100 && faces.length > roof.length);
+  assert.ok(roof.every(face => face.verts.every(v => v.every(Number.isFinite))));
   const warehouse = catalog.get('procedural-warehouse-shell');
   assert.equal(warehouse.access.length, 2);
   assert.equal(warehouse.collision.kind, 'authored-boxes');

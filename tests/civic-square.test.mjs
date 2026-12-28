@@ -1,3 +1,4 @@
+import { catalogTileArtForTests } from '../src/world/catalog-tile-art.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -97,6 +98,7 @@ test('F104 geometry is bounded, tile-clipped and reuses the night finish', () =>
     assert.match(color, /^#[a-f0-9]{6}$/i);
     for (const v of [a, b, c]) assert.ok(v.every(Number.isFinite));
   });
+  for(const {verts,finish,color} of catalogTileArtForTests({min:{x:1150,z:-200},max:{x:1210,z:-60}},'civic')) {triangles++;finishes.add(finish);assert.ok(color.every(Number.isFinite));assert.ok(verts.every(v=>v.every(Number.isFinite)));}
   assert.ok(triangles > 500 && triangles < 6000, `triangles ${triangles}`);
   assert.ok(finishes.has(FINISH.windowLit), 'rim studs use the F078 lit finish');
   let colliderTiles = 0;

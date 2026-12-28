@@ -1,3 +1,4 @@
+import type { CatalogBoxPlacement } from './catalog-box-art.ts';
 import type { SceneryPlacement } from './scenery.ts';
 import type { SceneBox, PhysicsPose } from '../core/index.ts';
 import { createWorldDefinition } from './index.ts';
@@ -10,6 +11,7 @@ export type Interior = InteriorDoor & Readonly<{
   exit: Point;
   spawn: Point;
   boxes: readonly RoomBox[];
+  catalogBoxes?: readonly CatalogBoxPlacement[];
   cameraDistance?: number;
   decorations?: readonly SceneryPlacement[];
 }>;

@@ -22,6 +22,15 @@
 | `scenery`, `vegetation`, `ambient`, `props`, `street-lights`, `foundation-verges` | Existing GLB placements resolve through model IDs. Repeated fences, planted regions, fitted trunks and cosmetic patches retain placement/generation data. |
 | Rendering effects and runtime actors | Dynamic rotor/lighting/smoke effects, rigs, actor events, ground, water, sky, shadows and weather stay with owning systems. |
 
+## F141 runtime disposition (D-179)
+
+- **72 exterior catalog IDs, 126 authored placements**: airport, civic, coast guard, construction, two downtown shops, waterfront, farm, hospital, lighthouse, motel, Portside, prison, quarry, seven skyline shells, village and wind substation. Exact source-face replacement at metre positions in `src/world/catalog-placement-data.json`. Decode only intersecting reviewed GLBs as CPU triangles, feed existing clipped tile streams with reconstructed material/finish and upper cutaway labels; retain original solid footprints/physics and night/rain-cover paths. Warehouse roof/finish metadata retained explicitly. Original fixed-art emitter bodies removed; only retained variable site art emitted. No second fallback copy.
+- **14 fixture IDs**: seven suite furniture groups, supermarket shelf, workshop (roof cutaway preserved), dealership showroom (opacity slots retained), charter counter, roadside stand, food truck counter, café patio. Authored boxes retain collision/placement ownership; render only GLB groups, not duplicate visual boxes. Per-group pivot from source bounds.
+- **8 renderer IDs**: wind turbine tower (four static GLB subparts; shaft height and hub offsets remain per-site, rotor/beacons dynamic), four market prefabs (fruit/fish stalls, counters, board, deterministic palette; variable bunting remains procedural), three beach umbrella colors (radius affects canopy only). Approved bytes unchanged.
+- **6 explicit non-direct dispositions:** `procedural-house`, `procedural-shop`, `procedural-fuel-station`, `procedural-supermarket`, `procedural-marina-office` — authored dimensions, facade styles, canopy/door/roof/window layout and finishes vary; samples must not be blindly stretched. Keep parametric source+collision until a separately approved exact-variant migration. `procedural-warehouse-bollard` is already part of the warehouse shell GLB (no second visible copy); separately placeable in future editor. The first matching prison block, two matching civic planters and first Portside barrel use GLB; dissimilar dimensions or material/arrangement variants of these, other containers/crates/pallets/dumpsters remain parameterized. Terrain, roads, fences, rail/shore/site layout, dynamic mechanical components, collision and behavior remain code per D-178.
+- Static GLB bytes now canonical for 81 reviewed IDs (72 exterior, 8 renderer, embedded bollard); exporter verifies/copies those bytes and still reproducibly emits the 19 remaining placement/parametric recipes. Fixture box recipes are placement/collision input, not a second render path. Catalog rejects missing canonical models rather than advertising unavailable source recipes. No new dependencies/credits/assets.
+- Verification: 55 affected streaming cells exactly match prior collider and vehicle-barrier hashes; 137,202 → 137,214 visual triangles, minor GLB Float32 seam rounding. Owner real-device day/night/rain and frame-tail acceptance open; do not mark F141 complete or start F133 before it.
+
 ## Regeneration and release review
 
 - `node --experimental-strip-types scripts/models/measure-catalog-models.mjs --check`
@@ -29,4 +38,4 @@
 - Append `--check` to verify metadata and byte-identical GLBs. Pinned Three.js r188. Round-trip positions, colors and normals; source-specific terrain finish shader and actors remain outside GLB.
 - D-177 owner approval covers all 100 exact GLBs. [Approval evidence and hashes](../asset-licenses/2026-12-27-editor-prefabs.md). Shipping manifest and attribution include all 209 files.
 - Build validates each new GLB against its byte count, SHA-256, evidence row and exact shipping credit.
-- GLB previews, placement consumer and finish/LOD/collision appearance in actual city editor depend on F134/F137. Main-world paths remain on source art.
+- Editor preview/placement acceptance remains F134/F137. Main-world canonical GLB paths implemented in F141, pending owner acceptance.

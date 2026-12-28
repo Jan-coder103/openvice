@@ -55,19 +55,23 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   const compiler=createCityCompiler({maxChunks:256});
   const camera:CameraPose={x:0,z:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
-  let trafficSim:CityTraffic|null=null,trafficLast=0;
+  let trafficSim:CityTraffic|null=null,trafficLast=0,trafficTimer=0;
   const trafficVisuals=new Map<string,{root:Group;art?:Object3D;release():void;dispose():void}>();
   function render(){frame=0;if(dead||!dirty)return;dirty=false;
-    if(trafficSim&&trafficSim.size){
-      const now=performance.now(),dt=trafficLast?Math.min(.05,(now-trafficLast)/1000):0;trafficLast=now;
-      if(dt>0){trafficSim.step(dt);syncTrafficVisuals();}
-    }
+    // Preview traffic must not starve terrain compilation: it only
+    // animates once the current terrain revision is installed, and at a
+    // throttled rate (the editor is not a 60 fps simulation surface).
+    const trafficAnimating=!!trafficSim&&trafficSim.size>0&&terrainRevision===geometryVersion;
+    if(trafficAnimating){
+      const now=performance.now(),dt=trafficLast?Math.min(.12,(now-trafficLast)/1000):0;trafficLast=now;
+      if(dt>0){trafficSim!.step(dt);syncTrafficVisuals();}
+    }else trafficLast=0;
     const now=performance.now();let settled=false;for(const [id,g] of growing){const t=Math.min(1,Math.max(0,(now-g.start)/420));g.root.scale.y=g.scale*Math.max(.015,t*t*(3-2*t));if(t===1){growing.delete(id);settled=true;}}
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
     try{scene.renderFrame();}catch(error){options.onError(error);}
-    if(trafficSim&&trafficSim.size)request();
+    if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},50);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
   const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));

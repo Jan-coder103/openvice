@@ -180,7 +180,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         const ahead = (x: number, z: number, radius: number) => {
           const rx = x - pose.x, rz = z - pose.z;
           const forward = rx * dx + rz * dz, lateral = Math.abs(rx * dz - rz * dx);
-          return forward > 0 && forward < 8 + radius && lateral < 1.7 + radius
+          return forward > 0 && forward < 14 + radius && lateral < 1.7 + radius
             ? forward - radius : Infinity;
         };
         let gap = Infinity;
@@ -200,7 +200,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         for (const blocker of blockers)
           gap = Math.min(gap, ahead(blocker.x, blocker.z, blocker.radius));
         if (gap < 4.2) target = 0;
-        else if (gap < 8) target = Math.min(target, cruise * (gap - 4.2) / 3.8);
+        else if (gap < 12) target = Math.min(target, cruise * (gap - 4.2) / 7.8);
         if (!car.turn) {
           const remaining = car.path.total - car.s;
           const gate = gates.get(car.path.lane.id);

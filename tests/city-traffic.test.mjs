@@ -1,0 +1,191 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createAssetRegistry } from '../src/assets/index.ts';
+import { createEditorCatalog } from '../src/assets/catalog.ts';
+import { createCity, createCityHistory, cityJSON, cityTilesPerSide } from '../src/editor/city.ts';
+import { planRoads, cityLaneGraph } from '../src/editor/city-road-network.ts';
+import {
+  createCityTraffic, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS,
+} from '../src/editor/city-traffic.ts';
+
+const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
+const catalog = createEditorCatalog(createAssetRegistry(manifest));
+const P = (x, z) => ({ x, z });
+
+function flatCity(name = 'Traffic') {
+  const doc = createCity(512, name, 42, 'city-traffic-' + name.toLowerCase());
+  for (let tz = 0; tz < cityTilesPerSide(doc); tz++)
+    for (let tx = 0; tx < cityTilesPerSide(doc); tx++)
+      doc.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(.25) });
+  return doc;
+}
+function addRoad(doc, history, points, profile) {
+  const plan = planRoads(doc, [points], profile);
+  assert.equal(plan.error, null, plan.error);
+  doc.nextId = Math.max(doc.nextId, plan.nextId);
+  history.commit(doc, plan.ops);
+}
+function crossCity() {
+  const doc = flatCity(), history = createCityHistory();
+  addRoad(doc, history, [P(-80, 0), P(80, 0)], 'local');
+  addRoad(doc, history, [P(0, -80), P(0, 80)], 'avenue');
+  addRoad(doc, history, [P(-80, 40), P(80, 40)], 'one-way');
+  doc.spawn = P(12, 12);
+  return { doc, history };
+}
+
+test('F139 editor traffic is bounded, legal-lane only and flows through junctions', () => {
+  const { doc } = crossCity();
+  const graph = cityLaneGraph(doc);
+  const legal = new Set(graph.lanes.map(l => l.id));
+  const foot = new Set(graph.foot.map(l => l.id));
+  const sim = createCityTraffic(doc);
+  assert.ok(sim.size > 0 && sim.size <= CITY_TRAFFIC_MAX_CARS);
+  const lanesSeen = new Set();
+  let travel = 0, previous = sim.snapshot();
+  for (let i = 0; i < 3600; i++) {
+    sim.step(1 / 60);
+    const current = sim.snapshot();
+    assert.ok(current.length <= CITY_TRAFFIC_MAX_CARS);
+    for (const [index, car] of current.entries()) {
+      assert.ok(legal.has(car.laneId), car.laneId);
+      assert.ok(!foot.has(car.laneId), 'no car on a foot lane');
+      lanesSeen.add(car.laneId);
+      if (previous[index]?.id === car.id)
+        travel += Math.hypot(car.x - previous[index].x, car.z - previous[index].z);
+    }
+    previous = current;
+  }
+  assert.ok(travel > 1200, 'traffic actually flows: ' + travel.toFixed(0) + ' m in 60 s');
+  assert.ok(lanesSeen.size >= 6, 'cars change lanes at junctions: ' + [...lanesSeen].join(','));
+  sim.dispose();
+});
+
+test('F139 one-way lanes only carry traffic in the authored direction', () => {
+  const doc = flatCity('Oneway'), history = createCityHistory();
+  addRoad(doc, history, [P(-90, 0), P(90, 0)], 'one-way');
+  addRoad(doc, history, [P(90, 0), P(90, 60)], 'one-way');
+  addRoad(doc, history, [P(90, 60), P(-90, 60)], 'one-way');
+  addRoad(doc, history, [P(-90, 60), P(-90, 0)], 'one-way');
+  doc.spawn = P(0, 30);
+  const sim = createCityTraffic(doc);
+  assert.ok(sim.size > 0);
+  for (let i = 0; i < 1800; i++) {
+    sim.step(1 / 60);
+    for (const car of sim.snapshot()) {
+      // Eastbound leg at z~1.75 must head east; westbound leg at z~58 west.
+      if (Math.abs(car.z) < 1 && Math.abs(car.x) < 80) assert.ok(Math.sin(car.yaw) > .9, 'eastbound ' + car.yaw);
+      if (Math.abs(car.z - 60) < 1 && Math.abs(car.x) < 80) assert.ok(Math.sin(car.yaw) < -.9, 'westbound ' + car.yaw);
+    }
+  }
+  sim.dispose();
+});
+
+test('F139 toggle disposal is immediate and never alters the saved graph', () => {
+  const { doc } = crossCity();
+  const before = cityJSON(doc);
+  const sim = createCityTraffic(doc);
+  for (let i = 0; i < 300; i++) sim.step(1 / 60);
+  assert.ok(sim.size > 0);
+  sim.dispose();
+  assert.equal(sim.size, 0);
+  assert.deepEqual(sim.snapshot(), []);
+  sim.step(1 / 60);
+  assert.equal(sim.size, 0, 'disposed traffic stays stopped');
+  assert.equal(cityJSON(doc), before);
+});
+
+test('F139 regeneration keeps cars on unchanged lanes, drops only affected ones', () => {
+  const { doc } = crossCity();
+  const sim = createCityTraffic(doc);
+  for (let i = 0; i < 120; i++) sim.step(1 / 60);
+  const same = sim.updateDocument(structuredClone(doc));
+  assert.equal(same.removed, 0);
+  assert.equal(same.kept, sim.size);
+  // Remove the one-way street: only its cars are affected.
+  const edited = structuredClone(doc);
+  const oneWay = edited.roadEdges.find(e => e.profile === 'one-way');
+  edited.roadEdges = edited.roadEdges.filter(e => e.id !== oneWay.id);
+  const beforeIds = new Set(sim.snapshot().map(c => c.id));
+  const result = sim.updateDocument(edited);
+  assert.ok(result.kept > 0, 'unaffected cars keep driving');
+  assert.ok(sim.snapshot().every(c => !c.laneId.startsWith(oneWay.id)));
+  assert.ok(sim.snapshot().some(c => beforeIds.has(c.id)), 'kept cars retain identity');
+  sim.dispose();
+});
+
+test('F139 a blocker ahead stops the car instead of driving through', () => {
+  const doc = flatCity('Blocker'), history = createCityHistory();
+  addRoad(doc, history, [P(-90, 0), P(90, 0)], 'local');
+  doc.spawn = P(0, 30);
+  const sim = createCityTraffic(doc, { maxCars: 1 });
+  assert.equal(sim.size, 1);
+  for (let i = 0; i < 240; i++) sim.step(1 / 60);
+  const car = sim.snapshot()[0];
+  assert.ok(car.speed > 2, 'car is moving before the blocker');
+  const blocker = {
+    x: car.x + Math.sin(car.yaw) * 14, z: car.z + Math.cos(car.yaw) * 14, radius: .5,
+  };
+  for (let i = 0; i < 600; i++) sim.step(1 / 60, [blocker]);
+  const stopped = sim.snapshot()[0];
+  assert.equal(stopped.id, car.id);
+  assert.ok(stopped.speed < .05, 'car waits behind the blocker');
+  assert.ok(Math.hypot(stopped.x - blocker.x, stopped.z - blocker.z) > 3,
+    'car does not reach the blocker');
+  sim.dispose();
+});
+
+test('F139 spawn validation rejects missing, wet and occupied starts', () => {
+  const doc = flatCity('Spawn');
+  assert.equal(validateCitySpawn(doc, catalog).ok, false);
+  doc.spawn = P(300, 300);
+  assert.match(validateCitySpawn(doc, catalog).error, /water/);
+  doc.spawn = P(0, 0);
+  assert.equal(validateCitySpawn(doc, catalog).ok, true);
+  doc.placements.push({
+    id: 'placement-1', assetId: 'legacy:house', point: P(0, 0), yaw: 0,
+    scale: 1, origin: 'manual', parcelId: null, role: 'static',
+  });
+  assert.match(validateCitySpawn(doc, catalog).error, /inside a placed object/);
+  doc.placements[0].point = P(30, 30);
+  assert.equal(validateCitySpawn(doc, catalog).ok, true);
+});
+
+test('F139 play placement kinds: drivable cars, solid buildings, inert markers', () => {
+  const placement = (assetId, role = 'static') => ({
+    id: 'p-' + assetId, assetId, point: P(0, 0), yaw: 0, scale: 1,
+    origin: 'manual', parcelId: null, role,
+  });
+  assert.equal(playPlacementKind(catalog, placement('family-minivan-924de0', 'vehicle-spawn')), 'drivable');
+  assert.equal(playPlacementKind(catalog, placement('legacy:pickup')), 'drivable');
+  assert.equal(playPlacementKind(catalog, placement('city-bicycle-5b67d1')), 'solid');
+  assert.equal(playPlacementKind(catalog, placement('small-fishing-boat-4ac0e3', 'vehicle-spawn')), 'solid');
+  assert.equal(playPlacementKind(catalog, placement('helicopter-9d1986', 'vehicle-spawn')), 'solid');
+  const building = catalog.entries.find(e => e.category === 'buildings');
+  assert.equal(playPlacementKind(catalog, placement(building.id)), 'solid');
+  const character = catalog.entries.find(e => e.category === 'characters');
+  assert.equal(playPlacementKind(catalog, placement(character.id, 'actor-marker')), 'inert');
+  const plant = catalog.entries.find(e => e.category === 'vegetation');
+  assert.equal(playPlacementKind(catalog, placement(plant.id)), 'visual');
+});
+
+test('F139 play snapshot is separate: draft and undo history survive untouched', () => {
+  const { doc, history } = crossCity();
+  const before = cityJSON(doc);
+  const snapshot = structuredClone(doc);
+  // Simulate a play session mutating only its own snapshot.
+  snapshot.spawn = P(-40, -40);
+  snapshot.placements.push({
+    id: 'play-only', assetId: 'legacy:minivan', point: P(5, 5), yaw: 1,
+    scale: 1, origin: 'manual', parcelId: null, role: 'static',
+  });
+  assert.equal(cityJSON(doc), before);
+  assert.ok(history.canUndo());
+  history.undo(doc);
+  assert.notEqual(cityJSON(doc), before);
+  history.redo(doc);
+  const restored = JSON.parse(cityJSON(doc)), original = JSON.parse(before);
+  restored.revision = original.revision;
+  assert.deepEqual(restored, original, 'exact redo after the play round trip');
+});

@@ -3,6 +3,7 @@
   position:absolute;inset:0;z-index:24;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   background:var(--panel);color:var(--text);font:500 .84rem system-ui,sans-serif;
 }
+.city-editor[hidden]{display:none!important}
 .city-editor [hidden]{display:none!important}
 .city-editor__top,.city-editor__bottom{background:#102730;padding:.66rem .8rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .city-editor__top{border-bottom:1px solid var(--border)}

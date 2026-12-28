@@ -40,6 +40,8 @@ export type Zone = { id: string; kind: ZoneKind; density: 1 | 2 | 3; points: Poi
 export type Parcel = {
   id: string; zoneId: string; points: Point[]; accessEdgeId: string | null;
   placementId: string | null; pinned: boolean;
+  /** Persisted reason why a zoned lot has no eligible building. */
+  vacancy?: string;
 };
 export type Placement = {
   id: string; assetId: string; point: Point; yaw: number; scale: number;
@@ -252,12 +254,13 @@ export function readCityDocument(raw: unknown): CityDocument {
   const parcels = boundedArray(raw.parcels, CITY_LIMITS.parcels, 'parcels').map((v): Parcel => {
     if (!object(v) || !idOk(v.zoneId) || !zoneIds.has(v.zoneId) ||
       (v.accessEdgeId !== null && (!idOk(v.accessEdgeId) || !edgeIds.has(v.accessEdgeId))) ||
-      (v.placementId !== null && !idOk(v.placementId)) || typeof v.pinned !== 'boolean')
+      (v.placementId !== null && !idOk(v.placementId)) || typeof v.pinned !== 'boolean' || (v.vacancy !== undefined && (typeof v.vacancy !== 'string' || v.vacancy.length > 240)))
       throw new Error('Invalid parcel.');
     return {
       id: claim(v.id), zoneId: v.zoneId, points: points(v.points, 3, CITY_LIMITS.polygonPoints),
       accessEdgeId: v.accessEdgeId as string | null,
       placementId: v.placementId as string | null, pinned: v.pinned,
+      ...(typeof v.vacancy === 'string' ? {vacancy:v.vacancy} : {}),
     };
   });
   const parcelIds = new Set(parcels.map(p => p.id));
@@ -391,7 +394,11 @@ export function transactionTiles(doc: CityDocument, ops: readonly CityOp[]): str
           for(let x=Math.max(0,Math.floor((Math.min(a.x,b.x)+half-pad)/span));x<=Math.min(cityTilesPerSide(doc)-1,Math.floor((Math.max(a.x,b.x)+half+pad)/span));x++)keys.add(tileKey(x,z));
       }
     }
-    else if ((op.kind === 'zone' || op.kind === 'parcel') && op.value) op.value.points.forEach(addPoint);
+    else if ((op.kind === 'zone' || op.kind === 'parcel') && op.value) {
+      const ps=op.value.points,span=CITY_TILE_CELLS*doc.cellSize,half=doc.extent/2;
+      for(let z=Math.max(0,Math.floor((Math.min(...ps.map(p=>p.z))+half)/span));z<=Math.min(cityTilesPerSide(doc)-1,Math.floor((Math.max(...ps.map(p=>p.z))+half)/span));z++)
+        for(let x=Math.max(0,Math.floor((Math.min(...ps.map(p=>p.x))+half)/span));x<=Math.min(cityTilesPerSide(doc)-1,Math.floor((Math.max(...ps.map(p=>p.x))+half)/span));x++)keys.add(tileKey(x,z));
+    }
     else if (op.kind === 'placement' && op.value) addPoint(op.value.point);
     else if (op.kind === 'roadNode' && op.value) addPoint(op.value.point);
   }

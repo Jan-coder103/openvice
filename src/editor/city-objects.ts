@@ -104,7 +104,7 @@ function overlapExempt(a: CatalogEntry | undefined, b: CatalogEntry | undefined)
 }
 
 export function validatePlacement(doc: CityDocument, catalog: EditorCatalog,
-  candidate: ObjectCandidate, ignoreId?: string): PlacementCheck {
+  candidate: ObjectCandidate, ignoreId?: string, groundAt:(p:Point)=>ReturnType<typeof cityGround>=(p)=>cityGround(doc,p)): PlacementCheck {
   const errors: string[] = [], warnings: string[] = [];
   const entry = objectEntry(catalog, candidate.assetId);
   if (!entry) return { ok: false, errors: ['Unknown catalog asset.'], warnings };
@@ -126,9 +126,9 @@ export function validatePlacement(doc: CityDocument, catalog: EditorCatalog,
   const roadDistance = (p: Point) => roads.reduce((best, road) =>
     Math.min(best, project(road.points, p)?.d ?? Infinity), Infinity);
   if (profile) {
-    const grounds = samples.map(p => cityGround(doc, p));
+    const grounds = samples.map(groundAt);
     if (profile.support === 'waterline') {
-      if (cityGround(doc, candidate.point).surface !== 'water')
+      if (groundAt(candidate.point).surface !== 'water')
         errors.push(entry.label + ' must float on water.');
       else if (grounds.some(g => g.surface !== 'water' && g.y > doc.settings.waterLevel + .6))
         errors.push('Hull would ground on the shore.');
@@ -229,7 +229,7 @@ function planTransform(doc: CityDocument, catalog: EditorCatalog, id: string,
   const current = doc.placements.find(p => p.id === id);
   if (!current) return plan(doc, { error: 'Select an object first.' });
   if (current.parcelId || (current.origin !== 'manual' && !isRoadFixture(current)))
-    return plan(doc, { error: 'Generated or parcel-bound objects are protected until zoning tools are available.' });
+    return plan(doc, { error: 'Generated or parcel-bound objects are protected. Use Zones to convert to manual or erase the parcel.' });
   const candidate: ObjectCandidate = {
     assetId: current.assetId, point: change.point ?? current.point,
     yaw: change.yaw ?? current.yaw, scale: change.scale ?? current.scale,
@@ -280,7 +280,7 @@ export function planDeleteObject(doc: CityDocument, id: string): ObjectPlan {
   if (isRoadFixture(current))
     return plan(doc, { ops: suppressRoadFurniture(doc, current), placed: 1 });
   if (current.parcelId || current.origin !== 'manual')
-    return plan(doc, { error: 'Generated or parcel-bound objects are protected until zoning tools are available.' });
+    return plan(doc, { error: 'Generated or parcel-bound objects are protected. Use Zones to convert to manual or erase the parcel.' });
   return plan(doc, { ops: [{ kind: 'placement', id, value: null }], placed: 1 });
 }
 

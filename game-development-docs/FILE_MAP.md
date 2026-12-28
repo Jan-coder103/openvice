@@ -135,6 +135,10 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/editor/city-road-network.ts | Plans connected road transactions |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |
 | src/editor/city-objects.ts | Plans catalog object placement |
+| src/editor/city-zoning.ts | Plans deterministic frontage growth |
+| tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
+| tests/browser/city-zoning.spec.mjs | Exercises real zoning tools |
+| scripts/benchmark-city-zoning.mjs | Measures bounded zoning planning |
 | tests/city-objects.test.mjs | Verifies object placement contracts |
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/city-roads.test.mjs | Verifies road topology contracts |

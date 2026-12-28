@@ -31,7 +31,13 @@ test('F135 actual terrain toolbar, drag transaction, cancel, undo/redo, paint, g
   await ready(c);await button(page,'Top down').click();
   const toolbar=page.getByRole('navigation',{name:'City tools'});
   const checkIcons=async()=>{
-    const buttons=toolbar.getByRole('button');const count=await buttons.count();expect(count).toBeGreaterThan(0);
+    // F137 distinguishes actual tool buttons from asset-catalog entry
+    // buttons with footprint thumbnails. Both must retain accessible labels.
+    const buttons=toolbar.locator('button.city-editor__tool');const count=await buttons.count();expect(count).toBeGreaterThan(0);
+    const entries=toolbar.locator('button.city-editor__object'),entryCount=await entries.count();
+    expect(await toolbar.getByRole('button').count()).toBe(count+entryCount);
+    await expect(entries.locator('canvas.city-editor__thumb[aria-hidden="true"]')).toHaveCount(entryCount);
+    expect(await entries.evaluateAll(nodes=>nodes.every(node=>node.querySelector('span')?.textContent?.trim()))).toBe(true);
     for(let i=0;i<count;i++){await expect(buttons.nth(i).locator('svg[aria-hidden="true"]')).toHaveCount(1);await expect(buttons.nth(i).locator('span')).not.toBeEmpty();}
   };
   await checkIcons();await button(page,'Objects').click();await checkIcons();await button(page,'← Tools').click();

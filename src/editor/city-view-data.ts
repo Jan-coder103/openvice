@@ -16,7 +16,8 @@ export function cityGround(doc: CityDocument, p: Point): { surface: Surface; y: 
   const tile = tileAt(doc, tx, tz);
   if (!tile) return water;
   const lx = cx % CITY_TILE_CELLS, lz = cz % CITY_TILE_CELLS;
-  const surface = SURFACES[expandRle(tile.surfaces, CITY_TILE_CELLS ** 2)[lz * CITY_TILE_CELLS + lx]!]!;
+  let index=lz*CITY_TILE_CELLS+lx, surface:Surface='water';
+  for(let i=0;i<tile.surfaces.length;i+=2){const count=tile.surfaces[i+1]!;if(index<count){surface=SURFACES[tile.surfaces[i]!]!;break;}index-=count;}
   if (surface === 'water') return water;
   const i = lz * (CITY_TILE_CELLS + 1) + lx, u = x - cx, v = z - cz;
   const a = tile.heights[i]!, b = tile.heights[i+1]!, c = tile.heights[i+CITY_TILE_CELLS+1]!, d = tile.heights[i+CITY_TILE_CELLS+2]!;
@@ -115,7 +116,7 @@ export function starterLandOps(doc:CityDocument,p:Point,radius:number):CityOp[]{
 export function legacyTestIsland(doc:CityDocument):IslandDraft|null{
   if(doc.extent!==EDGE*2||doc.migratedFrom!==1||doc.settings.waterLevel!==0||!doc.settings.traffic||
     doc.parcels.length||doc.zones.some(z=>z.kind!=='vegetation')||
-    doc.roadEdges.some(e=>!['main','side'].includes(e.profile)||e.grade!==0)||
+    doc.roadEdges.some(e=>!['main','side'].includes(e.profile)||e.grade!==0||(e.geometry==='polyline'&&e.points.length!==2))||
     doc.placements.some(p=>!['legacy:house','legacy:minivan','legacy:pickup'].includes(p.assetId)||p.scale!==1||p.origin!=='manual'||p.role!=='static'||p.parcelId!==null))return null;
   const nodes=new Map(doc.roadNodes.map(node=>[node.id,node]));
   const used=new Set<string>();

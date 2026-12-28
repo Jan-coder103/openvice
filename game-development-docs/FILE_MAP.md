@@ -131,6 +131,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-terrain-brush.ts | Authors atomic terrain strokes |
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
+| src/editor/city-road-profiles.ts | Defines road profile catalog |
+| src/editor/city-road-network.ts | Plans connected road transactions |
+| src/editor/city-road-mesh.ts | Builds solid road ribbons |
+| tests/city-roads.test.mjs | Verifies road topology contracts |
+| tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |

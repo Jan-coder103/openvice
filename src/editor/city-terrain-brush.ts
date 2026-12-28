@@ -2,7 +2,7 @@ import { CITY_TILE_CELLS as N, cityCells, cityTilesPerSide, expandRle, tileKey }
 import type { CityDocument, CityOp, CityTile, Placement } from './city.ts';
 import { SURFACES } from './map.ts';
 import type { Surface } from './map.ts';
-import { ROAD_WIDTH, sampleRoad } from './roads.ts';
+import { roadProfile, roadHalf, edgePath, roadSupported } from './city-road-profiles.ts';
 import { PROP_SIZES } from './terrain.ts';
 import type { Point } from '../world/island.ts';
 
@@ -46,8 +46,8 @@ function supportIndex(doc:CityDocument,lookup?:FootprintLookup){
   }
   for(const road of doc.roadEdges){
     if(references>100_000)break;
-    if(road.grade!==0||!(road.profile==='main'||road.profile==='side')){unknown='unsupported road '+road.id;continue;}
-    const points=sampleRoad({kind:road.profile,points:road.points}),pad=ROAD_WIDTH[road.profile]/2+.5;
+    if(!roadSupported(road)){unknown='unsupported road '+road.id;continue;}
+    const points=edgePath(road),pad=roadHalf(roadProfile(road.profile)!)+.5;
     for(let i=1;i<points.length&&references<=100_000;i++)add('road '+road.id,bounds([points[i-1]!,points[i]!],pad));
   }
   for(const p of doc.placements){

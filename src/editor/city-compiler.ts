@@ -1,5 +1,6 @@
 import { CITY_TILE_CELLS, cityCells, cityTilesPerSide, expandRle, tileAt, tileKey } from './city.ts';
 import type { CityDocument, Placement, RoadEdge, Zone } from './city.ts';
+import { edgePath, roadProfile, roadHalf } from './city-road-profiles.ts';
 
 /**
  * F133 shared chunk compilation. Canonical city data compiles into bounded
@@ -83,7 +84,14 @@ export function compileChunk(doc: CityDocument, tx: number, tz: number): Compile
     }
   }
   const placements = doc.placements.filter(p => inBounds(p.point.x, p.point.z, bounds));
-  const roadEdges = doc.roadEdges.filter(e => e.points.some(p => inBounds(p.x, p.z, bounds)));
+  const roadEdges = doc.roadEdges.filter(e => {
+    const points=edgePath(e),p=roadProfile(e.profile),pad=p?roadHalf(p)+1:0;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1]!,b=points[i]!;
+      if(Math.min(a.x,b.x)-pad<=bounds.maxX&&Math.max(a.x,b.x)+pad>=bounds.minX&&Math.min(a.z,b.z)-pad<=bounds.maxZ&&Math.max(a.z,b.z)+pad>=bounds.minZ)return true;
+    }
+    return false;
+  });
   const zones = doc.zones.filter(z => z.points.some(p => inBounds(p.x, p.z, bounds)));
   const pos = Float32Array.from(positions), surf = Uint8Array.from(surfaces);
   const collider = indices.length

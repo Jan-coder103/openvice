@@ -26,6 +26,22 @@ const geometry = {
   lamp: 'M9 22V6c0-2 2-3 4-3h5l3 3h-8M3 22h12M17 9l-2 3m6-3v3',
   rotate: 'M20 5v6h-6M20 11a8 8 0 1 0-1 6',
   cancel: 'M5 5l14 14M19 5L5 19',
+  straight: 'M3 19L19 3M5 21L21 5M3 12v7h7',
+  curve: 'M3 21C3 8 8 3 21 3M6 21C6 10 10 6 21 6',
+  freehand: 'M3 20c1-8 9 2 10-7S19 4 21 3M3 16v4h4',
+  grid: 'M3 3h18v18H3z M9 3v18M15 3v18M3 9h18M3 15h18',
+  upgrade: 'M6 21V3M18 21V3M9 10l3-4 3 4m-3-4v12',
+  reverse: 'M4 7h15l-4-4M19 7l-4 4M20 17H5l4-4M5 17l4 4',
+  oneway: 'M5 21V3m14 18V3M12 18V6m-4 4 4-4 4 4',
+  avenue: 'M2 21V3m20 18V3M7 21V3m10 18V3M12 21v-4m0-4V9m0-4V3',
+  gravel: 'M3 21l3-18m15 18L18 3M9 7h1m4 4h1m-6 5h1m4 4h1',
+  path: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 8l-3 5-4 1m7-6 5 4 3-1M11 8l1 7 4 6m-4-6-4 6',
+  bridge: 'M2 8h20M2 12h20M5 12v8m14-8v8M5 12c0 5 14 5 14 0M2 21h20',
+  snap: 'M5 3h14M3 5v14m18-14v14M5 21h14M12 7v10M7 12h10',
+  confirm: 'M4 12l5 5 11-11',
+  sign: 'M12 21V3M5 5h14l3 4-3 4H5z',
+  signal: 'M9 21V3h8v13h-8M12 6h2m-2 4h2m-2 4h2M4 21h12',
+
 } satisfies Record<string,string>;
 export type CityToolIcon=keyof typeof geometry;
 export function cityToolIcon(icon:CityToolIcon):SVGSVGElement{

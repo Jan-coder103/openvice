@@ -21,11 +21,12 @@ test('F134 real editor: create, 3D camera, ghost, tool ownership, undo, save, re
   const before=await c.getAttribute('data-camera');
   await page.mouse.move(x,y);await page.mouse.down({button:'right'});await page.mouse.move(x+30,y-20);await page.mouse.up({button:'right'});
   await expect(c).not.toHaveAttribute('data-camera',before);await button(page,'Top down').click();
-  await button(page,'Terrain').click();await button(page,'Add land').click();await page.mouse.click(x,y);
+  await button(page,'Terrain').click();await button(page,'Add land').click();const landBox=await c.boundingBox();await page.mouse.click(landBox.x+landBox.width/2,landBox.y+landBox.height/2);
   await expect(c).toHaveAttribute('data-tiles','4',{timeout:30000});await expect(root).toHaveAttribute('data-revision','2');
   await page.mouse.move(x,y);await page.mouse.wheel(0,-1100);await button(page,'← Tools').click();await button(page,'Objects').click();await button(page,'Ranch house').click();
-  await expect.poll(async()=>{await page.mouse.move(x,y);await page.mouse.move(x+1,y+1);return root.getAttribute('data-ghost');},{timeout:20000}).toBe('valid');
-  await page.mouse.click(x+1,y+1);await expect(root).toHaveAttribute('data-placements','1');
+  const placeBox=await c.boundingBox(),px=placeBox.x+placeBox.width/2,py=placeBox.y+placeBox.height/2;
+  await expect.poll(async()=>{await page.mouse.move(px,py);await page.mouse.move(px+1,py+1);return root.getAttribute('data-ghost');},{timeout:20000}).toBe('valid');
+  await page.mouse.click(px+1,py+1);await expect(root).toHaveAttribute('data-placements','1');
   await expect(c).toHaveAttribute('data-assets','1',{timeout:30000});expect(models.length).toBeGreaterThan(0);
   await button(page,'Undo').click();await expect(root).toHaveAttribute('data-placements','0');await button(page,'Redo').click();await expect(root).toHaveAttribute('data-placements','1');
   await button(page,'Cancel / Esc').click();await button(page,'Preview').click();await expect(button(page,'Return to editor')).toBeVisible();await button(page,'Return to editor').click();

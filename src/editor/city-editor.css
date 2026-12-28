@@ -36,3 +36,8 @@
 .city-editor--preview .city-editor__top,.city-editor--preview .city-editor__bottom,.city-editor--preview .city-editor__info,.city-editor--preview .city-editor__hints{display:none}
 .city-editor__tools>button[data-category]{font-weight:650;letter-spacing:.015em}
 .city-editor__tools>button[data-category]::before{content:attr(data-icon);display:inline-block;margin-right:.45rem;color:var(--accent);font-size:1.04rem;vertical-align:-.08em}
+.city-editor__brush-settings{flex:1 0 100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.45rem 1rem}
+.city-editor__brush-settings label{display:flex;align-items:center;gap:.35rem;color:#c0d8d8;font-size:.78rem}
+.city-editor__brush-settings input[type=range]{width:7rem;accent-color:var(--accent)}
+.city-editor__brush-settings input[type=number]{width:5.25rem}
+.city-editor__brush-settings button{padding:.35rem .55rem;min-width:0}

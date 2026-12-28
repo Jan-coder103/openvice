@@ -130,7 +130,7 @@ test('F133 compiler: seam expansion, chunk content, readiness, bounds', async ()
   assert.equal(expandDirty(doc, ['1:1']).length, 9);
   const chunk = compileChunk(doc, 1, 1);
   assert.ok(chunk.landCells > 0);
-  assert.equal(chunk.positions.length, chunk.landCells * 18);
+  assert.equal(chunk.positions.length, chunk.landCells * 18 + chunk.shoreTriangles * 9);
   assert.ok(chunk.collider.indices.length > 0);
   assert.ok(chunk.placements.length + chunk.roadEdges.length + chunk.zones.length > 0);
   const compiler = createCityCompiler({ maxChunks: 4, yieldControl: async () => {} });

@@ -17,7 +17,7 @@ export type ZonePlan={ops:CityOp[];nextId:number;error:string|null;preview:ZoneP
 const MAX_LOTS=96,MAX_PARCELS=512,MAX_OBJECTS=2048,MAX_POINTS=4096,MAX_METRES=16000;
 const EPS=.001;
 function checkBudget(doc:CityDocument){
-  if(doc.roadEdges.length>128||doc.roadEdges.some(e=>!roadSupported(e))||doc.placements.length>MAX_OBJECTS||doc.parcels.length>MAX_PARCELS||
+  if(doc.roadEdges.length>(doc.originalSource?256:128)||doc.roadEdges.some(e=>!roadSupported(e))||doc.placements.length>MAX_OBJECTS||doc.parcels.length>MAX_PARCELS||
     doc.zones.length>MAX_PARCELS||doc.roadEdges.reduce((n,e)=>n+edgePath(e).length,0)>MAX_POINTS||
     doc.roadEdges.reduce((n,e)=>n+(lengths(edgePath(e)).at(-1)??0),0)>MAX_METRES)
     return 'City exceeds the current zoning editing budget.';
@@ -267,7 +267,7 @@ export function planZoning(doc:CityDocument,catalog:EditorCatalog,s:ZoneSelectio
   const lots=selection.lots.filter(l=>!doc.parcels.some(p=>overlap(p.points,l.points)));
   if(existing.length+lots.length>MAX_LOTS)return fail('Select at most 96 lots per edit');
   const standalone=doc.zones.filter(z=>z.kind!=='vegetation'&&!doc.parcels.some(p=>p.zoneId===z.id));
-  if(doc.placements.some(p=>!objectEntry(catalog,p.assetId)))return fail('Resolve unknown imported assets before zoning');
+  if(doc.placements.some(p=>!p.authored?.detail&&!objectEntry(catalog,p.assetId)))return fail('Resolve unknown imported assets before zoning');
   const working={...doc,placements:[...doc.placements],parcels:[...doc.parcels],zones:[...doc.zones]};
   // Cache conservative AABBs for this transaction, then use exact local
   // footprint checks in the shared placement validator. No scan of every

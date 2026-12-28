@@ -1,3 +1,4 @@
+import { originalDetailMesh } from './city-authored-art.ts';
 import type { CityDocument, Placement } from './city.ts';
 import type { EditorCatalog } from '../assets/catalog.ts';
 import { cityGround } from './city-view-data.ts';
@@ -281,6 +282,24 @@ export function validateCitySpawn(doc: CityDocument, catalog: EditorCatalog):
   }
   for (const placement of doc.placements) {
     if (placement.role === 'actor-marker') continue;
+    if(placement.authored?.detail){
+      const [minX,maxX,minZ,maxZ]=placement.authored.detail.bounds, p=doc.spawn;
+      if(p.x<placement.point.x+minX-.6||p.x>placement.point.x+maxX+.6||p.z<placement.point.z+minZ-.6||p.z>placement.point.z+maxZ+.6)continue;
+      const shape=originalDetailMesh(placement).collider;
+      if(shape)for(let i=0;i<shape.vertices.length;i+=9){
+        const [ax,ay,az,bx,by,bz,cx,cy,cz]=Array.from(shape.vertices.subarray(i,i+9)) as [number,number,number,number,number,number,number,number,number];
+        if(Math.max(ay,by,cy)<ground.y+.25||Math.min(ay,by,cy)>ground.y+1.9)continue;
+        if(project([{x:ax,z:az},{x:bx,z:bz},{x:cx,z:cz},{x:ax,z:az}],p)?.d!<=.55)
+          return {ok:false,error:'The start point is against an authored site solid. Move it clear.'};
+      }
+      continue;
+    }
+    if(placement.authored?.collisionBoxes){
+      const dx=doc.spawn.x-placement.point.x,dz=doc.spawn.z-placement.point.z,c=Math.cos(placement.yaw),s=Math.sin(placement.yaw),x=(dx*c-dz*s)/placement.scale,z=(dx*s+dz*c)/placement.scale;
+      if(placement.authored.collisionBoxes.some(b=>placement.authored!.baseY+b.max[1]*placement.scale>ground.y+.22&&placement.authored!.baseY+b.min[1]*placement.scale<ground.y+1.9&&x>=b.min[0]-.55&&x<=b.max[0]+.55&&z>=b.min[2]-.55&&z<=b.max[2]+.55))
+        return {ok:false,error:'The start point is inside a placed object. Move it clear.'};
+      continue;
+    }
     const corners = footprintCorners(catalog, placement);
     const inside = [1, -1].some(sign => corners.every((corner, i) => {
       const following = corners[(i + 1) % 4]!;
@@ -304,7 +323,7 @@ export function playPlacementKind(catalog: EditorCatalog, placement: Placement):
   if (placement.role === 'actor-marker') return 'inert';
   const entry = objectEntry(catalog, placement.assetId);
   if (!entry) return 'visual';
-  if (entry.category === 'vehicles/land' && entry.dimensions[0] >= 1.8) return 'drivable';
+  if (entry.category === 'vehicles/land' && entry.dimensions[0] >= 1.8 && (!placement.authored||placement.role==='vehicle-spawn')) return 'drivable';
   const profile = entry.placementProfiles.find(p => p.role === placement.role)
     ?? entry.placementProfiles[0];
   return profile && profile.collision.kind !== 'none' ? 'solid' : 'visual';

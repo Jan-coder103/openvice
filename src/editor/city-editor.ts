@@ -229,6 +229,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
   }
   function autosave(){saveLabel.textContent='Unsaved changes';window.clearTimeout(saveTimer);
     saveTimer=window.setTimeout(()=>{void queueSave().catch(()=>{});},400);}
+  let validatedDoc:CityDocument|undefined,validatedRevision=-1,validatedSpawn:ReturnType<typeof validateCitySpawn>|null=null;
   function refresh(){
     if(!doc)return;
     name.value=doc.name;name.disabled=false;
@@ -237,7 +238,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
     const legacy=legacyTestIsland(doc);
     testMap.disabled=!stage||!legacy||!legacy.spawn||!clearGround(legacy,legacy.spawn)||legacy.props.some(p=>propContains(p,legacy.spawn!,.55));
     testMap.title=legacy?'Requires a clear start point':'Legacy sandbox for exactly representable migrated islands; Play covers every v2 city.';
-    const spawnCheck=stage?validateCitySpawn(doc,stage.catalog):null;
+    if(stage&&(validatedDoc!==doc||validatedRevision!==doc.revision)){validatedDoc=doc;validatedRevision=doc.revision;validatedSpawn=validateCitySpawn(doc,stage.catalog);}
+    const spawnCheck=stage?validatedSpawn:null;
     play.disabled=!stage||busy||!spawnCheck?.ok;
     play.title=spawnCheck&&!spawnCheck.ok?spawnCheck.error:'Walk and drive this city; return keeps the exact edit history.';
     trafficToggle.disabled=!stage||busy;
@@ -245,7 +247,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     trafficToggle.setAttribute('aria-pressed',String(doc.settings.traffic));
     root.dataset.traffic=String(doc.settings.traffic);
     root.dataset.trafficCars=String(stage?.stats().trafficCars??0);
-    info.textContent=doc.name+' · '+doc.extent+' × '+doc.extent+' m · '+doc.placements.length+' objects';
+    info.textContent=doc.name+(doc.originalSource?' · Original fork':'')+' · '+doc.extent+' × '+doc.extent+' m · '+doc.placements.length+' objects';
     if(stage){
       const s=stage.stats();
       stats.textContent=stage.backend.toUpperCase()+' · '+s.tiles+' detail chunks · '+s.models+' models · '+s.plants+' trees'+(s.loading?' · '+s.loading+' loading':'')+
@@ -254,8 +256,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
     }
     const selectedModel=doc.placements.find(p=>p.id===selected);
     root.dataset.selected=selected??'';root.dataset.revision=String(doc.revision);
-    root.dataset.parcels=String(doc.parcels.length);root.dataset.zonedBuildings=String(doc.parcels.filter(p=>p.placementId).length);root.dataset.placements=String(doc.placements.length);root.dataset.roads=String(doc.roadEdges.length);root.dataset.roadNodes=String(doc.roadNodes.length);
-    if(selectedModel&&stage)info.textContent+=' · Selected '+stage.label(selectedModel.assetId)+' ('+selectedModel.origin+', '+selectedModel.role+')';
+    root.dataset.originalSource=doc.originalSource?.scope??'';root.dataset.parcels=String(doc.parcels.length);root.dataset.zonedBuildings=String(doc.parcels.filter(p=>p.placementId).length);root.dataset.placements=String(doc.placements.length);root.dataset.roads=String(doc.roadEdges.length);root.dataset.roadNodes=String(doc.roadNodes.length);
+    if(selectedModel&&stage)info.textContent+=' · Selected '+(selectedModel.authored?.detail?selectedModel.authored.sourceId+' (fixed site group)':stage.label(selectedModel.assetId))+' ('+selectedModel.origin+', '+selectedModel.role+')';
     root.dataset.selectedOrigin=selectedModel?.origin??'';root.dataset.selectedRole=selectedModel?.role??'';
   }
   function commit(ops:CityOp[],geometry=false){
@@ -333,6 +335,27 @@ export function openCityEditor(host:HTMLElement,options:Options){
   const rows=el('div');rows.className='city-editor__list';
   const create=button('Create city',async()=>{if(busy)return;await queueSave();const next=await repo.create(createCity(Number(size.value) as typeof CITY_PRESETS[number],newName.value.trim()||'New city'));await open(next);});
   const migrate=button('Migrate saved island',async()=>{if(busy)return;await queueSave();await open(await repo.create(migrateIslandDraft(options.currentDraft())));});
+  const copyScope=el('select');copyScope.setAttribute('aria-label','Original copy area');
+  for(const [value,label] of [['both-islands','Both original islands (2 km)'],['neighborhood','Harbor neighborhood (512 m)']]){
+    const option=el('option',label);option.value=value!;copyScope.append(option);
+  }
+  const copyOriginal=button('Copy Original World',async()=>{
+    if(busy)return;busy=true;copyOriginal.disabled=true;create.disabled=true;migrate.disabled=true;
+    const requestedName=newName.value.trim()||'Original world copy';
+    try{
+      await queueSave();note('Copying authored world into a separate city…');
+      const existing=new Set((await repo.list()).map(c=>c.name.toLowerCase()));let label=requestedName,serial=2;
+      while(existing.has(label.toLowerCase())){const suffix=' ('+serial+++')';label=requestedName.slice(0,64-suffix.length)+suffix;}
+      const {copyOriginalWorld}=await import('./city-original.ts');
+      const fork=copyOriginalWorld(options.assets,label,copyScope.value==='neighborhood'?'neighborhood':'both-islands');
+      if(dead)return;const saved=await repo.create(fork);if(dead)return;
+      busy=false;await open(saved);
+      note('Original copy: '+fork.roadEdges.length+' road sections, '+fork.placements.length+' objects. Original save unchanged. See copy limitations in Cities.');
+    }catch(error){fail(error);}finally{busy=false;copyOriginal.disabled=create.disabled=migrate.disabled=false;refresh();}
+  });
+  const copyRow=el('div');copyRow.className='city-editor__new';copyRow.append(copyScope,copyOriginal);
+  const copyNotice=el('details');const copySummary=el('summary','Original-world copy coverage and limitations');copyNotice.append(copySummary,
+    el('p','Editable terrain and streets, real GLBs, native variable building footprints and seeded vegetation. 4 m terrain and regenerated roads/collision are approximate; special site geometry is preserved in fixed, demolishable groups; quarry, local water, generated road details, dynamic scenes, some collision, interiors and mission logic are not identical. F139 gameplay limits apply. Original world and progress remain read-only.'));
   const file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;file.setAttribute('aria-label','City JSON file');
   const importButton=button('Import JSON',()=>file.click());
   file.addEventListener('change',()=>{const f=file.files?.[0];file.value='';if(!f||busy)return;
@@ -342,7 +365,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
       }await open(next);})().catch(fail);
   });
   const libraryRow=el('div');libraryRow.className='city-editor__new';libraryRow.append(newName,size,create,migrate,importButton,file);
-  library.append(el('h2','Your cities'),el('p','Create a water-first city or open a saved map. The original island is never overwritten.'),libraryRow,rows);
+  library.append(el('h2','Your cities'),el('p','Create a water-first city or open a saved map. The original island is never overwritten.'),libraryRow,copyRow,copyNotice,rows);
   async function list(){
     const cities=await repo.list();if(dead)return;
     rows.replaceChildren(...cities.map(city=>button(city.name+' · '+city.extent+' m',async()=>{if(busy)return;await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
@@ -359,7 +382,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!keepSelection){selected=null;stage?.select(null);}
     stage?.hover(null);stage?.clearGhost();
     if(next==='place'||next==='line'||next==='area')void stage?.preview(model);
-    if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p)void stage?.preview(p.assetId);}
+    if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p)void stage?.preview(p.assetId,p);}
     renderTools();
     note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-upgrade'||next==='road-remove'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select; drag to pan.');
   }
@@ -564,14 +587,14 @@ export function openCityEditor(host:HTMLElement,options:Options){
           const bar=el('div');bar.className='city-editor__selected';
           bar.append(el('strong','Selected: '+stage.label(current.assetId)+' · '+current.origin+' · '+current.role
             +(current.scale!==1?' · '+current.scale+'×':'')));
-          bar.append(
+          if(!current.authored?.detail)bar.append(
             b('Move',()=>choose('move',true),tool==='move','objects'),
             b('Rotate -15°',()=>{if(doc&&stage)applyObjectPlan(planRotateObject(doc,stage.catalog,current.id,-Math.PI/12),'Object rotated.');},undefined,'rotate'),
             b('Rotate +15°',()=>{if(doc&&stage)applyObjectPlan(planRotateObject(doc,stage.catalog,current.id,Math.PI/12),'Object rotated.');},undefined,'rotate'),
             b('Duplicate',()=>{if(doc&&stage)applyObjectPlan(planDuplicateObject(doc,stage.catalog,current.id),'Object duplicated.');},undefined,'objects'),
           );
           const currentVariants=scaleVariants(objectEntry(stage.catalog,current.assetId));
-          if(currentVariants.length>1)bar.append(b('Scale',()=>{
+          if(!current.authored?.detail&&currentVariants.length>1)bar.append(b('Scale',()=>{
             if(!doc||!stage)return;
             const next=currentVariants[(currentVariants.indexOf(current.scale)+1)%currentVariants.length]!;
             applyObjectPlan(planScaleObject(doc,stage.catalog,current.id,next),'Object scaled to '+next+'×.');
@@ -652,7 +675,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
       const role=moving?(moving.origin==='generated'?'static':moving.role):placeRole;
       const scale=moving?.scale??objectScale;
       const useYaw=moving?.yaw??yaw;
-      const check=hover?stage.placementCheck({assetId,point:hover,yaw:useYaw,scale,role},moving?.id):null;
+      const check=hover?stage.placementCheck({assetId,point:hover,yaw:useYaw,scale,role,...(moving?.authored?{authored:moving.authored}:{})},moving?.id):null;
       const valid=!!check?.ok;
       stage.showGhost(tool==='area'?null:hover,useYaw,valid,scale);
       if(tool==='area')stage.showBrush(hover,areaRadius);

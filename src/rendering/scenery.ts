@@ -18,7 +18,7 @@ function release(parts: readonly Part[]): void {
 }
 
 // The authored dock already has collision-aligned rails. Keep only the GLB deck.
-function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): void {
+export function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim']): void {
   if (!trim) return;
   const positions = geometry.getAttribute('position');
   const indices = geometry.getIndex();
@@ -292,6 +292,11 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         }
         flushBatches();
       } };
+    },
+    /** Inspect actual loaded art (not the requested transform). */
+    vehicleArtPose(id:string){
+      const instance=entries.get(id)?.instance;
+      return instance?.visible?{x:instance.position.x,y:instance.position.y,z:instance.position.z}:null;
     },
     moveVehicle(id: string, transform: Transform): void {
       const entry = entries.get(id);

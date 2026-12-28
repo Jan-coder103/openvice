@@ -5,7 +5,7 @@ import type { Point } from '../world/island.ts';
 export type RoadProfile = {
   id:string; label:string; forward:number; backward:number; laneWidth:number;
   sidewalk:number; speed:number; material:'asphalt'|'dirt'|'concrete';
-  frontage:boolean; lamps:boolean; markings:boolean; bridge:boolean;
+  frontage:boolean; lamps:boolean; markings:boolean; bridge:boolean; originalLaneCenters?:readonly number[]; originalMedian?:boolean;
 };
 const profile=(id:string,label:string,forward:number,backward:number,laneWidth:number,sidewalk:number,
   speed:number,material:RoadProfile['material'],frontage:boolean,lamps:boolean,bridge=false):RoadProfile=>
@@ -25,6 +25,14 @@ const profiles=new Map(ROAD_PROFILES.map(p=>[p.id,p]));
 // carry sampled geometry but retain their profile until explicitly changed.
 profiles.set('main',profile('main','Legacy main road',1,1,5,0,50,'asphalt',true,true));
 profiles.set('side',profile('side','Legacy side street',1,1,3,0,35,'asphalt',true,true));
+for (const p of [
+  {...profile('original-boulevard','Original boulevard',2,2,5.5,1.65,60,'asphalt',true,false),originalLaneCenters:[6.15,1.65]},
+  {...profile('original-boulevard-west','Original planted boulevard',2,2,5.5,1.65,60,'asphalt',true,false),originalLaneCenters:[7.275,4.025],originalMedian:true},
+  {...profile('original-causeway','Original low causeway',2,2,5.5,0,60,'asphalt',false,false),originalLaneCenters:[6.15,1.65]},
+  profile('original-local','Original local street',1,1,3.2,1.65,40,'asphalt',true,false),
+  profile('original-outer','Original outer street',1,1,2.7,1.65,40,'asphalt',true,false),
+  profile('original-connector','Original connector',1,1,3.05,1.65,40,'asphalt',true,false),
+]) profiles.set(p.id,p);
 export const roadProfile=(id:string)=>profiles.get(id);
 export const carriageHalf=(p:RoadProfile)=>Math.max(1,p.forward+p.backward)*p.laneWidth/2;
 export const roadHalf=(p:RoadProfile)=>carriageHalf(p)+p.sidewalk;

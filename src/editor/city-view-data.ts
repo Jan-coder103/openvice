@@ -1,5 +1,5 @@
 import { CITY_TILE_CELLS, cityCells, expandRle, tileAt, tileKey } from './city.ts';
-import type { CityDocument, CityOp } from './city.ts';
+import type { CityDocument, CityOp, CityTile } from './city.ts';
 import type { CompiledChunk } from './city-compiler.ts';
 import { COLORS, EDGE, MAP_CELLS, createIslandDraft, readIslandJSON, SURFACES } from './map.ts';
 import type { IslandDraft, PropKind, Surface } from './map.ts';
@@ -7,13 +7,13 @@ import type { Point } from '../world/island.ts';
 import { FINISH } from '../world/surface-finish.ts';
 
 /** Use the exact triangle interpolation of the compiler, including signed heights. */
-export function cityGround(doc: CityDocument, p: Point): { surface: Surface; y: number } {
+export function cityGround(doc: CityDocument, p: Point, lookup:(tx:number,tz:number)=>CityTile|undefined=(tx,tz)=>tileAt(doc,tx,tz)): { surface: Surface; y: number } {
   const x = (p.x + doc.extent / 2) / doc.cellSize, z = (p.z + doc.extent / 2) / doc.cellSize;
   const cx = Math.floor(x), cz = Math.floor(z);
   const water = { surface: 'water' as const, y: doc.settings.waterLevel };
   if (cx < 0 || cz < 0 || cx >= cityCells(doc) || cz >= cityCells(doc)) return water;
   const tx = Math.floor(cx / CITY_TILE_CELLS), tz = Math.floor(cz / CITY_TILE_CELLS);
-  const tile = tileAt(doc, tx, tz);
+  const tile = lookup(tx,tz);
   if (!tile) return water;
   const lx = cx % CITY_TILE_CELLS, lz = cz % CITY_TILE_CELLS;
   let index=lz*CITY_TILE_CELLS+lx, surface:Surface='water';
@@ -22,6 +22,13 @@ export function cityGround(doc: CityDocument, p: Point): { surface: Surface; y: 
   const i = lz * (CITY_TILE_CELLS + 1) + lx, u = x - cx, v = z - cz;
   const a = tile.heights[i]!, b = tile.heights[i+1]!, c = tile.heights[i+CITY_TILE_CELLS+1]!, d = tile.heights[i+CITY_TILE_CELLS+2]!;
   return { surface, y: u + v <= 1 ? a+u*(b-a)+v*(c-a) : d+(1-u)*(c-d)+(1-v)*(b-d) };
+}
+
+/** Immutable tile lookup for a bounded editor transaction. */
+export function createCityGroundSampler(doc:CityDocument){
+  const tiles=new Map(doc.tiles.map(t=>[tileKey(t.tx,t.tz),t]));
+  const lookup=(tx:number,tz:number)=>tiles.get(tileKey(tx,tz));
+  return (p:Point)=>cityGround(doc,p,lookup);
 }
 
 const linear = (hex: string) => [1,3,5].map(i => {

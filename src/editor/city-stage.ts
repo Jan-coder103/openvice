@@ -1,4 +1,4 @@
-import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, RingGeometry } from 'three/webgpu';
+import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, RingGeometry, DoubleSide, LineSegments, ShapeUtils, Vector2 } from 'three/webgpu';
 import type { Object3D, Object3DEventMap } from 'three/webgpu';
 import { createMainScene } from '../rendering/index.ts';
 import { createSharedPropArt } from '../rendering/props.ts';
@@ -8,7 +8,7 @@ import type { QualityTier } from '../quality/index.ts';
 import type { CityDocument, Placement } from './city.ts';
 import { transactionTiles } from './city.ts';
 import { createCityCompiler, expandDirty } from './city-compiler.ts';
-import { cityChunkSurface, cityGround, cityOverview, cityWater, detailTileKeys, legacyTestIsland } from './city-view-data.ts';
+import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, cityWater, detailTileKeys, legacyTestIsland } from './city-view-data.ts';
 import { buildCustomTerrain, customPlants, PROP_SIZES } from './terrain.ts';
 import { buildRoadNetwork } from './roads.ts';
 import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
@@ -19,6 +19,8 @@ import { buildCityRoadMesh } from './city-road-mesh.ts';
 import type { RoadEdge } from './city.ts';
 import type { Point } from '../world/island.ts';
 import type { BrushPreview, Footprint } from './city-terrain-brush.ts';
+import { ZONE_COLORS } from './city-zoning.ts';
+import type { BuildingZone, ZonePreview } from './city-zoning.ts';
 
 export const STARTER_ASSETS = [
   'legacy:house','legacy:minivan','legacy:pickup','procedural-village-chapel','palm-tree-a307da',
@@ -52,6 +54,10 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   const camera:CameraPose={x:0,z:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
   function render(){frame=0;if(dead||!dirty)return;dirty=false;
+    const now=performance.now();let settled=false;for(const [id,g] of growing){const t=Math.min(1,Math.max(0,(now-g.start)/420));g.root.scale.y=g.scale*Math.max(.015,t*t*(3-2*t));if(t===1){growing.delete(id);settled=true;}}
+    // Frozen editor daylight has no advancing simulation clock for timed
+    // shadows; refresh once when growth settles at its permanent height.
+    if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
     try{scene.renderFrame();}catch(error){options.onError(error);}
   }
   const resize=new ResizeObserver(request);resize.observe(host);
@@ -62,8 +68,8 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     viewport.setCamera(position,target);canvas.dataset.camera=JSON.stringify(camera);request();
   }
   const detail=new Map<string,Handle>();
-  let laneStats={lanes:0,foot:0,signals:0},laneRevision=-1,renderedRoads=0;
-  function updateLaneStats(){if(laneRevision!==doc.revision){laneRevision=doc.revision;const edges=boundedRoads(doc.roadEdges,camera);const graph=cityLaneGraph({...doc,roadEdges:edges});laneStats={lanes:graph.lanes.length,foot:graph.foot.length,signals:graph.signals.size};}}
+  let laneStats={lanes:0,foot:0,signals:0},laneRevision=-1,roadRevision=0,renderedRoads=0;
+  function updateLaneStats(){if(laneRevision!==roadRevision){laneRevision=roadRevision;const edges=boundedRoads(doc.roadEdges,camera);const graph=cityLaneGraph({...doc,roadEdges:edges});laneStats={lanes:graph.lanes.length,foot:graph.foot.length,signals:graph.signals.size};}}
   let overview:Handle|undefined,roadArt:Handle|undefined,roadArtKey='',roadMeshDirty=true;
   const half=doc.extent/2, level=doc.settings.waterLevel+.02;
   const boundary=new Line(new BufferGeometry().setAttribute('position',new Float32BufferAttribute([-half,level,-half,half,level,-half,half,level,half,-half,level,half,-half,level,-half],3)),new LineBasicMaterial({color:'#a9e3dd',transparent:true,opacity:.65}));
@@ -156,6 +162,12 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     if(!entry||entry.source.kind!=='model')return null;
     return {id:entry.source.modelId,scale:[1,1,1] as const,origin:entry.origin,label:entry.label};
   }
+  const growing=new Map<string,{root:Group;start:number;scale:number}>();
+  let growthQueue=new Map<string,number>(),growthExpires=0;
+  function animateGrowth(ids:readonly string[]){
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    growthQueue=new Map(ids.map((id,i)=>[id,Math.min(600,i*60)]));growthExpires=performance.now()+8000;
+  }
   const objects=new Map<string,{placement:Placement;root:Group;art?:Object3D;release():void;dispose():void}>();
   let skipped=0,failed=0,selection:string|null=null,box:BoxHelper|undefined,hoverBox:BoxHelper|undefined,hovered:string|null=null;
   function setSelection(id:string|null){
@@ -175,12 +187,15 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     const ground=cityGround(doc,p.point);
     const entry=catalog.get(p.assetId);
     const draft=ground.surface==='water'&&entry?Math.min(.4,entry.dimensions[1]*.16):0;
-    root.position.set(p.point.x,ground.y-draft+(p.role==='road-fixture'?.195:.025),p.point.z);root.rotation.y=p.yaw;root.scale.setScalar(p.scale);
+    root.position.set(p.point.x,ground.y-draft+(p.role==='road-fixture'?.195:.025),p.point.z);root.rotation.y=p.yaw;const sy=growing.has(p.id)?root.scale.y:p.scale;root.scale.set(p.scale,sy,p.scale);
   }
   function attach(id:string,root:Group,definition:NonNullable<ReturnType<typeof modelFor>>,art:Object3D){
     art.position.set(-definition.origin[0]*definition.scale[0],-definition.origin[1]*definition.scale[1],-definition.origin[2]*definition.scale[2]);
     art.scale.set(definition.scale[0],definition.scale[1],definition.scale[2]);
-    art.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh){mesh.frustumCulled=true;mesh.userData.cityPlacement=id;}});
+    art.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh){mesh.frustumCulled=true;mesh.userData.cityPlacement=id;
+      // The reviewed airport hangar triangle export has inward-facing roof
+      // and wall faces. Its detached editor GLB must show both sides.
+      if(definition.id==='procedural-airport-hangar')for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(material.side!==DoubleSide){material.side=DoubleSide;material.needsUpdate=true;}}});
     root.add(art);viewport.mount(root);
   }
   let assetTimer=0;
@@ -193,7 +208,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     const wanted=new Map(near.map(({p})=>[p.id,p]));
     for(const [id,item] of objects){
       const p=wanted.get(id);
-      if(!p||JSON.stringify(p)!==JSON.stringify(item.placement)){item.dispose();objects.delete(id);if(hovered===id)setHover(null);}
+      if(!p||JSON.stringify(p)!==JSON.stringify(item.placement)){growing.delete(id);growthQueue.delete(id);item.dispose();objects.delete(id);if(hovered===id)setHover(null);}
       else pose(p,item.root);
     }
     viewport.invalidate();
@@ -212,19 +227,19 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
           const art=await lease.load();
           if(dead||objects.get(p.id)!==item){if(art)disposeClone(art);return;}
           if(!art){item.dispose();objects.delete(p.id);failed++;onProgress();return;}
-          item.art=art;attach(p.id,root,definition,art);if(selection===p.id)setSelection(selection);onProgress();
+          item.art=art;attach(p.id,root,definition,art);const delay=growthQueue.get(p.id);growthQueue.delete(p.id);if(delay!==undefined&&performance.now()<growthExpires){root.scale.y=.015*p.scale;growing.set(p.id,{root,start:performance.now()+delay,scale:p.scale});request();}if(selection===p.id)setSelection(selection);onProgress();
         }));
       }
       onProgress();
     })();
   }
-  function updateDocument(next:CityDocument,geometryChanged=true,keys?:readonly string[]){
-    doc=next;
+  function updateDocument(next:CityDocument,geometryChanged=true,keys?:readonly string[],infrastructureChanged=true){
+    doc=next;if(infrastructureChanged)roadRevision++;
     if(geometryChanged){
-      const roadTiles=new Set(transactionTiles(doc,doc.roadEdges.map(e=>({kind:'roadEdge',id:e.id,value:e}))));
-      if(doc.migratedFrom===1||!keys||keys.some(k=>roadTiles.has(k)))roadMeshDirty=true;
+      const roadTiles=new Set(infrastructureChanged?transactionTiles(doc,doc.roadEdges.map(e=>({kind:'roadEdge',id:e.id,value:e}))):[]);
+      if(infrastructureChanged&&(doc.migratedFrom===1||!keys||keys.some(k=>roadTiles.has(k))))roadMeshDirty=true;
       canvas.dataset.terrainReady='false';if(!keys||keys.some(k=>!detail.has(k)))overviewDirty=true;geometryVersion++;for(const k of keys?expandDirty(doc,keys):detail.keys())invalid.add(k);void refreshTerrain();}
-    refreshObjects();updateSpawn();updateCamera();
+    refreshObjects();updateSpawn();refreshZoneOverlay();updateCamera();
   }
   function scheduleDetail(){
     window.clearTimeout(assetTimer);assetTimer=window.setTimeout(()=>{if(!dead){void refreshTerrain();refreshObjects();}},150);
@@ -307,6 +322,35 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     }
     roadPreviewMaterial.color.set(valid?'#7ce7bf':'#ff716c');request();
   }
+  // The colored overlay is purely editor presentation, never a collider or
+  // substitute for a real building. Combine all parcels into two draw calls.
+  let zoneVisible=false,zoneDraft:ZonePreview[]=[],zoneSelected:string|null=null;
+  const zoneMaterial=new MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.46,depthWrite:false,side:DoubleSide});
+  const zoneMesh=new Mesh(new BufferGeometry(),zoneMaterial);zoneMesh.visible=false;zoneMesh.renderOrder=5;viewport.mount(zoneMesh);
+  const zoneLineMaterial=new LineBasicMaterial({vertexColors:true,transparent:true,opacity:.92,depthWrite:false});
+  const zoneLines=new LineSegments(new BufferGeometry(),zoneLineMaterial);zoneLines.visible=false;zoneLines.renderOrder=6;viewport.mount(zoneLines);
+  function refreshZoneOverlay(){
+    const shapes:ZonePreview[]=zoneVisible?doc.parcels.slice(0,512).flatMap(p=>{
+      const z=doc.zones.find(z=>z.id===p.zoneId);
+      if(!z||z.kind==='vegetation')return [];
+      return [{points:p.points,color:p.id===zoneSelected?'#ffe9a1':p.pinned?'#f6ead0':ZONE_COLORS[z.kind as BuildingZone],invalid:!p.placementId}];
+    }):[];
+    const groundAt=createCityGroundSampler(doc),preview=[...shapes,...zoneDraft],pos:number[]=[],colors:number[]=[],lines:number[]=[],lineColors:number[]=[];
+    for(const shape of preview){
+      const ps=shape.points;if(ps.length<3)continue;
+      const color=new Color(shape.invalid?'#ff8b79':shape.color);
+      const vertex=(p:Point,lift:number)=>[p.x,groundAt(p).y+lift,p.z];
+      const faces=ShapeUtils.triangulateShape(ps.map(p=>new Vector2(p.x,p.z)),[]);
+      for(const face of faces)for(const i of face){pos.push(...vertex(ps[i]!,.14));colors.push(color.r,color.g,color.b);}
+      for(let i=0;i<ps.length;i++){
+        lines.push(...vertex(ps[i]!,.20),...vertex(ps[(i+1)%ps.length]!,.20));
+        lineColors.push(color.r,color.g,color.b,color.r,color.g,color.b);
+      }
+    }
+    const replace=(mesh:Mesh|LineSegments,positions:number[],rgb:number[])=>{mesh.geometry.dispose();mesh.geometry=new BufferGeometry().setAttribute('position',new Float32BufferAttribute(positions,3)).setAttribute('color',new Float32BufferAttribute(rgb,3));mesh.visible=positions.length>0;};
+    replace(zoneMesh,pos,colors);replace(zoneLines,lines,lineColors);canvas.dataset.zoneOverlay=zoneVisible?'true':'false';request();
+  }
+  function showZoning(visible:boolean,draft:ZonePreview[]=[],selected:string|null=null){zoneVisible=visible;zoneDraft=draft;zoneSelected=selected;refreshZoneOverlay();}
   function roadAt(x:number,y:number){
     const hit=viewport.pick(x,y);if(!hit)return null;let best:{edge:RoadEdge;distance:number}|null=null;
     for(const edge of doc.roadEdges){
@@ -371,7 +415,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     top(){camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();},
     overview(){camera.x=0;camera.z=0;camera.distance=doc.extent*1.25;camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();scheduleDetail();},
     terrainReady:()=>terrainRevision===geometryVersion,
-    pick,pickTerrain,roadAt,showRoadPreview,showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
+    pick,pickTerrain,roadAt,showRoadPreview,showZoning,animateGrowth,showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
     ghostReady:()=>!!ghost?.art&&ghostId!==null,
     stats:()=>{updateLaneStats();const vegetation=scene.getSnapshot().vegetation;return {tiles:detail.size,overview:doc.tiles.length-readyKeys.size,models:[...objects.values()].filter(o=>o.art).length,skipped,failed:failed+Object.values(vegetation.models).filter(s=>s==='unavailable').length,deferredRoads:Math.max(0,doc.roadEdges.length-renderedRoads),...laneStats,loading:objects.size-[...objects.values()].filter(o=>o.art).length+Object.values(vegetation.models).filter(s=>s==='loading').length,plants:Object.values(vegetation.instances).reduce((a,b)=>a+(b??0),0),compiled:compiler.stats(),counts:scene.getRenderCounts()};},
     async dispose(){
@@ -379,6 +423,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       clearGhost();setSelection(null);setHover(null);for(const item of objects.values())item.dispose();objects.clear();
       for(const src of sources.values())src.loader.dispose();sources.clear();
       for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();water.dispose();
+      growing.clear();growthQueue.clear();zoneMesh.removeFromParent();zoneMesh.geometry.dispose();zoneMaterial.dispose();zoneLines.removeFromParent();zoneLines.geometry.dispose();zoneLineMaterial.dispose();
       roadPreview.removeFromParent();roadPreview.geometry.dispose();roadPreviewMaterial.dispose();
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();
       guideLine.removeFromParent();guideLine.geometry.dispose();guideLine.material.dispose();

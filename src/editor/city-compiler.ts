@@ -1,5 +1,5 @@
 import { CITY_TILE_CELLS, cityCells, cityTilesPerSide, expandRle, tileAt, tileKey } from './city.ts';
-import type { CityDocument, Placement, RoadEdge, Zone } from './city.ts';
+import type { CityDocument, Placement, RoadEdge, Zone, Parcel } from './city.ts';
 import { edgePath, roadProfile, roadHalf } from './city-road-profiles.ts';
 
 /**
@@ -17,7 +17,7 @@ export type CompiledChunk = {
   surfaces: Uint8Array;
   /** Indexed collision triangles over the tile vertex grid. */
   collider: { vertices: Float32Array; indices: Uint32Array } | null;
-  placements: Placement[]; roadEdges: RoadEdge[]; zones: Zone[];
+  placements: Placement[]; roadEdges: RoadEdge[]; zones: Zone[]; parcels: Parcel[];
   landCells: number; shoreTriangles: number; retainedBytes: number;
 };
 
@@ -92,13 +92,18 @@ export function compileChunk(doc: CityDocument, tx: number, tz: number): Compile
     }
     return false;
   });
-  const zones = doc.zones.filter(z => z.points.some(p => inBounds(p.x, p.z, bounds)));
+  const touchesTile=(shape:Zone|Parcel)=>{
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const p of shape.points){minX=Math.min(minX,p.x);minZ=Math.min(minZ,p.z);maxX=Math.max(maxX,p.x);maxZ=Math.max(maxZ,p.z);}
+    return minX<=bounds.maxX&&maxX>=bounds.minX&&minZ<=bounds.maxZ&&maxZ>=bounds.minZ;
+  };
+  const zones=doc.zones.filter(touchesTile),parcels=doc.parcels.filter(touchesTile);
   const pos = Float32Array.from(positions), surf = Uint8Array.from(surfaces);
   const collider = indices.length
     ? { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) } : null;
   return {
     key: tileKey(tx, tz), tx, tz, revision: doc.revision, bounds,
-    positions: pos, surfaces: surf, collider, placements, roadEdges, zones, landCells, shoreTriangles,
+    positions: pos, surfaces: surf, collider, placements, roadEdges, zones, parcels, landCells, shoreTriangles,
     retainedBytes: pos.byteLength + surf.byteLength +
       (collider ? collider.vertices.byteLength + collider.indices.byteLength : 0),
   };

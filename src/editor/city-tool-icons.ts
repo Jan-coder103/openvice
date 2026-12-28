@@ -40,6 +40,14 @@ const geometry = {
   snap: 'M5 3h14M3 5v14m18-14v14M5 21h14M12 7v10M7 12h10',
   confirm: 'M4 12l5 5 11-11',
   sign: 'M12 21V3M5 5h14l3 4-3 4H5z',
+  residential: 'M2 12l6-6 6 6M4 11v9h8v-9M14 8l4-4 4 4M16 8v12h5V8M7 20v-5h3v5',
+  commercial: 'M3 9h18l-2-5H5zM4 9v12h16V9M7 21v-7h5v7M15 13h3v4h-3',
+  industrial: 'M3 21V10l6 4v-4l6 4V3h4l2 18H3z M6 18h2m3 0h2m3 0h2',
+  office: 'M5 21V3h14v18H5zM9 7h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1M11 21v-3h2v3',
+  marquee: 'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M8 8h8v8H8z',
+  fill: 'M7 3l12 12-6 6L1 9zM3 11h14m4 4c-4 5-2 7 0 7s4-2 0-7',
+  pin: 'M8 3h8l-1 6 4 4H5l4-4zM12 13v9',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   signal: 'M9 21V3h8v13h-8M12 6h2m-2 4h2m-2 4h2M4 21h12',
 
 } satisfies Record<string,string>;

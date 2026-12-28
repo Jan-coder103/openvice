@@ -293,6 +293,7 @@ export interface MainScene {
     showHazards(on: boolean): void; dispose(): void;
   };
   addVehicle(placement: SceneryPlacement, size: readonly [number, number, number], marker?: 'taxi'): { dispose(): void };
+  getVehicleArtPose(id:string):{x:number;y:number;z:number}|null;
   moveVehicle(id: string, position: SceneryPlacement['position'], yaw: number, spin?: number, lean?: number, pitch?: number): void;
   /** F078: night lamps for driven vehicles; parked vehicles stay dark. */
   setVehicleNightState(id: string, state: NightVehicleState): void;
@@ -1362,6 +1363,7 @@ export async function createMainScene(
         vehicleHandles.add(handle);
         return handle;
       },
+      getVehicleArtPose(id){return scenery?.vehicleArtPose(id)??null;},
       moveVehicle(id, position, yaw, spin, lean, pitch) {
         if (disposed) return;
         scenery?.moveVehicle(id, { position, yaw, ...(lean === undefined ? {} : { lean }),

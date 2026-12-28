@@ -135,7 +135,7 @@ function validateRoute(doc:CityDocument,r:Route):string|null{
   return null;
 }
 function supportedSize(doc:CityDocument){
-  if(doc.roadEdges.length>MAX_ROADS||doc.roadEdges.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||doc.placements.length>2048||doc.parcels.length>512)return 'Imported infrastructure exceeds the current editing budget.';
+  if(doc.roadEdges.length>(doc.originalSource?256:MAX_ROADS)||doc.roadEdges.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||doc.placements.length>2048||doc.parcels.length>512)return 'Imported infrastructure exceeds the current editing budget.';
   if(doc.roadEdges.some(e=>!roadSupported(e)))return 'An imported road profile or grade is unsupported.';
   const routes=doc.roadEdges.map(e=>roadRoute(e)!);
   if(routes.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||routes.reduce((n,r)=>n+r.total,0)>MAX_METRES)return 'Imported road geometry exceeds the current editing budget.';
@@ -268,7 +268,7 @@ function addOne(doc:CityDocument,s:Scratch,points:Point[],profile:RoadProfile,lo
   }
   err=applyCuts(s,r,cuts,true);if(err)return err;
   const all=[...s.edges.values()].map(e=>roadRoute(e)!);
-  if(s.edges.size>MAX_ROADS||all.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||all.reduce((n,r)=>n+r.total,0)>MAX_METRES)return 'Road editing budget reached; use shorter roads for now.';
+  if(s.edges.size>(doc.originalSource?256:MAX_ROADS)||all.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||all.reduce((n,r)=>n+r.total,0)>MAX_METRES)return 'Road editing budget reached; use shorter roads for now.';
   return null;
 }
 function validateJunctions(doc:CityDocument,s:Scratch){
@@ -305,6 +305,7 @@ const hash=(value:string)=>{let h=2166136261;for(let i=0;i<value.length;i++)h=Ma
 export function citySignalPlan(edges:readonly RoadEdge[],nodes:readonly RoadNode[]){
   const result=new Map<string,Map<string,SignalMovement>>();
   for(const node of nodes){
+    if(node.originalSignal===false)continue;
     const members=edges.flatMap(edge=>{
       const r=roadRoute(edge);if(!r||r.profile.bridge||r.profile.forward+r.profile.backward===0)return [];
       const from=edge.from===node.id,to=edge.to===node.id;if(!from&&!to)return [];
@@ -353,7 +354,7 @@ export function roadFurniture(doc:CityDocument,edges:readonly RoadEdge[],nodes:r
     if(connected.length<3)continue;
     const signal=signalPlan.get(n.id);
     for(const edge of connected){
-      const r=roadRoute(edge)!;if(r.profile.sidewalk<=0||r.profile.bridge||(signal&&!signal.has(edge.id)))continue;
+      const r=roadRoute(edge)!;if(r.profile.id.startsWith('original-')||r.profile.sidewalk<=0||r.profile.bridge||(signal&&!signal.has(edge.id)))continue;
       const from=edge.from===n.id,a=along(r.points,r.at,from?Math.min(r.total*.35,roadHalf(r.profile)+3):Math.max(r.total*.65,r.total-roadHalf(r.profile)-3));
       const sign=from?-1:1,pt=offset(a.point,a.dx,a.dz,sign*(roadHalf(r.profile)-.35));
       add(n.id,'j-'+hash(edge.id),signal?'traffic-light-5e5ae6':'street-sign-post-c621b4',pt,Math.atan2(a.dx,a.dz)+(from?Math.PI:0));
@@ -473,7 +474,7 @@ export function cityLaneGraph(source:CityDocument){
     for(const dir of [1,-1] as const){
       const count=dir===1?p.forward:p.backward;
       for(let n=0;n<count;n++){
-        const side=dir===1?width-(n+.5)*p.laneWidth:-width+(n+.5)*p.laneWidth;
+        const side=p.originalLaneCenters?dir*p.originalLaneCenters[n]!:dir===1?width-(n+.5)*p.laneWidth:-width+(n+.5)*p.laneWidth;
         const points=path.map((pt,i)=>{const a=path[Math.max(0,i-1)]!,b=path[Math.min(path.length-1,i+1)]!,d=distance(a,b)||1;return offset(pt,(b.x-a.x)/d,(b.z-a.z)/d,side);});
         lanes.push({id:e.id+':'+dir+':'+n,edgeId:e.id,from:dir===1?e.from:e.to,to:dir===1?e.to:e.from,points:dir===1?points:points.reverse(),speed:p.speed,direction:dir});
       }

@@ -36,11 +36,12 @@ const linear = (hex: string) => [1,3,5].map(i => {
   return c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
 });
 const colors = SURFACES.map(s=>linear(COLORS[s]));
+const originalColors=['#2985a9','#f0d4a0','#93b177','#b99568','#525c62','#cbc2ae'].map(linear);
 const finishes = [FINISH.plain,FINISH.sand,FINISH.grass,FINISH.dirt,FINISH.asphalt,FINISH.concrete];
-export function cityChunkSurface(chunk: CompiledChunk) {
+export function cityChunkSurface(chunk: CompiledChunk, original=false) {
   const rgb = new Float32Array(chunk.positions.length), finish = new Float32Array(chunk.positions.length/3);
   for (let i=0;i<chunk.surfaces.length;i++) {
-    const s=chunk.surfaces[i]!, c=colors[s]!;
+    const s=chunk.surfaces[i]!, c=(original?originalColors:colors)[s]!;
     for(let n=0;n<3;n++) { rgb.set(c,i*9+n*3); finish[i*3+n]=finishes[s]!; }
   }
   return {positions:chunk.positions,colors:rgb,finish,waterDepth:0,collider:chunk.collider};
@@ -54,9 +55,9 @@ export function cityWater(doc: CityDocument) {
 
 /** Bounded overview geometry, one representative land cell per 4x4 block.
  * Detail replaces these blocks near the camera; never used for collision. */
-export function cityOverview(doc:CityDocument, detail:ReadonlySet<string>) {
+export function cityOverview(doc:CityDocument, detail:ReadonlySet<string>, step=4) {
   const pos:number[]=[], rgb:number[]=[];
-  const cell=doc.cellSize, half=doc.extent/2, step=4, side=CITY_TILE_CELLS+1;
+  const cell=doc.cellSize, half=doc.extent/2, side=CITY_TILE_CELLS+1;
   for(const tile of doc.tiles) {
     if(detail.has(tileKey(tile.tx,tile.tz)))continue;
     const grid=expandRle(tile.surfaces,CITY_TILE_CELLS**2);
@@ -69,7 +70,7 @@ export function cityOverview(doc:CityDocument, detail:ReadonlySet<string>) {
       const size=step*cell, h=(dx:number,dz:number)=>tile.heights[(z+dz)*side+x+dx]!;
       const a=[x0,h(0,0),z0],b=[x0+size,h(step,0),z0],c=[x0,h(0,step),z0+size],d=[x0+size,h(step,step),z0+size];
       pos.push(...a,...c,...b,...b,...c,...d);
-      for(let i=0;i<6;i++)rgb.push(...colors[most]!);
+      for(let i=0;i<6;i++)rgb.push(...(doc.originalSource?originalColors:colors)[most]!);
     }
   }
   return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),waterDepth:0,collider:null};

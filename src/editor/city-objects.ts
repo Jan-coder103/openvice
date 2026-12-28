@@ -21,7 +21,7 @@ export const LEGACY_OBJECT_ASSETS = {
 } as const;
 export type ObjectRole = CatalogRole;
 export type ObjectCandidate = {
-  assetId: string; point: Point; yaw: number; scale: number; role: string;
+  assetId: string; point: Point; yaw: number; scale: number; role: string; authored?: NonNullable<Placement['authored']>;
 };
 export type PlacementCheck = { ok: boolean; errors: string[]; warnings: string[] };
 export type ObjectPlan = {
@@ -68,8 +68,9 @@ export const snapObjectYaw = (yaw: number, angle: boolean): number => {
 /** Rotated footprint corners in world space. */
 export function footprintCorners(catalog: EditorCatalog, candidate: ObjectCandidate): Point[] {
   const entry = objectEntry(catalog, candidate.assetId);
-  const f = entry?.footprint ?? { minX: -.5, maxX: .5, minZ: -.5, maxZ: .5 };
-  const [sx, , sz] = objectSourceScale(candidate.assetId);
+  const facade=candidate.authored?.facade, detail=candidate.authored?.detail;
+  const f = detail?{minX:detail.bounds[0],maxX:detail.bounds[1],minZ:detail.bounds[2],maxZ:detail.bounds[3]}:facade?{minX:-facade.width/2,maxX:facade.width/2,minZ:-facade.depth/2,maxZ:facade.depth/2}:entry?.footprint ?? { minX: -.5, maxX: .5, minZ: -.5, maxZ: .5 };
+  const [sx, , sz] = candidate.authored?.axisScale ?? objectSourceScale(candidate.assetId);
   const c = Math.cos(candidate.yaw), s = Math.sin(candidate.yaw);
   return [[f.minX, f.minZ], [f.maxX, f.minZ], [f.maxX, f.maxZ], [f.minX, f.maxZ]].map(([x, z]) => {
     const lx = x! * sx * candidate.scale, lz = z! * sz * candidate.scale;
@@ -111,7 +112,7 @@ export function validatePlacement(doc: CityDocument, catalog: EditorCatalog,
   const role = candidate.role as ObjectRole;
   const profile = entry.placementProfiles.find(p => p.role === role);
   if (!profile) errors.push(entry.label + ' does not support the ' + candidate.role + ' role.');
-  if (!scaleVariants(entry).includes(candidate.scale)
+  if (!candidate.authored && !scaleVariants(entry).includes(candidate.scale)
     && !(candidate.assetId.startsWith('legacy:') && candidate.scale === 1))
     errors.push('Unsupported scale variant for ' + entry.label + '.');
   const corners = footprintCorners(catalog, candidate);
@@ -211,6 +212,7 @@ export function planPlaceObject(doc: CityDocument, catalog: EditorCatalog,
   const nextId = { value: doc.nextId };
   const id = allocateId(doc, takenIds(doc), nextId);
   const placement: Placement = {
+    ...(candidate.authored?{authored:structuredClone(candidate.authored)}:{}),
     id, assetId: candidate.assetId, point: { ...candidate.point }, yaw: candidate.yaw,
     scale: candidate.scale, origin: 'manual', parcelId: null, role: candidate.role,
   };
@@ -228,9 +230,11 @@ function planTransform(doc: CityDocument, catalog: EditorCatalog, id: string,
   change: Partial<ObjectCandidate>): ObjectPlan {
   const current = doc.placements.find(p => p.id === id);
   if (!current) return plan(doc, { error: 'Select an object first.' });
+  if(current.authored?.detail)return plan(doc,{error:'Authored site detail is a fixed group. Demolish or undo the group as a whole.'});
   if (current.parcelId || (current.origin !== 'manual' && !isRoadFixture(current)))
     return plan(doc, { error: 'Generated or parcel-bound objects are protected. Use Zones to convert to manual or erase the parcel.' });
   const candidate: ObjectCandidate = {
+    ...(current.authored?{authored:{...current.authored,baseY:change.point?cityGround(doc,change.point).y:current.authored.baseY}}:{}),
     assetId: current.assetId, point: change.point ?? current.point,
     yaw: change.yaw ?? current.yaw, scale: change.scale ?? current.scale,
     role: change.role ?? (isRoadFixture(current) ? 'static' : current.role),
@@ -262,10 +266,12 @@ export const planScaleObject = (doc: CityDocument, catalog: EditorCatalog, id: s
 export function planDuplicateObject(doc: CityDocument, catalog: EditorCatalog, id: string): ObjectPlan {
   const current = doc.placements.find(p => p.id === id);
   if (!current) return plan(doc, { error: 'Select an object first.' });
+  if(current.authored?.detail)return plan(doc,{error:'Authored site detail cannot be duplicated.'});
   const entry = objectEntry(catalog, current.assetId);
-  const step = Math.max(2, (entry?.dimensions[0] ?? 2) * current.scale + 1);
+  const step = Math.max(2, (current.authored?.facade?.width ?? (entry?.dimensions[0] ?? 2)*(current.authored?.axisScale[0]??1)) * current.scale + 1);
   for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
     const result = planPlaceObject(doc, catalog, {
+      ...(current.authored?{authored:{...current.authored,baseY:cityGround(doc,{x:current.point.x+dx,z:current.point.z+dz}).y}}:{}),
       assetId: current.assetId, point: { x: current.point.x + dx, z: current.point.z + dz },
       yaw: current.yaw, scale: current.scale,
       role: isRoadFixture(current) ? 'static' : current.role,

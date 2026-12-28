@@ -8,7 +8,7 @@ import { along, carriageHalf, roadHalf, offset } from './city-road-profiles.ts';
 type V=readonly [number,number,number];
 type Route=NonNullable<ReturnType<typeof roadRoute>>;
 const rgb=(hex:string)=>[1,3,5].map(i=>{const c=parseInt(hex.slice(i,i+2),16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;});
-const colors={asphalt:rgb('#49535b'),dirt:rgb('#a48a67'),concrete:rgb('#bec6bf'),stripe:rgb('#e8e4cf'),yellow:rgb('#e3c36a'),sidewalk:rgb('#adb5b1'),rail:rgb('#8d9ba0')};
+const colors={asphalt:rgb('#49535b'),dirt:rgb('#a48a67'),concrete:rgb('#bec6bf'),stripe:rgb('#e8e4cf'),yellow:rgb('#e3c36a'),sidewalk:rgb('#adb5b1'),rail:rgb('#8d9ba0'),median:rgb('#5c8b58'),shoulder:rgb('#8b9090')};
 const material={asphalt:FINISH.asphalt,dirt:FINISH.dirt,concrete:FINISH.concrete};
 type Section={s:number;center:Point;dx:number;dz:number;scale:number};
 function section(r:Route,s:number):Section{
@@ -52,12 +52,16 @@ export function buildCityRoadMesh(doc:CityDocument,edges:readonly RoadEdge[]=doc
     if(start>0)remember(r.edge.from,r,sections[0]!,false);if(end<r.total)remember(r.edge.to,r,sections.at(-1)!,true);
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1]!,b=sections[i]!;
-      if(!options.preview&&!p.bridge&&[-w,0,w].some(n=>cityGround(doc,offset(a.center,a.dx,a.dz,n)).surface==='water'||cityGround(doc,offset(b.center,b.dx,b.dz,n)).surface==='water'))continue;
+      if(!options.preview&&!p.bridge&&!p.id.startsWith('original-')&&[-w,0,w].some(n=>cityGround(doc,offset(a.center,a.dx,a.dz,n)).surface==='water'||cityGround(doc,offset(b.center,b.dx,b.dz,n)).surface==='water'))continue;
       // Use lane-width strips so the road hugs the same triangulated ground.
       const count=Math.max(2,Math.max(1,p.forward+p.backward)*2);
       for(let j=0;j<count;j++){
         const l=-h+2*h*j/count,k=-h+2*h*(j+1)/count;
         quad(vertex(doc,r,a,l),vertex(doc,r,a,k),vertex(doc,r,b,l),vertex(doc,r,b,k),colors[p.material],material[p.material]);
+      }
+      if(p.originalMedian){
+        quad(vertex(doc,r,a,-2.4,.022),vertex(doc,r,a,2.4,.022),vertex(doc,r,b,-2.4,.022),vertex(doc,r,b,2.4,.022),colors.median,FINISH.grass,false);
+        for(const sign of [-1,1])quad(vertex(doc,r,a,sign*8.9,.015),vertex(doc,r,a,sign*11,.015),vertex(doc,r,b,sign*8.9,.015),vertex(doc,r,b,sign*11,.015),colors.shoulder,FINISH.concrete,false);
       }
       if(p.sidewalk>0)for(const sign of [-1,1]){
         const v=sign*h,o=sign*w;
@@ -73,7 +77,9 @@ export function buildCityRoadMesh(doc:CityDocument,edges:readonly RoadEdge[]=doc
     }
     if(!options.preview&&p.markings){
       for(let j=1;j<p.forward+p.backward;j++){
-        const side=-h+j*p.laneWidth,center=p.backward>0&&p.forward>0&&j===p.backward;
+        const center=p.backward>0&&p.forward>0&&j===p.backward;
+        if(p.originalMedian&&center)continue;
+        const side=p.originalLaneCenters&&!center?(j<p.backward?-1:1)*(p.originalMedian?5.65:4.85):-h+j*p.laneWidth;
         for(let s=Math.ceil(start/5)*5;s<end-.3;s+=5){
           const a=section(r,s),b=section(r,Math.min(s+2.6,end));
           quad(vertex(doc,r,a,side-.055,.045),vertex(doc,r,a,side+.055,.045),vertex(doc,r,b,side-.055,.045),vertex(doc,r,b,side+.055,.045),center?colors.yellow:colors.stripe,FINISH.plain,false);

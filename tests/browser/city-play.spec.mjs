@@ -138,19 +138,28 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await page.keyboard.press('e');
   await expect.poll(async () => (await diagnostics(page)).driving,
     { timeout: 15000 }).toBe('parked-1');
-  const driveStart = (await diagnostics(page)).position;
+  await expect.poll(async()=>(await diagnostics(page)).drivingArt,{timeout:60000}).not.toBeNull();
+  const driveStart = (await diagnostics(page)).position, driveArtStart=(await diagnostics(page)).drivingArt;
   await page.keyboard.down('w');
   await page.waitForTimeout(2500);
   await page.keyboard.up('w');
   state = await diagnostics(page);
   expect(Math.hypot(state.position.x - driveStart.x, state.position.z - driveStart.z)).toBeGreaterThan(2);
-  await page.keyboard.down('s');
-  await page.waitForTimeout(3000);
-  await page.keyboard.up('s');
-  await expect.poll(async () => {
-    await page.keyboard.press('e');
-    return (await diagnostics(page)).driving;
-  }, { timeout: 30000 }).toBeNull();
+  expect(Math.hypot(state.drivingArt.x-driveArtStart.x,state.drivingArt.z-driveArtStart.z)).toBeGreaterThan(2);
+  expect(Math.hypot(state.position.x-state.drivingArt.x,state.position.z-state.drivingArt.z)).toBeLessThan(1);
+  // S becomes reverse when held after braking; avoid a wall-clock
+  // assumption on slow software renderers. Brake against measured motion.
+  await page.getByRole('region',{name:'Custom map play'}).getByRole('button',{name:'Traffic: on',exact:true}).click();
+  await expect.poll(async()=>(await diagnostics(page)).traffic?.length??-1,{timeout:30000}).toBe(0);
+  for(let i=0;i<60;i++){
+    const m=(await diagnostics(page)).drivingMotion;
+    if(m.speed<.65)break;
+    const key=m.forward>=0?'s':'w';
+    await page.keyboard.down(key);await page.waitForTimeout(Math.min(140,Math.max(35,Math.abs(m.forward)*70)));await page.keyboard.up(key);
+    await page.waitForTimeout(100);
+  }
+  expect((await diagnostics(page)).drivingMotion.speed).toBeLessThan(.85);
+  await page.keyboard.press('e');await expect.poll(async()=>(await diagnostics(page)).driving,{timeout:15000}).toBeNull();
   await page.keyboard.press('Escape');
   await expect(c).toBeVisible({ timeout: 60000 });
   await expect(root).toHaveAttribute('data-placements', placementsBeforePlay);

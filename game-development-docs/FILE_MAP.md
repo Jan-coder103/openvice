@@ -137,6 +137,11 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/editor/city-objects.ts | Plans catalog object placement |
 | src/editor/city-zoning.ts | Plans deterministic frontage growth |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
+| src/editor/city-original.ts | Snapshots authored world copies |
+| src/editor/city-authored-art.ts | Builds authored prefab geometry |
+| src/editor/city-detail-codec.ts | Encodes bounded site geometry |
+| tests/city-original.test.mjs | Verifies independent original forks |
+| tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | src/editor/city-play.ts | Runs integrated city play |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |

@@ -1,3 +1,5 @@
+import { readOriginalDetail, DETAIL_TRIANGLE_LIMIT } from './city-detail-codec.ts';
+import type { OriginalDetail } from './city-detail-codec.ts';
 import { CELL_SIZE, MAP_CELLS, SURFACES } from './map.ts';
 import type { IslandDraft, Surface } from './map.ts';
 import type { Point } from '../world/island.ts';
@@ -28,7 +30,7 @@ export type CityTile = {
   /** (CITY_TILE_CELLS+1)^2 vertex heights in metres. */
   heights: number[];
 };
-export type RoadNode = { id: string; point: Point; grade: number };
+export type RoadNode = { id: string; point: Point; grade: number; originalSignal?: boolean };
 export type RoadEdge = {
   id: string; from: string; to: string; profile: string;
   /** Authored centreline control points, endpoints included. */
@@ -43,9 +45,14 @@ export type Parcel = {
   /** Persisted reason why a zoned lot has no eligible building. */
   vacancy?: string;
 };
+export type AuthoredPlacement = {
+  sourceId: string; axisScale: [number, number, number]; baseY: number; trim?: 'deck'; detail?: OriginalDetail; collisionBoxes?: {min:[number,number,number];max:[number,number,number]}[];
+  facade?: { kind: 'house' | 'shop' | 'fuel-station' | 'supermarket' | 'marina'; width: number; depth: number; style: number; pumpsSeparate?: boolean };
+};
+export type OriginalSource = { version: 1; origin: Point; scope: 'neighborhood' | 'both-islands' };
 export type Placement = {
   id: string; assetId: string; point: Point; yaw: number; scale: number;
-  origin: 'manual' | 'generated'; parcelId: string | null; role: string;
+  origin: 'manual' | 'generated'; parcelId: string | null; role: string; authored?: AuthoredPlacement;
 };
 export type CityDocument = {
   version: 2; id: string; name: string; seed: number; revision: number;
@@ -54,7 +61,7 @@ export type CityDocument = {
   zones: Zone[]; parcels: Parcel[]; placements: Placement[];
   spawn: Point | null;
   settings: { traffic: boolean; waterLevel: number };
-  migratedFrom: 1 | null;
+  migratedFrom: 1 | null; originalSource?: OriginalSource;
   roadFurnitureSuppressions?: string[];
 };
 
@@ -225,8 +232,8 @@ export function readCityDocument(raw: unknown): CityDocument {
     ids.add(v); return v;
   };
   const roadNodes = boundedArray(raw.roadNodes, CITY_LIMITS.roadNodes, 'road nodes').map((v): RoadNode => {
-    if (!object(v) || !finite(v.grade, -32, 32)) throw new Error('Invalid road node.');
-    return { id: claim(v.id), point: point(v.point), grade: v.grade };
+    if (!object(v) || !finite(v.grade, -32, 32) || (v.originalSignal!==undefined&&typeof v.originalSignal!=='boolean')) throw new Error('Invalid road node.');
+    return { id: claim(v.id), point: point(v.point), grade: v.grade,...(typeof v.originalSignal==='boolean'?{originalSignal:v.originalSignal}:{}) };
   });
   const nodeIds = new Set(roadNodes.map(n => n.id));
   const roadEdges = boundedArray(raw.roadEdges, CITY_LIMITS.roadEdges, 'road edges').map((v): RoadEdge => {
@@ -264,6 +271,7 @@ export function readCityDocument(raw: unknown): CityDocument {
     };
   });
   const parcelIds = new Set(parcels.map(p => p.id));
+  let detailTriangles=0;
   const placements = boundedArray(raw.placements, CITY_LIMITS.placements, 'placements')
     .map((v): Placement => {
       if (!object(v) || !idOk(v.assetId) || !finite(v.yaw, -Math.PI * 2, Math.PI * 2) ||
@@ -271,7 +279,39 @@ export function readCityDocument(raw: unknown): CityDocument {
         (v.parcelId !== null && (!idOk(v.parcelId) || !parcelIds.has(v.parcelId))) ||
         typeof v.role !== 'string' || !/^[a-z0-9-]{1,32}$/.test(v.role))
         throw new Error('Invalid placement.');
+      let authored: AuthoredPlacement | undefined;
+      if (v.authored !== undefined) {
+        const a = v.authored;
+        if (!object(a) || typeof a.sourceId !== 'string' || a.sourceId.length > 128 ||
+          !Array.isArray(a.axisScale) || a.axisScale.length !== 3 || a.axisScale.some(n => !finite(n, .01, 20)) ||
+          !finite(a.baseY, -16, 96) || (a.trim!==undefined&&a.trim!=='deck')) throw Error('Invalid authored object transform.');
+        authored = { sourceId: a.sourceId, axisScale: a.axisScale as [number,number,number], baseY: a.baseY,...(a.trim==='deck'?{trim:'deck' as const}:{}) };
+        if(a.collisionBoxes!==undefined){
+          authored.collisionBoxes=boundedArray(a.collisionBoxes,64,'authored collision boxes').map(box=>{
+            if(!object(box)||!Array.isArray(box.min)||!Array.isArray(box.max)||box.min.length!==3||box.max.length!==3||
+              box.min.some(n=>!finite(n,-256,256))||box.max.some(n=>!finite(n,-256,256))||box.min.some((n,i)=>n>= (box.max as number[])[i]!))
+              throw Error('Invalid authored collision box.');
+            return {min:box.min as [number,number,number],max:box.max as [number,number,number]};
+          });
+        }
+        if(a.detail!==undefined){
+          if(v.assetId!=='original-detail'||a.facade!==undefined||v.role!=='static'||v.scale!==1||v.yaw!==0||a.axisScale.some(n=>n!==1))throw Error('Invalid original site placement.');
+          const checked=readOriginalDetail(a.detail);detailTriangles+=checked.triangles;
+          if(detailTriangles>DETAIL_TRIANGLE_LIMIT)throw Error('Original site triangle limit exceeded.');
+          authored.detail=checked.detail;
+        }
+        if (a.facade !== undefined) {
+          const f = a.facade;
+          if (!object(f) || !['house','shop','fuel-station','supermarket','marina'].includes(String(f.kind)) ||
+            !finite(f.width, 1, 100) || !finite(f.depth, 1, 100) || !finite(f.style, 0, 65535) || !Number.isInteger(f.style) ||
+            (f.pumpsSeparate !== undefined && typeof f.pumpsSeparate !== 'boolean')) throw Error('Invalid authored facade.');
+          authored.facade = {kind: f.kind as NonNullable<AuthoredPlacement['facade']>['kind'], width:f.width,depth:f.depth,style:f.style,
+            ...(f.pumpsSeparate===true?{pumpsSeparate:true}:{})};
+        }
+      }
+      if(v.assetId==='original-detail'&&!authored?.detail)throw Error('Missing original site geometry.');
       return {
+        ...(authored?{authored}:{}),
         id: claim(v.id), assetId: v.assetId, point: point(v.point), yaw: v.yaw,
         scale: v.scale, origin: v.origin, parcelId: v.parcelId as string | null, role: v.role,
       };
@@ -283,7 +323,15 @@ export function readCityDocument(raw: unknown): CityDocument {
   const omissions=raw.roadFurnitureSuppressions===undefined?undefined:boundedArray(raw.roadFurnitureSuppressions,CITY_LIMITS.placements,'road furniture suppressions').map(v=>{
     if(!idOk(v))throw Error('Invalid furniture suppression.');return v;
   });
+  let originalSource: OriginalSource | undefined;
+  if (raw.originalSource !== undefined) {
+    const source=raw.originalSource;
+    if (!object(source)||source.version!==1||!object(source.origin)||!finite(source.origin.x,-4096,4096)||!finite(source.origin.z,-4096,4096)||
+      (source.scope!=='neighborhood'&&source.scope!=='both-islands')) throw Error('Invalid original-world provenance.');
+    originalSource={version:1,origin:{x:source.origin.x,z:source.origin.z},scope:source.scope};
+  }
   return {
+    ...(originalSource?{originalSource}:{}),
     ...(omissions?{roadFurnitureSuppressions:[...new Set(omissions)]}:{}),
     version: 2, id: raw.id, name, seed: raw.seed, revision: raw.revision,
     extent, cellSize, nextId: raw.nextId, tiles, roadNodes, roadEdges, zones,

@@ -33,7 +33,7 @@ type Support={name:string;box:Footprint};
 function supportIndex(doc:CityDocument,lookup?:FootprintLookup){
   const half=doc.extent/2, span=N*doc.cellSize, side=cityTilesPerSide(doc);
   const bins=new Map<string,Support[]>();let unknown:string|null=null;let references=0;
-  if(doc.roadEdges.length>128||doc.placements.length>512||doc.parcels.length>512||doc.zones.length>512||doc.roadEdges.reduce((n,r)=>n+r.points.length,0)>4096)
+  if(doc.roadEdges.length>(doc.originalSource?256:128)||doc.placements.length>(doc.originalSource?2048:512)||doc.parcels.length>512||doc.zones.length>512||doc.roadEdges.reduce((n,r)=>n+r.points.length,0)>4096)
     return {unknown:'large imported infrastructure (full support checks arrive in F136–F138)',at:(_cx:number,_cz:number)=>undefined};
   function add(name:string,box:Footprint){
     if(references>100_000)return;

@@ -491,10 +491,13 @@ const localLinks: readonly [StreetEnd, StreetEnd, number][] = [
   [[347,outerNorth],[358,northRoad],2],
   [[347,outerSouth],[356,southRoad],3],
 ];
+const courtPaths:Point[][]=[];
+export function originalCourtPaths():readonly (readonly Point[])[]{return courtPaths;}
 function court(from: StreetEnd, end: Point, bend: number, radius = 6.2): void {
   const a = endPoint(from);
-  localRibbon(cubic(a, p(a.x + bend, lerp(a.z, end.z, .20)),
-    p(end.x - bend, lerp(a.z, end.z, .72)), end), 2.1, .023, 'dirt');
+  const path=cubic(a, p(a.x + bend, lerp(a.z, end.z, .20)),p(end.x - bend, lerp(a.z, end.z, .72)), end);
+  courtPaths.push(path);
+  localRibbon(path, 2.1, .023, 'dirt');
   // Dirt turning circle wide enough for a car to loop without
   // reversing onto the grass (was a 3.9 m pad).
   const polygon = Array.from({ length: 20 }, (_, i) => {
@@ -2163,4 +2166,37 @@ export function getIslandMapLayers(): readonly { readonly kind: IslandSurface | 
     // F123 pit sits below grade; paint rim dirt, then the lake.
     .concat([{ kind: 'dirt' as const, polygon: QUARRY.rim },
       { kind: 'water' as const, polygon: QUARRY.lake }]);
+}
+
+/** F140 read-only source inventory of specialised, non-catalog detail art.
+ * Copies snapshot these faces; no source handles are retained in a city.
+ * Quarry shell is deliberately not exported: the v2 single water plane
+ * cannot represent its independent lake level yet. */
+export function originalCityDetailGroups() {
+  const unique=(bands:ReadonlyMap<number, readonly BuildingTriangle[]>)=>[...new Set([...bands.values()].flat())];
+  const walls=(edges:readonly Barrier[])=>edges.flatMap(([a,b])=>{
+    const A:Vertex=[a.x,-.35,a.z],B:Vertex=[b.x,-.35,b.z],C:Vertex=[a.x,1.25,a.z],D:Vertex=[b.x,1.25,b.z];
+    return [[A,B,C],[B,D,C]] as const;
+  });
+  const result:{id:string;faces:readonly BuildingTriangle[];collision?:readonly (readonly Vertex[])[]}[]=[
+    {id:'dock-rails',faces:dockDetails,collision:walls(dockEdges)},
+    ...bridgeDetails.map((group,i)=>({id:'bridge-rails-'+i,faces:group.triangles,
+      collision:walls([ [p(group.bounds.min.x,group.bounds.min.z),p(group.bounds.max.x,group.bounds.min.z)],
+        [p(group.bounds.min.x,group.bounds.max.z),p(group.bounds.max.x,group.bounds.max.z)] ])})),
+    {id:'promenade-detail',faces:promenadeDetails},
+    {id:'airport-detail',faces:airportDetails},
+    {id:'farm-detail',faces:unique(farmDetails)},
+    {id:'motel-detail',faces:unique(motelDetails)},
+    {id:'hospital-detail',faces:unique(hospitalDetails)},
+    {id:'portside-detail',faces:unique(portsideDetails)},
+    {id:'wind-farm-detail',faces:unique(windFarmDetails)},
+    {id:'coast-guard-detail',faces:unique(coastGuardDetails)},
+    {id:'village-detail',faces:unique(villageDetails)},
+    {id:'construction-detail',faces:unique(constructionDetails)},
+    {id:'prison-detail',faces:unique(prisonDetails)},
+    {id:'civic-detail',faces:unique(civicDetails)},
+    {id:'public-parking-deck',faces:parkingDeckDetails,collision:parkingDeckCollision},
+    {id:'waterfront-detail',faces:unique(waterfrontDetails)},
+  ];
+  return result.filter(g=>g.faces.length>0);
 }

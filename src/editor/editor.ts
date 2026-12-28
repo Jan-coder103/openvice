@@ -6,6 +6,7 @@ import type { Brush, IslandDraft, MapProp, MapStorage, PropKind, Region, RoadKin
 import { buildRoadNetwork, laneAt, ROAD_WIDTH, sampleRoad, snapRoadEndpoint } from './roads.ts';
 import { customPlants, PROP_SIZES, propContains, propFootprintClear, propOutline } from './terrain.ts';
 import type { Point } from '../world/island.ts';
+import { openCityLibrary } from './city-library.ts';
 
 type Tool = Brush | 'spawn' | 'main' | 'side' | 'prop' | 'select' | 'lasso' | 'pan';
 const DENSITY_COLORS = {1:'#8ecd96',2:'#46c195',3:'#e18bd8'} as const;
@@ -135,9 +136,19 @@ export function openMapEditor(host:HTMLElement, options:Options) {
     options.test(structuredClone(map));
   });
   const home=button('Main menu',()=>options.exit());
-  top.append(heading,name,fresh,und,red,doSave,openFile,saveFile,play,home,file);
+  const libraryHost=el('div');libraryHost.hidden=true;
+  let library:{dispose():void;refresh():Promise<void>}|undefined;
+  const cities=button('Cities',()=>{
+    libraryHost.hidden=!libraryHost.hidden;
+    cities.setAttribute('aria-pressed',String(!libraryHost.hidden));
+    if(!libraryHost.hidden){
+      library??=openCityLibrary(libraryHost,{currentDraft:()=>structuredClone(map),note});
+      void library.refresh();
+    }
+  });
+  top.append(heading,name,fresh,und,red,doSave,openFile,saveFile,cities,play,home,file);
   const stage=el('div');stage.className='map-editor__stage';stage.append(canvas);
-  root.append(top,sidebar,stage,status);host.append(root);
+  root.append(top,sidebar,stage,libraryHost,status);host.append(root);
 
   function confirmReplace(){return !dirty||window.confirm('Replace the current draft? You can undo this.');}
   function choose(next:Tool){if(tool!==next) draft=[]; tool=next;refresh();}
@@ -352,5 +363,5 @@ export function openMapEditor(host:HTMLElement, options:Options) {
     }
   }
   refresh();note('Start with the sand brush. Paint land, then place a start point.');
-  return {dispose(){if(gone)return;gone=true;window.removeEventListener('keydown',keys,true);observer.disconnect();cancelAnimationFrame(frame);root.remove();}};
+  return {dispose(){if(gone)return;gone=true;library?.dispose();window.removeEventListener('keydown',keys,true);observer.disconnect();cancelAnimationFrame(frame);root.remove();}};
 }

@@ -71,7 +71,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
     try{scene.renderFrame();}catch(error){options.onError(error);}
-    if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},50);
+    if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},100);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
   const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));

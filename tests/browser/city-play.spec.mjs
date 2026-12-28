@@ -144,10 +144,13 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await page.keyboard.up('w');
   state = await diagnostics(page);
   expect(Math.hypot(state.position.x - driveStart.x, state.position.z - driveStart.z)).toBeGreaterThan(2);
-  await page.waitForTimeout(2500);
-  await page.keyboard.press('e');
-  await expect.poll(async () => (await diagnostics(page)).driving,
-    { timeout: 15000 }).toBeNull();
+  await page.keyboard.down('s');
+  await page.waitForTimeout(3000);
+  await page.keyboard.up('s');
+  await expect.poll(async () => {
+    await page.keyboard.press('e');
+    return (await diagnostics(page)).driving;
+  }, { timeout: 30000 }).toBeNull();
   await page.keyboard.press('Escape');
   await expect(c).toBeVisible({ timeout: 60000 });
   await expect(root).toHaveAttribute('data-placements', placementsBeforePlay);

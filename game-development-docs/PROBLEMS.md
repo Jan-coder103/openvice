@@ -81,8 +81,8 @@
 
 ## Recent open follow-ups
 
-- F141 (D-179): owner visual walkthrough day/night/rain and native startup/streaming/frame-tail check on target Pixel/laptop outstanding. 55 collider/vehicle-barrier hashes identical; small Float32 seam visual-triangle difference. Variable facade/site dimensions retain source generation, embedded warehouse bollard no duplicate. F133 waits for acceptance.
-- F134/F137 (R065,R079) — verify editor previews, actual placement and finish/collision integration on shipped F132 sources. Local Three.js r187 differs from r188 pin; verified in isolated pinned copy.
+- F141 (D-179): owner visual walkthrough day/night/rain and native startup/streaming/frame-tail check on target Pixel/laptop outstanding. 55 collider/vehicle-barrier hashes identical; small Float32 seam visual-triangle difference. Variable facade/site dimensions retain source generation, embedded warehouse bollard no duplicate. F133/F134 assigned separately; owner acceptance still open.
+- F134 (D-181; R065,R079): native laptop/Firefox camera, tool ownership, ghost readability, larger-city edit latency and retained buffers; real native WebGPU still open. Software Chromium 158 and 147 WebGPU show blank rendering and Dawn “Instance dropped in popErrorScope”; reproduced before opening editor on unchanged main a0c2463. WebGL 2 fallback exercised. F135–F139: complete terrain/profile/zoning/catalog tools, integrated v2 collision/play, persistent history across play, broad native budgets. Existing F133 concurrent-tab revision/storage limitations remain; no claim of cross-tab atomic editing.
 
 - F118 (D-153): Pixel play acceptance open: shift feel, timer/bonus, siren/light, patient load/bay stop.
 - F115/F116/F117 (D-148/D-149/D-150): Pixel play acceptance open. F117 death/treatment feel + price; F116 suite/bed/garage/spawn; F115 steering/spray/engine listening.

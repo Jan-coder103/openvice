@@ -1,6 +1,6 @@
 # Map Editor 2.0 — creative city builder (D-175)
 
-Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-179), owner acceptance open; F133 built (D-180) on owner assignment ahead of that acceptance; F134–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132, F141, F133–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
+Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-179), owner acceptance open; F133 built (D-180) on owner assignment ahead of that acceptance; F134 built (D-181) on separate owner assignment; F135–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132, F141, F133–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
 
 ## Experience
 
@@ -27,7 +27,7 @@ Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-1
 - Scope: every static asset exported in F132 gets placed/loaded in main world from its GLB (same poses, collision, access, finish/night behavior); generator code for replaced assets removed, export tooling kept only where still needed to regenerate shipped GLBs. Inventory in EDITOR_ASSET_INVENTORY.md is the checklist; exclusions named explicitly, none silent.
 - Stays code/metadata: shape-dependent geometry (terrain, shoreline/water, roads/intersections/sidewalks, arbitrary-length fences/railings/piers, variable wall/roof forms), moving/mechanical parts (rotors, conveyor, doors), shaders, collision solids, behavior/interaction, site layout/composition. Facade variants beyond the exported sample need variant GLBs or stay parameterized — decide per family, record it.
 - Acceptance: owner visual test run on target device (places still look right day/night/rain, interiors/access intact) before F133+ continue; geometry/collision parity evidence, streaming/load/frame-tail check, asset gate green. Visual regression = fix or revert per family, not silent acceptance.
-- Owner assigned F141 on 2026-12-27. D-179 implements 94 direct GLB IDs; see [inventory](EDITOR_ASSET_INVENTORY.md) for all 100 dispositions and native acceptance gates. F133 remains pending until owner visual check and assignment.
+- Owner assigned F141 on 2026-12-27. D-179 implements 94 direct GLB IDs; see [inventory](EDITOR_ASSET_INVENTORY.md) for all 100 dispositions and native acceptance gates. F133 and F134 subsequently assigned by owner; F141 native acceptance still open.
 
 ### F133 — Versioned city data, map sizes, storage and shared world compilation
 
@@ -41,6 +41,7 @@ Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-1
 
 - Reuse shared renderer, compiled map/asset ownership and WebGPU/WebGL 2 fallback; separate free camera, terrain/object picking, drag/hover selection, bottom categorized tool bar, feedback, cancel and undo/redo. Overview vs close detail; real existing GLBs including placement ghost not abstract placeholders. Keep accessible keyboard/pointer interactions. Test map action available during phased work, retain v1 until replacement passes.
 - Acceptance: create/open map, orbit/pan/zoom/pitch, select/preview shared real art, visible state matches play view, UI mouse/camera ownership, resize, both render backends, scene stop/restart/disposal, laptop interaction and editor screenshots. No requirements for touch feature parity.
+- D-181 built: title → City editor (3D), independent named cities, water-first presets, frozen daylight with shared rendering/materials, pan/orbit/pitch/zoom/top view, category/subtool navigation, actual terrain picking and six starter GLB choices; click land stamp, spawn, select/hover, translucent valid/invalid ghost, confirm demolition, delta undo/redo, save/export/import, visual preview. Detailed 25 chunks plus coarse overview; actual nearest 128 objects / 24 distinct sources; 128 supported legacy road previews, bounded parsing. No physics/traffic/pedestrians in editor. F075 retained; exact representable 192 m migration may test in existing sandbox and return to saved city, other v2 integrated play/history retention F139. Full tools F135–F138 pending; native laptop/Firefox/WebGPU and large-map interaction budgets remain open.
 
 ### F135 — Terraforming and landscape brushes
 

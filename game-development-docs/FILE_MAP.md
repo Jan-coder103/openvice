@@ -125,6 +125,12 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/editor/city-store.ts | Stores named cities safely |
 | src/editor/city-compiler.ts | Compiles dirty city chunks |
 | src/editor/city-library.ts | Manages named city library |
+| src/editor/city-editor.ts | Controls city editor interactions |
+| src/editor/city-editor.css | Styles city editor interface |
+| src/editor/city-stage.ts | Owns city rendering lifecycle |
+| src/editor/city-view-data.ts | Adapts compiled city geometry |
+| tests/city-editor-view.test.mjs | Verifies city view contracts |
+| tests/browser/city-editor.spec.mjs | Exercises real city editor |
 | tests/city-document.test.mjs | Verifies city document contracts |
 | src/editor/roads.ts | Builds directed Bézier lanes |
 | src/editor/terrain.ts | Builds custom terrain geometry |

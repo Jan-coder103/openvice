@@ -96,7 +96,7 @@ import {
   UnsignedByteType, CapsuleGeometry, Vector3,
   PerspectiveCamera, BoxGeometry, MeshStandardMaterial, Color, HemisphereLight, DirectionalLight, InstancedMesh, Object3D,
   EdgesGeometry, WireframeGeometry, LineBasicMaterial, LineSegments, Group, BufferGeometry, BufferAttribute,
-  MeshBasicNodeMaterial, DoubleSide,
+  MeshBasicNodeMaterial, DoubleSide, Raycaster, Vector2,
 } from 'three/webgpu';
 import { diffuseColor, vec4 } from 'three/tsl';
 
@@ -218,6 +218,8 @@ export interface MainSceneSnapshot {
 }
 
 interface SurfaceVisual {
+  /** Explicit city surface classification, independent of signed elevations. */
+  readonly waterDepth?: number;
   readonly positions: Float32Array;
   readonly colors: Float32Array;
   readonly finish?: Float32Array;
@@ -239,7 +241,16 @@ export type VehicleHitbox = { readonly id: string } & (
   { readonly halfExtents: PhysicsPose['position']; readonly pose: PhysicsPose }
 );
 
+/** Editor-only access to the same scene, material and camera pipeline. */
+export interface EditorViewport {
+  setCamera(position: PhysicsPose['position'], target: PhysicsPose['position']): void;
+  mount(object: Object3D): void;
+  invalidate(): void;
+  pick(clientX: number, clientY: number, objects?: readonly Object3D[]): { point: PhysicsPose['position']; object: Object3D; distance: number } | null;
+}
+
 export interface MainScene {
+  readonly editorViewport?: EditorViewport;
   readonly backend: 'webgpu' | 'webgl2';
   renderFrame(playerPose?: PhysicsPose, walkerVisible?: boolean, gait?: PlayerGait): void;
   readonly gpuTimingAvailable: boolean;
@@ -321,6 +332,8 @@ export async function createMainScene(
   host: HTMLElement,
   options: { readonly forceWebGL?: boolean; readonly onError: (error: unknown) => void;
     readonly trace?: () => PerformanceTrace | undefined;
+    readonly editorExtent?: number;
+    readonly editorArtChanged?: () => void;
     readonly obstacles?: readonly SceneBox[];
     readonly roomBoxes?: readonly RoomBox[];
     readonly roomCatalogBoxes?: readonly CatalogBoxPlacement[];
@@ -366,7 +379,7 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const roomCatalog = await prepareCatalogBoxArt(options.roomCatalogBoxes ?? []);
   const landmarkCatalog = await prepareCatalogBoxArt(options.landmarkCatalogBoxes ?? []);
-  const windCatalog=options.roomBoxes?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
+  const windCatalog=options.roomBoxes||options.editorExtent?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
   const beachCatalog=options.beachCatalog?await prepareBeachUmbrellas(BEACH_LIFE_SITES.flatMap(site=>site.umbrellas??[])):new Map();
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
@@ -378,18 +391,18 @@ export async function createMainScene(
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const goldenPalmArt = options.goldenPalms ? createGoldenPalmArt(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
-  const emergencyLights = options.overview ? undefined : createEmergencyLights(scene);
+  const emergencyLights = options.overview || options.editorExtent ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
-  const jetSpray = options.overview ? undefined : createJetSpray(scene);
-  const tracks = options.overview ? undefined : createTracks(scene);
-  const portsideSmoke = options.overview ? undefined : createPortsideSmoke(scene);
+  const jetSpray = options.overview || options.editorExtent ? undefined : createJetSpray(scene);
+  const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene);
+  const portsideSmoke = options.overview || options.editorExtent ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
-  const windFarm = options.roomBoxes ? undefined : createWindFarmArt(scene,windCatalog!);
-  const quarry = options.roomBoxes || options.overview ? undefined : createQuarryArt(scene);
-  const coastGuard = options.roomBoxes || options.overview ? undefined : createCoastGuardArt(scene);
+  const windFarm = options.roomBoxes || options.editorExtent ? undefined : createWindFarmArt(scene,windCatalog!);
+  const quarry = options.roomBoxes || options.overview || options.editorExtent ? undefined : createQuarryArt(scene);
+  const coastGuard = options.roomBoxes || options.overview || options.editorExtent ? undefined : createCoastGuardArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
-  const camera = new PerspectiveCamera(cameraConfig.fov, 1, 0.1, 300);
+  const camera = new PerspectiveCamera(options.editorExtent ? 48 : cameraConfig.fov, 1, 0.1, options.editorExtent ? options.editorExtent * 5 : 300);
   // The experimental wet reflection path uses the gameplay camera for auxiliary passes.
   const actorVisibility = !options.overview && !options.originalActorVisibility
     && options.vegetationAssets && (options.player || options.residents || options.wildlife)
@@ -436,7 +449,7 @@ export async function createMainScene(
   const sharedPropArt = options.vegetationAssets && !options.roomBoxes && !options.originalMaterialPreparation
     ? createSharedPropArt(options.vegetationAssets, prepareTemplate, prepareAllSources) : undefined;
   const vegetation = options.vegetationAssets && !options.roomBoxes
-    ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace, prepareTemplate, prepareAllSources) : undefined;
+    ? createVegetationLayer(terrainGroup, options.vegetationAssets, options.trace, prepareTemplate, prepareAllSources, options.editorExtent ? {fallback:false,...(options.editorArtChanged?{changed:options.editorArtChanged}:{})} : undefined) : undefined;
   const sun = new DirectionalLight(warm ? 0xffd0a1 : 0xffffff, warm ? 2.45 : 2);
   sun.position.set(lighting.direction.x, lighting.direction.y, lighting.direction.z).multiplyScalar(35);
   // Neutral lighting, the layout overview and the inspection reference keep the original unshadowed grade.
@@ -541,6 +554,7 @@ export async function createMainScene(
     if (bake) geometry.setAttribute(SUN_ATTRIBUTE, new BufferAttribute(bake.facing, 1));
     if (cycle) {
       const { facing, water } = terrainFacing(data.positions);
+      if (data.waterDepth !== undefined) water.fill(data.waterDepth);
       const normals = new BufferAttribute(facing, 3);
       geometry.setAttribute(FACE_ATTRIBUTE, normals);
       if (reflectionInputs) geometry.setAttribute('normal', normals);
@@ -916,7 +930,7 @@ export async function createMainScene(
     const gpuTiming = createGpuTiming(renderer, backend === 'webgpu');
     const glTiming = backend === 'webgl2' && renderer.backend instanceof WebGLBackend
       ? createWebGlTiming((renderer.backend as unknown as { getContext(): WebGL2RenderingContext }).getContext()) : undefined;
-    renderer.domElement.setAttribute('aria-label', 'Main world view');
+    renderer.domElement.setAttribute('aria-label', options.editorExtent ? 'City 3D viewport' : 'Main world view');
     renderer.onDeviceLost = contextLost;
     host.append(renderer.domElement);
     resize();
@@ -1087,7 +1101,32 @@ export async function createMainScene(
     };
     renderFrame();
     finishWarmupSetup();
+    const editorViewport: EditorViewport | undefined = options.editorExtent ? {
+      setCamera(position, target) {
+        cameraPlacement = { position: { ...position }, target: { ...target } };
+        followTargetY = target.y;
+        camera.position.set(position.x, position.y, position.z);
+        camera.lookAt(target.x, target.y, target.z);
+        camera.near=Math.max(.1,camera.position.distanceTo(new Vector3(target.x,target.y,target.z))/1800);
+        camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+      },
+      mount(object) { if (!disposed) { terrainGroup.add(object); shadows?.invalidate(); } },
+      invalidate() { shadows?.invalidate(); },
+      pick(clientX, clientY, objects) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (disposed || !rect.width || !rect.height || clientX < rect.left || clientX > rect.right
+          || clientY < rect.top || clientY > rect.bottom) return null;
+        const ray = new Raycaster();
+        camera.updateMatrixWorld(true);
+        ray.setFromCamera(new Vector2((clientX-rect.left)/rect.width*2-1, 1-(clientY-rect.top)/rect.height*2), camera);
+        const roots = objects ? [...objects] : [...terrain.keys()];
+        for (const root of roots) root.updateWorldMatrix(true, true);
+        const hit = ray.intersectObjects(roots.filter(root => root.visible), true)[0];
+        return hit ? { point: { x: hit.point.x, y: hit.point.y, z: hit.point.z }, object: hit.object, distance:hit.distance } : null;
+      },
+    } : undefined;
     return {
+      ...(editorViewport ? { editorViewport } : {}),
       setDeliveryMarker: point=>deliveryMarker?.update(point),
       updateGoldenPalms: (seconds, focus, collected)=>goldenPalmArt?.update(seconds, focus, collected),
       addMarketArt: source => createMarketArt(scene,source),

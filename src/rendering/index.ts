@@ -1107,7 +1107,9 @@ export async function createMainScene(
         followTargetY = target.y;
         camera.position.set(position.x, position.y, position.z);
         camera.lookAt(target.x, target.y, target.z);
-        camera.near=Math.max(.1,camera.position.distanceTo(new Vector3(target.x,target.y,target.z))/1800);
+        // The raised editor camera is far from all editable surfaces. A tighter
+        // near plane preserves depth precision for thin road/marking overlays.
+        camera.near=Math.max(.1,camera.position.distanceTo(new Vector3(target.x,target.y,target.z))/256);
         camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
       },
       mount(object) { if (!disposed) { terrainGroup.add(object); shadows?.invalidate(); } },

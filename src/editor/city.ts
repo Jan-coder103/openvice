@@ -1,6 +1,7 @@
 import { CELL_SIZE, MAP_CELLS, SURFACES } from './map.ts';
 import type { IslandDraft, Surface } from './map.ts';
 import type { Point } from '../world/island.ts';
+import { edgePath, roadProfile, roadHalf } from './city-road-profiles.ts';
 
 /**
  * F133 engine-free city document (schema v2).
@@ -32,6 +33,8 @@ export type RoadEdge = {
   id: string; from: string; to: string; profile: string;
   /** Authored centreline control points, endpoints included. */
   points: Point[]; grade: number;
+  /** F136 samples exact polylines; absent retains the legacy authored spline. */
+  geometry?: 'polyline'; deckHeight?: number;
 };
 export type Zone = { id: string; kind: ZoneKind; density: 1 | 2 | 3; points: Point[] };
 export type Parcel = {
@@ -50,6 +53,7 @@ export type CityDocument = {
   spawn: Point | null;
   settings: { traffic: boolean; waterLevel: number };
   migratedFrom: 1 | null;
+  roadFurnitureSuppressions?: string[];
 };
 
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -226,10 +230,13 @@ export function readCityDocument(raw: unknown): CityDocument {
   const roadEdges = boundedArray(raw.roadEdges, CITY_LIMITS.roadEdges, 'road edges').map((v): RoadEdge => {
     if (!object(v) || !idOk(v.from) || !idOk(v.to) || !nodeIds.has(v.from) || !nodeIds.has(v.to) ||
       typeof v.profile !== 'string' || !/^[a-z0-9-]{1,32}$/.test(v.profile) ||
-      !finite(v.grade, -32, 32)) throw new Error('Invalid road edge.');
+      !finite(v.grade, -32, 32) || (v.geometry!==undefined&&v.geometry!=='polyline') ||
+      (v.deckHeight!==undefined&&!finite(v.deckHeight,-4,96))) throw new Error('Invalid road edge.');
     return {
       id: claim(v.id), from: v.from, to: v.to, profile: v.profile,
       points: points(v.points, 2, CITY_LIMITS.roadPoints), grade: v.grade,
+      ...(v.geometry==='polyline'?{geometry:'polyline' as const}:{}),
+      ...(typeof v.deckHeight==='number'?{deckHeight:v.deckHeight}:{}),
     };
   });
   const zones = boundedArray(raw.zones, CITY_LIMITS.zones, 'zones').map((v): Zone => {
@@ -270,7 +277,11 @@ export function readCityDocument(raw: unknown): CityDocument {
     !finite(raw.settings.waterLevel, -4, 32)) throw new Error('Invalid city settings.');
   if (raw.migratedFrom !== null && raw.migratedFrom !== 1)
     throw new Error('Invalid city provenance.');
+  const omissions=raw.roadFurnitureSuppressions===undefined?undefined:boundedArray(raw.roadFurnitureSuppressions,CITY_LIMITS.placements,'road furniture suppressions').map(v=>{
+    if(!idOk(v))throw Error('Invalid furniture suppression.');return v;
+  });
   return {
+    ...(omissions?{roadFurnitureSuppressions:[...new Set(omissions)]}:{}),
     version: 2, id: raw.id, name, seed: raw.seed, revision: raw.revision,
     extent, cellSize, nextId: raw.nextId, tiles, roadNodes, roadEdges, zones,
     parcels, placements, spawn: raw.spawn === null ? null : point(raw.spawn),
@@ -317,6 +328,7 @@ export type CityOp =
   | { kind: 'zone'; value: Zone | null; id: string }
   | { kind: 'parcel'; value: Parcel | null; id: string }
   | { kind: 'placement'; value: Placement | null; id: string }
+  | { kind: 'roadFurniture'; value: string[] | null }
   | { kind: 'spawn'; value: Point | null }
   | { kind: 'meta'; name: string; settings: CityDocument['settings'] };
 
@@ -337,6 +349,7 @@ function inverseOf(doc: CityDocument, op: CityOp): CityOp {
     case 'zone': return { ...op, value: structuredClone(doc.zones.find(n => n.id === op.id) ?? null) };
     case 'parcel': return { ...op, value: structuredClone(doc.parcels.find(n => n.id === op.id) ?? null) };
     case 'placement': return { ...op, value: structuredClone(doc.placements.find(n => n.id === op.id) ?? null) };
+    case 'roadFurniture': return {kind:'roadFurniture',value:doc.roadFurnitureSuppressions?[...doc.roadFurnitureSuppressions]:null};
     case 'spawn': return { kind: 'spawn', value: doc.spawn ? { ...doc.spawn } : null };
     case 'meta': return { kind: 'meta', name: doc.name, settings: { ...doc.settings } };
   }
@@ -355,6 +368,7 @@ function applyOp(doc: CityDocument, op: CityOp) {
     case 'zone': upsert(doc.zones, op.value, op.id); break;
     case 'parcel': upsert(doc.parcels, op.value, op.id); break;
     case 'placement': upsert(doc.placements, op.value, op.id); break;
+    case 'roadFurniture': if(op.value===null)delete doc.roadFurnitureSuppressions;else doc.roadFurnitureSuppressions=[...op.value];break;
     case 'spawn': doc.spawn = op.value ? { ...op.value } : null; break;
     case 'meta': doc.name = op.name; doc.settings = { ...op.settings }; break;
   }
@@ -369,7 +383,14 @@ export function transactionTiles(doc: CityDocument, ops: readonly CityOp[]): str
   };
   for (const op of ops) {
     if (op.kind === 'tile') keys.add(tileKey(op.tx, op.tz));
-    else if (op.kind === 'roadEdge' && op.value) op.value.points.forEach(addPoint);
+    else if (op.kind === 'roadEdge' && op.value) {
+      const points=edgePath(op.value),span=CITY_TILE_CELLS*doc.cellSize,half=doc.extent/2,profile=roadProfile(op.value.profile),pad=profile?roadHalf(profile)+1:12;
+      for(let i=1;i<points.length;i++){
+        const a=points[i-1]!,b=points[i]!;
+        for(let z=Math.max(0,Math.floor((Math.min(a.z,b.z)+half-pad)/span));z<=Math.min(cityTilesPerSide(doc)-1,Math.floor((Math.max(a.z,b.z)+half+pad)/span));z++)
+          for(let x=Math.max(0,Math.floor((Math.min(a.x,b.x)+half-pad)/span));x<=Math.min(cityTilesPerSide(doc)-1,Math.floor((Math.max(a.x,b.x)+half+pad)/span));x++)keys.add(tileKey(x,z));
+      }
+    }
     else if ((op.kind === 'zone' || op.kind === 'parcel') && op.value) op.value.points.forEach(addPoint);
     else if (op.kind === 'placement' && op.value) addPoint(op.value.point);
     else if (op.kind === 'roadNode' && op.value) addPoint(op.value.point);
@@ -396,7 +417,7 @@ export function createCityHistory(maxTransactions = 64, maxBytes = 8 * 1024 * 10
     /** Apply ops as one transaction; returns dirty tile keys. */
     commit(doc: CityDocument, ops: readonly CityOp[]): string[] {
       const inverse = ops.map(op => inverseOf(doc, op)).reverse();
-      const dirty = transactionTiles(doc, ops);
+      const dirty = transactionTiles(doc, [...ops,...inverse]);
       for (const op of ops) applyOp(doc, op);
       doc.revision++;
       const entry = {
@@ -409,7 +430,7 @@ export function createCityHistory(maxTransactions = 64, maxBytes = 8 * 1024 * 10
     undo(doc: CityDocument): string[] | null {
       const entry = undoStack.pop();
       if (!entry) return null;
-      const dirty = transactionTiles(doc, entry.undo);
+      const dirty = transactionTiles(doc, [...entry.undo,...entry.redo]);
       for (const op of entry.undo) applyOp(doc, op);
       doc.revision++; redoStack.push(entry);
       return dirty;
@@ -417,7 +438,7 @@ export function createCityHistory(maxTransactions = 64, maxBytes = 8 * 1024 * 10
     redo(doc: CityDocument): string[] | null {
       const entry = redoStack.pop();
       if (!entry) return null;
-      const dirty = transactionTiles(doc, entry.redo);
+      const dirty = transactionTiles(doc, [...entry.undo,...entry.redo]);
       for (const op of entry.redo) applyOp(doc, op);
       doc.revision++; undoStack.push(entry); trim();
       return dirty;

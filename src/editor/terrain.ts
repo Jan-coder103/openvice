@@ -46,8 +46,17 @@ export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): Isl
     if(wet(x,z+1))wall(d,c);
     if(wet(x-1,z))wall(c,a);
   }
+  appendRoadRibbons(network?.roads??[], p=>heightOnLand(map,p), triangle);
+  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),finish:Float32Array.from(finish),
+    ...(barrierIndices.length ? {vehicleBarrier:{vertices:Float32Array.from(barriers),indices:Uint32Array.from(barrierIndices)}} : {}),
+    collider:indices.length?{vertices:Float32Array.from(vertices),indices:Uint32Array.from(indices)}:null};
+}
+
+/** Shared road appearance; F136 will add the expanded profile catalog. */
+export function appendRoadRibbons(roads:RoadNetwork['roads'],groundAt:(p:Point)=>number|null,
+  triangle:(a:Vector,b:Vector,c:Vector,shade:readonly number[],kind?:number)=>void) {
   // Draw conforming road ribbons over the same collision triangles.
-  for(const road of network?.roads??[]){
+  for(const road of roads){
     if(road.error)continue;
     const shade=color(road.kind==='main'?'#46515b':'#59616a');
     const stripe=color('#e1cfa0');
@@ -56,7 +65,7 @@ export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): Isl
     const at=(i:number,side:number,height:number):Vector|null=>{
       const p=ps[i]!, a=ps[Math.max(0,i-1)]!, b=ps[Math.min(ps.length-1,i+1)]!;
       const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||1;
-      const x=p.x-dz/d*side,z=p.z+dx/d*side,y=heightOnLand(map,{x,z});
+      const x=p.x-dz/d*side,z=p.z+dx/d*side,y=groundAt({x,z});
       return y===null?null:[x,y+height,z];
     };
     const ribbon=(i:number,lo:number,hi:number,up:number,c:readonly number[])=>{
@@ -68,9 +77,6 @@ export function buildCustomTerrain(map: IslandDraft, network?: RoadNetwork): Isl
       if(i%4<2)ribbon(i,-.058,.058,.068,stripe);
     }
   }
-  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),finish:Float32Array.from(finish),
-    ...(barrierIndices.length ? {vehicleBarrier:{vertices:Float32Array.from(barriers),indices:Uint32Array.from(barrierIndices)}} : {}),
-    collider:indices.length?{vertices:Float32Array.from(vertices),indices:Uint32Array.from(indices)}:null};
 }
 
 export const PROP_SIZES = { house:[8,3.35,4.85], minivan:[2.03,1.55,4.2], pickup:[1.68,1.60,4.7] } as const;

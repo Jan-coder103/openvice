@@ -17,6 +17,7 @@ interface PauseMenuOptions {
   onExit(): void;
   onStart(): void;
   onEditMap?(): void;
+  onEditCity?(): void;
   onTestModes?(): void;
   testModesOpen?(): boolean;
   onCustomMap?(): void;
@@ -97,6 +98,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   start.title = 'Play the original island';
   const custom = options.onCustomMap ? button('Play custom map', options.onCustomMap) : null;
   const editor = options.onEditMap ? button('Map editor', options.onEditMap) : null;
+  const cityEditor = options.onEditCity ? button('City editor (3D)', options.onEditCity) : null;
   const titleNotice = page.createElement('p'); titleNotice.setAttribute('role','status'); titleNotice.hidden = true;
   if (editor) {
     const original = page.createElement('small');original.textContent='Original island';
@@ -238,6 +240,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);
   if (custom) titleScreen.append(custom);
+  if (cityEditor) titleScreen.append(cityEditor);
   if (editor) titleScreen.append(editor);
   if (titleTestModes) titleScreen.append(titleTestModes);
   titleScreen.append(titleNotice);

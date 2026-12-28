@@ -53,7 +53,7 @@ export const emptyVegetationSnapshot: VegetationSnapshot = {
 };
 
 /** The three registered static variants own shared primitives; each tile owns only batches. */
-export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined, prepare?: PrepareMaterial, prepareAll = false) {
+export function createVegetationLayer(parent: Object3D, registry: AssetRegistry, trace?: () => ModelTracer | undefined, prepare?: PrepareMaterial, prepareAll = false, editor?: {fallback:boolean;changed?:()=>void}) {
   type Model = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[] };
   type Tile = { id: string;
     group: Group;
@@ -174,11 +174,13 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
         model.parts = parts;
         for (const tile of tiles) attach(tile, id, parts);
         model.state = 'ready';
+        editor?.changed?.();
         if (install) report?.event('vegetation-install', id, install);
       } catch {
         // Missing or malformed art leaves the solid-trunk visual in place.
         // Do not retry on every streamed tile or stop the scene.
         model.state = 'unavailable';
+        editor?.changed?.();
       }
     })();
     return model;
@@ -203,7 +205,7 @@ export function createVegetationLayer(parent: Object3D, registry: AssetRegistry,
           attach(tile, id, parts);
           if (install) report?.event('vegetation-install', id, install);
         }
-        else showFallback(tile, id);
+        else if(editor?.fallback!==false)showFallback(tile, id);
       }
       return { dispose() { if (tiles.delete(tile)) remove(tile); } };
     },

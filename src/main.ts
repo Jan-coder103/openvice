@@ -634,7 +634,7 @@ async function start(): Promise<void> {
       pauseMenu?.showTitleNotice(message);
     },
   }) : null;
-  async function openMapMode(mode:'editor'|'play') {
+  async function openMapMode(mode:'editor'|'city'|'play') {
     if(!ready||hidden||destroyed||!mapModes||mapModes.active()||restarting)return;
     restarting=true;
     titleShown=true;
@@ -644,6 +644,7 @@ async function start(): Promise<void> {
     if(hidden||destroyed)return;
     pauseMenu?.hideTitle();
     if(mode==='editor')await mapModes.edit();
+    else if(mode==='city')await mapModes.city();
     else await mapModes.saved();
   }
   const launchHost = host;
@@ -722,6 +723,7 @@ async function start(): Promise<void> {
     onTestModes: openTestModes,
     testModesOpen: () => launchMenu?.isOpen() ?? false,
     onEditMap() { void openMapMode('editor'); },
+    onEditCity() { void openMapMode('city'); },
     onCustomMap() { void openMapMode('play'); },
     onSettings: setAudioSettings,
     onReset() {

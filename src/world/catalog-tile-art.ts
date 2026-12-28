@@ -111,14 +111,24 @@ export async function prepareCatalogTileArt(bounds:Bounds):Promise<CatalogTileAr
   for(const [index,p] of relevant.entries())facesFor(p,lists[index]!,bounds,result);
   return result;
 }
+// Node-only test reads. Build the path from this module's file path instead of
+// a relative asset URL pattern, which Vite would expand into hashed copies of
+// every public GLB under dist/assets (the game fetches public/models instead).
+function readPublicAssetForTests(relativePath:string):Uint8Array{
+  const node=(globalThis as {process?:{getBuiltinModule?(name:string):unknown}}).process;
+  const fs=node?.getBuiltinModule?.('node:fs') as {readFileSync(path:string):Uint8Array}|undefined;
+  const url=node?.getBuiltinModule?.('node:url') as {fileURLToPath(url:string):string}|undefined;
+  const path=node?.getBuiltinModule?.('node:path') as {dirname(path:string):string;join(...parts:string[]):string}|undefined;
+  if(!fs||!url||!path)throw new Error('Catalog model has not been prepared');
+  return fs.readFileSync(path.join(path.dirname(url.fileURLToPath(import.meta.url)),'..','..','public',relativePath));
+}
 /** Node geometry fixtures retain the existing synchronous public mesh API. */
 export function catalogTileArtForTests(bounds:Bounds, family?: string):CatalogTileArt{
   const result:CatalogFace[]=[];
-  const node=(globalThis as {process?:{getBuiltinModule?(name:string):{readFileSync(path:URL):Uint8Array}}}).process;
   for(const placement of sources){if(family && placement.family!==family || !intersects(bounds,placement))continue;
     let parts=touch(placement.id);
-    if(!parts){const fs=node?.getBuiltinModule?.('node:fs');if(!fs)throw new Error('Catalog tile must be prepared before building');
-      const raw=fs.readFileSync(new URL('../../public/'+placement.path,import.meta.url));
+    if(!parts){
+      const raw=readPublicAssetForTests(placement.path);
       const bytes=Uint8Array.from(raw).buffer;parts=retain(placement.id,decodeCatalogTriangles(bytes),bytes.byteLength);
     }
     facesFor(placement,parts,bounds,result);
@@ -136,9 +146,7 @@ export function loadCatalogMesh(id: string): Promise<readonly CatalogMeshPart[]>
 export function loadCatalogMeshForTests(id:string):readonly CatalogMeshPart[] {
   const cached=touch(id);if(cached)return cached;
   const model=registry[id];if(!model)throw new Error(`Unknown catalog prefab: ${id}`);
-  const node=(globalThis as {process?:{getBuiltinModule?(name:string):{readFileSync(path:URL):Uint8Array}}}).process;
-  const fs=node?.getBuiltinModule?.('node:fs');if(!fs)throw new Error('Catalog model has not been prepared');
-  const bytes=Uint8Array.from(fs.readFileSync(new URL(`../../public/models/${model.category}/${id}.glb`,import.meta.url))).buffer;
+  const bytes=Uint8Array.from(readPublicAssetForTests(`models/${model.category}/${id}.glb`)).buffer;
   if(bytes.byteLength!==model.bytes)throw new Error(`Catalog asset size mismatch: ${id}`);
   return retain(id,decodeCatalogTriangles(bytes),bytes.byteLength);
 }

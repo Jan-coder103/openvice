@@ -1,6 +1,6 @@
 # Map Editor 2.0 — creative city builder (D-175)
 
-Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-179), owner acceptance open; F133 built (D-180) on owner assignment ahead of that acceptance; F134 built (D-181) on separate owner assignment; F135 built (D-182) on separate owner assignment; F136 built (D-183) on separate owner assignment; F137–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132, F141, F133–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
+Status: approved direction; F132 catalog complete (D-177). F141 implemented (D-179), owner acceptance open; F133 built (D-180) on owner assignment ahead of that acceptance; F134 built (D-181) on separate owner assignment; F135 built (D-182) on separate owner assignment; F136 built (D-183) on separate owner assignment; F137 built (D-184) on separate owner assignment; F138–F140 remain queued. F075 remains the working v1 until replacement is independently usable. F132, F141, F133–F140 form a dependency-ordered series; each feature needs separate owner assignment and acceptance (D-012). No changes to the authored world or existing save as a side effect.
 
 ## Experience
 

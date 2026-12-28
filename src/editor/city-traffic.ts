@@ -25,7 +25,7 @@ export type TrafficBlocker = { x: number; z: number; radius: number };
 type LanePath = { lane: CityLane; at: number[]; total: number; signature: string };
 type Car = {
   id: string; path: LanePath; s: number; speed: number; hops: number;
-  turn: { to: LanePath; points: Point[]; at: number[]; total: number; s: number; y0: number; y1: number } | undefined;
+  turn: { to: LanePath; node: string; points: Point[]; at: number[]; total: number; s: number; y0: number; y1: number } | undefined;
   deadWait: number;
 };
 
@@ -184,8 +184,19 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
             ? forward - radius : Infinity;
         };
         let gap = Infinity;
-        for (const [other, q] of poses.entries())
-          if (other !== index) gap = Math.min(gap, ahead(q.x, q.z, 2.4));
+        for (const [other, q] of poses.entries()) {
+          if (other === index) continue;
+          const rival = cars[other]!;
+          // Same-lane following only: crossing paths are governed by the
+          // junction reservation below, not by mutual cone blocking.
+          if (!car.turn && !rival.turn && rival.path.lane.id === car.path.lane.id && rival.s > car.s)
+            gap = Math.min(gap, rival.s - car.s - 2.4);
+          else if (car.turn && rival.turn && rival.turn.to.lane.id === car.turn.to.lane.id && rival.turn.s > car.turn.s)
+            gap = Math.min(gap, rival.turn.s - car.turn.s - 2.4);
+          else if (car.turn && !rival.turn && rival.path.lane.id === car.turn.to.lane.id)
+            gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - 2.4);
+          void q;
+        }
         for (const blocker of blockers)
           gap = Math.min(gap, ahead(blocker.x, blocker.z, blocker.radius));
         if (gap < 4.2) target = 0;
@@ -196,6 +207,9 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
           if (gate && remaining < 7 && !signals.allows(gate.junction, gate.movement))
             target = remaining <= 2.4 ? 0 : Math.min(target, Math.max(0, (remaining - 2.4) * .8));
           const outgoing = next.get(car.path.lane.id) ?? [];
+          const reserved = cars.some(other => other !== car && other.turn?.node === car.path.lane.to);
+          if (reserved && outgoing.length && remaining < 7)
+            target = remaining <= 2.6 ? 0 : Math.min(target, Math.max(0, (remaining - 2.6) * .8));
           if (!outgoing.length && remaining < 6)
             target = remaining <= 3 ? 0 : Math.min(target, (remaining - 3) * .8);
           else if (remaining < 5) target = Math.min(target, 3.4);
@@ -225,7 +239,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
             ?? [car.path.lane.points.at(-1)!, chosen.points[0]!];
           const at = lengths(points);
           car.turn = {
-            to, points, at, total: at.at(-1)!, s: 0,
+            to, node: car.path.lane.to, points, at, total: at.at(-1)!, s: 0,
             y0: heightAt(car.path, points[0]!), y1: heightAt(to, points.at(-1)!),
           };
           car.s = car.path.total;
@@ -290,7 +304,7 @@ export function playPlacementKind(catalog: EditorCatalog, placement: Placement):
   if (placement.role === 'actor-marker') return 'inert';
   const entry = objectEntry(catalog, placement.assetId);
   if (!entry) return 'visual';
-  if (entry.category === 'vehicles/land') return 'drivable';
+  if (entry.category === 'vehicles/land' && entry.dimensions[0] >= 1.8) return 'drivable';
   const profile = entry.placementProfiles.find(p => p.role === placement.role)
     ?? entry.placementProfiles[0];
   return profile && profile.collision.kind !== 'none' ? 'solid' : 'visual';

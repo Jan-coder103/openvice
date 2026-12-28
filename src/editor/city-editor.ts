@@ -24,6 +24,7 @@ import { objectCategories, objectEntry, planAreaObjects, planDeleteObject, planD
   planLineObjects, planMoveObject, planPlaceObject, planRotateObject, planScaleObject,
   scaleVariants, searchObjects, snapObjectPoint, snapObjectYaw } from './city-objects.ts';
 import type { ObjectPlan } from './city-objects.ts';
+import { validateCitySpawn } from './city-traffic.ts';
 import { ZONING_KINDS, ZONE_COLORS, planZoning, previewZoning, planParcelOwnership, zoneAt, zoningAssets } from './city-zoning.ts';
 import type { BuildingZone, ZoneMode, ZoneSelection, ZonePlan, ZonePreview } from './city-zoning.ts';
 
@@ -37,7 +38,7 @@ const terrainLabels:Record<TerrainMode,string>={land:'Add land',water:'Remove la
 const isBrush=(tool:Tool):tool is TerrainMode=>Object.hasOwn(terrainLabels,tool);
 type Category='Terrain'|'Roads'|'Zones'|'Objects'|'Demolish';
 type Options={assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;currentDraft():IslandDraft;
-  initialId?:string;initialMessage?:string;test(map:IslandDraft,id:string):void;exit():void};
+  initialId?:string;initialMessage?:string;inspect?:boolean;touch?:boolean;test(map:IslandDraft,id:string):void;exit():void};
 
 /** F134 city-building shell. New tool families extend this controller in F135–F138. */
 export function openCityEditor(host:HTMLElement,options:Options){
@@ -235,7 +236,15 @@ export function openCityEditor(host:HTMLElement,options:Options){
     save.disabled=backup.disabled=preview.disabled=!stage;
     const legacy=legacyTestIsland(doc);
     testMap.disabled=!stage||!legacy||!legacy.spawn||!clearGround(legacy,legacy.spawn)||legacy.props.some(p=>propContains(p,legacy.spawn!,.55));
-    testMap.title=legacy?'Requires a clear start point':'Full v2 gameplay arrives in F139. Legacy Map editor can still test its drafts.';
+    testMap.title=legacy?'Requires a clear start point':'Legacy sandbox for exactly representable migrated islands; Play covers every v2 city.';
+    const spawnCheck=stage?validateCitySpawn(doc,stage.catalog):null;
+    play.disabled=!stage||busy||!spawnCheck?.ok;
+    play.title=spawnCheck&&!spawnCheck.ok?spawnCheck.error:'Walk and drive this city; return keeps the exact edit history.';
+    trafficToggle.disabled=!stage||busy;
+    trafficToggle.textContent=doc.settings.traffic?'Traffic: on':'Traffic: off';
+    trafficToggle.setAttribute('aria-pressed',String(doc.settings.traffic));
+    root.dataset.traffic=String(doc.settings.traffic);
+    root.dataset.trafficCars=String(stage?.stats().trafficCars??0);
     info.textContent=doc.name+' · '+doc.extent+' × '+doc.extent+' m · '+doc.placements.length+' objects';
     if(stage){
       const s=stage.stats();
@@ -258,7 +267,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc)return;
     abortBrush();abortRoad();abortZone();lineAnchor=null;stage?.showGuideLine(null,null);stage?.clearGhost();
     const keys=history[way](doc);if(keys===null)return;
-    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);autosave();refresh();note(way==='undo'?'Undone.':'Redone.');
+    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);stage?.setTraffic(doc.settings.traffic);autosave();refresh();note(way==='undo'?'Undone.':'Redone.');
   }
   const undo=button('Undo',()=>restore('undo')),redo=button('Redo',()=>restore('redo'));
   undo.disabled=redo.disabled=true;
@@ -267,20 +276,57 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc)return;const url=URL.createObjectURL(new Blob([cityJSON(doc)],{type:'application/json'})),a=el('a');
     a.href=url;a.download=(doc.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')||'city')+'.city.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
   });
-  const preview=button('Preview',()=>{if(!stage)return;cancel();root.classList.add('city-editor--preview');stage.showZoning(false);resume.hidden=false;resume.focus();note('Visual preview. Full v2 gameplay is F139.');});
+  const preview=button('Preview',()=>{if(!stage)return;cancel();root.classList.add('city-editor--preview');stage.showZoning(false);resume.hidden=false;resume.focus();note('Visual preview. Play walks and drives the same city.');});
   resume.addEventListener('click',()=>{root.classList.remove('city-editor--preview');resume.hidden=true;renderZoneOverlay();stage?.canvas.focus();});
   const testMap=button('Test map',async()=>{
     if(!doc)return;const map=legacyTestIsland(doc);
     if(!map||!map.spawn||!clearGround(map,map.spawn)||map.props.some(p=>propContains(p,map.spawn!,.55)))return;
     await queueSave();options.test(map,doc.id);
   });
+  const trafficToggle=button('Traffic: off',()=>{
+    if(!doc||!stage)return;
+    const enabled=!doc.settings.traffic;
+    commit([{kind:'meta',name:doc.name,settings:{...doc.settings,traffic:enabled}}]);
+    stage.setTraffic(enabled);refresh();
+    note(enabled?'Live traffic on. Cars follow legal lanes; no pedestrians while editing.':'Traffic off. Preview cars disposed; the saved road graph is unchanged.');
+  });
+  trafficToggle.setAttribute('aria-pressed','false');
+  let playSession:{dispose():Promise<void>}|undefined,playCamera:ReturnType<CityStage['cameraPose']>|undefined;
+  const play=button('Play',async()=>{
+    if(!doc||!stage||busy)return;
+    const check=validateCitySpawn(doc,stage.catalog);
+    if(!check.ok){note(check.error,true);return;}
+    cancel();await queueSave();
+    busy=true;play.disabled=true;
+    const snapshot=structuredClone(doc);
+    playCamera=stage.cameraPose();
+    try{
+      for(const remove of eventCleanups.splice(0))remove();
+      await stage.dispose();stage=undefined;refresh();
+      root.hidden=true;root.dataset.playing='true';
+      const {playCity}=await import('./city-play.ts');
+      playSession=await playCity({host,assets:options.assets,doc:snapshot,forceWebGL:options.forceWebGL,
+        inspect:options.inspect??false,touch:options.touch??false,quality:options.quality,
+        exit:()=>{void exitPlay();},onError:fail});
+    }catch(error){
+      root.hidden=false;root.dataset.playing='false';fail(error);
+      await mountStage(playCamera);
+    }finally{busy=false;refresh();}
+  });
+  async function exitPlay(){
+    const session=playSession;playSession=undefined;
+    try{await session?.dispose();}catch(error){fail(error);}
+    root.hidden=false;root.dataset.playing='false';
+    await mountStage(playCamera);
+    note('Back in the editor. Document and undo history are exactly as before Play.');
+  }
   const leave=button('Main menu',async()=>{await queueSave();options.exit();});
   const cities=button('Cities',async()=>{await queueSave();library.hidden=!library.hidden;if(!library.hidden)await list();});
   const overview=button('Overview',()=>{abortBrush();stage?.overview();stage?.canvas.focus();});
   const topView=button('Top down',()=>{abortBrush();stage?.top();stage?.canvas.focus();});
-  save.disabled=backup.disabled=testMap.disabled=preview.disabled=true;
+  save.disabled=backup.disabled=testMap.disabled=preview.disabled=play.disabled=trafficToggle.disabled=true;
   name.addEventListener('change',()=>{if(!doc)return;const value=name.value.trim()||'New city';if(value!==doc.name)commit([{kind:'meta',name:value,settings:doc.settings}]);});
-  top.append(brand,title,name,saveLabel,cities,save,backup,undo,redo,overview,topView,preview,testMap,leave);
+  top.append(brand,title,name,saveLabel,cities,save,backup,undo,redo,overview,topView,trafficToggle,preview,play,testMap,leave);
   const newName=el('input');newName.placeholder='City name';newName.maxLength=64;newName.setAttribute('aria-label','New city name');
   const size=el('select');size.setAttribute('aria-label','City size');
   for(const extent of CITY_PRESETS){const opt=el('option',extent+' × '+extent+' m');opt.value=String(extent);size.append(opt);}
@@ -745,11 +791,20 @@ export function openCityEditor(host:HTMLElement,options:Options){
       if(dead||token!==stageToken)return;
       doc=next;savedRevision=queuedRevision=next.revision;saveFailed=false;history=createCityHistory();saveLabel.textContent='Saved · rev '+savedRevision;
       category=null;tool='select';selected=null;hover=null;zoneOverlay=false;
-      const view=await createCityStage(stageHost,next,{assets:options.assets,forceWebGL:options.forceWebGL,quality:options.quality,onError:fail,onProgress:refresh});
-      if(dead||token!==stageToken){await view.dispose();return;}
-      stage=view;bind(view);renderTools();refresh();view.canvas.focus();note('City open. Select a tool or move the free camera.');
+      if(!await mountStage(undefined,token))return;
+      note('City open. Select a tool or move the free camera.');
     }catch(error){library.hidden=false;fail(error);}finally{busy=false;}
     })();return opening;
+  }
+  async function mountStage(pose?:ReturnType<CityStage['cameraPose']>,token?:number){
+    if(!doc||dead)return false;
+    const view=await createCityStage(stageHost,doc,{assets:options.assets,forceWebGL:options.forceWebGL,quality:options.quality,onError:fail,onProgress:refresh});
+    if(dead||(token!==undefined&&token!==stageToken)){await view.dispose();return false;}
+    stage=view;bind(view);
+    if(pose)view.setCameraPose(pose);
+    view.setTraffic(doc.settings.traffic);
+    renderTools();refresh();view.canvas.focus();
+    return true;
   }
   footer.append(tools,status,stats);
   stageHost.append(info,hints,library,resume);
@@ -765,6 +820,6 @@ export function openCityEditor(host:HTMLElement,options:Options){
   return {async dispose(){
     if(dead)return;abortBrush();abortRoad();abortZone();dead=true;stageToken++;window.clearTimeout(saveTimer);
     for(const remove of eventCleanups.splice(0))remove();
-    try{await queueSave();}finally{await opening;await stage?.dispose();root.remove();}
+    try{await queueSave();}finally{await opening;await playSession?.dispose();await stage?.dispose();root.remove();}
   }};
 }

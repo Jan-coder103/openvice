@@ -51,7 +51,7 @@ export function createMapModes(options:Options) {
       await pending;
       const {openCityEditor}=await import('./city-editor.ts');
       if(token!==version)return;
-      editor=openCityEditor(options.host,{assets:options.assets(),forceWebGL:options.forceWebGL,quality:options.quality(),
+      editor=openCityEditor(options.host,{assets:options.assets(),forceWebGL:options.forceWebGL,quality:options.quality(),inspect:options.inspect,touch:options.touch,
         currentDraft:()=>draft??loadIsland(safeStorage())??createIslandDraft(),
         ...(initialId?{initialId}:{}),...(initialMessage?{initialMessage}:{}),test(map,id){void start(map,true,id);},exit(){void goTitle();}});
     }catch(error){if(token===version){await close();options.title(String(error));}}

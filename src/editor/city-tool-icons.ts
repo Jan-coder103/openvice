@@ -1,0 +1,37 @@
+/** Original, dependency-free 24px outline icons for the city tool bar.
+ * The visible text remains the accessible button name. */
+const geometry = {
+  select: 'M5 3l14 10-7 1-3 7-4-18z M12 14l5 6',
+  terrain: 'M2 19l7-12 5 8 3-5 5 9H2z M7 11l2 2 2-2',
+  roads: 'M5 21C5 12 4 7 9 3M19 21c0-9 1-14-4-18M12 20v-3m0-4v-3m0-4V3',
+  zones: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  objects: 'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5M12 12v10',
+  demolish: 'M3 5h18M9 5V3h6v2M5 5l1 16h12l1-16M10 9v8m4-8v8',
+  back: 'M10 5l-7 7 7 7M3 12h18',
+  land: 'M2 19h20M3 15l4-5 5 5 4-4 5 4M12 2v8M8 6h8',
+  water: 'M2 17c3 0 3-3 6-3s3 3 6 3 3-3 8-3M2 21c3 0 3-3 6-3s3 3 6 3 3-3 8-3M8 5h8',
+  raise: 'M2 20l5-4 5 4 5-4 5 4M12 15V3m-5 5 5-5 5 5',
+  lower: 'M2 20l5-4 5 4 5-4 5 4M12 2v12m-5-5 5 5 5-5',
+  smooth: 'M2 16c3 0 4-6 7-6s3 6 6 6 5-3 7-3M2 20h20M3 5h18',
+  level: 'M2 18h20M3 13h18M5 9V4m14 5V4M3 6h6m6 0h6M10 16l2 2 2-2',
+  slope: 'M3 20h18V6L3 20zM7 17v3m5-7v7m5-11v11M4 13l8-6m-5 0 5 0v5',
+  paint: 'M4 17l3-3 7 7H4v-4z M9 13l8-10 4 4-10 8M7 14l4 4M15 5l4 4',
+  spawn: 'M6 22V3m0 1c5-3 7 4 13 1v10c-6 3-8-4-13-1M3 22h6',
+  sample: 'M4 20l3-6 8-8 3 3-8 8-6 3zM14 5l2-2 5 5-2 2M5 21h14',
+  house: 'M2 12l10-9 10 9M5 10v11h14V10M10 21v-7h4v7',
+  minivan: 'M3 17V9l3-4h11l4 4v8H3zM5 17v2h3v-2m8 0v2h3v-2M6 10h12M12 5v5',
+  pickup: 'M3 17V9l4-4h6v7h8v5H3zM5 17v2h3v-2m8 0v2h3v-2M7 6v5h6',
+  chapel: 'M12 2v5M9 4h6M8 10l4-5 4 5v11H8zM3 21V13l5-3m8 0 5 3v8H3zM11 21v-5h2v5',
+  palm: 'M11 22c1-6 3-10 1-15M12 7C9 1 4 3 2 7c4-2 7-1 10 0M12 7c1-6 6-6 10-2-5-1-8 0-10 2M12 7c5-2 9 1 9 6-3-4-6-5-9-6M12 7c-5-1-9 2-9 6 3-4 6-5 9-6',
+  lamp: 'M9 22V6c0-2 2-3 4-3h5l3 3h-8M3 22h12M17 9l-2 3m6-3v3',
+  rotate: 'M20 5v6h-6M20 11a8 8 0 1 0-1 6',
+  cancel: 'M5 5l14 14M19 5L5 19',
+} satisfies Record<string,string>;
+export type CityToolIcon=keyof typeof geometry;
+export function cityToolIcon(icon:CityToolIcon):SVGSVGElement{
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');
+  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');path.setAttribute('d',geometry[icon]);svg.append(path);
+  return svg;
+}

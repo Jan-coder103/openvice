@@ -14,6 +14,8 @@ import type { Point } from '../world/island.ts';
 
 import { createTerrainStroke } from './city-terrain-brush.ts';
 import type { Brush, TerrainMode } from './city-terrain-brush.ts';
+import { cityToolIcon } from './city-tool-icons.ts';
+import type { CityToolIcon } from './city-tool-icons.ts';
 
 type Tool='select'|'spawn'|'place'|'demolish'|'sample'|TerrainMode;
 const terrainLabels:Record<TerrainMode,string>={land:'Add land',water:'Remove land',raise:'Raise',lower:'Lower',smooth:'Smooth',level:'Level',slope:'Slope',paint:'Paint'};
@@ -175,21 +177,22 @@ export function openCityEditor(host:HTMLElement,options:Options){
   function renderTools(){
     const active=!!stage;
     const controls:HTMLElement[]=[];
-    const b=(label:string,fn:()=>void,pressed?:boolean)=>{
+    const b=(label:string,fn:()=>void,pressed?:boolean,icon:CityToolIcon='select')=>{
       const element=button(label,fn);element.disabled=!active;
+      element.replaceChildren(cityToolIcon(icon),el('span',label));element.classList.add('city-editor__tool');
       if(pressed!==undefined)element.setAttribute('aria-pressed',String(pressed));
       return element;
     };
     if(!category){
       controls.push(b('Select',()=>choose('select'),tool==='select'),...categories.map((cat,i)=>{
-        const item=b(cat,()=>{category=cat;choose(cat==='Demolish'?'demolish':'select');},false);
-        item.dataset.category=cat;item.dataset.icon=['▲','⇄','▦','◇','×'][i]!;item.setAttribute('aria-label',cat);return item;
+        const item=b(cat,()=>{category=cat;choose(cat==='Demolish'?'demolish':'select');},false,(['terrain','roads','zones','objects','demolish'] as const)[i]!);
+        item.dataset.category=cat;item.setAttribute('aria-label',cat);return item;
       }));
     }else{
-      controls.push(b('← Tools',()=>{category=null;choose('select');}),el('strong',category));
+      controls.push(b('← Tools',()=>{category=null;choose('select');},undefined,'back'),el('strong',category));
       if(category==='Terrain'){
-        for(const [mode,label] of Object.entries(terrainLabels))controls.push(b(label,()=>choose(mode as TerrainMode),tool===mode));
-        controls.push(b('Start point',()=>choose('spawn'),tool==='spawn'));
+        for(const [mode,label] of Object.entries(terrainLabels))controls.push(b(label,()=>choose(mode as TerrainMode),tool===mode,mode as TerrainMode));
+        controls.push(b('Start point',()=>choose('spawn'),tool==='spawn','spawn'));
         if(isBrush(tool)||tool==='sample'){
           const settings=el('div');settings.className='city-editor__brush-settings';
           const range=(label:string,value:number,min:number,max:number,step:number,unit:string,update:(value:number)=>void)=>{
@@ -217,7 +220,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
           }
           if(mode==='level'||mode==='slope'){
             settings.append(number('Target height (m)',brush.target,-4,64,.1,v=>{brush.target=v;}),
-              b('Sample height',()=>{sampleReturn=mode;choose('sample');},tool==='sample'));
+              b('Sample height',()=>{sampleReturn=mode;choose('sample');},tool==='sample','sample'));
           }
           if(mode==='slope')settings.append(number('Grade (%)',brush.slope,-100,100,1,v=>{brush.slope=v;}),
             number('Direction (° east → south)',brush.direction,0,360,5,v=>{brush.direction=v;}));
@@ -225,15 +228,17 @@ export function openCityEditor(host:HTMLElement,options:Options){
         }
       }else if(category==='Objects'){
         controls.push(b('Select object',()=>choose('select'),tool==='select'));
-        for(const entry of stage?.assets??[])controls.push(b(entry.label,()=>{model=entry.id;choose('place');},tool==='place'&&model===entry.id));
-        if(tool==='place')controls.push(b('Rotate 15°',()=>rotate()));
+        const assetIcons:Record<string,CityToolIcon>={'legacy:house':'house','legacy:minivan':'minivan','legacy:pickup':'pickup',
+          'procedural-village-chapel':'chapel','palm-tree-a307da':'palm','cobra-head-street-light-3e25b8':'lamp'};
+        for(const entry of stage?.assets??[])controls.push(b(entry.label,()=>{model=entry.id;choose('place');},tool==='place'&&model===entry.id,assetIcons[entry.id]??'objects'));
+        if(tool==='place')controls.push(b('Rotate 15°',()=>rotate(),undefined,'rotate'));
       }else if(category==='Demolish'){
         controls.push(b('Pick object',()=>choose('demolish'),tool==='demolish'));
-        const del=b('Remove selected',()=>remove());del.disabled=!selected;controls.push(del);
+        const del=b('Remove selected',()=>remove(),undefined,'demolish');del.disabled=!selected;controls.push(del);
       }else controls.push(el('span',category==='Roads'?'Road construction and upgrades arrive in F136.':'Zoning and automatic growth arrive in F138.'));
     }
     const brushPanel=controls.findIndex(control=>control.classList.contains('city-editor__brush-settings'));
-    if(brushPanel<0)controls.push(b('Cancel / Esc',cancel));else controls.splice(brushPanel,0,b('Cancel / Esc',cancel));
+    if(brushPanel<0)controls.push(b('Cancel / Esc',cancel,undefined,'cancel'));else controls.splice(brushPanel,0,b('Cancel / Esc',cancel,undefined,'cancel'));
     tools.replaceChildren(...controls);
   }
   function rotate(){yaw=(yaw+Math.PI/12)%(Math.PI*2);if(hover&&stage)stage.showGhost(hover,yaw,stage.canPlace(model,hover,yaw));}

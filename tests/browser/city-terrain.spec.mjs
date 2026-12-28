@@ -28,7 +28,15 @@ test('F135 actual terrain toolbar, drag transaction, cancel, undo/redo, paint, g
   test.setTimeout(180000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await enter(page);await page.getByLabel('New city name').fill('Terraform Bay');await button(page,'Create city').click();
   const c=page.getByLabel('City 3D viewport'),root=page.getByRole('region',{name:'OpenVice 3D city editor'});
-  await ready(c);await button(page,'Top down').click();await button(page,'Terrain').click();await button(page,'Add land').click();
+  await ready(c);await button(page,'Top down').click();
+  const toolbar=page.getByRole('navigation',{name:'City tools'});
+  const checkIcons=async()=>{
+    const buttons=toolbar.getByRole('button');const count=await buttons.count();expect(count).toBeGreaterThan(0);
+    for(let i=0;i<count;i++){await expect(buttons.nth(i).locator('svg[aria-hidden="true"]')).toHaveCount(1);await expect(buttons.nth(i).locator('span')).not.toBeEmpty();}
+  };
+  await checkIcons();await button(page,'Objects').click();await checkIcons();await button(page,'← Tools').click();
+  await button(page,'Demolish').click();await checkIcons();await button(page,'← Tools').click();
+  await button(page,'Terrain').click();await checkIcons();await button(page,'Add land').click();
   await page.getByLabel('Brush radius').fill('56');await drag(page,c,120,0,-60);await ready(c);
   await expect(root).toHaveAttribute('data-revision','2');
   const land=await saved(page);expect(land.tiles.length).toBeGreaterThan(0);

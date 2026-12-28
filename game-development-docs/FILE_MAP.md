@@ -130,6 +130,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | src/editor/city-stage.ts | Owns city rendering lifecycle |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-terrain-brush.ts | Authors atomic terrain strokes |
+| src/editor/city-tool-icons.ts | Defines city toolbar icons |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |

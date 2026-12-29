@@ -21,7 +21,8 @@
 | 13 — Second island expansion | East bridge, larger island, rural approach, prison, downtown | Safe trips both ways; island/saves preserved; map coverage; bounded dense-block traffic/population; before story/release |
 | 14 — Asset integration | F109–F114 farm/construction/lifeguard/bus stops/food/sounds | Owner-assigned each; reserve not deleted (D-138) |
 | 15 — Second world-filling pass | F115–F120 jet ski/motel/hospital/callouts/palms/market | Owner-assigned, before story/release (D-141); F118 after F117 |
-| 16 — Landmark districts + baked lighting | F121–F129 landmark districts + baked-lighting prototype | Original Florida, existing caps (D-142); F129 gate before rollout (D-144); then F060/F063 |
+| 16 — Landmark districts + baked lighting | F121–F129 landmark districts + baked-lighting prototype | Original Florida, existing caps (D-142); F129 gate before rollout (D-144); F060/F063 last |
+| 17 — Creative city editor | F132, F141, F133–F140 catalog, map data, tools, integrated play and original copies | Native laptop edit + Pixel play; original and v1 preserved, explicit fidelity limits |
 
 ## Task contract
 

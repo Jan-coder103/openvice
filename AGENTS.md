@@ -8,7 +8,7 @@
 - Measured performance, correct behavior, stable tile boundaries, clean resource ownership. Never trade gameplay correctness for FPS silently.
 - Original/properly licensed assets only; verify redistribution rights. No proprietary GTA assets.
 - Run relevant tests/typecheck/build; report actual results + anything not run. Log blockers; never invent success.
-- Docs terse: bullets/fragments, not prose. Compress completed history; keep IDs, decisions, constraints, open acceptance. Git history holds detail.
+- Docs terse. Roadmap = queue/status; architecture/editor = current contracts; progress = recent outcomes; problems = live blockers/baselines; decisions/requirements = stable IDs. Avoid duplicate logs. Compress completed history with immutable Git links; keep constraints and open acceptance.
 - Update `PROGRESS.md` (done + next), `PROBLEMS.md` (unresolved), `FILE_MAP.md` (added/renamed/repurposed; descriptions exactly four English words). Update requirements/decisions on approved changes.
 - Never drop requirements silently. Flag conflicts/undefined choices; consequential changes need owner approval. `ORIGINAL_NOTES.txt` unchanged.
 - Done = acceptance met, tests recorded, no known unintended regression, docs current, reviewable diff. State tool/execution limits explicitly.

@@ -1221,35 +1221,42 @@ function featuresIn(bounds: Bounds): Iterable<IslandFeature> {
   for (let band = min; band <= max; band++) for (const feature of featureBands.get(band) ?? []) items.add(feature);
   return items;
 }
-// Resolve visual overlaps once in world coordinates, before tile clipping.
-// The highest authored surface owns a junction even where the depth buffer
-// cannot distinguish millimetre layers. Physics, navigation and material
-// classification still read the uncut authored footprints.
-for (const feature of media) {
-  const { y, shade } = feature;
-  if (typeof y !== 'number' || !pavementShades.has(shade)) continue;
-  const detail = drainPriority(shade);
-  for (const mask of featuresIn(feature.range)) {
-    const maskY = mask.y;
-    if (mask === feature || typeof maskY !== 'number' || maskY < y || !pavementShades.has(mask.shade)
-        || !hasPlanarOverlap(feature.range, mask.range)) continue;
-    if (maskY === y) {
-      const maskDetail = drainPriority(mask.shade);
-      if (maskDetail < detail || (maskDetail === detail && mask.order > feature.order)) continue;
+let pavementResolved = false;
+// Resolved lazily on first mesh build: feature.visible is only read there,
+// and this scan is the most expensive part of importing the module.
+function ensurePavementResolved(): void {
+  if (pavementResolved) return;
+  pavementResolved = true;
+  // Resolve visual overlaps once in world coordinates, before tile clipping.
+  // The highest authored surface owns a junction even where the depth buffer
+  // cannot distinguish millimetre layers. Physics, navigation and material
+  // classification still read the uncut authored footprints.
+  for (const feature of media) {
+    const { y, shade } = feature;
+    if (typeof y !== 'number' || !pavementShades.has(shade)) continue;
+    const detail = drainPriority(shade);
+    for (const mask of featuresIn(feature.range)) {
+      const maskY = mask.y;
+      if (mask === feature || typeof maskY !== 'number' || maskY < y || !pavementShades.has(mask.shade)
+          || !hasPlanarOverlap(feature.range, mask.range)) continue;
+      if (maskY === y) {
+        const maskDetail = drainPriority(mask.shade);
+        if (maskDetail < detail || (maskDetail === detail && mask.order > feature.order)) continue;
+      }
+      feature.visible = feature.visible.flatMap(piece => cutPavement(piece, mask.polygon));
+      if (!feature.visible.length) break;
     }
-    feature.visible = feature.visible.flatMap(piece => cutPavement(piece, mask.polygon));
-    if (!feature.visible.length) break;
   }
-}
 
-// F123: cut the whole quarry pit out of the land so neither the
-// land visual nor its y=0 collider spans the hole; the organic rim
-// contour is cut as convex fan triangles, and emitQuarry's shell
-// below grade carries the visual and collision instead.
-for (const feature of media) {
-  if (!feature.ground || !hasPlanarOverlap(feature.range, QUARRY.bounds)) continue;
-  for (const triangle of QUARRY.cutTriangles)
-    feature.visible = feature.visible.flatMap(piece => cutPavement(piece, triangle));
+  // F123: cut the whole quarry pit out of the land so neither the
+  // land visual nor its y=0 collider spans the hole; the organic rim
+  // contour is cut as convex fan triangles, and emitQuarry's shell
+  // below grade carries the visual and collision instead.
+  for (const feature of media) {
+    if (!feature.ground || !hasPlanarOverlap(feature.range, QUARRY.bounds)) continue;
+    for (const triangle of QUARRY.cutTriangles)
+      feature.visible = feature.visible.flatMap(piece => cutPavement(piece, triangle));
+  }
 }
 
 export type IslandSurface = 'asphalt' | 'dirt' | 'concrete' | 'grass' | 'sand' | 'wood' | 'water';
@@ -1698,58 +1705,65 @@ const foundationFootprints = [
   ...FARM.solids.filter(s => s.height >= 1.6),
 ];
 const tuftColors = [linearColor('#536b38'), linearColor('#829447')];
-for (const { corners } of foundationFootprints) {
-  const seed = Math.imul(Math.round(corners[0]!.x * 100), 37) ^ Math.round(corners[0]!.z * 100);
-  for (const strip of foundationStrips(corners, seed)) {
-    const bounds = rangeOf(strip.polygon);
-    const nearby = [...featuresIn(bounds)].filter(feature =>
-      typeof feature.y === 'number' && hasPlanarOverlap(bounds, feature.range));
-    for (const ground of nearby) {
-      const kind = surfaceKind(ground.shade), height = ground.y;
-      if ((kind !== 'grass' && kind !== 'dirt') || ground.shade === 'median' || typeof height !== 'number') continue;
-      const intersection = intersectConvex(strip.polygon, ground.polygon);
-      if (!significant(intersection)) continue;
-      let pieces = [intersection];
-      for (const mask of nearby) {
-        if (typeof mask.y !== 'number' || mask === ground || !surfaceKind(mask.shade)
-          || mask.y < height || (mask.y === height && mask.order > ground.order)) continue;
-        pieces = pieces.flatMap(piece => cutPavement(piece, mask.polygon));
-        if (!pieces.length) break;
-      }
-      for (const polygon of pieces) {
-        const range = rangeOf(polygon), y = height;
-        const patch = { polygon, range, y, color: colors[ground.shade],
-          grade: kind === 'grass' ? FOUNDATION_GRASS : FOUNDATION_DIRT, weight: strip.weight };
-        indexByBand(foundationPatches, range, patch);
-        const cuts = foundationCuts.get(ground);
-        if (cuts) cuts.push(patch); else foundationCuts.set(ground, [patch]);
-        const tuft = strip.tuft;
-        if (kind !== 'grass' || !tuft || !contains(polygon, tuft.point)
-            || isInsideBuildingSolid(tuft.point, .10)) continue;
-        // A tuft's full footprint stays on the same natural ground, even near a doorway.
-        if ([-.22, .22].some(dx => [-.22, .22].some(dz =>
-          surfaceAt(p(tuft.point.x + dx, tuft.point.z + dz)) !== 'grass'))) continue;
-        const triangles: BuildingTriangle[] = [];
-        emitFoundationTuft(tuft.point, y + .001, tuft.seed, (a, b, c, light) =>
-          triangles.push({ verts: [a,b,c], color: tuftColors[light ? 1 : 0]! }));
-        const tuftRange = rangeOf(triangles.flatMap(face => face.verts.map(([x,,z]) => p(x,z))));
-        indexByBand(foundationTufts, tuftRange, { range: tuftRange, triangles });
+let foundationArtReady = false;
+// Foundation contact art is only consumed by buildIslandMesh; generating it
+// lazily keeps importing this module (constants, surface queries) cheap.
+function ensureFoundationArt(): void {
+  if (foundationArtReady) return;
+  foundationArtReady = true;
+  for (const { corners } of foundationFootprints) {
+    const seed = Math.imul(Math.round(corners[0]!.x * 100), 37) ^ Math.round(corners[0]!.z * 100);
+    for (const strip of foundationStrips(corners, seed)) {
+      const bounds = rangeOf(strip.polygon);
+      const nearby = [...featuresIn(bounds)].filter(feature =>
+        typeof feature.y === 'number' && hasPlanarOverlap(bounds, feature.range));
+      for (const ground of nearby) {
+        const kind = surfaceKind(ground.shade), height = ground.y;
+        if ((kind !== 'grass' && kind !== 'dirt') || ground.shade === 'median' || typeof height !== 'number') continue;
+        const intersection = intersectConvex(strip.polygon, ground.polygon);
+        if (!significant(intersection)) continue;
+        let pieces = [intersection];
+        for (const mask of nearby) {
+          if (typeof mask.y !== 'number' || mask === ground || !surfaceKind(mask.shade)
+            || mask.y < height || (mask.y === height && mask.order > ground.order)) continue;
+          pieces = pieces.flatMap(piece => cutPavement(piece, mask.polygon));
+          if (!pieces.length) break;
+        }
+        for (const polygon of pieces) {
+          const range = rangeOf(polygon), y = height;
+          const patch = { polygon, range, y, color: colors[ground.shade],
+            grade: kind === 'grass' ? FOUNDATION_GRASS : FOUNDATION_DIRT, weight: strip.weight };
+          indexByBand(foundationPatches, range, patch);
+          const cuts = foundationCuts.get(ground);
+          if (cuts) cuts.push(patch); else foundationCuts.set(ground, [patch]);
+          const tuft = strip.tuft;
+          if (kind !== 'grass' || !tuft || !contains(polygon, tuft.point)
+              || isInsideBuildingSolid(tuft.point, .10)) continue;
+          // A tuft's full footprint stays on the same natural ground, even near a doorway.
+          if ([-.22, .22].some(dx => [-.22, .22].some(dz =>
+            surfaceAt(p(tuft.point.x + dx, tuft.point.z + dz)) !== 'grass'))) continue;
+          const triangles: BuildingTriangle[] = [];
+          emitFoundationTuft(tuft.point, y + .001, tuft.seed, (a, b, c, light) =>
+            triangles.push({ verts: [a,b,c], color: tuftColors[light ? 1 : 0]! }));
+          const tuftRange = rangeOf(triangles.flatMap(face => face.verts.map(([x,,z]) => p(x,z))));
+          indexByBand(foundationTufts, tuftRange, { range: tuftRange, triangles });
+        }
       }
     }
   }
-}
 
-// Contact art replaces the original visual pixels, rather than layering
-// coplanar decals. The collider still consumes feature.visible verbatim.
-for (const [ground, patches] of foundationCuts) {
-  let clear = ground.visible.map(polygon => ({ polygon, range: rangeOf(polygon) }));
-  for (const patch of patches) {
-    clear = clear.flatMap(piece => !hasPlanarOverlap(piece.range, patch.range) ? [piece]
-      : cutPavement(piece.polygon, patch.polygon).map(polygon => ({ polygon, range: rangeOf(polygon) })));
+  // Contact art replaces the original visual pixels, rather than layering
+  // coplanar decals. The collider still consumes feature.visible verbatim.
+  for (const [ground, patches] of foundationCuts) {
+    let clear = ground.visible.map(polygon => ({ polygon, range: rangeOf(polygon) }));
+    for (const patch of patches) {
+      clear = clear.flatMap(piece => !hasPlanarOverlap(piece.range, patch.range) ? [piece]
+        : cutPavement(piece.polygon, patch.polygon).map(polygon => ({ polygon, range: rangeOf(polygon) })));
+    }
+    foundationGroundPieces.set(ground, clear.map(piece => piece.polygon));
   }
-  foundationGroundPieces.set(ground, clear.map(piece => piece.polygon));
+  foundationCuts.clear();
 }
-foundationCuts.clear();
 
 function clipTriangle(input: readonly Vertex[], bounds: Bounds): readonly Vertex[] {
   // A face on a boundary still belongs to the original clipper. Strict
@@ -1795,6 +1809,8 @@ export type TileMeshPhase = 'ground' | 'structures' | 'foundations' | 'parking' 
 export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'overview-detail' = 'tile',
   replace?: ReadonlySet<string>, parking: readonly ParkingSite[] = [], splitParking = false, parkingPads: readonly ParkingSite[] = [], foundations = true,
   phaseEnded?: (phase: TileMeshPhase) => void, catalogArt?: CatalogTileArt): IslandMesh {
+  ensurePavementResolved();
+  ensureFoundationArt();
   const physics = mode === 'tile';
   const positions:number[]=[], rgb:number[]=[], vertices:number[]=[], indices:number[]=[];
   const frame:number[]=[];

@@ -555,6 +555,7 @@ Use repository-relative paths grouped by subsystem, one line per file. The descr
 | scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
 | scripts/benchmark-cpu-hotpaths.mjs | Benchmarks recurring CPU paths |
 | scripts/check-assets.mjs | Checks asset redistribution evidence |
+| scripts/run-node-tests.mjs | Runs sharded Node tests |
 | scripts/external-rapier-wasm.mjs | Externalizes verified physics binary |
 | tests/external-rapier-wasm.test.mjs | Verifies physics binary extraction |
 | tests/browser/main.spec.mjs | Verifies main scene behavior |

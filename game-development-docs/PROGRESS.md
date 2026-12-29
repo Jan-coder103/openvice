@@ -5,7 +5,7 @@
 
 ## Now / next
 
-- Test speed: lazy pavement/foundation resolution on first `buildIslandMesh` (island import ~2.0→~1.1 s, tile meshes byte-identical on 8 sampled tiles); `npm test` runs 2 sequential `--test-isolation=none` shards instead of one process per file, `npm run test:isolated` keeps per-file isolation. Measured here: suite ~5:04 min → ~1:08 min, 772/772, no tests removed. Shared module state within a shard is the trade-off; use isolated mode to hunt order dependence.
+- Test speed: lazy pavement/foundation resolution on first `buildIslandMesh` (island import ~2.0→~1.1 s, tile meshes byte-identical on 8 sampled tiles); `npm test` runs 2 sequential `--experimental-test-isolation=none` shards (compatible with Node 22.12 and Node 24) instead of one process per file, `npm run test:isolated` keeps per-file isolation. Measured here: suite ~5:04 min → ~1:08 min, 772/772, no tests removed. Shared module state within a shard is the trade-off; use isolated mode to hunt order dependence.
 
 - F140 built (D-187; R005,R019,R065,R079,R082): independent original copy in Cities (512 m harbor / 2 km both islands), exact source model poses and variable facade recipes, seeded scenery/vegetation/parking, connected editable source-road graph, snapshot residual static site geometry and selected collision; larger bounded original editor preview, unchanged F139 play caps. Shared v2 schema/store/undo/play; F139 visual car/traffic motion prefix fixed during F140 drive verification; resident site art reused; no original/v1 writes. Native acceptance and documented fidelity limitations remain open (shore/grid, quarry water/height, road/visual/collision details, missions/interiors/dynamic actors).
 

@@ -2,10 +2,10 @@
 //
 // Every test file used to run in its own Node process, so each one paid the
 // full module-graph load again (island.ts alone ~1-2 s); that was most of
-// the ~5 min suite wall time. Running files in one process (--test-
-// isolation=none) loads modules once. Two sequential shards bound the
-// shared-state and crash blast radius to half the files each at almost the
-// same wall time. `npm run test:isolated` keeps the old per-file isolation
+// the ~5 min suite wall time. Running files with isolation disabled loads
+// modules once. The experimental flag spelling also supports Node 22.12.
+// Two sequential shards bound shared state and crashes to half the files
+// each at almost the same wall time. `npm run test:isolated` keeps the old per-file isolation
 // for hunting order dependence or a crashing file.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -19,7 +19,7 @@ const files = readdirSync(new URL('../tests/', import.meta.url))
 let failed = false;
 for (let shard = 1; shard <= SHARDS; shard++) {
   const result = spawnSync(process.execPath, [
-    '--experimental-strip-types', '--test', '--test-isolation=none',
+    '--experimental-strip-types', '--test', '--experimental-test-isolation=none',
     `--test-shard=${shard}/${SHARDS}`, ...files,
   ], { stdio: 'inherit' });
   if (result.status !== 0) failed = true;

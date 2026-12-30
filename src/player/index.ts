@@ -108,7 +108,8 @@ export function createWalkingController(
         // through the visual sidewalk. Far above/below (falls, decks)
         // the lift never teleports the figure.
         const desiredY = supportY + nextLift;
-        if (supportY < 1.2 && at.y + dy < desiredY && at.y > desiredY - .3)
+        if ((curbLift > 0 || nextLift > 0) && supportY < 1.2
+          && at.y + dy < desiredY && at.y > desiredY - .3)
           dy = desiredY - at.y;
         if (dy !== 0) physics.shiftCharacter(body, dy);
         curbLift = nextLift;

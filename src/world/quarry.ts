@@ -308,7 +308,7 @@ export function emitQuarry(emitFace: Face, collide?: Collide): void {
     const apex: Vertex = [x, base + height, z];
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      emit([a.x, base, a.z], [b.x, base, b.z], apex,
+      emit([b.x, base, b.z], [a.x, base, a.z], apex,
         i % 2 ? c : top, FINISH.dirt);
     }
   };

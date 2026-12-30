@@ -199,6 +199,18 @@ test('rescue ship deck and hangar roof face up; hangar roof is cutaway-slotted',
     && f.verts.every(v => v[2] < -515));
   assert.ok(deck.length > 0, 'ship deck faces exist');
   assert.ok(deck.every(f => normalY(f.verts) > 0), 'ship deck faces up');
+  // Hull sides below deck face outward, not into the ship.
+  const hull = ship.filter(f => f.verts.every(v => v[1] < 2 && v[2] < -515)
+    && Math.abs(normalY(f.verts)) < .01);
+  assert.ok(hull.length > 0, 'ship hull side faces exist');
+  for (const f of hull) {
+    const [a, b, c] = f.verts;
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+    const cen = [0, 2].map(k => (a[k] + b[k] + c[k]) / 3);
+    assert.ok(n[0] * (cen[0] - 1016.614) + n[1] * (cen[1] + 531.5) > 0,
+      'ship hull faces outward');
+  }
   // Hangar roof faces ride the cutaway slot and face up on both slopes.
   const hangar = catalogTileArtForTests(
     { min: { x: 980, z: -500 }, max: { x: 1020, z: -465 } }, 'coast-guard');

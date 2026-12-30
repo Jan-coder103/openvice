@@ -931,6 +931,9 @@ async function start(): Promise<void> {
     let ambulanceArt: { dispose(): void } | null = null;
     // Exploded wrecks burn briefly, then despawn (tile reload respawns fresh).
     const wreckDespawnAt = new Map<string, number>();
+    // Exploded ambulance/cruiser stay gone until the player leaves the
+    // area, instead of instantly respawning fresh at home.
+    const wreckRespawnSuppressed = new Set<string>();
     let cruiserArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
@@ -1161,6 +1164,10 @@ async function start(): Promise<void> {
         return;
       }
       const home = AMBULANCE_HOME.pose.position;
+      if (wreckRespawnSuppressed.has(AMBULANCE_ID)) {
+        if (Math.hypot(viewer.x - home[0], viewer.z - home[2]) <= 90) return;
+        wreckRespawnSuppressed.delete(AMBULANCE_ID);
+      }
       if (Math.hypot(viewer.x - home[0], viewer.z - home[2]) > 75 ||
           !streaming.isReady(tilesIn(around({ x: home[0], z: home[2] }, 4)))) return;
       const site: DriveSite = { id: AMBULANCE_ID, definition: AMBULANCE,
@@ -1206,6 +1213,10 @@ async function start(): Promise<void> {
         return;
       }
       const home = COURTHOUSE.cruiserHome;
+      if (wreckRespawnSuppressed.has(CRUISER_ID)) {
+        if (Math.hypot(viewer.x - home.x, viewer.z - home.z) <= 90) return;
+        wreckRespawnSuppressed.delete(CRUISER_ID);
+      }
       if (Math.hypot(viewer.x - home.x, viewer.z - home.z) > 75 ||
           !streaming.isReady(tilesIn(around(home, 4)))) return;
       const site: DriveSite = { id: CRUISER_ID, definition: CRUISER,
@@ -2002,6 +2013,7 @@ async function start(): Promise<void> {
         const { id } = site;
         const status = parked.get(id)?.snapshot();
         if (!status || Object.keys(status.occupants).length) continue;
+        if (parked.get(id)?.getDamage().exploded) continue; // burning wreck
         const car = driven.get(id);
         const center = car ? drivenPose(car).position : { x: site.pose.position[0], z: site.pose.position[2] };
         const { x, z } = center;
@@ -3341,7 +3353,13 @@ async function start(): Promise<void> {
         if (physics.getStepCount() < at) continue;
         if (mounted?.site.id === id) continue; // never despawn under the player
         wreckDespawnAt.delete(id);
-        if (parked.get(id)?.getDamage().exploded) despawnWreck(id);
+        if (parked.get(id)?.getDamage().exploded) {
+          if (vehicleJobs?.active()?.job.siteId === id)
+            vehicleJobs.fail('Vehicle lost. Pick another job.');
+          if (id === AMBULANCE_ID || id === CRUISER_ID)
+            wreckRespawnSuppressed.add(id);
+          despawnWreck(id);
+        }
       }
       const attempt=vehicleJobs?.active();
       if (attempt?.vehicle !== null && attempt?.vehicle !== undefined) {

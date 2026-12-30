@@ -205,7 +205,7 @@ test('F123 player walks the spiral ramp down from the west gate', () => {
   } finally { f.dispose(); }
 });
 
-test('conveyor belt and rails face outward so they are not culled', async () => {
+test('conveyor belt, rails and stockpile cones face outward so they are not culled', async () => {
   const { emitQuarry, CONVEYOR } = await import('../src/world/quarry.ts');
   const faces = [];
   emitQuarry((a, b, c, color) => faces.push({ a, b, c, color }));
@@ -223,6 +223,18 @@ test('conveyor belt and rails face outward so they are not culled', async () => 
     && Math.hypot(f.a[0] - CONVEYOR.from.x, f.a[2] - CONVEYOR.from.z) < 2
     && Math.hypot(f.c[0] - CONVEYOR.to.x, f.c[2] - CONVEYOR.to.z) < 2);
   assert.ok(rails.length >= 2, `rail triangles: ${rails.length}`);
+  // Stockpile cones: every sloped face points away from its pile centre.
+  const piles = faces.filter(f => (f.color === '#a2947a' || f.color === '#b8ab90')
+    && f.a[1] === f.b[1] && f.c[1] - f.a[1] > 1);
+  assert.ok(piles.length > 20, `stockpile faces: ${piles.length}`);
+  for (const { a, b, c } of piles) {
+    const apex = [a, b, c].reduce((m, v) => v[1] > m[1] ? v : m);
+    const cen = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3);
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    assert.ok(n[0] * (cen[0] - apex[0]) + n[1] * .5 + n[2] * (cen[2] - apex[2]) > 0,
+      'stockpile cone faces outward');
+  }
   for (const { a, b, c } of rails) {
     const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];

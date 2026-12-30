@@ -24,7 +24,7 @@ export function createLineFishing(parent:Object3D) {
       tip.set(hand.x+fx*(1.4-lift*.53),hand.y+.28+lift*.95,hand.z+fz*(1.4-lift*.53));
       const cast=stage==='cast'?Math.min(1,age/.55):1, reel=stage==='caught'?Math.min(1,age*1.35):0;
       const flight=Math.sin(cast*Math.PI)*.90;
-      end.set(origin.x+dx*cast*(1-.82*reel), .085+flight+lift*.98+
+      end.set(origin.x+dx*cast*(1-.82*reel), (spot.waterY ?? .085)+flight+lift*.98+
         (stage==='bite' ? Math.sin(age*20)*.155 : Math.sin(age*6)*.025),origin.z+dz*cast*(1-.82*reel));
       segment(rod,hand,tip);segment(line,tip,end);
       line.visible=stage!=='missed';bobber.visible=stage!=='caught'&&stage!=='missed';bobber.position.copy(end);

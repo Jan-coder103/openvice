@@ -29,6 +29,7 @@ import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { VILLAGE } from './world/village.ts';
 import { COURTHOUSE, insideCruiserYard } from './world/courthouse.ts';
 import { insidePalmRidge, PALM_RIDGE, palmRidgeDriveSupport, palmRidgeHeightAt, palmRidgeUpperSupport } from './world/palm-ridge.ts';
+import { insideReservoir, insideReservoirWater, onReservoirDam, RESERVOIR, RESERVOIR_SWIM_CENTER_Y, reservoirDriveSupport, reservoirHeightAt, reservoirUpperSupport } from './world/reservoir.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -144,7 +145,7 @@ import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './p
 import { createBenchSitting } from './player/bench-sitting.ts';
 import { createBenchSeats } from './world/bench-seats.ts';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, surfaceInfoAt, curbHeightAt, TOWN } from './world/island';
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -159,7 +160,7 @@ import { motorcycleLean } from './vehicles/motorcycle';
 import type { DrivingState, DrivingTuning } from './vehicles/driving';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
 import { BOAT_TUNING, JET_SKI_TUNING, stepBoating } from './vehicles/boating';
-import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PATROL_BOAT, PATROL_BOAT_ID, PUBLIC_BOAT, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
+import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PATROL_BOAT, PATROL_BOAT_ID, PUBLIC_BOAT, RESERVOIR_BOAT, RESERVOIR_BOAT_ID, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
 import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
 import { createMarinaCharterView } from './ui/marina-charter.ts';
@@ -252,11 +253,20 @@ async function start(): Promise<void> {
   const civicOverview = inspectionStart === 'civic-square' && query.get('overview') === '1';
   const courthouseOverview = inspectionStart === 'courthouse' && query.get('overview') === '1';
   const palmRidgeOverview = inspectionStart === 'palm-ridge' && query.get('overview') === '1';
-  // Authored non-flat ground (F123 pit, F127 hill): spawn, save,
-  // teleport and landing probes share the analytic support height.
+  const reservoirOverview = inspectionStart === 'reservoir' && query.get('overview') === '1';
+  const reservoirInspection = inspectionStart === 'reservoir'
+    || inspectionStart === 'reservoir-dam' || inspectionStart === 'reservoir-jetty';
+  // Authored non-flat ground (F123 pit, F127 hill, F128 reservoir):
+  // spawn, save, teleport and landing probes share the analytic
+  // support height.
   const elevatedGroundAt = (point: { x: number; z: number }): number | undefined =>
     insideQuarryPit(point) ? quarryHeightAt(point)
-      : insidePalmRidge(point) ? palmRidgeHeightAt(point) : undefined;
+      : insidePalmRidge(point) ? palmRidgeHeightAt(point)
+      : insideReservoir(point) && !insideReservoirWater(point)
+        ? reservoirHeightAt(point) : undefined;
+  const swimCenterYAt = (point: { x: number; z: number }): number =>
+    insideQuarryPit(point) ? QUARRY_SWIM_CENTER_Y
+      : insideReservoirWater(point) ? RESERVOIR_SWIM_CENTER_Y : SWIM_CENTER_Y;
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -388,6 +398,14 @@ async function start(): Promise<void> {
   } else if (inspectionStart === 'palm-ridge-summit') {
     playerSpawn = { ...PALM_RIDGE.previewSummit,
       y: PALM_RIDGE.deck.y + ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'reservoir') {
+    playerSpawn = { ...RESERVOIR.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'reservoir-dam') {
+    playerSpawn = { ...RESERVOIR.previewDam,
+      y: reservoirHeightAt(RESERVOIR.previewDam) + ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'reservoir-jetty') {
+    playerSpawn = { ...RESERVOIR.previewJetty,
+      y: RESERVOIR.jetty.y + ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -466,13 +484,13 @@ async function start(): Promise<void> {
   const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
     ? Math.max(DEFAULT_WALKING_CAMERA.distance, 31 * host.clientHeight / Math.max(1, host.clientWidth)) : 0;
-  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : courthouseOverview ? COURTHOUSE.viewBounds : palmRidgeOverview ? PALM_RIDGE.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : courthouseOverview ? COURTHOUSE.viewBounds : palmRidgeOverview ? PALM_RIDGE.viewBounds : reservoirOverview ? RESERVOIR.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview ? {
+  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || reservoirOverview || parkingOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || reservoirOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -512,14 +530,14 @@ async function start(): Promise<void> {
   const retailEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
   const fixedAmbientEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || ambientInspection || inspectionStart === 'courthouse' || inspectionStart === 'palm-ridge' || inspectionStart === 'palm-ridge-summit');
+    (query.get('inspect') !== '1' || ambientInspection || inspectionStart === 'courthouse' || inspectionStart === 'palm-ridge' || inspectionStart === 'palm-ridge-summit' || reservoirInspection);
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
   const marinaEnabled = economyEnabled && (query.get('inspect') !== '1' || marinaInspection || query.get('marina') === '1');
   const motelEnabled = economyEnabled && (query.get('inspect') !== '1' || motelInspection || query.get('motel') === '1' || motelOwnedInspection);
   const hospitalEnabled = economyEnabled && (query.get('inspect') !== '1' || hospitalInspection || query.get('hospital') === '1');
-  const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection);
+  const fishingEnabled = includeScenery && !benchmarkLike && (query.get('inspect') !== '1' || fishingInspection || reservoirInspection);
   const landmarks = [
     ...(fishingEnabled ? FISHING_SPOTS.map(({stand})=>({...stand,label:'FSH' as const})) : []),
     ...(marinaEnabled ? [{ ...CHARTER_PIER.customer, label: 'M' as const },
@@ -539,6 +557,7 @@ async function start(): Promise<void> {
     { ...VILLAGE.center, label: 'HV' as const },
     { ...COURTHOUSE.center, label: 'CH' as const },
     { ...PALM_RIDGE.center, label: 'PR' as const },
+    { ...RESERVOIR.center, label: 'RS' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -859,7 +878,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       occlusionBubble: query.get('bubble') !== '0',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || reservoirOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -930,11 +949,14 @@ async function start(): Promise<void> {
         curbHeightAt,
         // Swim only near the surface, not while falling over water.
         isWater: p => surfaceAt(p) === 'water'
-          && p.y < (insideQuarryPit(p) ? QUARRY.lakeY + 1.2 : 1.2),
+          && p.y < (insideQuarryPit(p) ? QUARRY.lakeY + 1.2
+            : insideReservoirWater(p) ? RESERVOIR.waterY + 1.2 : 1.2),
         isShore: isSwimmingShore,
-        // F123 pit lake: swim/exit at pit-floor height, not sea level.
-        swimCenterYAt: p => insideQuarryPit(p) ? QUARRY_SWIM_CENTER_Y : SWIM_CENTER_Y,
-        shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p) : undefined,
+        // F123 pit lake / F128 reservoir: swim and exit at the
+        // local water level, not sea level.
+        swimCenterYAt,
+        shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p)
+          : insideReservoir(p) ? reservoirHeightAt(p) : undefined,
         isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
       });
     };
@@ -1088,7 +1110,7 @@ async function start(): Promise<void> {
     function updateBoats(): void {
       if (!includeScenery) return;
       const viewer = getPlayerPose().position;
-      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT, JET_SKI_SITE, PATROL_BOAT] : [PUBLIC_BOAT, PATROL_BOAT]) {
+      for (const site of marinaEnabled ? [PUBLIC_BOAT, CHARTER_BOAT, JET_SKI_SITE, PATROL_BOAT, RESERVOIR_BOAT] : [PUBLIC_BOAT, PATROL_BOAT, RESERVOIR_BOAT]) {
         const { berth, placement, id } = site;
         const distance = Math.hypot(viewer.x - berth.x, viewer.z - berth.z);
         const craft = boats.get(id);
@@ -2162,12 +2184,16 @@ async function start(): Promise<void> {
         let position: PhysicsPose['position'] | null = null;
         let swimming = false;
         if (docked(boat) && streaming.isReady(tilesIn(around(boat.site.boarding, .5)))) {
-          position = physics.findCharacterStand(boat.site.boarding, PLAYER_HALF_EXTENTS);
+          // F128 jetty deck sits above grade; probe its own height.
+          position = boat.site.id === RESERVOIR_BOAT_ID
+            ? physics.findCharacterStand(boat.site.boarding, PLAYER_HALF_EXTENTS,
+              undefined, false, RESERVOIR.jetty.y)
+            : physics.findCharacterStand(boat.site.boarding, PLAYER_HALF_EXTENTS);
           if (position && surfaceAt(position) !== 'wood') position = null;
         }
         if (!position && canLeaveBoat(physics.getDrivingVelocity(boat.body))) {
           for (const spot of boatWaterCandidates(boat)) {
-            const candidate = { ...spot, y: SWIM_CENTER_Y };
+            const candidate = { ...spot, y: swimCenterYAt(spot) };
             if (!isSwimmingWater(spot) || !streaming.isReady(tilesIn(around(spot, .5)))
               || !physics.isCharacterClear(candidate, PLAYER_HALF_EXTENTS)) continue;
             position = candidate;
@@ -2221,6 +2247,7 @@ async function start(): Promise<void> {
             { bounds: PUBLIC_PARKING.bounds, upper: parkingUpperSupport },
             { bounds: QUARRY.bounds, upper: quarryUpperSupport },
             { bounds: PALM_RIDGE.bounds, upper: palmRidgeUpperSupport },
+            { bounds: RESERVOIR.bounds, upper: reservoirUpperSupport },
           ].find(site => pose.position.x>=site.bounds.min.x && pose.position.x<=site.bounds.max.x &&
             pose.position.z>=site.bounds.min.z-1.6 && pose.position.z<=site.bounds.max.z) : undefined;
           const elevated=elevatedSite!==undefined;
@@ -2722,8 +2749,13 @@ async function start(): Promise<void> {
         const surface = surfaceAt(point);
         if (mode === 'boat') {
           const half = boat!.site.half;
-          return surface === 'water' && corners(point, half.x, half.z)
-            .every(corner => surfaceAt(corner) === 'water') ? 0 : null;
+          // F128: a boat floats at its own water level, so the
+          // reservoir boat stays off-sea and sea boats stay out.
+          const level = boat!.site.berth.y + .32;
+          return surface === 'water'
+            && Math.abs(surfaceInfoAt(point).y - level) < .1
+            && corners(point, half.x, half.z)
+              .every(corner => surfaceAt(corner) === 'water') ? 0 : null;
         }
         if (surface === 'water') return null;
         if (mode === 'road') {
@@ -2978,6 +3010,9 @@ async function start(): Promise<void> {
           { bounds: PALM_RIDGE.bounds,
             drive: (point: {x:number,z:number}) =>
               palmRidgeDriveSupport(point,p.y-car.halfHeight-.032) },
+          { bounds: RESERVOIR.bounds,
+            drive: (point: {x:number,z:number}) =>
+              reservoirDriveSupport(point,p.y-car.halfHeight-.032) },
         ].find(site => p.x>=site.bounds.min.x-3&&p.x<=site.bounds.max.x+3&&
           p.z>=site.bounds.min.z-4&&p.z<=site.bounds.max.z+3);
         if(elevatedSite){
@@ -2986,7 +3021,7 @@ async function start(): Promise<void> {
             {x:p.x-span*Math.sin(yaw),z:p.z-span*Math.cos(yaw)}]
             .map(point=>elevatedSite.drive(point)).filter((y):y is number=>y!==null);
           const base=supports.length ? Math.max(...supports) : 0;
-          if (supports.length || p.y>.035 || insideQuarryPit(p) || insidePalmRidge(p))
+          if (supports.length || p.y>.035 || insideQuarryPit(p) || insidePalmRidge(p) || insideReservoir(p))
             physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
         }
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
@@ -3708,6 +3743,11 @@ async function start(): Promise<void> {
         palmRidge: { center: PALM_RIDGE.center, summitY: PALM_RIDGE.summitY,
           onHill: insidePalmRidge(getPlayerPose().position),
           groundY: elevatedGroundAt(getPlayerPose().position) ?? 0 },
+        reservoir: { center: RESERVOIR.center, waterY: RESERVOIR.waterY,
+          damY: RESERVOIR.damY, onDam: onReservoirDam(getPlayerPose().position),
+          inWater: insideReservoirWater(getPlayerPose().position),
+          groundY: elevatedGroundAt(getPlayerPose().position) ?? 0,
+          boatPresent: boats.has(RESERVOIR_BOAT_ID) },
         courthouse: { courtEntrance: COURTHOUSE.courtEntrance, hqEntrance: COURTHOUSE.hqEntrance,
           respawn: COURTHOUSE.respawn, inYard: insideCruiserYard(getPlayerPose().position),
           cruiserPresent: driven.has(CRUISER_ID) },
@@ -3785,7 +3825,8 @@ async function start(): Promise<void> {
         : 'WASD · Boat · S reverse thrust · E dock/swim'
         : boardingBoat ? boardingBoat.site.id === JET_SKI_ID ? 'E · Board jet ski'
           : boardingBoat.site.id === PATROL_BOAT_ID ? 'E · Board patrol boat'
-          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat' : 'E · Board boat'
+          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat'
+          : boardingBoat.site.id === RESERVOIR_BOAT_ID ? 'E · Board reservoir boat' : 'E · Board boat'
         : benchSitting.active() ? benchExitBlocked ? 'No safe place to stand · E to try again'
           : 'E · Stand up · WASD · Stand up'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
@@ -3829,7 +3870,8 @@ async function start(): Promise<void> {
         else if (aboard) label = boat?.site.kind === 'jet-ski' ? 'Exit jet ski' : 'Exit boat';
         else if (boardingBoat) label = boardingBoat.site.id === JET_SKI_ID ? 'Board jet ski'
           : boardingBoat.site.id === PATROL_BOAT_ID ? 'Board patrol boat'
-          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat' : 'Board boat';
+          : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat'
+          : boardingBoat.site.id === RESERVOIR_BOAT_ID ? 'Board reservoir boat' : 'Board boat';
         else if (mounted || advanced) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';

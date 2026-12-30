@@ -1,5 +1,6 @@
 import { CHARTER_PIER } from './charter-pier.ts';
 import { COAST_GUARD } from './coast-guard.ts';
+import { RESERVOIR } from './reservoir.ts';
 import { DOCK, ISLAND_BOUNDS } from './island.ts';
 import type { VehicleDefinition } from '../vehicles/index.ts';
 import type { SceneryPlacement } from './scenery.ts';
@@ -64,6 +65,21 @@ export const PATROL_BOAT: BoatSite = { id: PATROL_BOAT_ID, berth: COAST_GUARD.be
   boarding: COAST_GUARD.boarding, placement: patrolPlacement,
   color: '#d96c2c', definition: FISHING_BOAT, half: BOAT_HALF, massKg: 1100,
   kind: 'boat', seatY: .92 };
+
+/** F128: moored boat on the reservoir jetty, floating at the
+ * raised lake level; the levee contains it off-sea. */
+export const RESERVOIR_BOAT_ID = 'boat:reservoir';
+const reservoirPlacement: SceneryPlacement = {
+  ...BOAT_PLACEMENT, id: RESERVOIR_BOAT_ID,
+  position: [RESERVOIR.boatBerth.x, RESERVOIR.boatBerth.y, RESERVOIR.boatBerth.z],
+  bounds: { min: { x: RESERVOIR.boatBerth.x - BOAT_HALF.x, z: RESERVOIR.boatBerth.z - BOAT_HALF.z },
+    max: { x: RESERVOIR.boatBerth.x + BOAT_HALF.x, z: RESERVOIR.boatBerth.z + BOAT_HALF.z } },
+};
+export const RESERVOIR_BOAT: BoatSite = { id: RESERVOIR_BOAT_ID,
+  berth: RESERVOIR.boatBerth, boarding: RESERVOIR.boatBoarding,
+  placement: reservoirPlacement, color: '#3b98a0', definition: FISHING_BOAT,
+  half: BOAT_HALF, massKg: 1100, kind: 'boat',
+  seatY: RESERVOIR.waterY + .92 };
 
 export const JET_SKI_SITE: BoatSite = { id: JET_SKI_ID, berth: jetSkiBerth,
   boarding: { x: boarding.x, z: jetSkiBerth.z }, placement: jetSkiPlacement,

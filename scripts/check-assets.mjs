@@ -47,9 +47,9 @@ export async function checkAssets({ publicDir = join(projectRoot, 'public'), evi
     if (!review.trim() || !decisions.includes(model.redistribution.decision)) {
       throw new Error(`Missing asset review evidence: ${model.id}.`);
     }
-    if (model.licenseEvidence === 'original-openvice-prefab-owner-approved'
+    if ((model.licenseEvidence === 'original-openvice-prefab-owner-approved'||model.licenseEvidence === 'original-openvice-zoning-authored')
       && !review.includes(`| ${model.id} | ${model.sha256} | ${model.bytes} |`)) {
-      throw new Error(`Prefab review does not cover these bytes: ${model.id}.`);
+      throw new Error(`Original art review does not cover these bytes: ${model.id}.`);
     }
   }
   const audioCount = await checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed });

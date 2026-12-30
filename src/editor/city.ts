@@ -44,6 +44,8 @@ export type Parcel = {
   placementId: string | null; pinned: boolean;
   /** Persisted reason why a zoned lot has no eligible building. */
   vacancy?: string;
+  /** Derived, seed-stable F143 frontage dressing. Old lots stay unchanged. */
+  dressing?: 1;
 };
 export type AuthoredPlacement = {
   sourceId: string; axisScale: [number, number, number]; baseY: number; trim?: 'deck'; detail?: OriginalDetail; collisionBoxes?: {min:[number,number,number];max:[number,number,number]}[];
@@ -261,13 +263,13 @@ export function readCityDocument(raw: unknown): CityDocument {
   const parcels = boundedArray(raw.parcels, CITY_LIMITS.parcels, 'parcels').map((v): Parcel => {
     if (!object(v) || !idOk(v.zoneId) || !zoneIds.has(v.zoneId) ||
       (v.accessEdgeId !== null && (!idOk(v.accessEdgeId) || !edgeIds.has(v.accessEdgeId))) ||
-      (v.placementId !== null && !idOk(v.placementId)) || typeof v.pinned !== 'boolean' || (v.vacancy !== undefined && (typeof v.vacancy !== 'string' || v.vacancy.length > 240)))
+      (v.placementId !== null && !idOk(v.placementId)) || (v.dressing!==undefined&&v.dressing!==1) || typeof v.pinned !== 'boolean' || (v.vacancy !== undefined && (typeof v.vacancy !== 'string' || v.vacancy.length > 240)))
       throw new Error('Invalid parcel.');
     return {
       id: claim(v.id), zoneId: v.zoneId, points: points(v.points, 3, CITY_LIMITS.polygonPoints),
       accessEdgeId: v.accessEdgeId as string | null,
       placementId: v.placementId as string | null, pinned: v.pinned,
-      ...(typeof v.vacancy === 'string' ? {vacancy:v.vacancy} : {}),
+      ...(typeof v.vacancy === 'string' ? {vacancy:v.vacancy} : {}),...(v.dressing===1?{dressing:1 as const}:{}),
     };
   });
   const parcelIds = new Set(parcels.map(p => p.id));

@@ -81,6 +81,8 @@ const positiveBuildingFronts = new Set([
 
 function zoningFor(id: string, category: string, height: number): CatalogEntry['zoning'] {
   if (category !== 'buildings') return null;
+  const assigned=/^zoning-(residential|commercial|industrial|office)-(low|medium|high)-/.exec(id);
+  if(assigned)return Object.freeze({kind:assigned[1] as NonNullable<CatalogEntry['zoning']>['kind'],density:assigned[2] as NonNullable<CatalogEntry['zoning']>['density']});
   const density = height > 22 ? 'high' : height > 9 ? 'medium' : 'low';
   if (/house|motel-(main-wing|room-run)/.test(id) && !/gatehouse|warehouse|lighthouse/.test(id))
     return Object.freeze({ kind: 'residential', density });
@@ -166,7 +168,7 @@ export function createEditorCatalog(registry: AssetRegistry) {
     const actor = model.category === 'characters' || model.category === 'wildlife';
     const origin = point([(bounds.min[0] + bounds.max[0]) / 2, bounds.min[1], (bounds.min[2] + bounds.max[2]) / 2]);
     const frontYaw = model.id.startsWith('codex-') && (spawn || model.category === 'buildings')
-      ? Math.PI : positiveBuildingFronts.has(model.id) || spawn ? 0 : null;
+      ? Math.PI : model.id.startsWith('zoning-')||positiveBuildingFronts.has(model.id) || spawn ? 0 : null;
     const profiles = [placementProfile('static', ['land'], modelCollision(model.category), model.category)];
     if (model.category === 'vehicles/water') {
       profiles.push(placementProfile('static', ['water'], modelCollision(model.category), model.category));

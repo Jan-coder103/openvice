@@ -13,6 +13,7 @@ import { cityToolIcon } from './city-tool-icons.ts';
 import { createCityCompiler, expandDirty } from './city-compiler.ts';
 import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, cityWater, detailTileKeys } from './city-view-data.ts';
 import { PROP_SIZES } from './terrain.ts';
+import { createCityLotDressing, cityLotTileMesh, appendLotMesh } from './city-lot-dressing.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
 import { LEGACY_OBJECT_ASSETS, footprintCorners, objectLabel, validatePlacement } from './city-objects.ts';
@@ -51,6 +52,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   let doc=initial,dead=false,dirty=true,frame=0,generation=0;
   let terrainGeneration=0,terrainQueued=false,terrainBusy=false;
   const catalog=createEditorCatalog(options.assets);
+  let lotDressing=createCityLotDressing(doc,catalog),dressingSpawn=JSON.stringify(doc.spawn);
   let artChanged=()=>{};
   const scene=await createMainScene(host,{forceWebGL:options.forceWebGL,editorExtent:doc.extent,rasterCoast:buildCityCoast(doc),vegetationAssets:options.assets,dayNight:{offset:180,running:false},editorArtChanged:()=>artChanged(),onError:options.onError});
   const viewport=scene.editorViewport!;
@@ -58,6 +60,8 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   canvas.tabIndex=0;
   scene.setQualityTier(options.quality);
   canvas.dataset.coastUpdates='1';
+  function lotStats(){canvas.dataset.lotDressed=String(lotDressing.dressedLots);canvas.dataset.lotPatches=String(lotDressing.patches.length);canvas.dataset.lotPlants=String(lotDressing.plants.length);canvas.dataset.lotParking=String(lotDressing.parkedBays);}
+  lotStats();
   const compiler=createCityCompiler({maxChunks:256});
   const camera:CameraPose={x:doc.originalSource?doc.spawn?.x??0:0,z:doc.originalSource?doc.spawn?.z??0:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
@@ -187,7 +191,8 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
           const chunk=compiler.get(k);
           if(!installed.has(k)||!chunk||chunk.revision!==current.revision)continue;
           detail.get(k)?.dispose();
-          detail.set(k,scene.addIslandTile('city-'+k,cityChunkSurface(chunk)));invalid.delete(k);
+          const lot=lotDressing.tiles.get(k),surface=appendLotMesh(cityChunkSurface(chunk),cityLotTileMesh(current,chunk,lot));
+          detail.set(k,scene.addIslandTile('city-'+k,surface,lot?.plants));invalid.delete(k);
         }
         readyKeys=new Set(detail.keys());
         const nextOverview=readyKeys.size+':'+key;
@@ -367,6 +372,12 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   }
   function updateDocument(next:CityDocument,geometryChanged=true,keys?:readonly string[],infrastructureChanged=true){
     doc=next;if(infrastructureChanged)roadRevision++;
+    const spawnKey=JSON.stringify(doc.spawn);
+    if(geometryChanged||dressingSpawn!==spawnKey){
+      dressingSpawn=spawnKey;const prior=lotDressing;lotDressing=createCityLotDressing(doc,catalog,prior,keys);lotStats();
+      const changed=[...new Set([...prior.tiles.keys(),...lotDressing.tiles.keys()])].filter(k=>prior.tiles.get(k)?.signature!==lotDressing.tiles.get(k)?.signature);
+      if(changed.length){if(!geometryChanged)keys=changed;else if(keys)keys=[...new Set([...keys,...changed])];geometryChanged=true;}
+    }
     if(geometryChanged){
       const roadTiles=new Set(infrastructureChanged?transactionTiles(doc,doc.roadEdges.map(e=>({kind:'roadEdge',id:e.id,value:e}))):[]);
       if(infrastructureChanged&&(doc.migratedFrom===1||!keys||keys.some(k=>roadTiles.has(k))))roadMeshDirty=true;

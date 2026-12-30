@@ -13,13 +13,13 @@ const expand = ({ min, max }, metres) => ({
 const supported = (point, site) => {
   // The motel cast walks its paved courtyard, so asphalt supports it there.
   const kinds = ['wind-farm-crew', 'quarry-crew'].includes(site?.id) ? ['dirt']
-    : ['palms-motel', 'town-hospital', 'portside-works', 'courthouse-complex'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
+    : ['palms-motel', 'town-hospital', 'portside-works', 'courthouse-complex'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : site?.id === 'palm-ridge-summit' ? ['wood'] : ['grass', 'sand', 'concrete'];
   assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116/F117/F121/F122/F123/F124/F125/F126 fixed scenes have fourteen sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 14);
+test('F080/F090/F116/F117/F121/F122/F123/F124/F125/F126/F127 fixed scenes have fifteen sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 15);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
@@ -33,9 +33,13 @@ test('F080/F090/F116/F117/F121/F122/F123/F124/F125/F126 fixed scenes have fourte
       if (site.id === 'portside-works' && placement.id.startsWith('portside:')) continue;
       // The courthouse cast works around its own yard cruisers.
       if (site.id === 'courthouse-complex' && placement.id.startsWith('courthouse:')) continue;
+      // The summit cast stands among its own deck benches.
+      if (site.id === 'palm-ridge-summit' && placement.id.startsWith('palm-ridge:')) continue;
       assert.equal(overlapsRetail(placement.bounds, site.bounds), false, site.id + ' ' + placement.id);
     }
     for (const plant of vegetation(expand(site.bounds, 6))) {
+      // Authored summit palms frame the deck by design.
+      if (site.id === 'palm-ridge-summit' && plant.id.startsWith('palm-ridge:')) continue;
       assert.equal(overlapsRetail(plant.clearance, site.bounds), false, site.id + ' ' + plant.id);
     }
     for (const prop of site.boxes) {

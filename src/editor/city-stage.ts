@@ -1,5 +1,5 @@
 import { trimFaces } from '../rendering/scenery.ts';
-import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, RingGeometry, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
+import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
 import type { Object3D, Object3DEventMap } from 'three/webgpu';
 import { createMainScene } from '../rendering/index.ts';
 import { createSharedPropArt } from '../rendering/props.ts';
@@ -8,6 +8,7 @@ import type { AssetRegistry } from '../assets/index.ts';
 import type { QualityTier } from '../quality/index.ts';
 import type { CityDocument, Placement } from './city.ts';
 import { transactionTiles } from './city.ts';
+import { cityToolIcon } from './city-tool-icons.ts';
 import { createCityCompiler, expandDirty } from './city-compiler.ts';
 import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, cityWater, detailTileKeys, legacyTestIsland } from './city-view-data.ts';
 import { buildCustomTerrain, customPlants, PROP_SIZES } from './terrain.ts';
@@ -72,7 +73,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
-    try{scene.renderFrame();}catch(error){options.onError(error);}
+    try{scene.renderFrame();updateSpawn();}catch(error){options.onError(error);}
     if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},100);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
@@ -89,9 +90,20 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   const half=doc.extent/2, level=doc.settings.waterLevel+.02;
   const boundary=new Line(new BufferGeometry().setAttribute('position',new Float32BufferAttribute([-half,level,-half,half,level,-half,half,level,half,-half,level,half,-half,level,-half],3)),new LineBasicMaterial({color:'#a9e3dd',transparent:true,opacity:.65}));
   viewport.mount(boundary);
-  const spawnRing=new Mesh(new RingGeometry(.65,1,24),new MeshBasicMaterial({color:'#ffe6a1',depthTest:false}));
-  spawnRing.rotation.x=-Math.PI/2;viewport.mount(spawnRing);
-  function updateSpawn(){spawnRing.visible=!!doc.spawn;if(doc.spawn)spawnRing.position.set(doc.spawn.x,cityGround(doc,doc.spawn).y+.13,doc.spawn.z);}
+  // The old one-metre world ring was barely visible at city scale. Anchor a
+  // constant-screen-size flag to the actual spawn position on the terrain.
+  // It is editor-only, non-pickable, and does not add a scene draw or collider.
+  const spawnMarker=document.createElement('div');spawnMarker.className='city-editor__spawn-marker';
+  spawnMarker.setAttribute('role','img');spawnMarker.setAttribute('aria-label','Player start point');
+  spawnMarker.append(cityToolIcon('spawn'),document.createTextNode('START'));
+  spawnMarker.hidden=true;host.append(spawnMarker);
+  function updateSpawn(){
+    const spawn=doc.spawn;
+    const projected=spawn?viewport.project({x:spawn.x,y:cityGround(doc,spawn).y+.13,z:spawn.z}):null;
+    spawnMarker.hidden=!projected;
+    if(projected){spawnMarker.style.left=(projected.x*100)+'%';spawnMarker.style.top=(projected.y*100)+'%';}
+    canvas.dataset.spawn=spawn?JSON.stringify(spawn):'';
+  }
   updateSpawn();
   const water=scene.addIslandTile('city-water',cityWater(doc));
   let requestedKeys='',overviewKey='',terrainRevision=-1,geometryVersion=0,overviewDirty=true;
@@ -238,8 +250,13 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     const wanted=new Map(near.map(({p})=>[p.id,p]));
     for(const [id,item] of objects){
       const p=wanted.get(id);
-      if(!p||p!==item.placement&&JSON.stringify(p)!==JSON.stringify(item.placement)){growing.delete(id);growthQueue.delete(id);item.dispose();objects.delete(id);if(hovered===id)setHover(null);}
-      else pose(p,item.root);
+      // Moving/rotating an existing ordinary GLB only changes its pose.
+      // Keep the actual loaded model and its source lease instead of flashing
+      // an unloaded object while a new clone is prepared.
+      const prior=item.placement;
+      const sameSource=p&&p.assetId===prior.assetId&&JSON.stringify(p.authored)===JSON.stringify(prior.authored);
+      if(!p||!sameSource){growing.delete(id);growthQueue.delete(id);item.dispose();objects.delete(id);if(hovered===id)setHover(null);}
+      else {item.placement=p;pose(p,item.root);if(selection===id)box?.update();}
     }
     viewport.invalidate();
     const add=near.filter(({p})=>!objects.has(p.id));
@@ -519,7 +536,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();
       guideLine.removeFromParent();guideLine.geometry.dispose();guideLine.material.dispose();
       strokeMesh.removeFromParent();strokeMesh.geometry.dispose();strokeMaterial.dispose();
-      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnRing.removeFromParent();spawnRing.geometry.dispose();spawnRing.material.dispose();
+      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnMarker.remove();
       await scene.dispose();
     },
   };

@@ -146,3 +146,61 @@ test('F136 avenue intersection derives actual signal approaches and shared non-c
   for(let i=0;i<600;i++){assert.ok(!(signal.allows(id,'main')&&signal.allows(id,'side')));signal.step(.05,new Set());}
   assert.ok(doc.placements.some(p=>p.assetId==='traffic-light-5e5ae6'));
 });
+
+test('ground roads accept moderate longitudinal and lateral slopes, including junctions, while rejecting cliffs',()=>{
+  const doc=flatCity('Moderate slope'),h=createCityHistory();
+  for(const t of doc.tiles)for(let z=0;z<=16;z++)for(let x=0;x<=16;x++){
+    const wx=(t.tx*16+x)*4-256,wz=(t.tz*16+z)*4-256;
+    t.heights[z*17+x]=Math.max(.25,Math.min(62,30+.33*wx+.12*wz));
+  }
+  build(doc,h,[[P(-60,0),P(60,0)]]);
+  build(doc,h,[[P(0,-50),P(0,50)]]);
+  assert.equal(doc.roadEdges.length,4);assertTopology(doc);
+  assert.equal(cityLaneGraph(doc).lanes.length,8);
+  const old=entities(doc);h.undo(doc);assert.equal(doc.roadEdges.length,1);h.redo(doc);assert.deepEqual(entities(doc),old);
+  const cliff=flatCity('Cross cliff');
+  for(const t of cliff.tiles)for(let z=0;z<=16;z++)for(let x=0;x<=16;x++)
+    t.heights[z*17+x]=Math.max(.25,Math.min(62,30+.7*((t.tz*16+z)*4-256)));
+  const before=cityJSON(cliff),rejected=planRoads(cliff,[[P(-40,0),P(40,0)]],'local');
+  assert.match(rejected.error,/cross-slope is too steep/);assert.deepEqual(rejected.ops,[]);assert.equal(cityJSON(cliff),before);
+});
+
+test('uneven road ribbon, curbs, markings and junctions conform to terrain triangles and share collision',async()=>{
+  const doc=flatCity('Uneven terrain'),h=createCityHistory();
+  for(const t of doc.tiles)for(let z=0;z<=16;z++)for(let x=0;x<=16;x++){
+    const gx=t.tx*16+x,gz=t.tz*16+z,wx=gx*4-256,wz=gz*4-256;
+    // Alternating ridges cross both diagonals and tile boundaries. The road
+    // remains within the grade bounds, but interpolation of just the initial
+    // road vertices buries portions of the old ribbon in this terrain.
+    t.heights[z*17+x]=Math.max(.25,Math.min(62,24+.28*wx+.10*wz+((gx+gz)%2)*.33));
+  }
+  build(doc,h,[[P(-58,-1),P(58,1)]]);
+  build(doc,h,[[P(0,-42),P(0,42)]]);
+  const mesh=buildCityRoadMesh(doc);
+  const solid=[];let tested=0;
+  for(let i=0;i<mesh.positions.length;i+=9){
+    const tri=mesh.positions.slice(i,i+9),kind=mesh.finish[i/3];
+    if(kind!==FINISH.plain)solid.push(...tri);
+    // Interior barycentric samples expose clipping/floating even if all
+    // emitted vertices already have correct heights.
+    const area=Math.abs((tri[3]-tri[0])*(tri[8]-tri[2])-(tri[6]-tri[0])*(tri[5]-tri[2]));
+    if(area<1e-6)continue; // vertical curb faces
+    for(const weights of [[.33,.33,.34],[.10,.45,.45],[.8,.1,.1]]){
+      const [x,y,z]=[0,1,2].map(n=>weights.reduce((sum,w,j)=>sum+w*tri[3*j+n],0));
+      const lift=y-cityGround(doc,P(x,z)).y;
+      assert.ok(lift>=.074&&lift<.21,`terrain/road mismatch at ${x} ${z}: ${lift}`);tested++;
+    }
+  }
+  assert.ok(tested>1000);
+  assert.deepEqual(solid,Array.from(mesh.collider.vertices),'every visible solid triangle is also collision');
+  await RAPIER.init();const world=new RAPIER.World({x:0,y:-9.81,z:0});
+  try{
+    world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.collider.vertices,mesh.collider.indices));world.step();
+    for(let x=-55.93;x<=56;x+=.37)for(const z of [-1.97,-.001,.001,2.03]){
+      const ray=new RAPIER.Ray({x,y:64,z},{x:0,y:-1,z:0}),hit=world.castRay(ray,65,true);
+      assert.ok(hit,'support at '+x+','+z);
+      const lift=64-hit.timeOfImpact-cityGround(doc,P(x,z)).y;
+      assert.ok(lift>=.073&&lift<=.081,'continuous road collision at '+x+','+z+': '+lift);
+    }
+  }finally{world.free();}
+});

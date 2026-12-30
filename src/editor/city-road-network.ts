@@ -1,6 +1,6 @@
 import { CITY_LIMITS } from './city.ts';
 import type { CityDocument, CityOp, Placement, RoadEdge, RoadNode } from './city.ts';
-import { cityGround } from './city-view-data.ts';
+import { cityGround, createCityGroundSampler } from './city-view-data.ts';
 import { PROP_SIZES } from './terrain.ts';
 import type { FootprintLookup } from './city-terrain-brush.ts';
 import type { Point } from '../world/island.ts';
@@ -10,7 +10,7 @@ import type { SignalMovement } from '../traffic/signals.ts';
 import { along, carriageHalf, distance, edgePath, lengths, mix, offset, project, roadHalf, roadProfile, roadSupported, sampledPath } from './city-road-profiles.ts';
 import type { RoadProfile } from './city-road-profiles.ts';
 
-const EPS=1e-5,MAX_ROADS=128,MAX_POINTS=4096,MAX_METRES=16000,MAX_GRADE=.24,CLEARANCE=3.5;
+const EPS=1e-5,MAX_ROADS=128,MAX_POINTS=4096,MAX_METRES=16000,BRIDGE_MAX_GRADE=.24,GROUND_MAX_GRADE=.45,GROUND_MAX_CROSS_GRADE=.45,CLEARANCE=3.5;
 const same=(a:Point,b:Point)=>distance(a,b)<EPS;
 const cross=(x:number,z:number,u:number,v:number)=>x*v-z*u;
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -112,25 +112,35 @@ function validateRoute(doc:CityDocument,r:Route):string|null{
     if((r.edge.deckHeight!-start.y)/.20+(r.edge.deckHeight!-end.y)/.20+4>r.total)return 'Bridge needs more length for its approach ramps.';
   }
   const points=sampledPath(r.points,1.8),at=lengths(points),half=roadHalf(r.profile);
-  let prev:number[]|null=null;
+  // Ground roads follow the terrain. Moderate grades and banks are valid;
+  // measure each lane/shoulder along its own path, not the centreline
+  // distance (which underestimates the outside of curves).
+  const sampleGround=createCityGroundSampler(doc);
+  let prev:{point:Point;y:number}[]|null=null;
+  const lateral=new Set([-half,-carriageHalf(r.profile),0,carriageHalf(r.profile),half]);
+  const across=Math.ceil(half*2/1.5);
+  for(let n=1;n<across;n++)lateral.add(-half+2*half*n/across);
+  const sorted=[...lateral].sort((a,b)=>a-b);
   for(let i=0;i<points.length;i++){
     const p=points[i]!,s=at[i]!,a=points[Math.max(0,i-1)]!,b=points[Math.min(points.length-1,i+1)]!,d=distance(a,b)||1;
-    const ys:number[]=[];
-    for(const k of [-half,-carriageHalf(r.profile),0,carriageHalf(r.profile),half]){
-      const q=offset(p,(b.x-a.x)/d,(b.z-a.z)/d,k),g=ground(doc,q);
+    const samples:{point:Point;y:number}[]=[];
+    for(const k of sorted){
+      const q=offset(p,(b.x-a.x)/d,(b.z-a.z)/d,k),g=sampleGround(q);
       if(Math.abs(q.x)>=doc.extent/2||Math.abs(q.z)>=doc.extent/2)return 'Road leaves the map.';
-      const y=roadDeckY(doc,r,s,q);
+      const y=r.profile.bridge?roadDeckY(doc,r,s,q):g.y+.075;
       if(!r.profile.bridge){
         if(g.surface==='water'||g.y<doc.settings.waterLevel+.01)return 'Road or sidewalk leaves dry ground. Use a bridge.';
       }else{
         if((s<3||r.total-s<3)&&g.surface==='water')return 'Bridge shoulder needs dry land at both ends.';
         if(g.surface!=='water'&&g.y>y+.05)return 'Bridge deck intersects terrain.';
       }
-      ys.push(y);
+      samples.push({point:q,y});
     }
-    if(!r.profile.bridge&&Math.max(...ys)-Math.min(...ys)>Math.max(.5,half*.48))return 'Road cross-slope is too steep.';
-    if(prev&&ys.some((y,j)=>Math.abs(y-prev![j]!)/Math.max(.01,at[i]!-at[i-1]!)>MAX_GRADE+.005))return 'Road grade is too steep. Level the terrain first.';
-    prev=ys;
+    if(!r.profile.bridge&&samples.some((v,j)=>j>0&&Math.abs(v.y-samples[j-1]!.y)>distance(v.point,samples[j-1]!.point)*GROUND_MAX_CROSS_GRADE+.005))
+      return 'Road cross-slope is too steep.';
+    if(prev&&samples.some((v,j)=>Math.abs(v.y-prev![j]!.y)>(r.profile.bridge?at[i]!-at[i-1]!:distance(v.point,prev![j]!.point))*(r.profile.bridge?BRIDGE_MAX_GRADE:GROUND_MAX_GRADE)+.005))
+      return 'Road grade is too steep. Level the terrain first.';
+    prev=samples;
   }
   return null;
 }
@@ -286,11 +296,11 @@ function validateJunctions(doc:CityDocument,s:Scratch){
     if(signature===(before.get(id)??[]).sort().join('|'))continue;
     const node=s.nodes.get(id)!;
     const radius=Math.max(...edges.map(e=>roadHalf(roadProfile(e.profile)!)))+1;
-    const g=ground(doc,node.point);
+    const g=ground(doc,node.point),maxGrade=edges.some(e=>roadRoute(e)!.profile.bridge)?BRIDGE_MAX_GRADE:GROUND_MAX_GRADE;
     if(g.surface==='water')return 'Junction needs dry ground.';
     for(let i=0;i<16;i++){
       const a=i*Math.PI/8,p={x:node.point.x+Math.cos(a)*radius,z:node.point.z+Math.sin(a)*radius},sample=ground(doc,p);
-      if(sample.surface==='water'||Math.abs(sample.y-g.y)>radius*MAX_GRADE)return 'Junction needs a wider, level dry area.';
+      if(sample.surface==='water'||Math.abs(sample.y-g.y)>radius*maxGrade)return 'Junction needs a wider dry area with a gentler slope.';
     }
   }
   return null;

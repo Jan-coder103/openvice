@@ -248,6 +248,8 @@ export interface EditorViewport {
   setCamera(position: PhysicsPose['position'], target: PhysicsPose['position']): void;
   mount(object: Object3D): void;
   invalidate(): void;
+  /** Project a world point into normalized viewport coordinates for editor UI. */
+  project(point: PhysicsPose['position']): { x: number; y: number } | null;
   pick(clientX: number, clientY: number, objects?: readonly Object3D[]): { point: PhysicsPose['position']; object: Object3D; distance: number } | null;
 }
 
@@ -1119,10 +1121,20 @@ export async function createMainScene(
       },
       mount(object) { if (!disposed) { terrainGroup.add(object); shadows?.invalidate(); } },
       invalidate() { shadows?.invalidate(); },
+      project(point) {
+        if (disposed) return null;
+        camera.updateMatrixWorld(true);
+        const ndc = new Vector3(point.x,point.y,point.z).project(camera);
+        if (!Number.isFinite(ndc.x+ndc.y+ndc.z)||Math.abs(ndc.x)>1||Math.abs(ndc.y)>1||Math.abs(ndc.z)>1) return null;
+        return {x:(ndc.x+1)*.5,y:(1-ndc.y)*.5};
+      },
       pick(clientX, clientY, objects) {
         const rect = renderer.domElement.getBoundingClientRect();
         if (disposed || !rect.width || !rect.height || clientX < rect.left || clientX > rect.right
           || clientY < rect.top || clientY > rect.bottom) return null;
+        // Switching toolbars can resize the canvas before ResizeObserver
+        // runs. Pick using the current projection, not the previous aspect.
+        resize();
         const ray = new Raycaster();
         camera.updateMatrixWorld(true);
         ray.setFromCamera(new Vector2((clientX-rect.left)/rect.width*2-1, 1-(clientY-rect.top)/rect.height*2), camera);

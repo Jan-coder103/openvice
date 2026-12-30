@@ -4041,7 +4041,7 @@ async function start(): Promise<void> {
           ? (snap.reloading ? 'Reloading…' : `${snap.ammo} / ${snap.magazineSize}`) : null);
       }
       const direction=benchSitting.pose(timing.alpha)?.yaw ?? resolveAim(pose.position) ?? playerYaw;
-      const riding = mounted?.site.definition.id === 'sport-bike';
+      const riding = mounted?.site.definition.id === 'sport-bike' || (aboard && boat?.site.kind === 'jet-ski');
       if (weatherEnabled) {
         const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
         const rainSeconds = rainComparison?.seconds() ?? progress.outdoorSeconds;
@@ -4100,7 +4100,7 @@ async function start(): Promise<void> {
         ...(benchSitting.active() ? { benchPose: benchSitting.pose(timing.alpha)?.amount ?? 0 } : {}),
         motion: knockdown.active || benchSitting.active() ? 'idle' : playerMotion, yaw: knockdown.active ? knockdown.yaw : lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
+        seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(mounted ? driven.get(mounted.site.id)!.body : boat!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });

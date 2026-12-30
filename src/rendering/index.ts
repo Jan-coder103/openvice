@@ -1365,7 +1365,7 @@ export async function createMainScene(
           taxiRoofSigns.set(placement.id, { sign, height: size[1] + .1 });
         }
         nightLights?.registerVehicle(placement.id, placement.model, size, placement.position, placement.yaw);
-        const art = scenery.addTile([placement], new Map([[placement.id, fallback]]));
+        const art = scenery.addTile([{ ...placement, movable: true }], new Map([[placement.id, fallback]]));
         let removed = false;
         const handle = { dispose() {
           if (removed) return;

@@ -247,3 +247,31 @@ test('automatic scenery preparation uses finished instanced source before removi
   let disposed=0;prepared.children[0].addEventListener('dispose',()=>disposed++);
   ref.dispose();assert.equal(disposed,0);layer.dispose();assert.equal(disposed,1);
 });
+
+test('movable vehicle art follows moveVehicle regardless of id prefix; static art does not', async t => {
+  // Regression: jet-ski:charter / hospital:ambulance / courthouse:cruiser were
+  // silently dropped by an id-prefix whitelist, so the model stayed at spawn
+  // while physics, sound and sirens drove away.
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const scene = new Group();
+  const layer = createSceneryLayer(scene, registry);
+  t.after(() => layer.dispose());
+  const bounds = tile(0, 0);
+  for (const id of ['jet-ski:charter', 'hospital:ambulance', 'courthouse:cruiser', 'parked:1', 'boat:marina']) {
+    const fallback = new Mesh();
+    const placement = { id, model: 'codex-jet-ski', position: [0, 0, 0], scale: [1, 1, 1], yaw: 0, bounds, movable: true };
+    const ref = layer.addTile([placement], new Map([[id, fallback]]));
+    layer.moveVehicle(id, { position: [10, 0, -5], yaw: 0 });
+    assert.equal(fallback.matrix.elements[12], 10, `${id} fallback x`);
+    assert.equal(fallback.matrix.elements[14], -5, `${id} fallback z`);
+    ref.dispose();
+    fallback.geometry.dispose(); fallback.material.dispose();
+  }
+  const still = new Mesh();
+  const placement = { id: 'static:bench', model: 'codex-jet-ski', position: [0, 0, 0], scale: [1, 1, 1], yaw: 0, bounds };
+  const ref = layer.addTile([placement], new Map([[placement.id, still]]));
+  layer.moveVehicle(placement.id, { position: [10, 0, -5], yaw: 0 });
+  assert.equal(still.matrixAutoUpdate, true, 'static scenery must not move');
+  ref.dispose();
+  still.geometry.dispose(); still.material.dispose();
+});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, FrontSide } from 'three/webgpu';
 import {
   createTracks, TrackRing, trackLife, tyreIntensity, TRACK_BUDGET, NPC_FOOT_RADIUS,
+  FOOTPRINT_HALF_WIDTH, FOOTPRINT_HALF_LENGTH,
 } from '../src/rendering/tracks.ts';
 import { surfaceInfoAt, surfaceAt } from '../src/world/island.ts';
 
@@ -118,4 +119,49 @@ test('caller-owned feed arrays and wheel offsets may be reused without bridging 
     assert.equal(tracks.snapshot().tyresSpawned,counts.tyresSpawned);
     assert.deepEqual(wheels,[{a:0,b:0}]);
   }finally{tracks.dispose()}
+});
+
+test('F130 simple wider imprints on authored sand, dirt and grass; hard ground stays clean', () => {
+  const parent = new Group(), tracks = createTracks(parent);
+  const surfaceCases = [
+    { x: 285, z: 24, kind: 'sand', type: 0 },
+    { x: 808, z: -253, kind: 'dirt', type: 0 },
+    { x: 696, z: -240, kind: 'grass', type: 2 },
+    { x: 0, z: 5, kind: 'asphalt', type: null },
+    { x: 300, z: 30, kind: 'water', type: null },
+  ];
+  try {
+    let count = 0;
+    for (const [i, point] of surfaceCases.entries()) {
+      // yaw = π/2 and first foot is on +Z; classify the real contact, not the root.
+      const id = 'walker-' + i;
+      const focus = { x: point.x, z: point.z };
+      for (const dx of [0, .8]) {
+        tracks.update({ focus, player: { id, x: point.x + dx, z: point.z,
+          yaw: Math.PI / 2, motion: 'walk' }, npcs: [], vehicles: [] }, 1 / 60);
+      }
+      const contact = { x: point.x + .8, z: point.z + .11 };
+      assert.equal(surfaceInfoAt(contact).kind, point.kind);
+      if (point.type === null) {
+        assert.equal(tracks.snapshot().feetSpawned, count);
+        continue;
+      }
+      const geometry = parent.children[0].geometry;
+      const positions = geometry.attributes.position.array.slice(count * 12, (count + 1) * 12);
+      const data = geometry.attributes.trackData.array.slice(count * 16, (count + 1) * 16);
+      const width = Math.hypot(positions[3] - positions[0], positions[5] - positions[2]);
+      const length = Math.hypot(positions[6] - positions[3], positions[8] - positions[5]);
+      assert.ok(Math.abs(width - FOOTPRINT_HALF_WIDTH * 2) < .0002);
+      assert.ok(Math.abs(length - FOOTPRINT_HALF_LENGTH * 2) < .0002);
+      assert.ok(width > .19 && length > .37);
+      assert.ok(Math.abs(positions[1] - (surfaceInfoAt(contact).y + .012)) < .00001);
+      assert.equal(data[3], point.type);
+      assert.ok(data[2] >= .6);
+      assert.equal(data[1], 30);
+      assert.equal(tracks.snapshot().feetSpawned, ++count);
+    }
+    assert.equal(tracks.snapshot().tyresSpawned, 0);
+    assert.equal(parent.children.length, 1);
+    assert.equal(tracks.snapshot().capacity, TRACK_BUDGET.high.feet + TRACK_BUDGET.high.tyres);
+  } finally { tracks.dispose(); }
 });

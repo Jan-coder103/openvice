@@ -9,7 +9,7 @@ import { surfaceInfoAt } from '../world/island.ts';
 import type { QualityTier } from '../quality/index.ts';
 
 /**
- * Ground tracks (owner scope 2026-12-22): footprints on dirt/sand, tyre
+ * Ground tracks (owner scope 2026-12-22): footprints on dirt/sand/grass, tyre
  * tracks on dirt/sand, hard-braking marks and clear-oversteer drift marks.
  *
  * One preallocated dynamic BufferGeometry ring buffer, one draw call for
@@ -139,6 +139,10 @@ export class TrackRing {
 
 const TYPE_FOOT = 0;
 const TYPE_TYRE = 1;
+const TYPE_GRASS_FOOT = 2;
+// A single readable sole, not a detailed tread at this camera distance.
+export const FOOTPRINT_HALF_WIDTH = .105;
+export const FOOTPRINT_HALF_LENGTH = .20;
 
 type WalkerState = { x: number; z: number; acc: number; side: number };
 type WheelState = {
@@ -169,20 +173,20 @@ export function createTracks(parent: Object3D) {
     const age = now.sub(data.x).div(data.y.max(.001)).clamp(0, 1);
     const fade = age.oneMinus();
     const p = uv();
-    // Footprint: sole + heel ellipses. Tyre: tread stripes across the band.
-    const sole = p.sub(vec2(.5, .62)).mul(vec2(2.6, 1.9)).length();
-    const heel = p.sub(vec2(.5, .16)).mul(vec2(3.1, 3.4)).length();
+    // One broad, softly edged oval for walking prints; tyre tread unchanged.
     // Keep smoothstep edges ascending on both GLSL and WGSL.
-    const foot = smoothstep(float(.34), float(.52), sole.min(heel)).oneMinus();
+    const sole = p.sub(vec2(.5, .5)).mul(2).length();
+    const foot = smoothstep(float(.82), float(1), sole).oneMinus();
     const edge = smoothstep(float(0), float(.18), p.x)
       .mul(smoothstep(float(.82), float(1), p.x).oneMinus());
     const tread = p.y.mul(14).fract().mul(.35).add(.65);
     const tyre = edge.mul(tread);
-    const shape = data.w.lessThan(.5).select(foot, tyre);
+    const shape = data.w.equal(TYPE_TYRE).select(tyre, foot);
     const alpha = shape.mul(data.z).mul(fade).mul(fade);
     // Dark pressed-in tone, graded with the day/night cycle so tracks
     // never glow at night.
-    const colour = vec3(.16, .12, .09).mul(grade);
+    const colour = data.w.equal(TYPE_GRASS_FOOT)
+      .select(vec3(.035, .052, .025), vec3(.16, .12, .09)).mul(grade);
     material.outputNode = vec4(colour, alpha);
   }
 
@@ -256,12 +260,15 @@ export function createTracks(parent: Object3D) {
     if (state.acc < stride) return;
     state.acc = 0;
     state.side = -state.side;
-    const info = surfaceInfoAt(walker);
-    if (info.kind !== 'dirt' && info.kind !== 'sand') return;
     const sin = Math.sin(walker.yaw), cos = Math.cos(walker.yaw);
     const cx = walker.x + cos * .11 * state.side;
     const cz = walker.z - sin * .11 * state.side;
-    const hw = .055, hl = .14;
+    // Sample at the shifted foot centre, not the walker root. One query as
+    // before, but the imprint follows the actual surface/height at a seam.
+    const info = surfaceInfoAt({ x: cx, z: cz });
+    if (info.kind !== 'dirt' && info.kind !== 'sand' && info.kind !== 'grass') return;
+    const grass = info.kind === 'grass';
+    const hw = FOOTPRINT_HALF_WIDTH, hl = FOOTPRINT_HALF_LENGTH;
     const corner = (side: number, along: number): [number, number] => [
       cx + cos * side * hw + sin * along * hl,
       cz - sin * side * hw + cos * along * hl,
@@ -270,7 +277,8 @@ export function createTracks(parent: Object3D) {
     const slot = feet.write(
       [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]],
       info.y + .012, seconds, trackLife(precipitation),
-      isPlayer ? .5 : .42, TYPE_FOOT);
+      grass ? (isPlayer ? .65 : .54) : (isPlayer ? .62 : .52),
+      grass ? TYPE_GRASS_FOOT : TYPE_FOOT);
     flush(feet, slot, 0);
   }
 

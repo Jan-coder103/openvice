@@ -706,6 +706,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/swimming.spec.mjs | Verifies playable swimming lifecycle |
 | tests/browser/taxi.spec.mjs | Verifies mapped taxi rides |
 | tests/browser/touch.spec.mjs | Plays touch island interactions |
+| tests/browser/tracks.spec.mjs | Verifies walking footprint emission |
 | tests/browser/traffic-arrows.spec.mjs | Verifies traffic overlay lifecycle |
 | tests/browser/traffic-reactions.spec.mjs | Exercises real blocked traffic |
 | tests/browser/traffic-takeover.spec.mjs | Verifies playable vehicle takeover |

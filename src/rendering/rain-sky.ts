@@ -15,13 +15,13 @@ export function rainSkyPalette(light: DayNightSample): { horizon: Rgb; zenith: R
   const horizon: Rgb = [horizonChannel(0), horizonChannel(1), horizonChannel(2)];
   const zenith: Rgb = [light.sky[0] * (.24 - .13 * night), light.sky[1] * (.42 - .23 * night),
     light.sky[2] * (.64 - .30 * night)];
-  return { horizon, zenith, strength: .17 - .108 * night };
+  return { horizon, zenith, strength: .28 - .196 * night };
 }
 
 export function createRainSky(sky?: CoastalSky) {
   const horizon = uniform(new Color()).setGroup(renderGroup);
   const zenith = uniform(new Color()).setGroup(renderGroup);
-  const strength = uniform(.17).setGroup(renderGroup);
+  const strength = uniform(.28).setGroup(renderGroup);
   const clarity = uniform(1).setGroup(renderGroup);
   const setLight = (light: DayNightSample) => {
     const palette = rainSkyPalette(light);

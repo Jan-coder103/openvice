@@ -115,6 +115,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
+| src/editor/city-lot-dressing.ts | Plans resident lot dressing |
 | src/editor/city-zoning.ts | Plans deterministic frontage growth |
 | src/editor/city.ts | Validates versioned city documents |
 | src/editor/editor.css | Styles integrated play HUD |
@@ -478,6 +479,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
+| tests/city-density.test.mjs | Verifies density dressing contracts |
 | tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
 | tests/civic-square.test.mjs | Checks square park contracts |
 | tests/coast-guard.test.mjs | Verifies coast guard invariants |
@@ -648,6 +650,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
+| tests/browser/city-density.spec.mjs | Exercises density district gameplay |
 | tests/browser/city-zoning.spec.mjs | Exercises real zoning tools |
 | tests/browser/civic-square.spec.mjs | Exercises square park traversal |
 | tests/browser/coast-guard.spec.mjs | Exercises coast guard trespass |
@@ -749,6 +752,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| scripts/benchmark-city-dressing.mjs | Measures local dressing planning |
 | scripts/benchmark-city-zoning.mjs | Measures bounded zoning planning |
 | scripts/benchmark-cpu-hotpaths.mjs | Benchmarks recurring CPU paths |
 | scripts/benchmark-ground-queries.mjs | Benchmarks wheel ground queries |
@@ -762,6 +766,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 |---|---|
 | scripts/models/capture-review.mjs | Captures model review images |
 | scripts/models/export-original-models.mjs | Exports original binary models |
+| scripts/models/export-zoning-buildings.mjs | Exports native zoning buildings |
 | scripts/models/export-prefab-samples.mjs | Reproduces approved asset outputs |
 | scripts/models/measure-catalog-models.mjs | Measures reviewed model geometry |
 | scripts/models/original-models.mjs | Authors original model geometry |

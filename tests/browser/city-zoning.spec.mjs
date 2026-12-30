@@ -52,7 +52,7 @@ test('F138 real city editor zones, model growth, overlay, fill/marquee/brush, pi
   doc=await saved(page);expect(doc.zones.some(z=>z.kind==='industrial')).toBeTruthy();
   await B(page,'Office').click();await page.getByLabel('Zone density').selectOption('3');await B(page,'Fill frontage').click();await click(page,c,P(0,20));await ready(c);
   doc=await saved(page);expect(new Set(doc.zones.map(z=>z.kind)).size).toBe(4);
-  expect(doc.placements.some(p=>p.parcelId&&p.assetId.includes('skyline'))).toBeTruthy();
+  expect(doc.placements.some(p=>p.parcelId&&(p.assetId.includes('skyline')||p.assetId.startsWith('zoning-office-high')))).toBeTruthy();
   await expect.poll(async()=>Number(await c.getAttribute('data-assets')),{timeout:60000}).toBe(doc.placements.length);
   await expect(c).toHaveAttribute('data-growing','0',{timeout:20000});
   await page.waitForTimeout(1400);
@@ -83,5 +83,5 @@ test('F138 real city editor zones, model growth, overlay, fill/marquee/brush, pi
   await B(page,'Preview').click();await expect(c).toHaveAttribute('data-zone-overlay','false');await B(page,'Return to editor').click();
   await B(page,'Main menu').click();await expect(c).toHaveCount(0);await B(page,'City editor (3D)').click();await B(page,'Pelican Heights · 512 m').click();await ready(c);
   const reopened=await saved(page);expect(reopened.parcels).toEqual(doc.parcels);expect(reopened.placements).toEqual(doc.placements);
-  expect(models.some(u=>u.includes('skyline')||u.includes('house'))).toBeTruthy();expect(errors).toEqual([]);
+  expect(models.some(u=>u.includes('zoning-office-high')||u.includes('skyline')||u.includes('house'))).toBeTruthy();expect(errors).toEqual([]);
 });

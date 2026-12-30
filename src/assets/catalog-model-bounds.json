@@ -1737,5 +1737,209 @@
       4.642337,
       1.996168
     ]
+  },
+  "zoning-residential-medium-coral-apartments": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "ce41e42e8ffc8d1dc6bd0b96132e5076c9798b3e31ac7752f18bba6914b2f7bf",
+    "min": [
+      -8.15,
+      -0.09,
+      -6.85
+    ],
+    "max": [
+      8.15,
+      10.57,
+      6.85
+    ]
+  },
+  "zoning-residential-high-bayfront-residences": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "e0f359cd300c64690dbb38314ad35fa8ddca318b912264890c2100979a643f64",
+    "min": [
+      -10.25,
+      -0.09,
+      -9.25
+    ],
+    "max": [
+      10.25,
+      30.48,
+      9.65
+    ]
+  },
+  "zoning-commercial-medium-palm-plaza": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "4b863b5c6960c0d496b433f36497d1fc5a5f29adf3dae7eb4a1d52ea92ac0965",
+    "min": [
+      -10,
+      0,
+      -7
+    ],
+    "max": [
+      10,
+      11.19,
+      7.49
+    ]
+  },
+  "zoning-commercial-high-sunline-galleria": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "fffaa970ec73e8a5fcaf68db24352aded62b330cdf721de53699a06ac20f2c16",
+    "min": [
+      -13.6,
+      -0.09,
+      -9.7
+    ],
+    "max": [
+      13.6,
+      20.870001,
+      10.25
+    ]
+  },
+  "zoning-industrial-low-service-workshop": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "e08c3a91b6771acdb2cf761752091c9463e5a1b1a9324562734c7a95d9654f78",
+    "min": [
+      -8.565,
+      -0.075,
+      -6.265
+    ],
+    "max": [
+      8.565,
+      6.225,
+      6.61
+    ]
+  },
+  "zoning-industrial-medium-assembly-plant": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "d5b2d012425f6050495ceaad07ec860af1235319026be086c9feaf5c3aca9b69",
+    "min": [
+      -12.565,
+      -0.075,
+      -9.065
+    ],
+    "max": [
+      12.565,
+      8.825,
+      9.41
+    ]
+  },
+  "zoning-industrial-high-logistics-terminal": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "3fab88ead3f4d106e4546af03def238b7679db70633badb418049f61210e91f2",
+    "min": [
+      -16.065001,
+      -0.075,
+      -11.065
+    ],
+    "max": [
+      16.065001,
+      16.9,
+      11.41
+    ]
+  },
+  "zoning-office-low-palm-court": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "c8d140150dcc9fbf9d9712bfab30cec2945985360e00a4b8facae0712fedee68",
+    "min": [
+      -6.3,
+      -0.09,
+      -4.3
+    ],
+    "max": [
+      6.3,
+      5.14,
+      4.6
+    ]
+  },
+  "zoning-office-medium-professional-center": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "47dc9c5e1c89c0abf38fc7189471162ebcc0df8d0168bd9481f13cb09e20cf80",
+    "min": [
+      -8.7,
+      -0.09,
+      -7.7
+    ],
+    "max": [
+      8.7,
+      14.79,
+      8.1
+    ]
+  },
+  "zoning-office-high-mariner-exchange": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "9acbd93781d9c8a224a61bc8c3adf682230b24a508c68cf17e8ee59f3a6a0a37",
+    "min": [
+      -11,
+      -0.09,
+      -9.1
+    ],
+    "max": [
+      11,
+      37.740002,
+      9.5
+    ]
+  },
+  "zoning-residential-medium-palm-terraces": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "de3684168a99cdc1cfa93c879cb051410e41d3f9ed2539ef0e81fd189e0fae20",
+    "min": [
+      -7.2,
+      -0.09,
+      -6.2
+    ],
+    "max": [
+      7.2,
+      12.99,
+      6.6
+    ]
+  },
+  "zoning-residential-high-oceanview-tower": {
+    "animations": [],
+    "materials": [
+      "Zoning facade palette"
+    ],
+    "sha256": "6782c6391524562747697a639d658f0d030da6de63514ac9dc2fa661e2fa4d79",
+    "min": [
+      -9.15,
+      -0.09,
+      -8.7
+    ],
+    "max": [
+      9.15,
+      30.110001,
+      9.1
+    ]
   }
 }

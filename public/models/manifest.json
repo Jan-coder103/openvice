@@ -4600,6 +4600,270 @@
         "evidencePath": "asset-licenses/2026-12-27-editor-prefabs.md",
         "sha256": "219bdda24d00769c731406c5aef0fca6dd8b7a32108acc8a1c03a4cc3c66d571"
       }
+    },
+    {
+      "id": "zoning-residential-medium-coral-apartments",
+      "path": "models/buildings/zoning-residential-medium-coral-apartments.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 48736,
+      "sha256": "ce41e42e8ffc8d1dc6bd0b96132e5076c9798b3e31ac7752f18bba6914b2f7bf",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Residential Medium Coral Apartments by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "ce41e42e8ffc8d1dc6bd0b96132e5076c9798b3e31ac7752f18bba6914b2f7bf"
+      }
+    },
+    {
+      "id": "zoning-residential-high-bayfront-residences",
+      "path": "models/buildings/zoning-residential-high-bayfront-residences.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 150728,
+      "sha256": "e0f359cd300c64690dbb38314ad35fa8ddca318b912264890c2100979a643f64",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Residential High Bayfront Residences by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "e0f359cd300c64690dbb38314ad35fa8ddca318b912264890c2100979a643f64"
+      }
+    },
+    {
+      "id": "zoning-commercial-medium-palm-plaza",
+      "path": "models/buildings/zoning-commercial-medium-palm-plaza.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 43684,
+      "sha256": "4b863b5c6960c0d496b433f36497d1fc5a5f29adf3dae7eb4a1d52ea92ac0965",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Commercial Medium Palm Plaza by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "4b863b5c6960c0d496b433f36497d1fc5a5f29adf3dae7eb4a1d52ea92ac0965"
+      }
+    },
+    {
+      "id": "zoning-commercial-high-sunline-galleria",
+      "path": "models/buildings/zoning-commercial-high-sunline-galleria.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 79136,
+      "sha256": "fffaa970ec73e8a5fcaf68db24352aded62b330cdf721de53699a06ac20f2c16",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Commercial High Sunline Galleria by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "fffaa970ec73e8a5fcaf68db24352aded62b330cdf721de53699a06ac20f2c16"
+      }
+    },
+    {
+      "id": "zoning-industrial-low-service-workshop",
+      "path": "models/buildings/zoning-industrial-low-service-workshop.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 33860,
+      "sha256": "e08c3a91b6771acdb2cf761752091c9463e5a1b1a9324562734c7a95d9654f78",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Industrial Low Service Workshop by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "e08c3a91b6771acdb2cf761752091c9463e5a1b1a9324562734c7a95d9654f78"
+      }
+    },
+    {
+      "id": "zoning-industrial-medium-assembly-plant",
+      "path": "models/buildings/zoning-industrial-medium-assembly-plant.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 57016,
+      "sha256": "d5b2d012425f6050495ceaad07ec860af1235319026be086c9feaf5c3aca9b69",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Industrial Medium Assembly Plant by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "d5b2d012425f6050495ceaad07ec860af1235319026be086c9feaf5c3aca9b69"
+      }
+    },
+    {
+      "id": "zoning-industrial-high-logistics-terminal",
+      "path": "models/buildings/zoning-industrial-high-logistics-terminal.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 79080,
+      "sha256": "3fab88ead3f4d106e4546af03def238b7679db70633badb418049f61210e91f2",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Industrial High Logistics Terminal by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "3fab88ead3f4d106e4546af03def238b7679db70633badb418049f61210e91f2"
+      }
+    },
+    {
+      "id": "zoning-office-low-palm-court",
+      "path": "models/buildings/zoning-office-low-palm-court.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 15936,
+      "sha256": "c8d140150dcc9fbf9d9712bfab30cec2945985360e00a4b8facae0712fedee68",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Office Low Palm Court by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "c8d140150dcc9fbf9d9712bfab30cec2945985360e00a4b8facae0712fedee68"
+      }
+    },
+    {
+      "id": "zoning-office-medium-professional-center",
+      "path": "models/buildings/zoning-office-medium-professional-center.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 51540,
+      "sha256": "47dc9c5e1c89c0abf38fc7189471162ebcc0df8d0168bd9481f13cb09e20cf80",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Office Medium Professional Center by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "47dc9c5e1c89c0abf38fc7189471162ebcc0df8d0168bd9481f13cb09e20cf80"
+      }
+    },
+    {
+      "id": "zoning-office-high-mariner-exchange",
+      "path": "models/buildings/zoning-office-high-mariner-exchange.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 163808,
+      "sha256": "9acbd93781d9c8a224a61bc8c3adf682230b24a508c68cf17e8ee59f3a6a0a37",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Office High Mariner Exchange by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "9acbd93781d9c8a224a61bc8c3adf682230b24a508c68cf17e8ee59f3a6a0a37"
+      }
+    },
+    {
+      "id": "zoning-residential-medium-palm-terraces",
+      "path": "models/buildings/zoning-residential-medium-palm-terraces.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 49664,
+      "sha256": "de3684168a99cdc1cfa93c879cb051410e41d3f9ed2539ef0e81fd189e0fae20",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Residential Medium Palm Terraces by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "de3684168a99cdc1cfa93c879cb051410e41d3f9ed2539ef0e81fd189e0fae20"
+      }
+    },
+    {
+      "id": "zoning-residential-high-oceanview-tower",
+      "path": "models/buildings/zoning-residential-high-oceanview-tower.glb",
+      "category": "buildings",
+      "originalPath": "scripts/models/export-zoning-buildings.mjs",
+      "bytes": 125952,
+      "sha256": "6782c6391524562747697a639d658f0d030da6de63514ac9dc2fa661e2fa4d79",
+      "creator": "OpenVice contributors",
+      "source": "https://github.com/Jan-coder103/openvice/blob/main/scripts/models/export-zoning-buildings.mjs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Residential High Oceanview Tower by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "licenseEvidence": "original-openvice-zoning-authored",
+      "modified": false,
+      "redistribution": {
+        "status": "approved",
+        "reviewedOn": "2026-12-30",
+        "decision": "D-198",
+        "evidencePath": "asset-licenses/2026-12-30-zoning-buildings.md",
+        "sha256": "6782c6391524562747697a639d658f0d030da6de63514ac9dc2fa661e2fa4d79"
+      }
     }
   ]
 }

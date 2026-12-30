@@ -844,3 +844,39 @@ https://creativecommons.org/licenses/by/4.0/
 models/buildings/procedural-workshop.glb
 Workshop by OpenVice contributors, CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/zoning-residential-medium-coral-apartments.glb
+Residential Medium Coral Apartments by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-residential-high-bayfront-residences.glb
+Residential High Bayfront Residences by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-commercial-medium-palm-plaza.glb
+Commercial Medium Palm Plaza by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-commercial-high-sunline-galleria.glb
+Commercial High Sunline Galleria by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-industrial-low-service-workshop.glb
+Industrial Low Service Workshop by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-industrial-medium-assembly-plant.glb
+Industrial Medium Assembly Plant by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-industrial-high-logistics-terminal.glb
+Industrial High Logistics Terminal by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-office-low-palm-court.glb
+Office Low Palm Court by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-office-medium-professional-center.glb
+Office Medium Professional Center by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-office-high-mariner-exchange.glb
+Office High Mariner Exchange by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-residential-medium-palm-terraces.glb
+Residential Medium Palm Terraces by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/zoning-residential-high-oceanview-tower.glb
+Residential High Oceanview Tower by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)

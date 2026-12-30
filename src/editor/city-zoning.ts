@@ -9,11 +9,11 @@ import { footprintCorners, objectEntry, validatePlacement } from './city-objects
 export const ZONING_KINDS = ['residential','commercial','industrial','office'] as const;
 export type BuildingZone = typeof ZONING_KINDS[number];
 export type ZoneMode = 'zone-brush'|'zone-marquee'|'zone-fill'|'zone-erase';
-export type ZoneSelection = {mode:ZoneMode; points:Point[]; radius:number; kind:BuildingZone; density:1|2|3};
+export type ZoneSelection = {mode:ZoneMode; points:Point[]; radius:number; kind:BuildingZone; density:1|2|3;parcelId?:string};
 export const ZONE_COLORS:Record<BuildingZone,string>={residential:'#62d67c',commercial:'#4daaff',industrial:'#efc550',office:'#b18cf6'};
 export type Lot={points:Point[]; edgeId:string; side:number; station:number; index:number; center:Point; front:Point; outward:Point; width:number; depth:number};
 export type ZonePreview={points:Point[]; color:string; invalid?:boolean};
-export type ZonePlan={ops:CityOp[];nextId:number;error:string|null;preview:ZonePreview[];built:number;vacant:number;removed:number;locked:number;reasons:string[];growthIds:string[]};
+export type ZonePlan={ops:CityOp[];nextId:number;error:string|null;preview:ZonePreview[];built:number;vacant:number;removed:number;locked:number;fallback:number;reasons:string[];growthIds:string[]};
 const MAX_LOTS=96,MAX_PARCELS=512,MAX_OBJECTS=2048,MAX_POINTS=4096,MAX_METRES=16000;
 const EPS=.001;
 function checkBudget(doc:CityDocument){
@@ -51,7 +51,7 @@ function overlap(a:Point[],b:Point[]){
   if(a.some(p=>pointInLot(p,b))||b.some(p=>pointInLot(p,a)))return true;
   return a.some((p,i)=>b.some((q,j)=>segmentsCross(p,a[(i+1)%a.length]!,q,b[(j+1)%b.length]!)));
 }
-function roadDistance(poly:Point[],path:Point[]){
+export function roadDistance(poly:Point[],path:Point[]){
   let best=Infinity;
   for(let i=1;i<path.length;i++){
     const a=path[i-1]!,b=path[i]!;
@@ -69,13 +69,11 @@ function rectangle(front:Point,tangent:Point,out:Point,w:number,d:number){
   const a=plus(front,tangent,-w/2),b=plus(front,tangent,w/2);
   return [a,b,plus(b,out,d),plus(a,out,d)];
 }
-function size(kind:BuildingZone,density:1|2|3):[number,number]{
-  if(kind==='industrial')return density===1?[26,24]:[30,28];
-  if(kind==='commercial')return density===1?[16,18]:[44,34];
-  if(kind==='office')return density===1?[18,16]:density===2?[22,20]:[32,32];
-  // The approved residential catalog currently has only low-rise houses.
-  // Do not falsely create a less dense neighbourhood by making high-density lots larger.
-  return [16,18];
+export function zoningLotSize(kind:BuildingZone,density:1|2|3):[number,number]{
+  if(kind==='industrial')return density===1?[26,24]:density===2?[34,34]:[42,40];
+  if(kind==='commercial')return density===1?[16,18]:density===2?[28,28]:[36,36];
+  if(kind==='office')return density===1?[18,20]:density===2?[24,28]:[32,34];
+  return density===1?[16,18]:density===2?[22,26]:[28,34];
 }
 function routeData(doc:CityDocument){
   return doc.roadEdges.filter(roadSupported).map(edge=>{
@@ -91,7 +89,7 @@ type Routes=ReturnType<typeof routeData>;
  * corridor tests below reject tight inside bends and conflicting junctions. */
 export function frontageLots(doc:CityDocument,selection:ZoneSelection,routes=routeData(doc)):Lot[]{
   if(!selection.points.length||checkBudget(doc))return [];
-  const [width,depth]=size(selection.kind,selection.density),step=width+1;
+  const [width,depth]=zoningLotSize(selection.kind,selection.density),step=width+1;
   const area=bounds(selection.points),pad=selection.mode==='zone-marquee'?0:selection.radius;
   const out:Lot[]=[];
   for(const r of routes){
@@ -162,24 +160,26 @@ export function zoningAssets(catalog:EditorCatalog,kind:BuildingZone,density:1|2
     !/clubhouse|motel-(room-run|main-wing)|tank-farm/.test(e.id)&&
     e.placementProfiles.some(p=>p.role==='static'&&p.support==='ground'));
 }
-function candidateFor(entry:CatalogEntry,lot:Lot){
+function candidateFor(entry:CatalogEntry,lot:Lot,zone:Zone){
   // The local +Z front is the nominal facade when no specific orientation is
   // registered; actual anchor and frontYaw metadata take precedence.
   const yaw=Math.atan2(-lot.outward.x,-lot.outward.z)-(entry.frontYaw??0);
   const wrapped=Math.atan2(Math.sin(yaw),Math.cos(yaw));
-  const center=plus(lot.front,lot.outward,1.3+entry.dimensions[2]/2),x=(entry.footprint.minX+entry.footprint.maxX)/2,z=(entry.footprint.minZ+entry.footprint.maxZ)/2;
+  const desired=zone.kind==='industrial'?(zone.density===1?6.3:zone.density===2?9.2:11):zone.kind==='residential'?(zone.density===1?5.2:zone.density===2?6.7:8.5):(zone.density===1?5.2:zone.density===2?8.6:9.3);
+  const setback=Math.max(1.3,Math.min(desired,lot.depth-entry.dimensions[2]-1.3));
+  const center=plus(lot.front,lot.outward,setback+entry.dimensions[2]/2),x=(entry.footprint.minX+entry.footprint.maxX)/2,z=(entry.footprint.minZ+entry.footprint.maxZ)/2;
   return {assetId:entry.id,point:{x:center.x-x*Math.cos(wrapped)-z*Math.sin(wrapped),z:center.z+x*Math.sin(wrapped)-z*Math.cos(wrapped)},yaw:wrapped,scale:1,role:'static'};
 }
 function chooseBuilding(doc:CityDocument,catalog:EditorCatalog,lot:Lot,zone:Zone,parcelId:string,groundAt:GroundAt){
   const pool=zoningAssets(catalog,zone.kind as BuildingZone,zone.density)
     .filter(e=>e.dimensions[0]<=lot.width-1.6&&e.dimensions[2]<=lot.depth-2.6)
-    .sort((a,b)=>densityNumber(b)-densityNumber(a)||hash(doc.seed+':'+parcelId+':'+a.id)-hash(doc.seed+':'+parcelId+':'+b.id)||a.id.localeCompare(b.id));
+    .sort((a,b)=>densityNumber(b)-densityNumber(a)||Number(b.id.startsWith('zoning-'))-Number(a.id.startsWith('zoning-'))||hash(doc.seed+':'+parcelId+':'+a.id)-hash(doc.seed+':'+parcelId+':'+b.id)||a.id.localeCompare(b.id));
   let reason='No approved building fits this density and lot size';
   // Do not generate over any manual asset, even interior/soft props or
   // a manually assigned spawn: zoning ownership is strictly separate.
   if(doc.placements.some(p=>p.origin==='manual'&&overlap(lot.points,footprintCorners(catalog,p))))return {reason:'Manual object occupies the parcel'};
   for(const e of pool){
-    const c=candidateFor(e,lot),corners=footprintCorners(catalog,c);
+    const c=candidateFor(e,lot,zone),corners=footprintCorners(catalog,c);
     if(!corners.every(p=>pointInLot(p,lot.points)))continue;
     const check=validatePlacement(doc,catalog,c,undefined,groundAt);
     if(!check.ok){reason=check.errors[0]!;continue;}
@@ -222,6 +222,7 @@ function existingLot(parcel:Parcel,routes:Routes):Lot|null{
   return {points:parcel.points,edgeId:r.edge.id,side:Math.sign(-hit.dz*outward.x+hit.dx*outward.z),station:hit.s,index:-1,center:plus(front,outward,depth/2),front,outward,width,depth};
 }
 function selectionLots(doc:CityDocument,s:ZoneSelection,routes:Routes,issue:(lot:Lot)=>string|null){
+  if(s.parcelId)return {existing:doc.parcels.filter(p=>p.id===s.parcelId),lots:[] as Lot[]};
   let existing=doc.parcels.filter(p=>doc.zones.some(z=>z.id===p.zoneId&&z.kind!=='vegetation')&&selected(s,p.points));
   let lots=s.mode==='zone-erase'?[]:frontageLots(doc,s,routes).filter(l=>s.mode==='zone-fill'||selected(s,l.points));
   if(s.mode==='zone-fill'){
@@ -259,7 +260,7 @@ export function previewZoning(doc:CityDocument,s:ZoneSelection):ZonePreview[]{
     ...lots.filter(l=>!doc.parcels.some(p=>overlap(l.points,p.points))).slice(0,MAX_LOTS).map(l=>({points:l.points,color,invalid:!!issue(l)}))].slice(0,MAX_LOTS);
 }
 export function planZoning(doc:CityDocument,catalog:EditorCatalog,s:ZoneSelection):ZonePlan{
-  const result:ZonePlan={ops:[],nextId:doc.nextId,error:null,preview:[],built:0,vacant:0,removed:0,locked:0,reasons:[],growthIds:[]};
+  const result:ZonePlan={ops:[],nextId:doc.nextId,error:null,preview:[],built:0,vacant:0,removed:0,locked:0,fallback:0,reasons:[],growthIds:[]};
   const fail=(message:string)=>({...result,ops:[],error:message,growthIds:[],nextId:doc.nextId});
   const budget=checkBudget(doc);if(budget)return fail(budget);
   if(!s.points.length||s.points.length>512)return fail('Zoning stroke is empty or too long');
@@ -295,7 +296,8 @@ export function planZoning(doc:CityDocument,catalog:EditorCatalog,s:ZoneSelectio
       if(working.placements.length>=MAX_OBJECTS)return false;
       const building:Placement={...fit.candidate,id:id('building'),origin:'generated',parcelId:p.id};
       working.placements.push(building);occupied.set(building.id,{p:building,box:bounds(footprintCorners(catalog,building))});result.ops.push({kind:'placement',id:building.id,value:building});
-      const {vacancy:_,...occupiedParcel}=p;setParcel({...occupiedParcel,placementId:building.id});result.growthIds.push(building.id);result.built++;
+      const {vacancy:_,...occupiedParcel}=p;setParcel({...occupiedParcel,placementId:building.id,dressing:1});
+      const entry=objectEntry(catalog,building.assetId);if(entry&&densityNumber(entry)<zone.density)result.fallback++;result.growthIds.push(building.id);result.built++;
     }else{
       const reason=fit.reason??'No eligible building';
       if(p.placementId!==null||p.vacancy!==reason||!working.parcels.some(o=>o.id===p.id&&o.zoneId===p.zoneId))setParcel({...p,placementId:null,vacancy:reason});result.vacant++;result.reasons.push(reason);
@@ -314,7 +316,7 @@ export function planZoning(doc:CityDocument,catalog:EditorCatalog,s:ZoneSelectio
       if(!working.parcels.some(o=>o.zoneId===z.id)){working.zones=working.zones.filter(o=>o.id!==z.id);result.ops.push({kind:'zone',id:z.id,value:null});}
       result.preview.push({points:p.points,color:'#ff8b79'});continue;
     }
-    if(z.kind===s.kind&&z.density===s.density&&building)continue;
+    if(z.kind===s.kind&&z.density===s.density&&building&&!s.parcelId)continue;
     const lot=existingLot(p,routes);
     if(!lot){result.reasons.push('Resolve imported or inaccessible parcel before rezoning');continue;}
     // A native zone owns exactly one parcel; imported shared polygons are
@@ -400,6 +402,6 @@ export function refitRoadParcel(before:CityDocument,after:CityDocument,catalog:E
     if(!id){const used=new Set([...after.roadNodes,...after.roadEdges,...after.placements,...after.parcels,...after.zones,...before.placements].map(o=>o.id));do{id=mintId(after,'building');}while(used.has(id));}
     nextBuilding={...fit.candidate,id,origin:'generated',parcelId:parcel.id};
   }
-  return {parcel:{...base,points:lot.points,placementId:nextBuilding?.id??null,...(nextBuilding?{}:{vacancy:fit.reason??'No eligible building'})},
+  return {parcel:{...base,points:lot.points,placementId:nextBuilding?.id??null,...(nextBuilding?{dressing:1 as const}:{vacancy:fit.reason??'No eligible building'})},
     zone:nextZone,building:nextBuilding,error:null};
 }

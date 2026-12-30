@@ -1,7 +1,7 @@
 # F132 editor asset inventory
 
-- R002, R020, R065, R079; D-175/D-176/D-177.
-- 109 existing approved model IDs, 100 owner-approved original procedural GLBs, 209 direct catalog entries.
+- R002, R020, R065, R079, R084; D-175/D-176/D-177/D-198.
+- 109 existing approved model IDs, 100 owner-approved original procedural GLBs, 12 original F143 zoning models; 221 direct catalog entries.
 - Hash-bound measurements, native metre geometry, local pivot and footprint, source-preview references, named material slots and source animation clips.
 - Explicit ground/waterline support, surface and material filters, slope limits, roles, collision source, frontage access and applicable zoning/density. Generated facade dimensions/style count retained.
 - Source mesh collision for structural GLBs, authored boxes for fixture sets, engine profiles for supported spawns. Decorative items and actor markers use explicit collision policy. Mesh profiles require static collision. Default grade/material values are editor policy.
@@ -39,3 +39,8 @@
 - D-177 owner approval covers all 100 exact GLBs. [Approval evidence and hashes](../asset-licenses/2026-12-27-editor-prefabs.md). Shipping manifest and attribution include all 209 files.
 - Build validates each new GLB against its byte count, SHA-256, evidence row and exact shipping credit.
 - F134/F137 preview and placement implemented; native editor acceptance open. F141 canonical main-world GLB paths implemented; owner visual/native acceptance open.
+
+## F143 density art (D-198)
+
+- Residential: Coral Apartments, Palm Terraces, Bayfront Residences and Oceanview Tower; existing detached homes low. Commercial: Palm Plaza and Sunline Galleria; existing small shops low. Industrial: Service Workshop, Assembly Plant, Logistics Terminal. Office: Palm Court, Professional Center, Mariner Exchange. All are native-size original GLBs, explicit zoning tier, +Z frontage, measured dimensions and footprint. No scale-stretched buildings or external assets.
+- Twelve additional models, 899140 binary bytes; one vertex-coloured primitive each. Review and exact SHA-256/credit list in [F143 asset evidence](../asset-licenses/2026-12-30-zoning-buildings.md). Export check: `node scripts/models/export-zoning-buildings.mjs`; remeasure using existing catalog measurement. Native owner visual acceptance remains open.

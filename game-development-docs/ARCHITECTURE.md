@@ -70,12 +70,14 @@ Current contracts, not feature history. See [requirements](REQUIREMENTS.md), [de
 - Pure virtual gearbox speed/pedal→gear/rpm/load/shift/kickdown with pop cooldown (sport bike/pickup only); up to three nearest traffic voices in 45 m at 10 Hz; player road engine/craft sample mixer F095 uses 16 reviewed files, RPM mapped to loop bands incl. reverse and craft load, shared context/master; decode once on unlock/first use, teardown abort. Legacy player oscillator retained disabled for comparison until listening approval; no silent failure fallback. Permission D-128 distinct from CC0.
 - F096 four saved normalized categories Footsteps/Engines/Siren/Gunshots under master, default 1, current and future voices multiply, others route master; old invalid category defaults, no unlock side effect, no save mutation. D-145 explosions shots category. Owner listening remains P-013.
 
-## City Editor 2.0 (F132–F142)
+## City Editor 2.0 (F132–F143)
 
 - [MAP_EDITOR_V2.md](MAP_EDITOR_V2.md) is the authoritative current data/transaction/renderer/play contract, limits and native acceptance. Engine-free canonical city, dirty chunk compiler and separate lifecycles; do not copy the main engine or discard legacy saved data. Original adapter read-only; save namespaces independent. Real GLB preview, bounded source and tile lifetimes, deterministic geometry/placements/lanes/zones; actual collision support in integrated play. D-192 custom coast raster from painted cells drives the original ocean/ground shader and shared low-sand shoreline geometry/query/collision; one scene-owned texture, updated on surface edits, no shipping-world changes.
 - D-192 retires F075's 2D UI and standalone play entry after dependency audit. Preserve v1 192 m/3 m local/JSON data and migration to separate v2 cities, legacy road/terrain/traffic helpers still shared, and original world/save isolation. Unified integrated Play uses the fixed-step controller and movement presentation; initial editor residence time is not accumulated as simulation debt.
 
 - D-197: `city-road-edit` coordinates pure road, frontage and furniture plans over scratch documents. Stable IDs, original/changed geometry and ownership validated before a single delta; road handles/projected preview only in editor, shared compiler/mesh for collision and lane graph. Directed roundabout entry yields in fixed-step city traffic and rechecks admission at boundary; no main-world traffic change.
+
+- D-198: native density-class GLBs and versioned lot-owned derived paint/planting via `city-lot-dressing`. Preserve existing parcels until confirmed edits, local dirty bounds reuse unchanged parcel plans; resident tile clipping and original terrain shader/collider, catalog instancing/trunks, local paved wheel finish query. Play/install and editor share the same plan; no new actors or pass.
 
 ## Diagnostics and verification (F012/F013)
 

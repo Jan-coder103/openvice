@@ -27,6 +27,7 @@ import type { CityTraffic } from './city-traffic.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
+import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt } from './city-lot-dressing.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
 import { buildArrowGeometry } from '../debug/traffic-arrows.ts';
@@ -59,7 +60,7 @@ type Options = {
 export async function playCity(options: Options) {
   const { host, assets, doc, forceWebGL, inspect, touch, quality, exit, onError } = options;
   const catalog = createEditorCatalog(assets);
-  const legacyPlants=cityLegacyPlants(doc,catalog);
+  const legacyPlants=cityLegacyPlants(doc,catalog),lotDressing=createCityLotDressing(doc,catalog);
   const spawnCheck = validateCitySpawn(doc, catalog);
   if (!spawnCheck.ok) throw Error(spawnCheck.error);
   const spawn = { ...spawnCheck.point, y: spawnCheck.y + PLAYER_HALF_EXTENTS.y + .04 };
@@ -146,8 +147,10 @@ export async function playCity(options: Options) {
       for (const key of wanted) if (!detail.has(key)) {
         const [tx, tz] = key.split(':').map(Number) as [number, number];
         const chunk = compileChunk(doc, tx, tz);
-        const plants=legacyPlants.filter(p=>p.origin.x>=chunk.bounds.minX&&p.origin.x<chunk.bounds.maxX&&p.origin.z>=chunk.bounds.minZ&&p.origin.z<chunk.bounds.maxZ);
-        const art = scene.addIslandTile('city-play-' + key, cityChunkSurface(chunk),plants);
+        const lot=lotDressing.tiles.get(key);
+        const plants=[...legacyPlants.filter(p=>p.origin.x>=chunk.bounds.minX&&p.origin.x<chunk.bounds.maxX&&p.origin.z>=chunk.bounds.minZ&&p.origin.z<chunk.bounds.maxZ),...(lot?.plants??[])];
+        const surface=appendLotMesh(cityChunkSurface(chunk),cityLotTileMesh(doc,chunk,lot));
+        const art = scene.addIslandTile('city-play-' + key, surface,plants);
         const body = chunk.collider
           ? physics.createStaticTriangleMesh(chunk.collider, false, plants.flatMap(getPlantTrunks), CUSTOM_GROUND_GROUPS) : null;
         detail.set(key, { dispose: art.dispose, body });
@@ -418,11 +421,11 @@ export async function playCity(options: Options) {
       if (driving) {
         const p = physics.getPose(driving.body).position;
         const axes = movementAxes(actions), velocity = physics.getDrivingVelocity(driving.body);
-        const ground = cityGround(doc, p);
+        const ground = cityLotSurfaceAt(doc,lotDressing,p)??cityGround(doc,p).surface;
         const moving = stepDriving(
           { ...driving.motor, ...velocity, yaw: yawOf(physics.getPose(driving.body)) },
           { throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward), steer: -axes.horizontal },
-          dt, ground.surface === 'sand' || ground.surface === 'dirt'
+          dt, ground === 'sand' || ground === 'dirt'
             ? { longitudinal: .70, lateral: .64 } : undefined);
         driving.motor = moving;
         physics.setDrivingVelocity(driving.body, moving);
@@ -491,7 +494,7 @@ export async function playCity(options: Options) {
       });
       if (inspect) {const snapshot=scene.getSnapshot();diagnostics.textContent = JSON.stringify({
         position: pose.position, driving: driving?.placement.id ?? null,
-        legacyPlants:legacyPlants.length,trafficArrowTriangles:snapshot.trafficArrowTriangles,
+        legacyPlants:legacyPlants.length,lotDressing:{dressed:lotDressing.dressedLots,patches:lotDressing.patches.length,plants:lotDressing.plants.length,parking:lotDressing.parkedBays,residentLots:[...detail.keys()].filter(k=>lotDressing.tiles.has(k)).length},trafficArrowTriangles:snapshot.trafficArrowTriangles,
         physics: { steps: physics.getStepCount(), seconds: physics.getStepCount() * dt,
           frameSteps: timing.steps, backlogSeconds: timing.backlogSeconds },
         playerArt: snapshot.playerArt,

@@ -97,7 +97,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     }
     doc.nextId=Math.max(doc.nextId,plan.nextId);stage.animateGrowth(plan.growthIds);commit(plan.ops,true);
     renderTools();renderZoneOverlay();refresh();
-    note(plan.built+' built · '+plan.vacant+' vacant · '+plan.removed+' removed'+(plan.locked?' · '+plan.locked+' protected':'')+(plan.reasons.length?' · '+plan.reasons[0]:'')+' · Undo restores the whole edit.',plan.vacant>0);
+    note(plan.built+' built · '+plan.vacant+' vacant · '+plan.removed+' removed'+(plan.fallback?' · '+plan.fallback+' lower-density fallback':'')+(plan.locked?' · '+plan.locked+' protected':'')+(plan.reasons.length?' · '+plan.reasons[0]:'')+' · Undo restores the whole edit.',plan.vacant>0);
   }
   function finishZone(selection:ZoneSelection){
     if(!doc||!stage)return;
@@ -112,13 +112,14 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc||!stage)return;
     const parcel=zoneAt(doc,p);zoneSelected=parcel?.id??null;stage.select(parcel?.placementId??null);zoneDraft=[];renderTools();renderZoneOverlay();
     const z=doc.zones.find(z=>z.id===parcel?.zoneId);
-    note(parcel&&z?z.kind+' · density '+z.density+(parcel.pinned?' · pinned':'')+(parcel.vacancy?' · '+parcel.vacancy:' · '+(parcel.placementId?'built':'vacant')):'Select a zoned parcel.');
+    const building=doc.placements.find(p=>p.id===parcel?.placementId),actual=building&&stage.catalog.get(building.assetId)?.zoning?.density;
+    note(parcel&&z?z.kind+' · requested density '+z.density+(actual?' · built '+actual:'')+(parcel.pinned?' · pinned':'')+(parcel.vacancy?' · '+parcel.vacancy:' · '+(parcel.placementId?'built':'vacant')):'Select a zoned parcel.');
   }
   function ownZone(action:'pin'|'manual'){
     if(!doc||!zoneSelected)return;
     const ops=planParcelOwnership(doc,zoneSelected,action);if(!ops.length)return;
     commit(ops,true);if(action==='manual'){zoneSelected=null;stage?.select(null);}
-    renderTools();renderZoneOverlay();note(action==='manual'?'Building converted to an independent manual object.':'Parcel pin updated.');
+    renderTools();renderZoneOverlay();note(action==='manual'?'Building converted to an independent manual object; lot-owned dressing removed.':'Parcel pin updated.');
   }
   const isConstruct=()=>isRoad(tool)&&tool!=='road-upgrade'&&tool!=='road-remove'&&tool!=='road-reshape'&&tool!=='road-roundabout';
   function abortRoad(){
@@ -776,7 +777,10 @@ export function openCityEditor(host:HTMLElement,options:Options){
         const parcel=doc.parcels.find(p=>p.id===zoneSelected);
         if(parcel){const row=el('div');row.className='city-editor__zone-options city-editor__zone-inspect';row.append(el('strong',parcel.pinned?'Pinned parcel':'Selected parcel'),b(parcel.pinned?'Unpin':'Pin',()=>ownZone('pin'),parcel.pinned,'pin'));
           const manual=b('Convert to manual',()=>ownZone('manual'),undefined,'objects');manual.disabled=!parcel.placementId;row.append(manual);
-          if(parcel.vacancy){row.append(el('span',parcel.vacancy));row.append(b('Retry growth',()=>{if(!doc)return;const z=doc.zones.find(z=>z.id===parcel.zoneId);if(z&&z.kind!=='vegetation'){const p=parcel.points.reduce((sum,p)=>({x:sum.x+p.x/parcel.points.length,z:sum.z+p.z/parcel.points.length}),{x:0,z:0});finishZone({mode:'zone-brush',points:[p],radius:0,kind:z.kind,density:z.density});}},undefined,'confirm'));}panel.append(row);
+          const building=doc.placements.find(p=>p.id===parcel.placementId),entry=building&&stage.catalog.get(building.assetId),z=doc.zones.find(z=>z.id===parcel.zoneId);
+          if(entry)row.append(el('span',entry.label+' · built '+(entry.zoning?.density??'unclassified')+' / requested '+(z?.density===3?'high':z?.density===2?'medium':'low')));
+          if(parcel.vacancy)row.append(el('span',parcel.vacancy));
+          const regrow=b(parcel.placementId?'Regrow building':'Retry growth',()=>{if(!doc)return;const z=doc.zones.find(z=>z.id===parcel.zoneId);if(z&&z.kind!=='vegetation'){const p=parcel.points.reduce((sum,p)=>({x:sum.x+p.x/parcel.points.length,z:sum.z+p.z/parcel.points.length}),{x:0,z:0});finishZone({mode:'zone-brush',points:[p],radius:0,kind:z.kind,density:z.density,parcelId:parcel.id});}},undefined,'confirm');regrow.disabled=parcel.pinned||building?.origin==='manual';row.append(regrow);panel.append(row);
         }
         if(zonePending){const pending=el('div');pending.className='city-editor__zone-options city-editor__zone-inspect';
           pending.append(el('strong','Remove '+zonePending.plan.removed+' generated building(s)?'),b('Confirm zoning edit',()=>{if(zonePending&&doc?.revision===zonePending.revision)applyZone(zonePending.plan);else{abortZone();renderTools();note('City changed; preview the edit again.',true);}},undefined,'confirm'),

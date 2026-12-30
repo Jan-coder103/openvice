@@ -30,6 +30,8 @@ Title **City editor (3D)**: create 512 m, 1 km or 2 km named cities, or **Cities
 
 **Roads → Reshape:** select an existing road, drag a turquoise bend or gold junction handle, then confirm/cancel the preview. **Roundabout:** set a 12–48 m radius, click the center, confirm, then connect streets to its outside edge with road snapping. Circulating cars have priority; arrows and yield triangles are part of the shared road art. Widening or splitting zoned streets previews affected frontage and building footprints; manual/pinned assets stay protected.
 
+**Zones:** Low / Medium / High use distinct native-size homes, apartment blocks/towers, shops/multi-storey retail, workshops/logistics buildings and offices. New occupied plots gain fitting paths, connected parking/driveways, lawns and planting; actual density or fallback is shown in Inspect parcel. Existing lots keep their models until a confirmed zoning edit or **Regrow building**. Pin/manual ownership and undo remain protected.
+
 Original **Start game** remains independent. The former 2D editor and standalone custom sandbox are retired (D-192). Use **City editor (3D)** for all editing and **Play** for test gameplay. Existing v1 saves and JSON remain readable via migration to separate named cities (including seeded vegetation). The old slot is not deleted or overwritten. Cities retains copy, rename, delete with confirmation and compile check. Export JSON to share a map across devices; original world and normal save untouched.
 
 ## Develop and test

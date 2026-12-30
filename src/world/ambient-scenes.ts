@@ -6,6 +6,7 @@ import { WIND_FARM } from './wind-farm.ts';
 import { QUARRY, quarryPolar } from './quarry.ts';
 import { COAST_GUARD } from './coast-guard.ts';
 import { VILLAGE } from './village.ts';
+import { COURTHOUSE } from './courthouse.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -14,7 +15,7 @@ import type { ResidentPose } from '../pedestrians/index.ts';
 
 export type FixedAmbientActor = Readonly<{
   id: string;
-  role: 'musician' | 'listener' | 'vendor' | 'shopper' | 'beachgoer' | 'jogger' | 'child';
+  role: 'musician' | 'listener' | 'vendor' | 'shopper' | 'beachgoer' | 'jogger' | 'child' | 'officer';
   pose: ResidentPose;
 }>;
 export type AmbientConditions = Readonly<{ phase?: LightPhase; raining?: boolean }>;
@@ -322,6 +323,38 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'village:gardener', role: 'beachgoer',
           pose: { x: 843, z: -215, yaw: Math.PI, seconds: seconds + 2,
             motion: 'idle', ambientPose: 'picnic' } },
+      ];
+    },
+  },
+  // F126 courthouse/police HQ: a uniformed officer holds the HQ
+  // entrance around the clock, a clerk crosses the plaza and a
+  // visitor waits by the flags by day, a second officer walks the
+  // cruiser yard; rain shelters the clerk and visitor.
+  {
+    id: 'courthouse-complex', anchor: COURTHOUSE.center,
+    bounds: { min: { x: 1083, z: -164 }, max: { x: 1109, z: -126.8 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const duty: FixedAmbientActor = { id: 'courthouse:duty-officer', role: 'officer',
+        pose: { x: 1093.8, z: -149.6, yaw: Math.PI, seconds, motion: 'idle',
+          shopPose: 'serve' } };
+      if (phase === 'night') return [duty];
+      const span = 14, travelled = (seconds * 1.05) % (2 * span);
+      const eastbound = travelled < span;
+      const yardOfficer: FixedAmbientActor = { id: 'courthouse:yard-officer', role: 'officer',
+        pose: { x: eastbound ? 1095 + travelled * .7 : 1104.8 - (travelled - span) * .7,
+          z: -130.5, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+          seconds: seconds + 3, motion: 'walk' } };
+      if (conditions?.raining) return [duty, yardOfficer];
+      const clerkX = eastbound ? 1089 + travelled : 1103 - (travelled - span);
+      return [
+        duty, yardOfficer,
+        { id: 'courthouse:clerk', role: 'shopper',
+          pose: { x: clerkX, z: -152.5, yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+            seconds: seconds + 1, motion: 'walk' } },
+        { id: 'courthouse:visitor', role: 'listener',
+          pose: { x: 1098.2, z: -157.8, yaw: 0, seconds: seconds + 2,
+            motion: 'idle' } },
       ];
     },
   },

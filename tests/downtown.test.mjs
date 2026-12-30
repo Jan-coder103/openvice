@@ -18,7 +18,7 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
   assert.equal(ids.size,20);
   assert(Object.values(DOWNTOWN.reservations).flat().every(id=>ids.has(id)));
   const builtParcels=new Set([...DOWNTOWN.reservations.skyline,DOWNTOWN.reservations.civicSquare,
-    DOWNTOWN.reservations.pocketPark,DOWNTOWN.reservations.diner,DOWNTOWN.reservations.recordShop,DOWNTOWN.reservations.parkingDeck]);
+    DOWNTOWN.reservations.pocketPark,DOWNTOWN.reservations.diner,DOWNTOWN.reservations.recordShop,DOWNTOWN.reservations.parkingDeck,DOWNTOWN.reservations.courthouse]);
   const cityWorksite=CONSTRUCTION.find(site=>site.id==='city').bounds;
   for(const {min,max,id} of DOWNTOWN.blocks)
     for(let x=min.x;x<=max.x;x+=2) for(let z=min.z;z<=max.z;z+=2){
@@ -28,7 +28,7 @@ test('F102 twenty dry blocks connect to the boulevard grid without using future 
         const u=x-s.x,v=z-s.z,c=Math.cos(s.yaw),n=Math.sin(s.yaw);
         return Math.abs(u*c-v*n)<=BUS_PAD_HALF_WIDTH&&Math.abs(u*n+v*c)<=BUS_PAD_HALF_DEPTH;
       });
-      assert.ok(finish==='grass'||((builtParcels.has(id)||shelterPad)&&finish==='concrete')
+      assert.ok(finish==='grass'||((builtParcels.has(id)||shelterPad)&&['concrete','asphalt'].includes(finish))
         ||(worksite&&['concrete','dirt'].includes(finish)),id);
     }
   for(const x of DOWNTOWN.crossStreets)

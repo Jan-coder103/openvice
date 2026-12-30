@@ -23,6 +23,10 @@ export const SERVICE_VEHICLES = [
 export const TRAFFIC_VEHICLES = [...LAND_CARS, ...SERVICE_VEHICLES] as const;
 /** F118: the hospital ambulance is a driveable mission vehicle. */
 export const AMBULANCE = SERVICE_VEHICLES[2];
+/** F126: the yard cruiser at police HQ is driveable loot. */
+export const CRUISER = { id: 'police-cruiser', medium: 'land',
+  model: 'police-cruiser-a2d25e', size: [1.76, 1.52, 4.33], seats } as const satisfies VehicleDefinition<'land'>;
+export const CRUISER_ID = 'courthouse:cruiser';
 type Car = typeof LAND_CARS[number] | typeof SPORT_BIKE;
 export type ParkingModel = Car['model'];
 type Point = { readonly x: number; readonly z: number };

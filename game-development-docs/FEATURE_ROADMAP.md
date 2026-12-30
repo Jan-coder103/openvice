@@ -2,7 +2,7 @@
 
 - Authoritative execution queue: table order, not ID magnitude. IDs and completed rows permanent. `[ ]` not built, `[~]` work started/built awaiting acceptance, `[!]` blocked, `[x]` verified complete. See [progress](PROGRESS.md) and [problems](PROBLEMS.md).
 - Before each feature: explain scope/paths/dependencies/tests, get explicit owner assignment (D-012); no automatic next task or silent reorder. F101 is a parent brief, not an executable task.
-- Next unimplemented: F126 → F127 → F128 → F129 → F142 → F143 → F144 → F145 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
+- Next unimplemented: F127 → F128 → F129 → F142 → F143 → F144 → F145 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
 - Full prior descriptions and measured history: [pre-cleanup roadmap](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/FEATURE_ROADMAP.md).
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
@@ -128,7 +128,7 @@
 | [~] | F123 | 16 | Quarry and gravel pit | R004,R036,R077 | OPEN owner Pixel acceptance: Heron Pit Quarry south plain, organic pit below grade (benches -2.4/-4.8 m, floor -7.2 m, spiral haul road), crusher/conveyor/stockpiles, pit-floor lake swim + sand shore, yard crew, QY marker. |
 | [~] | F124 | 16 | Coast guard base | R011,R045,R077 | OPEN owner Pixel acceptance: Heron Coast Guard Station north coast east of prison, fenced apron/hangar/pad/watchtower/office/pier, trespass wanted, flyable helicopter loot, patrol boat + rescue ship, visitor parking/ambulance bay, CG marker. |
 | [~] | F125 | 16 | Village Heron Village | R036,R045,R067,R077 | OPEN owner Pixel acceptance: Heron Village plaza cluster south of main street: green/ring lane/side streets, reserve-model house clusters, corner shop, chapel, water tower, signs, plaza cast, HV marker; downtown counterpoint. |
-| [ ] | F126 | 16 | Courthouse and police headquarters | R036,R045,R077 | Courthouse columns/steps near civic square + police HQ cruiser yard downtown; arrest respawn there mirrors F117 death; wanted system gains place. |
+| [~] | F126 | 16 | Courthouse and police headquarters | R036,R045,R077 | Built D-194 on civic-and-retail-1 near civic square: portico/steps/cupola, shared plaza, HQ, fenced cruiser yard (trespass), visitor/accessible parking, courtroom + HQ lobby interiors, cast, CH marker, `?inspect=1&start=courthouse`; one-star officer hold arrests, fine capped, respawn outside HQ mirrors F117 death. Pixel acceptance open. |
 | [ ] | F127 | 16 | Viewpoint hill Palm Ridge | R004,R036,R077 | Palm Ridge low wooded hill 15-25 m (Florida flat, no mountain), switchback track + viewing platform rural; both-island view, sunset, palm hiding; terrain height main work. |
 | [ ] | F128 | 16 | Reservoir and dam | R004,R036,R077 | Large inland lake second island dam/spillway/fishing jetty; F088 fishing + boating off-sea, shore paths; reuse F091 water; terrain project last with F127. |
 | [x] | F097 | 12 | Tile-size benchmark | R019,R073 | D-137 measured/accepted 40 m streaming, 16 resident, one load/update; 20 m authored grid; tilebench retired; fast far-edge pop-in open. |

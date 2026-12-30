@@ -1,4 +1,5 @@
 import { coneFootprint, createWanted, distance, sees } from './wanted.ts';
+import { ARREST_HOLD_SECONDS } from '../gameplay/arrest.ts';
 import type { Observer, Point3 } from './wanted.ts';
 import { createPoliceRoutes, policeOffscreen } from './routes.ts';
 import { RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS, RESIDENT_GET_UP_SECONDS,
@@ -53,7 +54,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
   let car:Car|null=null, officer:Officer|null=null, seconds=0, planAt=0, scanAt=0, artAt=0, routeAt=0;
   let candidates:ReturnType<ReturnType<typeof createPoliceRoutes>['spawn']>=[];
   let cones:PoliceCone[]=[], pulse:ResponsePulse|null=null;
-  let observation:Point3|null=null, everSpawned=0;
+  let observation:Point3|null=null, everSpawned=0, arrestHold=0, arrested=false;
   function releaseOfficer(){
     if(!officer)return;
     const a=officer;officer=null;
@@ -301,6 +302,15 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     afterStep(dt:number,player:DriverView){
       seconds+=dt;
       const state=wanted.snapshot(), active=Boolean(car&&!car.returning&&state.stars);
+      // F126 arrest: at one star the officer holds instead of
+      // shooting; three held seconds in sight at arm's length and
+      // the suspect is arrested (main.ts settles and respawns at
+      // the police HQ). Breaking sight or range resets the hold.
+      if(active && officer?.holding && officer.sight && state.stars===1
+        && distance(officer.point,player.point)<OFFICER_RESUME){
+        arrestHold+=dt;
+        if(arrestHold>=ARREST_HOLD_SECONDS) arrested=true;
+      } else arrestHold=0;
       let hit=0;
       if(!active){cones=[];observation=null;}
       else if(seconds+1e-8>=scanAt){
@@ -370,7 +380,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     hitboxes(alpha:number) {
       return car?[{id:ID,halfExtents:HALF,pose:physics.getPose(car.body,alpha)}]:[];
     },
-    snapshot(){return {...wanted.snapshot(),spawned:everSpawned,
+    snapshot(){return {...wanted.snapshot(),spawned:everSpawned,arrest:{holdSeconds:arrestHold,arrested},
       cruiser:car?{position:physics.getPose(car.body).position, returning:car.returning,arrived:car.arrived}:null,
       officer:officer?{position:officer.point,yaw:officer.yaw,motion:officer.motion,
         holding:officer.holding,reaction:officer.down?.reaction??null}:null,

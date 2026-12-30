@@ -51,8 +51,8 @@ test('registered static plant bounds fit every placement without roads, paths, o
   for (const [i, plant] of plantings.entries()) {
     // Palm Ridge grove is authored on the hill itself, whose bounds are
     // excluded from random planting; its track clearance is pinned in
-    // tests/palm-ridge.test.mjs instead.
-    if (!plant.id.startsWith('palm-ridge:'))
+    // tests/palm-ridge.test.mjs instead. Reservoir levee palms likewise.
+    if (!plant.id.startsWith('palm-ridge:') && !plant.id.startsWith('reservoir:'))
       assert(isVegetationFootprintClear(plant.clearance), plant.id);
     assert(plant.clearance.max.x - plant.origin.x > radius.get(plant.model) * plant.scale, plant.id);
     assert(!plantings.slice(i + 1).some(other => overlap(plant.clearance, other.clearance)), plant.id);

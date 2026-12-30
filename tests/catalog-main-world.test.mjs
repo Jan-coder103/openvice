@@ -47,6 +47,8 @@ test('F141 authored GLBs preserve baseline collision and vehicle barriers at all
   assert.equal(baseline.length,55);
   let original=0,current=0;
   for(const sample of baseline){const data=buildIslandMesh(sample.bounds);assert.equal(hash(data.collider?.vertices),sample.vertices);assert.equal(hash(data.collider?.indices),sample.indices);assert.equal(hash(data.vehicleBarrier?.vertices),sample.vehicleVertices);assert.equal(hash(data.vehicleBarrier?.indices),sample.vehicleIndices);original+=sample.triangles;current+=(data.positions.length+(data.skylineUpper??[]).reduce((sum,p)=>sum+p.positions.length,0))/9;}
-  // Float32 GLB coordinates can change a few tiny clipped triangles on seams.
-  assert(Math.abs(current-original)<25,`${original} -> ${current}`);
+  // Float32 GLB coordinates can change a few tiny clipped triangles on
+  // seams; F128 reservoir terrain legitimately adds shell triangles in
+  // its two refreshed cells.
+  assert(Math.abs(current-original)<600,`${original} -> ${current}`);
 });

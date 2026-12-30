@@ -146,6 +146,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/gameplay/fishing.ts | Runs timed fishing attempts |
 | src/gameplay/fuel.ts | Owns fuel transaction rules |
 | src/gameplay/golden-palms.ts | Owns golden palm collection |
+| src/gameplay/arrest.ts | Owns arrest fine settlement |
 | src/gameplay/hospital.ts | Owns treatment, death bill |
 | src/gameplay/interior-session.ts | Runs isolated indoor sessions |
 | src/gameplay/island-retail.ts | Authors island customer routes |
@@ -394,6 +395,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/charter-pier.ts | Places charter pier fixtures |
 | src/world/civic-square.ts | Authors civic square park |
 | src/world/coast-guard.ts | Authors coast guard station |
+| src/world/courthouse.ts | Authors courthouse police complex |
 | src/world/construction.ts | Authors two construction sites |
 | src/world/dealership.ts | Authors showroom and stock |
 | src/world/deliveries.ts | Authors supermarket delivery routes |
@@ -475,6 +477,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
 | tests/civic-square.test.mjs | Checks square park contracts |
 | tests/coast-guard.test.mjs | Verifies coast guard invariants |
+| tests/courthouse.test.mjs | Verifies courthouse complex invariants |
 | tests/combat.test.mjs | Tests arcade combat behavior |
 | tests/construction.test.mjs | Checks worksite spatial contracts |
 | tests/craft-audio.test.mjs | Tests boat aircraft audio |
@@ -641,6 +644,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-zoning.spec.mjs | Exercises real zoning tools |
 | tests/browser/civic-square.spec.mjs | Exercises square park traversal |
 | tests/browser/coast-guard.spec.mjs | Exercises coast guard trespass |
+| tests/browser/courthouse.spec.mjs | Exercises courthouse complex visit |
 | tests/browser/combat.spec.mjs | Verifies integrated pointer combat |
 | tests/browser/construction.spec.mjs | Exercises both worksite entrances |
 | tests/browser/cpu-hotpaths.spec.mjs | Exercises combined CPU optimization |

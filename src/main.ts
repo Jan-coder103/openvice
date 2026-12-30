@@ -137,6 +137,8 @@ import { routeMovement, BENCHMARK_ROUTE_STEPS } from './profiling/index';
 import { createRealLoadBenchmark } from './profiling/real-load.ts';
 import { createKeyboardInput } from './input/index';
 import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './player/index';
+import { createBenchSitting } from './player/bench-sitting.ts';
+import { createBenchSeats } from './world/bench-seats.ts';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
 import type { TileMeshPhase } from './world/island';
@@ -340,6 +342,11 @@ async function start(): Promise<void> {
     playerSpawn = { ...waterfrontStart, y: ISLAND_SPAWN.y };
   } else if (civicInspection) {
     playerSpawn = { ...(inspectionStart === 'pocket-park' ? CIVIC.preview.park : CIVIC.preview.square), y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'bench') {
+    // In front of a civic fountain bench, inside the sit prompt range.
+    const bench = CIVIC.furniture.find(item => item.id === 'civic:fountain-bench-0')!;
+    playerSpawn = { x: bench.position.x + Math.sin(bench.yaw), y: ISLAND_SPAWN.y,
+      z: bench.position.z + Math.cos(bench.yaw) };
   } else if (inspectionStart && Object.hasOwn(constructionPreview, inspectionStart)) {
     playerSpawn = { ...constructionPreview[inspectionStart]!, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'farm') {
@@ -886,6 +893,11 @@ async function start(): Promise<void> {
     let ambulanceArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
+    // Bench sitting shares the vehicle-seat lifecycle: the walking
+    // capsule is disposed while seated and recreated at a validated
+    // stand spot, so no invisible body blocks the bench front.
+    const benchSitting = createBenchSitting(scenery ? createBenchSeats(scenery.placements) : []);
+    let benchExitBlocked = false;
     let physics: ReturnType<typeof createPhysicsSimulation>;
     try { physics = createPhysicsSimulation(PHYSICS_STEP_SECONDS); }
     catch (error: unknown) { world.dispose(); await scene.dispose(); throw error; }
@@ -1017,11 +1029,14 @@ async function start(): Promise<void> {
       return { position: { ...pose.position, y: pose.position.y + PLAYER_HALF_EXTENTS.y }, rotation: pose.rotation };
     }
     const taxiPose = (alpha?: number) => traffic?.taxiPose(alpha) ?? null;
-    const seated = () => Boolean(mounted || aboard || flight.active() || taxiPose());
+    const seated = () => Boolean(mounted || aboard || flight.active() || taxiPose() || benchSitting.active());
     const seatMode = (): TransferVehicle | null => flight.active() ? 'air'
       : aboard ? 'boat' : mounted || taxiPose() ? 'road' : null;
     const transfer = createVehicleTransfer();
     const getPlayerPose = (alpha?: number) => {
+      const benchPose = benchSitting.pose(alpha ?? 1);
+      if (benchPose) return { position: benchPose.position,
+        rotation: { x: 0, y: Math.sin(benchPose.yaw / 2), z: 0, w: Math.cos(benchPose.yaw / 2) } };
       const airborne = flight.pose(alpha);
       if (airborne) return airborne;
       const passenger = taxiPose(alpha);
@@ -1914,6 +1929,36 @@ async function start(): Promise<void> {
     function canBoardOnFoot(): boolean {
       return !seated() && !playerKnockdown.active() && player.getSnapshot().locomotion === 'walking';
     }
+    function nearbyBench(position: PhysicsPose['position']) {
+      if (!canBoardOnFoot() || transfer.active(animationTime()) ||
+          minimap?.isOpen() || combatInput?.wheelOpen()) return null;
+      const candidate = benchSitting.nearby(position);
+      return candidate && flightReady(candidate.seat.x, candidate.seat.z, .5) ? candidate : null;
+    }
+    function trySitOnBench(): boolean {
+      const candidate = nearbyBench(player.getPose().position);
+      if (!candidate) return false;
+      benchSitting.sit(candidate, player.getPose().position, playerYaw);
+      player.dispose();
+      benchExitBlocked = false;
+      input.reset();
+      touch?.reset();
+      return true;
+    }
+    function tryStandFromBench(): boolean {
+      if (benchSitting.phase() !== 'seated') return false;
+      for (const spot of benchSitting.exitCandidates()) {
+        if (!streaming.isReady(tilesIn(around(spot, PLAYER_HALF_EXTENTS.x + .15)))) continue;
+        if (surfaceAt(spot) === 'water') continue;
+        const stand = physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS);
+        if (!stand) continue;
+        benchSitting.stand(stand);
+        benchExitBlocked = false;
+        return true;
+      }
+      benchExitBlocked = true;
+      return false;
+    }
     function nearbyInterior(position: PhysicsPose['position']) {
       if (!allowInteriors || !canBoardOnFoot() || transfer.active(animationTime()) ||
           minimap?.isOpen() || combatInput?.wheelOpen() || !flightReady(position.x, position.z, .5)) return;
@@ -2660,10 +2705,28 @@ async function start(): Promise<void> {
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
       const walkingHeading = !seated() ? cameraHeading.getYaw() : 0;
-      const walkingAxes = walkingHeading ? {
+      let walkingAxes = walkingHeading ? {
         horizontal: axes.horizontal * Math.cos(walkingHeading) - axes.forward * Math.sin(walkingHeading),
         forward: axes.horizontal * Math.sin(walkingHeading) + axes.forward * Math.cos(walkingHeading),
       } : axes;
+      if (benchSitting.active()) {
+        const benchEvent = benchSitting.step(PHYSICS_STEP_SECONDS,
+          Math.hypot(axes.horizontal, axes.forward));
+        if (benchEvent === 'stand-requested') tryStandFromBench();
+        else if (benchEvent === 'stood') {
+          // Recreate the walker at the validated exit pose; the held
+          // movement that asked to stand walks on from here.
+          const exit = benchSitting.exitPose()!;
+          player = makePlayer(exit.position);
+          playerYaw = exit.yaw;
+          const heading = cameraHeading.getYaw();
+          walkingAxes = {
+            horizontal: axes.horizontal * Math.cos(heading) - axes.forward * Math.sin(heading),
+            forward: axes.horizontal * Math.sin(heading) + axes.forward * Math.cos(heading),
+          };
+        }
+        if (benchSitting.active()) playerYaw = benchSitting.pose()?.yaw ?? playerYaw;
+      }
       if (playerFishing?.state())
         playerFishing.step(PHYSICS_STEP_SECONDS,getPlayerPose().position,
           canBoardOnFoot() && !minimap?.isOpen() && !combatInput?.wheelOpen() && Math.hypot(axes.horizontal,axes.forward)<.15);
@@ -2776,7 +2839,7 @@ async function start(): Promise<void> {
             throttle: Number(actions.moveUp) - Number(actions.moveDown),
           }, PHYSICS_STEP_SECONDS);
         }
-      } else if (!mounted && !taxiPose()) {
+      } else if (!mounted && !taxiPose() && !benchSitting.active()) {
         for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
         if (playerKnockdown.active() && surfaceAt(player.getPose().position) === 'water') {
           // Knocked into water: hand control back to the swimming controller.
@@ -3057,10 +3120,11 @@ async function start(): Promise<void> {
       const keyInteract = input.takeInteract();
       if (tap === 'exit' && !keyInteract && (mounted || aboard) && !cancelled) {
         observeSeatChange(() => interactWithVehicle(false,true));
-      } else if ((keyInteract || tap === 'interact') && !cancelled && !overview && !benchmarkLike) {
+      } else if ((keyInteract || tap === 'interact' || (tap === 'exit' && benchSitting.active())) && !cancelled && !overview && !benchmarkLike) {
         const point = getPlayerPose().position;
         const offer = nearbyVehicleOffer(point);
-        if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
+        if (benchSitting.active()) tryStandFromBench();
+        else if (canBoardOnFoot() && orangeSpill?.interact(point)) { /* Optional local help, no wallet change. */ }
         else if (playerFishing && canBoardOnFoot() && !transfer.active(animationTime()) &&
           playerFishing.interact(fishingSpotAt(point),point,point.y)) { combatInput?.clear(); }
         else if (marinaView && atMarina(point)) { refreshMarina(); marinaView.open(); }
@@ -3098,9 +3162,16 @@ async function start(): Promise<void> {
               void changeWorld({ room: interior, returnTo });
             }
           } else if (!room) {
-            const handover=readyVehicleHandover();
-            observeSeatChange(() => interactWithVehicle(keyInteract && 'sprint' in actions && actions.sprint === true, !keyInteract));
-            if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
+            // A bench in prompt range wins over a parked car or taxi
+            // hail beside it; boarding a boat or a stopped taxi and
+            // every service above keep priority.
+            if (nearbyBench(point) && !nearbyBoat() && traffic?.taxiAction(point) !== 'board'
+              && trySitOnBench()) { /* Seated; E or movement stands. */ }
+            else {
+              const handover=readyVehicleHandover();
+              observeSeatChange(() => interactWithVehicle(keyInteract && 'sprint' in actions && actions.sprint === true, !keyInteract));
+              if (handover && !mounted) vehicleJobs?.handover(handover.id,handover.position);
+            }
           }
         }
       }
@@ -3399,7 +3470,9 @@ async function start(): Promise<void> {
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         touch: touch ? { cameraOrbit:touch.cameraOrbit(), suspended:suspended(), aim:touch.aimActive(), fire:touch.fireHeld(), locked:touchAimLocked } : null,
-        interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()) },
+        interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()),
+          bench: { nearby: nearbyBench(getPlayerPose().position)?.seat.id ?? null,
+            seated: benchSitting.seatId(), phase: benchSitting.phase(), exitBlocked: benchExitBlocked } },
         aircraft: flight.snapshot(),
         boating: boatSnapshot(boat ?? boats.get(BOAT_ID)),
         coastGuardStation: { boat: boatSnapshot(boats.get(PATROL_BOAT_ID)),
@@ -3449,6 +3522,7 @@ async function start(): Promise<void> {
       const workshopReady = workshopView && !garageBlocked() && (police?.snapshot().stars ?? 0) === 0
         ? activeGarageBay() : null;
       const roadNearby = canBoardOnFoot() && !overview && !benchmarkLike && nearbyVehicle();
+      const benchNearby = !overview && !benchmarkLike ? nearbyBench(pose.position) : null;
       const orangeAction = canBoardOnFoot() ? orangeSpill?.action(pose.position) : undefined;
       const orangeThanks = canBoardOnFoot() && orangeSpill?.thanks(pose.position);
       const cast = playerFishing?.state();
@@ -3483,11 +3557,14 @@ async function start(): Promise<void> {
         : boardingBoat ? boardingBoat.site.id === JET_SKI_ID ? 'E · Board jet ski'
           : boardingBoat.site.id === PATROL_BOAT_ID ? 'E · Board patrol boat'
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'E · Board charter boat' : 'E · Board boat'
+        : benchSitting.active() ? benchExitBlocked ? 'No safe place to stand · E to try again'
+          : 'E · Stand up · WASD · Stand up'
         : mounted?.vehicle.getDamage().disabled ? moving ? 'Engine disabled · Brake · Slow down to exit'
         : noSafeExit ? 'Engine disabled · No safe place to exit' : 'Engine disabled · E · Exit vehicle'
         : mounted ? moving ? 'WASD · Drive · Slow down to exit'
         : noSafeExit ? 'No safe place to exit' : 'WASD · Drive · E · Exit vehicle'
         : taxiAction === 'board' ? 'E · Ride as taxi passenger' + (takeoverTaxi ? ' · Shift+E · Take over' : '')
+        : benchNearby ? 'E · Sit on bench'
         : roadNearby && roadNearby.id === AMBULANCE_ID ? 'E · Drive ambulance · start emergency shift'
         : roadNearby ? 'E · Enter vehicle'
         : takeover ? takeoverDenied ? 'No safe room for driver exit' : 'E · Take over vehicle'
@@ -3496,7 +3573,7 @@ async function start(): Promise<void> {
         : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : ''));
       let hint = message;
       if (touch) {
-        const advanced = seated() && !mounted && !aboard;
+        const advanced = seated() && !mounted && !aboard && !benchSitting.active();
         let label = 'Interact';
         if (cast?.stage==='bite') label='Reel in';
         else if (cast?.stage==='waiting' || cast?.stage==='cast') label='Reel early';
@@ -3516,7 +3593,9 @@ async function start(): Promise<void> {
         else if (room && suiteLocked(room)) label = 'Locked suite';
         else if (room && !doorBlocked()) label = 'Enter ' + room.name;
         else if (taxiPose()) label = taxiDestination === 'arrived' ? 'Exit taxi' : 'Stop taxi';
+        else if (benchSitting.active()) label = 'Stand up';
         else if (taxiAction === 'board') label = 'Board taxi';
+        else if (benchNearby && !boardingBoat) label = 'Sit on bench';
         else if (!roadNearby && !takeover && taxiAction === 'hail') label = 'Hail taxi';
         else if (aboard) label = boat?.site.kind === 'jet-ski' ? 'Exit jet ski' : 'Exit boat';
         else if (boardingBoat) label = boardingBoat.site.id === JET_SKI_ID ? 'Board jet ski'
@@ -3539,6 +3618,7 @@ async function start(): Promise<void> {
         else if (orangeThanks) hint = orangeMessage.thanks;
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
           : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
+        else if (benchExitBlocked && benchSitting.active()) hint = 'No safe place to stand. Try again.';
         else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
@@ -3689,7 +3769,7 @@ async function start(): Promise<void> {
         combatView.setAmmo(snap.slot === 'pistol'
           ? (snap.reloading ? 'Reloading…' : `${snap.ammo} / ${snap.magazineSize}`) : null);
       }
-      const direction=resolveAim(pose.position)??playerYaw;
+      const direction=benchSitting.pose(timing.alpha)?.yaw ?? resolveAim(pose.position) ?? playerYaw;
       const riding = mounted?.site.definition.id === 'sport-bike';
       if (weatherEnabled) {
         const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
@@ -3742,10 +3822,12 @@ async function start(): Promise<void> {
       }
       const knockdown = playerKnockdown.snapshot();
       if (syncStart !== undefined) performanceTrace?.cpu('render-sync', syncStart);
-      scene.renderFrame(oceanComparison ? undefined : pose, !seated() && !vehicleStressMode, {
+      scene.renderFrame(oceanComparison ? undefined : pose,
+        (!seated() || benchSitting.active()) && !vehicleStressMode, {
         ...(lineFishing ? { fishingLift:lineFishing.stage==='caught'?Math.min(1,lineFishing.age*2.7):0 } : {}),
         ...(knockdown.reaction ? { reaction: knockdown.reaction } : {}),
-        motion: knockdown.active ? 'idle' : playerMotion, yaw: knockdown.active ? knockdown.yaw : lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
+        ...(benchSitting.active() ? { benchPose: benchSitting.pose(timing.alpha)?.amount ?? 0 } : {}),
+        motion: knockdown.active || benchSitting.active() ? 'idle' : playerMotion, yaw: knockdown.active ? knockdown.yaw : lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
         seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),

@@ -110,6 +110,8 @@ for(const at of pathLights)solids.push({corners:rect(at.x-.13,at.x+.13,at.z-.13,
 
 export const WATERFRONT={
   surfaces,solids,rails,head,spine,neckStart,join,tip,crossingZ,
+  /** Sittable slatted benches; backrest at local -Z, seat top base+.49. */
+  benches:benchCenters,
   center:p(cx,plazaZ),lookout:p(cx,tip-1.3),
   bounds:{min:p(1125,-63),max:p(1242,tip+.2)} satisfies Bounds,
   viewBounds:{min:p(1136,70),max:p(1230,140)} satisfies Bounds,

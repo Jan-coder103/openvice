@@ -23,7 +23,7 @@ const CLIPS = {idle:'Idle',walk:'Walk',run:'Run'} as const;
 export function createResidentLayer(parent: Object3D, assets: AssetRegistry, registerBounds?: (rig: Object3D, source: Object3D) => void, options: { focus?: () => ResidentFocus; fixedNpcDetail?: NpcDetail; prepareMaterial?: PrepareMaterial } = {}) {
   type Art = {root:Object3D; clips:Record<ResidentMotion,AnimationClip>;
     copy:(root:Object3D)=>Object3D; scale:number; bottom:number; skin?:SkinnedMesh; detail:ResidentDetail};
-  type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction };
+  type VisualPose = ResidentPose & ResidentStreetPose & { footY?: number; swimming?: boolean; riding?: { readonly lean: number }; transfer?: ResidentTransferPose; reaction?: ResidentReaction; benchPose?: number };
   type Instance = {root:Group;fallback:Mesh; externalFallback:boolean; walkTimeScale: number; rig?:Object3D; skin?:SkinnedMesh; source?:Art; detail?:ResidentDetail; mixer?:AnimationMixer; motion?:ResidentMotion;
     phone?: Mesh; bubble?: Sprite; lastTime?:number; pose?:VisualPose; cup?:Mesh; transferBones?: Partial<Record<TransferBone, Bone>>;
     unposed?: Partial<Record<TransferBone, Quaternion>>; overlayApplied?: boolean};
@@ -300,7 +300,8 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
     const reaction = !actor.externalFallback && pose.reaction ? sampleResidentReaction(pose.reaction) : undefined;
     const lift = reaction ? (actor.rig ? reaction.lift : reactionCapsuleLift(reaction.pitch)) : 0;
     const offset = reaction?.offset ?? (pose.swimming ? .85 : 0);
-    const seat = !actor.rig ? 0 : pose.ambientPose === 'picnic' ? -.69 : pose.shopPose === 'sit' ? -.37 : 0;
+    const seat = !actor.rig ? 0 : pose.ambientPose === 'picnic' ? -.69
+      : pose.benchPose ? -.37 * pose.benchPose : pose.shopPose === 'sit' ? -.37 : 0;
     actor.root.position.set(pose.x - Math.sin(pose.yaw) * offset,(pose.footY??.032) + lift + seat,
       pose.z - Math.cos(pose.yaw) * offset);
     if (pose.ambientScale !== undefined) actor.root.scale.setScalar(pose.ambientScale);
@@ -367,6 +368,20 @@ export function createResidentLayer(parent: Object3D, assets: AssetRegistry, reg
         turn('LeftLeg', X, bend * 1.6); turn('RightLeg', X, bend * 1.6);
         turn('LeftArm', X, -bend); turn('RightArm', X, -bend);
       }
+    }
+    else if (pose.benchPose) {
+      // Bench sitting: thighs forward, shins down, hands resting toward
+      // the knees, a slight lean back against the backrest. The amount
+      // blends the sit/stand transition; the root drop above matches it.
+      const amount = pose.benchPose;
+      const turn = overlay(actor);
+      turn('Spine', X, -.06 * amount);
+      turn('Neck', X, .04 * amount);
+      turn('LeftUpLeg', X, -1.32 * amount); turn('RightUpLeg', X, -1.32 * amount);
+      turn('LeftUpLeg', Z, -.07 * amount); turn('RightUpLeg', Z, .07 * amount);
+      turn('LeftLeg', X, 1.35 * amount); turn('RightLeg', X, 1.35 * amount);
+      turn('LeftArm', X, -.42 * amount); turn('RightArm', X, -.42 * amount);
+      turn('LeftForeArm', Y, .38 * amount); turn('RightForeArm', Y, -.38 * amount);
     }
     else if (pose.shopPose || pose.retailDrink) {
       const turn = overlay(actor);

@@ -58,11 +58,20 @@ const solids: readonly HospitalSolid[] = [
 
 const bounds: Bounds = { min: { x: 236, z: 2.5 }, max: { x: 272, z: 38 } };
 
+/** Sittable benches matching the emitHospital seat slabs (top y .52):
+ * two garden benches facing east, one by the garden walk facing south. */
+const benches = [
+  { id: 'hospital:garden-bench-0', x: 239.8, z: 28, yaw: Math.PI / 2, halfLength: .6, seatHeight: .52 },
+  { id: 'hospital:garden-bench-1', x: 239.8, z: 32, yaw: Math.PI / 2, halfLength: .6, seatHeight: .52 },
+  { id: 'hospital:walk-bench', x: 260.5, z: 30.12, yaw: 0, halfLength: .9, seatHeight: .52 },
+] as const;
+
 export const HOSPITAL = {
   name: 'Town Hospital',
   center: { x: 254, z: 19 },
   bounds,
   solids,
+  benches,
   /** Treatment desk under the entrance canopy. */
   entrance: { x: 254, z: 27.6 },
   /** Where the player wakes up after death, south of the canopy. */

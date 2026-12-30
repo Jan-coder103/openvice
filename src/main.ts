@@ -127,6 +127,8 @@ import { checkRenderingDependency, smokeRenderingBackend, createMainScene, creat
 import { combineCameraOrbit, createCameraLens } from './rendering/camera.ts';
 import type { VehicleHitbox } from './rendering/index';
 import { buildMinimapImage, createMinimap, createStartupView } from './ui/index';
+import { createCloudTransitionView } from './ui/cloud-transition.ts';
+import { resolveTeleportPoint } from './gameplay/teleport.ts';
 import './debug/zoom.css';
 import { createCameraZoomControls, DEFAULT_CAMERA_ZOOM, fitDebugZoom } from './debug/zoom.ts';
 import { createDebugOverlay } from './debug/index';
@@ -1762,7 +1764,10 @@ async function start(): Promise<void> {
     let motelView: ReturnType<typeof createMotelView> | null = null;
     let hospitalView: ReturnType<typeof createHospitalView> | null = null;
     let marketView: ReturnType<typeof createMarketView> | null = null;
-    const suspended = () => paused || changingWorld || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!fuelView?.isOpen() ||
+    let teleporting = false;
+    let lastTeleport: { destination: { x: number; z: number }; arrived: boolean; stage: string } | null = null;
+    const cloudTransition = overview ? null : createCloudTransitionView(host);
+    const suspended = () => paused || changingWorld || teleporting || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!fuelView?.isOpen() ||
       (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
@@ -1775,7 +1780,7 @@ async function start(): Promise<void> {
         HOSPITAL.bounds,
         ...SKYLINE.buildings.map(b=>({min:{x:b.l,z:b.n},max:{x:b.r,z:b.s}})),
         ...DOWNTOWN_SHOPS.map(s=>({min:{x:s.x-s.width/2,z:s.backZ},max:{x:s.x+s.width/2,z:s.frontZ}})),
-      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !marketView?.isOpen());
+      ], landmarks), playerSpawn, resetInputs, landmarks, () => !paused && !teleporting && !workshopView?.isOpen() && !fuelView?.isOpen() && !dealerView?.isOpen() && !marinaView?.isOpen() && !motelView?.isOpen() && !hospitalView?.isOpen() && !marketView?.isOpen(), { select: selectTeleportDestination, hint: teleportHint });
     const wantedView=police?createWantedView(host):null;
     const { health, wallet, deliveries, vehicleJobs, stolen } = progress;
     const emergency = progress.emergency;
@@ -2614,6 +2619,142 @@ async function start(): Promise<void> {
       if (!stand || Math.abs(stand.y - p.y) > .3) return;
       progress.place = place;
       progress.markSave();
+    }
+    // F146: map-click teleport for fast testing. Clouds cover the
+    // screen, the move happens underneath, destination collision must
+    // be resident and the landing validated before they retract.
+    // Wanted, jobs, money and save state are untouched; only the
+    // position (and a seated road/water vehicle) moves, stationary.
+    function teleportHint(): string | null {
+      if (teleporting) return 'Teleporting…';
+      if (flight.active()) return 'Teleport unavailable while flying — land and step out first';
+      if (benchSitting.active()) return 'Stand up from the bench to teleport';
+      if (playerKnockdown.active()) return 'Teleport unavailable while knocked down';
+      return null;
+    }
+    function selectTeleportDestination(click: { x: number; z: number }): boolean {
+      if (!cloudTransition || teleporting || teleportHint()) return false;
+      const car = mounted ? driven.get(mounted.site.id) : undefined;
+      const mode = aboard && boat ? 'boat' : car ? 'road' : 'foot';
+      const yaw = yawOf(getPlayerPose());
+      const corners = (point: { x: number; z: number }, halfX: number, halfZ: number) =>
+        [[-1,-1],[1,-1],[-1,1],[1,1]].map(([sx, sz]) => ({
+          x: point.x + sx! * halfX * Math.cos(yaw) + sz! * halfZ * Math.sin(yaw),
+          z: point.z - sx! * halfX * Math.sin(yaw) + sz! * halfZ * Math.cos(yaw),
+        }));
+      const inBounds = (point: { x: number; z: number }) =>
+        point.x > ISLAND_BOUNDS.min.x + 1 && point.x < ISLAND_BOUNDS.max.x - 1 &&
+        point.z > ISLAND_BOUNDS.min.z + 1 && point.z < ISLAND_BOUNDS.max.z - 1;
+      const destination = resolveTeleportPoint(click, point => {
+        if (!inBounds(point)) return null;
+        const surface = surfaceAt(point);
+        if (mode === 'boat') {
+          const half = boat!.site.half;
+          return surface === 'water' && corners(point, half.x, half.z)
+            .every(corner => surfaceAt(corner) === 'water') ? 0 : null;
+        }
+        if (surface === 'water') return null;
+        if (mode === 'road') {
+          const half = car!.halfExtents;
+          if (corners(point, half.x, half.z).some(corner =>
+            surfaceAt(corner) === 'water' || isInsideBuildingSolid(corner, .2))) return null;
+          return { asphalt: 0, concrete: 1, dirt: 4, wood: 6, grass: 10, sand: 14, water: 99 }[surface];
+        }
+        if (isInsideBuildingSolid(point, PLAYER_HALF_EXTENTS.x + .1)) return null;
+        return { asphalt: 0, concrete: 0, dirt: 1, wood: 1, sand: 2, grass: 3, water: 99 }[surface];
+      });
+      if (!destination) return false;
+      teleporting = true;
+      resetInputs();
+      // The map dialog closes first (modal top layer), then clouds run.
+      requestAnimationFrame(() => { void runTeleport(destination, mode, yaw); });
+      return true;
+    }
+    async function runTeleport(destination: { x: number; z: number },
+      mode: 'foot' | 'road' | 'boat', yaw: number): Promise<void> {
+      const origin = { ...getPlayerPose().position };
+      const car = mode === 'road' && mounted ? driven.get(mounted.site.id) : undefined;
+      const craft = mode === 'boat' ? boat : null;
+      const supportY = (point: { x: number; z: number }) =>
+        insideQuarryPit(point) ? quarryHeightAt(point) : 0;
+      const moveTo = (point: { x: number; z: number }) => {
+        if (car) {
+          physics.teleportDriving(car.body,
+            { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z }, yaw);
+          car.motor = initialDrivingState(yaw);
+          car.wheelsActive = false;
+          if (mounted) mounted.pose = mountedPose(car);
+        } else if (craft) {
+          physics.teleportDriving(craft.body,
+            { x: point.x, y: craft.site.berth.y + craft.site.half.y, z: point.z }, yaw);
+          craft.motor = initialDrivingState(yaw);
+        } else {
+          player.dispose();
+          player = makePlayer({ x: point.x,
+            y: supportY(point) + PLAYER_HALF_EXTENTS.y + .035, z: point.z });
+        }
+        scene.setCameraTarget(getPlayerPose().position, cameraHeading.getYaw());
+      };
+      const waitForCollision = async (point: { x: number; z: number }) => {
+        const tiles = () => combined(criticalTiles(), tilesIn(around(point, 6)));
+        const deadline = performance.now() + 15000;
+        while (!streaming.isReady(tiles()) && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 50));
+        return streaming.isReady(tiles());
+      };
+      const landingClear = (point: { x: number; z: number }): boolean => {
+        if (car) return physics.isRoadSpawnClear(
+          { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
+          car.halfExtents, yaw, car.body);
+        if (craft) return true; // authored open water, checked on resolve
+        const stand = insideQuarryPit(point)
+          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, quarryHeightAt(point))
+          : physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
+        if (!stand) return false;
+        player.dispose();
+        player = makePlayer(stand);
+        return true;
+      };
+      try {
+        await cloudTransition!.run(async () => {
+          moveTo(destination);
+          let arrived = await waitForCollision(destination) && landingClear(destination);
+          let stage = arrived ? 'destination' : 'destination-blocked';
+          if (!arrived) {
+            // Authored-safe but blocked by a prop/actor: search nearby
+            // validated landings while still covered.
+            const nearby = resolveTeleportPoint(destination,
+              point => landingClearProbe(point) ? 0 : null, 36);
+            if (nearby) {
+              moveTo(nearby);
+              arrived = await waitForCollision(nearby) && landingClear(nearby);
+              stage = arrived ? 'nearby' : 'nearby-blocked';
+            }
+          }
+          if (!arrived) {
+            // Never strand the player: return to the origin, still covered.
+            moveTo(origin);
+            await waitForCollision(origin);
+            if (mode === 'foot') landingClear(origin);
+          } else if (mode === 'foot') {
+            capturePlace();
+          }
+          lastTeleport = { destination, arrived, stage };
+          resetInputs();
+        });
+      } finally {
+        teleporting = false;
+        resetInputs();
+      }
+      function landingClearProbe(point: { x: number; z: number }): boolean {
+        if (car) return physics.isRoadSpawnClear(
+          { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
+          car.halfExtents, yaw, car.body);
+        if (craft) return surfaceAt(point) === 'water';
+        return (insideQuarryPit(point)
+          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, quarryHeightAt(point))
+          : physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false)) !== null;
+      }
     }
     let waitingForCollision = false;
     const cameraHeading = createCameraHeading();
@@ -3466,7 +3607,7 @@ async function start(): Promise<void> {
         wanted: police?.snapshot()??null,
         combat: combat ? {...combat.snapshot(), aiming:combatInput?.aim()??false, wheelOpen:combatInput?.wheelOpen()??false} : null,
         touch: touch ? { cameraOrbit:touch.cameraOrbit(), suspended:suspended(), aim:touch.aimActive(), fire:touch.fireHeld(), locked:touchAimLocked } : null,
-        interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()),
+        interaction: { mounted: flight.id() ?? boat?.site.id ?? mounted?.site.id ?? null, noSafeExit, taxiPassenger: Boolean(taxiPose()), teleport: cloudTransition?.phase() ?? 'idle', lastTeleport,
           bench: { nearby: nearbyBench(getPlayerPose().position)?.seat.id ?? null,
             seated: benchSitting.seatId(), phase: benchSitting.phase(), exitBlocked: benchExitBlocked } },
         aircraft: flight.snapshot(),
@@ -4100,6 +4241,7 @@ async function start(): Promise<void> {
         patientArt?.dispose();
         wantedView?.dispose();
         minimap?.dispose();
+        cloudTransition?.dispose();
         touch?.dispose();
         input.dispose();
         vehicleHint.remove();

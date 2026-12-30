@@ -155,6 +155,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/gameplay/motel.ts | Owns motel purchase, sleep |
 | src/gameplay/oranges.ts | Samples interactive orange spills |
 | src/gameplay/retail.ts | Samples bounded shop routines |
+| src/gameplay/teleport.ts | Resolves safe teleport landings |
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/gameplay/wallet.ts | Owns unique session rewards |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
@@ -315,6 +316,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 |---|---|
 | src/ui/audio.css | Styles accessible audio control |
 | src/ui/audio.ts | Controls master sound settings |
+| src/ui/cloud-transition.css | Styles teleport cloud overlay |
+| src/ui/cloud-transition.ts | Animates teleport cloud cover |
 | src/ui/combat.css | Styles original loadout overlay |
 | src/ui/combat.ts | Presents wheel and crosshair |
 | src/ui/dealership.css | Styles dealer catalog controls |
@@ -581,6 +584,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/surface-finish.test.mjs | Verifies finish sampling seams |
 | tests/swimming.test.mjs | Verifies swimming transition safety |
 | tests/taxi.test.mjs | Verifies passenger taxi policies |
+| tests/teleport.test.mjs | Verifies teleport landing rules |
 | tests/tires.test.mjs | Tests tire squeal levels |
 | tests/touch-movement.test.mjs | Verifies radial movement input |
 | tests/tracks.test.mjs | Verifies ground track geometry |
@@ -712,6 +716,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/street-reactions.spec.mjs | Exercises sidewalk street reactions |
 | tests/browser/swimming.spec.mjs | Verifies playable swimming lifecycle |
 | tests/browser/taxi.spec.mjs | Verifies mapped taxi rides |
+| tests/browser/teleport.spec.mjs | Exercises map click teleport |
 | tests/browser/touch.spec.mjs | Plays touch island interactions |
 | tests/browser/tracks.spec.mjs | Verifies walking footprint emission |
 | tests/browser/traffic-arrows.spec.mjs | Verifies traffic overlay lifecycle |

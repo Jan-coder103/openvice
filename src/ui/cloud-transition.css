@@ -1,0 +1,17 @@
+.cloud-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.cloud-transition[hidden] { display: none; }
+.cloud-transition__bank {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 62%;
+  will-change: transform;
+}
+.cloud-transition__bank--left { left: 0; }
+.cloud-transition__bank--right { right: 0; }

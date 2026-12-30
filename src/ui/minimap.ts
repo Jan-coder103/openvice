@@ -64,7 +64,8 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void, landmarks: readonly MapLandmark[] = [], canOpen = () => true) {
+export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, initialPosition: Point, resetInput: () => void, landmarks: readonly MapLandmark[] = [], canOpen = () => true,
+  teleport?: { select: (point: Point) => boolean; hint: () => string | null }) {
   const map = document.createElement('div');
   map.className = 'game-minimap';
   map.setAttribute('role', 'img');
@@ -188,11 +189,15 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   let destinationPicker: { select: (point:Point)=>boolean; cancel: ()=>void } | null = null;
   let destinationInvalid = false;
   let missionMarkers: [HTMLSpanElement,HTMLSpanElement] | undefined;
+  let teleportInvalid = false;
   function captionUpdate() {
     caption.textContent=destinationPicker ? destinationInvalid ? 'No safe reachable stop. Choose another point or close the map.'
       : 'Tap or click a destination. The driver stops on the nearest reachable paved road.'
+      : teleportInvalid ? 'No safe landing near there. Choose another point or close the map.'
       : mapCaption+(searchPoint?' · Blue ring: last seen':'')+
-      (missionName?' · Purple diamond: '+missionName:'');
+      (missionName?' · Purple diamond: '+missionName:'')+
+      (teleport ? ' · '+(teleport.hint() ?? 'Click the map to teleport there') : '');
+    largeMap.style.cursor = destinationPicker || (teleport && !teleport.hint()) ? 'crosshair' : '';
   }
   let missionPoint: Point | null = null;
   function setMissionPoint(point:Point|null,name='') {
@@ -226,6 +231,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
   const open = () => {
     if (!canOpen()) return;
     resetInput();
+    teleportInvalid = false;
+    captionUpdate();
     if (!dialog.open) dialog.showModal();
   };
   function finishDestination() {
@@ -234,7 +241,6 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     destinationPicker = null;
     destinationInvalid = false;
     title.textContent = 'Island map';
-    largeMap.style.cursor = '';
     picker.cancel();
     captionUpdate();
   }
@@ -244,17 +250,24 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     if (!dialog.open) { cancel(); return; }
     destinationPicker = { select,cancel };
     title.textContent = 'Choose a taxi destination';
-    largeMap.style.cursor = 'crosshair';
     captionUpdate();
   }
   function pickDestination(event: MouseEvent) {
-    if (!dialog.open || !destinationPicker) return;
+    if (!dialog.open || (!destinationPicker && !teleport)) return;
     const rect = largeImage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = (event.clientX - rect.left)/rect.width, z = (event.clientY - rect.top)/rect.height;
     if (x < 0 || x > 1 || z < 0 || z > 1) return;
-    if (destinationPicker.select(unprojectFromIslandMap({x,z},bounds))) dismiss();
-    else { destinationInvalid = true; captionUpdate(); }
+    const point = unprojectFromIslandMap({x,z},bounds);
+    // F146: a taxi destination picker owns map clicks while it is
+    // active; teleport only answers ordinary map clicks.
+    if (destinationPicker) {
+      if (destinationPicker.select(point)) dismiss();
+      else { destinationInvalid = true; captionUpdate(); }
+    } else if (teleport && !teleport.hint()) {
+      if (teleport.select(point)) dismiss();
+      else { teleportInvalid = true; captionUpdate(); }
+    }
   }
   const onClose = () => { if (!dialog.open && destinationPicker) finishDestination(); };
   dialog.addEventListener('close',onClose);

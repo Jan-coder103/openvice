@@ -17,6 +17,7 @@ import { cityLegacyPlants } from './legacy-plants.ts';
 import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
 import { LEGACY_OBJECT_ASSETS, footprintCorners, objectLabel, validatePlacement } from './city-objects.ts';
 import type { ObjectCandidate } from './city-objects.ts';
+import type { RoadHandle } from './city-road-network.ts';
 import { cityLaneGraph, roadRoute, roadDeckY, joinedRoadView } from './city-road-network.ts';
 import { buildCityRoadMesh } from './city-road-mesh.ts';
 import type { RoadEdge } from './city.ts';
@@ -75,7 +76,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
-    try{scene.renderFrame();if(!canvas.dataset.coastalOcean)canvas.dataset.coastalOcean=String(scene.getSnapshot().water?.revised??false);updateSpawn();}catch(error){options.onError(error);}
+    try{scene.renderFrame();if(!canvas.dataset.coastalOcean)canvas.dataset.coastalOcean=String(scene.getSnapshot().water?.revised??false);updateSpawn();updateRoadHandles();}catch(error){options.onError(error);}
     if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},100);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
@@ -117,6 +118,35 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     canvas.dataset.spawn=spawn?JSON.stringify(spawn):'';
   }
   updateSpawn();
+  let handles:RoadHandle[]=[];
+  const handleMarkers=new Map<string,HTMLElement>();
+  function updateRoadHandles(){
+    for(const h of handles){
+      const marker=handleMarkers.get(h.id)!;
+      const edge=doc.roadEdges.find(e=>e.id===h.edgeId),r=edge&&roadRoute(edge);
+      const y=r?roadDeckY(doc,r,project(r.points,h.point)?.s??0,h.point):cityGround(doc,h.point).y+.075;
+      const p=viewport.project({x:h.point.x,y:y+.2,z:h.point.z});
+      marker.hidden=!p;if(p){marker.style.left=(p.x*100)+'%';marker.style.top=(p.y*100)+'%';}
+    }
+  }
+  function showRoadHandles(next:RoadHandle[]){
+    handles=next;
+    for(const [id,marker] of handleMarkers)if(!next.some(h=>h.id===id)){marker.remove();handleMarkers.delete(id);}
+    for(const h of next)if(!handleMarkers.has(h.id)){
+      const m=document.createElement('span');m.className='city-editor__road-handle'+(h.nodeId?' city-editor__road-handle--junction':'');
+      m.dataset.roadHandle=h.id;m.setAttribute('aria-label',h.nodeId?'Junction handle':'Bend handle');
+      m.title=h.nodeId?'Drag connected junction':'Drag road bend';host.append(m);handleMarkers.set(h.id,m);
+    }
+    updateRoadHandles();request();
+  }
+  function roadHandleAt(x:number,y:number){
+    let best:RoadHandle|null=null,d=15;
+    for(const h of handles){
+      const m=handleMarkers.get(h.id)!;if(m.hidden)continue;const box=m.getBoundingClientRect(),dist=Math.hypot(x-box.x-box.width/2,y-box.y-box.height/2);
+      if(dist<d){best=h;d=dist;}
+    }
+    return best;
+  }
   const water=scene.addIslandTile('city-water',cityWater(doc));
   let requestedKeys='',overviewKey='',terrainRevision=-1,geometryVersion=0,overviewDirty=true;
   let coastSurfaces=new Map(doc.tiles.map(t=>[t.tx+':'+t.tz,t.surfaces]));
@@ -422,6 +452,16 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   }
   const roadPreviewMaterial=new MeshBasicMaterial({color:'#7ce7bf',transparent:true,opacity:.5,depthWrite:false,depthTest:false});
   const roadPreview=new Mesh(new BufferGeometry(),roadPreviewMaterial);roadPreview.visible=false;roadPreview.renderOrder=8;viewport.mount(roadPreview);
+  function showRoadNetworkPreview(edges:RoadEdge[],valid:boolean){
+    roadPreview.visible=edges.length>0;roadPreview.geometry.dispose();roadPreview.geometry=new BufferGeometry();
+    if(edges.length){
+      const nodes=new Map(doc.roadNodes.map(n=>[n.id,n]));
+      for(const e of edges){const r=roadRoute(e);if(!r)continue;nodes.set(e.from,{id:e.from,point:r.points[0]!,grade:0});nodes.set(e.to,{id:e.to,point:r.points.at(-1)!,grade:0});}
+      const mesh=buildCityRoadMesh({...doc,roadNodes:[...nodes.values()]},edges,{preview:true});
+      roadPreview.geometry.setAttribute('position',new Float32BufferAttribute(mesh.positions,3));
+    }
+    roadPreviewMaterial.color.set(valid?'#7ce7bf':'#ff716c');request();
+  }
   function showRoadPreview(paths:Point[][],profileId:string,valid:boolean){
     roadPreview.visible=paths.some(points=>points.length>1);roadPreview.geometry.dispose();roadPreview.geometry=new BufferGeometry();
     const p=roadProfile(profileId);
@@ -531,7 +571,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       const aspect=Math.max(.5,host.clientWidth/Math.max(1,host.clientHeight));
       camera.distance=doc.originalSource?.scope==='both-islands'?Math.max(825/(2*Math.tan(24*Math.PI/180)),1900/(2*Math.tan(24*Math.PI/180)*aspect))*1.13:doc.extent*1.25;camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();scheduleDetail();},
     terrainReady:()=>terrainRevision===geometryVersion,
-    pick,pickTerrain,roadAt,showRoadPreview,showZoning,animateGrowth,setTraffic,
+    pick,pickTerrain,roadAt,showRoadPreview,showRoadHandles,roadHandleAt,showRoadNetworkPreview,showZoning,animateGrowth,setTraffic,
     trafficSnapshot:()=>trafficSim?.snapshot()??[],
     cameraPose:()=>({...camera}),setCameraPose(pose:CameraPose){Object.assign(camera,pose);updateCamera();scheduleDetail();},showBrush,showGuideLine,showStroke,terrainFootprint,canPlace,placementCheck,preview,showGhost,clearGhost,select:setSelection,hover:setHover,
     ghostReady:()=>!!ghost?.art&&ghostId!==null,
@@ -546,7 +586,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();
       guideLine.removeFromParent();guideLine.geometry.dispose();guideLine.material.dispose();
       strokeMesh.removeFromParent();strokeMesh.geometry.dispose();strokeMaterial.dispose();
-      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnMarker.remove();
+      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnMarker.remove();for(const m of handleMarkers.values())m.remove();handleMarkers.clear();
       await scene.dispose();
     },
   };

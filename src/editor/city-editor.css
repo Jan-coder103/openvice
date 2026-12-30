@@ -84,3 +84,12 @@
 .city-editor__spawn-marker svg{width:1.2rem;height:1.2rem;flex:none}
 .city-editor__spawn-marker::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:8px solid transparent;border-top-color:#fff4d0;border-bottom:0}
 .city-editor--preview .city-editor__spawn-marker{display:none}
+
+.city-editor__road-handle{position:absolute;z-index:3;pointer-events:none;width:13px;height:13px;transform:translate(-50%,-50%);border:2px solid #fff;background:#087f81;border-radius:50%;box-shadow:0 1px 5px #000b}
+.city-editor__road-handle--junction{width:18px;height:18px;border-radius:3px;background:#d7a140;border-color:#fff1b5}
+.city-editor__road-handle[hidden],.city-editor--preview .city-editor__road-handle{display:none}
+.city-editor__road-review{position:absolute;z-index:4;right:.8rem;top:.8rem;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;justify-content:flex-end;max-width:min(42rem,48%);padding:.55rem;border:1px solid #59878a;border-radius:.45rem;background:#10292dee;pointer-events:none}
+.city-editor__road-review button{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.72rem}
+.city-editor__road-review button svg{width:1.35rem;height:1.35rem}
+.city-editor--preview .city-editor__road-review{display:none}
+.city-editor__road-review small{max-width:40rem;max-height:4rem;overflow:auto;color:#e8c99a;pointer-events:auto}

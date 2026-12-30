@@ -21,6 +21,8 @@ export const ROAD_PROFILES:readonly RoadProfile[]=Object.freeze([
   profile('bridge','Bridge',1,1,3.25,1.25,40,'asphalt',false,false,true),
 ]);
 const profiles=new Map(ROAD_PROFILES.map(p=>[p.id,p]));
+// Circulation has its own persistent profile, not a generic one-way street.
+profiles.set('roundabout',profile('roundabout','Roundabout',1,0,4.5,1.25,25,'asphalt',false,false));
 // Preserve F075 authored widths exactly; upgraded/split legacy edges may
 // carry sampled geometry but retain their profile until explicitly changed.
 profiles.set('main',profile('main','Legacy main road',1,1,5,0,50,'asphalt',true,true));

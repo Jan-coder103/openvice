@@ -105,6 +105,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-objects.ts | Plans catalog object placement |
 | src/editor/city-original.ts | Snapshots authored world copies |
 | src/editor/city-play.ts | Runs integrated city play |
+| src/editor/city-road-edit.ts | Coordinates atomic frontage edits |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |
 | src/editor/city-road-network.ts | Plans connected road transactions |
 | src/editor/city-road-profiles.ts | Defines road profile catalog |
@@ -473,6 +474,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-editor-view.test.mjs | Verifies city view contracts |
 | tests/city-objects.test.mjs | Verifies object placement contracts |
 | tests/city-original.test.mjs | Verifies independent original forks |
+| tests/city-road-edit.test.mjs | Verifies editable road transactions |
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
@@ -643,6 +645,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
+| tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
 | tests/browser/city-zoning.spec.mjs | Exercises real zoning tools |

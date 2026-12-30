@@ -17,8 +17,10 @@ import type { Brush, TerrainMode } from './city-terrain-brush.ts';
 import { cityToolIcon } from './city-tool-icons.ts';
 import type { CityToolIcon } from './city-tool-icons.ts';
 import { ROAD_PROFILES, roadProfile, edgePath, curvedPath, simplifyPath, lengths, distance } from './city-road-profiles.ts';
-import { DEFAULT_SNAPS, snapRoadPoint, gridRoadPaths, planRoads, planUpgrade, planRemoveRoad } from './city-road-network.ts';
-import type { RoadPlan, SnapOptions } from './city-road-network.ts';
+import { DEFAULT_SNAPS, snapRoadPoint, gridRoadPaths, planRemoveRoad, roadHandles, roundaboutPaths, planRoundabout, roundaboutComponent } from './city-road-network.ts';
+import type { RoadPlan, RoadHandle, SnapOptions } from './city-road-network.ts';
+import { editRoadHandle, editRoadUpgrade, editRoadConstruction } from './city-road-edit.ts';
+import type { RoadEditPlan } from './city-road-edit.ts';
 import { sampleRoad } from './roads.ts';
 import { objectCategories, objectEntry, planAreaObjects, planDeleteObject, planDuplicateObject,
   planLineObjects, planMoveObject, planPlaceObject, planRotateObject, planScaleObject,
@@ -28,9 +30,9 @@ import { validateCitySpawn } from './city-traffic.ts';
 import { ZONING_KINDS, ZONE_COLORS, planZoning, previewZoning, planParcelOwnership, zoneAt, zoningAssets } from './city-zoning.ts';
 import type { BuildingZone, ZoneMode, ZoneSelection, ZonePlan, ZonePreview } from './city-zoning.ts';
 
-type RoadTool='road-straight'|'road-curve'|'road-freehand'|'road-grid'|'road-upgrade'|'road-remove';
+type RoadTool='road-straight'|'road-curve'|'road-freehand'|'road-grid'|'road-upgrade'|'road-remove'|'road-reshape'|'road-roundabout';
 type Tool='select'|'spawn'|'place'|'line'|'area'|'move'|'demolish'|'sample'|TerrainMode|RoadTool|ZoneMode|'zone-select';
-const roadModes:Record<RoadTool,string>={'road-straight':'Straight','road-curve':'Curve','road-freehand':'Freehand','road-grid':'Grid','road-upgrade':'Upgrade','road-remove':'Remove road'};
+const roadModes:Record<RoadTool,string>={'road-straight':'Straight','road-curve':'Curve','road-freehand':'Freehand','road-grid':'Grid','road-upgrade':'Upgrade','road-remove':'Remove road','road-reshape':'Reshape','road-roundabout':'Roundabout'};
 const zoneModes:Record<ZoneMode,string>={'zone-brush':'Zone brush','zone-marquee':'Marquee','zone-fill':'Fill frontage','zone-erase':'Erase zone'};
 const isZone=(tool:Tool):tool is ZoneMode=>Object.hasOwn(zoneModes,tool);
 const isRoad=(tool:Tool):tool is RoadTool=>Object.hasOwn(roadModes,tool);
@@ -68,6 +70,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
   let sampleReturn:TerrainMode='level',stroke:ReturnType<typeof createTerrainStroke>|undefined,strokeFrame=0;
   let opening:Promise<void>|undefined;
   let roadProfileId='local',roadAnchor:Point|null=null,curveControl:Point|null=null,roadSelection:string|null=null,freehand:Point[]|null=null,gridSpacing=36;
+  let upgradePreview:RoadEditPlan|null=null;
+  let roundaboutRadius=24,roadPending:{plan:RoadEditPlan;revision:number;message:string}|null=null;
   const snaps:SnapOptions={...DEFAULT_SNAPS};
   let roadPreviewTimer=0,lastRoadPreview=0,pendingRoadPoint:Point|null=null;
   let zoneKind:BuildingZone='residential',zoneDensity:1|2|3=1,zoneRadius=12,zoneOverlay=false,zoneSelected:string|null=null;
@@ -116,11 +120,68 @@ export function openCityEditor(host:HTMLElement,options:Options){
     commit(ops,true);if(action==='manual'){zoneSelected=null;stage?.select(null);}
     renderTools();renderZoneOverlay();note(action==='manual'?'Building converted to an independent manual object.':'Parcel pin updated.');
   }
-  const isConstruct=()=>isRoad(tool)&&tool!=='road-upgrade'&&tool!=='road-remove';
+  const isConstruct=()=>isRoad(tool)&&tool!=='road-upgrade'&&tool!=='road-remove'&&tool!=='road-reshape'&&tool!=='road-roundabout';
   function abortRoad(){
     window.clearTimeout(roadPreviewTimer);roadPreviewTimer=0;pendingRoadPoint=null;
-    roadAnchor=null;curveControl=null;freehand=null;roadSelection=null;
+    roadAnchor=null;curveControl=null;freehand=null;roadSelection=null;roadPending=null;upgradePreview=null;root.dataset.roadPending='false';stage?.showRoadHandles([]);zoneDraft=[];renderZoneOverlay();
     stage?.showRoadPreview([],roadProfileId,true);root.dataset.roadPreview='';root.dataset.roadSelected='';
+  }
+  function roadReviewText(plan:RoadEditPlan){
+    return [plan.relocated.length+' relocated parcel(s)',plan.removed.length+' removed building(s)',plan.vacant.length+' vacant lot(s)',plan.changedBuildings.length+' updated building(s)',plan.remapped.length+' remapped access'].join(' · ');
+  }
+  function previewEdit(plan:RoadEditPlan,ids:Set<string>){
+    if(!stage||!doc)return;
+    const changed=plan.edges.filter(e=>ids.has(e.id)),nodes=new Set(changed.flatMap(e=>[e.from,e.to]));
+    const edges=plan.edges.filter(e=>ids.has(e.id)||nodes.has(e.from)||nodes.has(e.to));
+    if(edges.length)stage.showRoadNetworkPreview(edges,!plan.error);
+    else stage.showRoadPreview([],roadProfileId,!plan.error);
+    zoneDraft=plan.preview;renderZoneOverlay();root.dataset.roadPreview=plan.error?'invalid':'valid';
+    note(plan.error??('Preview · '+roadReviewText(plan)+' · Confirm or cancel.'),!!plan.error);
+  }
+  function reviewRoad(plan:RoadEditPlan,message:string,ids:Set<string>){
+    if(!doc||!stage)return;
+    previewEdit(plan,ids);
+    roadPending=(!plan.error&&plan.ops.length)?{plan,revision:doc.revision,message}:null;
+    root.dataset.roadPending=String(!!roadPending);renderTools();stage.canvas.focus({preventScroll:true});
+  }
+  function confirmRoad(){
+    if(!doc||!roadPending)return;
+    if(doc.revision!==roadPending.revision){abortRoad();renderTools();note('City changed; preview the road edit again.',true);return;}
+    const {plan,message}=roadPending;applyRoad(plan,message+' '+roadReviewText(plan)+'.');
+  }
+  function cancelRoadEdit(){
+    roadPending=null;root.dataset.roadPending='false';zoneDraft=[];renderZoneOverlay();
+    const id=roadSelection;if(id&&tool==='road-reshape')selectRoad(id);else {abortRoad();renderTools();note('Road edit canceled.');}
+    stage?.canvas.focus({preventScroll:true});
+  }
+  function handleTarget(handle:RoadHandle,p:Point){
+    if(!doc)return p;
+    // Do not snap to the edge being reshaped or its own moving junction.
+    const moving=new Set(handle.nodeId?doc.roadEdges.filter(e=>e.from===handle.nodeId||e.to===handle.nodeId).map(e=>e.id):[handle.edgeId]);
+    const edge=doc.roadEdges.find(e=>e.id===handle.edgeId),path=edge&&edgePath(edge);
+    const anchor=path?(handle.index===0?path.at(-1)!:path[0]!):null;
+    return snapRoadPoint({...doc,roadEdges:doc.roadEdges.filter(e=>!moving.has(e.id)),roadNodes:doc.roadNodes.filter(n=>n.id!==handle.nodeId)},p,anchor,snaps).point;
+  }
+  function editHandle(handle:RoadHandle,p:Point,finished:boolean){
+    if(!doc||!stage||tool!=='road-reshape')return;
+    const target=handleTarget(handle,p),plan=editRoadHandle(doc,stage.catalog,handle,target,stage.terrainFootprint,!finished);
+    const ids=new Set(handle.nodeId?doc.roadEdges.filter(e=>e.from===handle.nodeId||e.to===handle.nodeId).map(e=>e.id):[handle.edgeId]);
+    stage.showBrush(target,1,!!plan.error);
+    if(finished){reviewRoad(plan,'Road realigned.',ids);stage.showBrush(null,1);if(plan.error)stage.showRoadHandles(roadHandles(doc,handle.edgeId));}
+    else previewEdit(plan,ids);
+    if(!plan.error&&plan.edges.length){
+      const ns=new Map(doc.roadNodes.map(n=>[n.id,n]));
+      for(const edge of plan.edges.filter(e=>ids.has(e.id))){ns.set(edge.from,{id:edge.from,point:edgePath(edge)[0]!,grade:0});ns.set(edge.to,{id:edge.to,point:edgePath(edge).at(-1)!,grade:0});}
+      stage.showRoadHandles(roadHandles({...doc,roadNodes:[...ns.values()],roadEdges:plan.edges},handle.edgeId));
+    }
+  }
+  function roundabout(raw:Point,finish:boolean){
+    if(!doc||!stage||roadPending||!stage.terrainReady())return;
+    const center=snapRoadPoint(doc,raw,null,{...snaps,roads:false}).point,paths=roundaboutPaths(center,roundaboutRadius);
+    const plan=planRoundabout(doc,center,roundaboutRadius,stage.terrainFootprint,!finish);
+    const result={...plan,preview:[],relocated:[],removed:[],vacant:[],changedBuildings:[],remapped:[]};
+    if(finish&&!plan.error){const ids=new Set(plan.edges.filter(e=>!doc!.roadEdges.some(old=>old.id===e.id)).map(e=>e.id));reviewRoad(result,'Roundabout built.',ids);}
+    else {stage.showRoadPreview(paths,'roundabout',!plan.error);root.dataset.roadPreview=plan.error?'invalid':'valid';note(plan.error??('Roundabout · radius '+roundaboutRadius+' m · Click to review.'),!!plan.error);}
   }
   function roadPaths(point:Point){
     if(!roadAnchor)return [];
@@ -135,21 +196,22 @@ export function openCityEditor(host:HTMLElement,options:Options){
   }
   function roadPoint(raw:Point,anchor=roadAnchor){return snapRoadPoint(doc!,raw,anchor,snaps);}
   function previewRoad(raw:Point){
-    if(!doc||!stage||!isConstruct())return;
+    if(tool==='road-roundabout'){roundabout(raw,false);return;}
+    if(!doc||!stage||!isConstruct()||roadPending)return;
     const snapped=roadPoint(raw),p=snapped.point;
     if(!roadAnchor){stage.showBrush(p,roadProfile(roadProfileId)!.laneWidth);note(snapped.guide+' · Choose road start.');return;}
     const paths=roadPaths(p);
     if(tool==='road-curve'&&!curveControl){
       stage.showRoadPreview(paths,roadProfileId,true);note('Choose the curve control point. Backspace resets it.');return;
     }
-    const result=planRoads(doc,paths,roadProfileId,stage.terrainFootprint,true);
+    const result=editRoadConstruction(doc,stage.catalog,paths,roadProfileId,stage.terrainFootprint,true);if(zoneDraft.length||result.preview.length){zoneDraft=result.preview;renderZoneOverlay();}
     stage.showRoadPreview(paths,roadProfileId,!result.error);root.dataset.roadPreview=result.error?'invalid':'valid';
     const metres=paths.reduce((sum,path)=>sum+(lengths(path).at(-1)??0),0),a=Math.atan2(p.z-roadAnchor.z,p.x-roadAnchor.x)*180/Math.PI;
     note(result.error??(snapped.guide+' · '+Math.round(metres)+' m · '+Math.round(a)+'° · Click/release to build'),!!result.error);
   }
   function queueRoadPreview(p:Point){
     pendingRoadPoint=p;if(roadPreviewTimer)return;
-    const run=()=>{roadPreviewTimer=0;const point=pendingRoadPoint;pendingRoadPoint=null;lastRoadPreview=performance.now();if(point&&!dead&&isConstruct())previewRoad(point);};
+    const run=()=>{roadPreviewTimer=0;const point=pendingRoadPoint;pendingRoadPoint=null;lastRoadPreview=performance.now();if(point&&!dead&&(isConstruct()||tool==='road-roundabout'))previewRoad(point);};
     roadPreviewTimer=window.setTimeout(run,Math.max(0,90-(performance.now()-lastRoadPreview)));
   }
   function applyRoad(plan:RoadPlan,message:string){
@@ -165,24 +227,34 @@ export function openCityEditor(host:HTMLElement,options:Options){
     const point=roadPoint(raw).point;
     if(!roadAnchor){roadAnchor=point;note(tool==='road-curve'?'Click a control point to shape the curve.':'Choose the road endpoint.');return;}
     if(tool==='road-curve'&&!curveControl){curveControl=point;note('Move the endpoint to preview the curve, then click to build.');return;}
-    const paths=roadPaths(point);applyRoad(planRoads(doc,paths,roadProfileId,stage.terrainFootprint),'Road network updated.');
+    constructRoad(roadPaths(point));
+  }
+  function constructRoad(paths:Point[][]){
+    if(!doc||!stage)return;
+    const plan=editRoadConstruction(doc,stage.catalog,paths,roadProfileId,stage.terrainFootprint);
+    if(!plan.error&&plan.preview.length){
+      const ids=new Set(plan.ops.flatMap(op=>op.kind==='roadEdge'&&op.value?[op.id]:[]));
+      reviewRoad(plan,'Road network updated.',ids);
+    }else applyRoad(plan,'Road network updated.');
   }
   function selectRoad(id:string|null){
-    roadSelection=id;root.dataset.roadSelected=id??'';renderTools();
+    roadPending=null;upgradePreview=null;root.dataset.roadPending='false';zoneDraft=[];renderZoneOverlay();roadSelection=id;root.dataset.roadSelected=id??'';stage?.showRoadHandles([]);renderTools();
     const edge=doc?.roadEdges.find(e=>e.id===id);
     if(!edge){stage?.showRoadPreview([],roadProfileId,true);note('Select an existing road.');return;}
-    if(tool==='road-remove'){stage?.showRoadPreview([edgePath(edge)],edge.profile,false);note('Selected '+roadProfile(edge.profile)?.label+'. Confirm removal.');}
+    if(tool==='road-remove'){if(edge.profile==='roundabout'){const ring=roundaboutComponent(doc!,edge.id);stage?.showRoadNetworkPreview(doc!.roadEdges.filter(e=>ring.has(e.id)),false);note('Selected whole roundabout ('+ring.size+' arcs). Confirm removal; approaches remain.');}else {stage?.showRoadPreview([edgePath(edge)],edge.profile,false);note('Selected '+roadProfile(edge.profile)?.label+'. Confirm removal.');}}
+    else if(tool==='road-reshape'){stage?.showRoadPreview([edgePath(edge)],edge.profile,true);const handles=roadHandles(doc!,edge.id);stage?.showRoadHandles(handles);note(handles.length?'Drag a turquoise bend or gold junction handle; confirm the preview.':'This roundabout is fixed; reshape its approaches.');}
     else previewUpgrade();
   }
   function previewUpgrade(){
     if(!doc||!stage||!roadSelection)return;const edge=doc.roadEdges.find(e=>e.id===roadSelection);if(!edge)return;
-    const result=planUpgrade(doc,edge.id,roadProfileId,false,stage.terrainFootprint,true);
+    const result=editRoadUpgrade(doc,stage.catalog,edge.id,roadProfileId,false,stage.terrainFootprint);upgradePreview=result;renderTools();
     stage.showRoadPreview([edgePath(edge)],roadProfileId,!result.error);root.dataset.roadPreview=result.error?'invalid':'valid';
-    note(result.error??('Upgrade '+roadProfile(edge.profile)?.label+' → '+roadProfile(roadProfileId)?.label+'. Confirm to apply.'),!!result.error);
+    zoneDraft=result.preview;renderZoneOverlay();note(result.error??('Upgrade '+roadProfile(edge.profile)?.label+' → '+roadProfile(roadProfileId)?.label+' · '+roadReviewText(result)+'. Apply upgrade to confirm.'),!!result.error);
   }
   function upgrade(reverse:boolean){
     if(!doc||!stage||!roadSelection)return;const edge=doc.roadEdges.find(e=>e.id===roadSelection);if(!edge)return;
-    applyRoad(planUpgrade(doc,edge.id,reverse?edge.profile:roadProfileId,reverse,stage.terrainFootprint),reverse?'Direction reversed.':'Road upgraded.');
+    const result=editRoadUpgrade(doc,stage.catalog,edge.id,reverse?edge.profile:roadProfileId,reverse,stage.terrainFootprint);
+    applyRoad(result,(reverse?'Direction reversed.':'Road upgraded.')+' '+roadReviewText(result)+'.');
   }
   function removeRoad(){
     if(doc&&roadSelection)applyRoad(planRemoveRoad(doc,roadSelection),'Road removed.');
@@ -434,7 +506,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(next==='place'||next==='line'||next==='area')void stage?.preview(model);
     if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p)void stage?.preview(p.assetId,p);}
     renderTools();stage?.canvas.focus({preventScroll:true});
-    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-upgrade'||next==='road-remove'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. Q/E or R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object. Esc cancels.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select, then Move (M); drag to pan.');
+    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-roundabout'?'Choose a centre for a one-way roundabout.':next==='road-upgrade'||next==='road-remove'||next==='road-reshape'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. Q/E or R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object. Esc cancels.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select, then Move (M); drag to pan.');
   }
   function applyObjectPlan(plan:ObjectPlan,message:string){
     if(!doc)return false;
@@ -456,6 +528,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
   }
   const categories:Category[]=['Terrain','Roads','Zones','Objects','Demolish'];
   function renderTools(){
+    stageHost.querySelector('.city-editor__road-review')?.remove();
     const active=!!stage;
     const controls:HTMLElement[]=[];
     const b=(label:string,fn:()=>void,pressed?:boolean,icon:CityToolIcon='select')=>{
@@ -529,11 +602,20 @@ export function openCityEditor(host:HTMLElement,options:Options){
           controls.push(settings);
         }
       }else if(category==='Roads'){
-        const icons:CityToolIcon[]=['straight','curve','freehand','grid','upgrade','demolish'];
+        const icons:CityToolIcon[]=['straight','curve','freehand','grid','upgrade','demolish','reshape','roundabout'];
         for(const [i,[mode,label]] of Object.entries(roadModes).entries())controls.push(b(label,()=>choose(mode as RoadTool),tool===mode,icons[i]!));
         if(tool==='road-upgrade'||tool==='road-remove'){
           const apply=b(tool==='road-upgrade'?'Apply upgrade':'Confirm removal',()=>tool==='road-upgrade'?upgrade(false):removeRoad(),undefined,'confirm');apply.disabled=!roadSelection;controls.push(apply);
-          if(tool==='road-upgrade'){const current=doc?.roadEdges.find(e=>e.id===roadSelection),p=current&&roadProfile(current.profile);const reverse=b('Reverse direction',()=>upgrade(true),undefined,'reverse');reverse.disabled=!p||p.backward>0||p.forward===0;controls.push(reverse);}
+          if(tool==='road-upgrade'){const current=doc?.roadEdges.find(e=>e.id===roadSelection),p=current&&roadProfile(current.profile);const reverse=b('Reverse direction',()=>upgrade(true),undefined,'reverse');reverse.disabled=!p||p.id==='roundabout'||p.backward>0||p.forward===0;controls.push(reverse);}
+        }
+        if(roadPending||tool==='road-upgrade'&&roadSelection){
+          const review=el('div');review.className='city-editor__road-review';
+          if(roadPending||upgradePreview&&!upgradePreview.error){
+            const plan=roadPending?.plan??upgradePreview!;
+            if(roadPending)review.append(b('Confirm road edit',confirmRoad,undefined,'confirm'));review.append(b('Cancel road edit',cancelRoadEdit,undefined,'cancel'));
+            const details=el('small',roadReviewText(plan)+(plan.relocated.length?' · Moved: '+plan.relocated.join(', '):'')+(plan.removed.length?' · Removed: '+plan.removed.join(', '):'')+(plan.vacant.length?' · Vacant: '+plan.vacant.join(', '):'')+(plan.changedBuildings.length?' · Updated: '+plan.changedBuildings.join(', '):'')+(plan.remapped.length?' · Remapped: '+plan.remapped.join(', '):''));review.append(details);
+          }else review.append(b('Cancel road edit',cancelRoadEdit,undefined,'cancel'));
+          stageHost.append(review);
         }
         if(tool!=='road-remove'){
           const settings=el('div');settings.className='city-editor__road-options';
@@ -543,8 +625,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
             const item=b(p.label,()=>{roadProfileId=p.id;if(tool!=='road-upgrade')abortRoad();renderTools();if(tool==='road-upgrade')previewUpgrade();},roadProfileId===p.id,profileIcons[i]!);
             item.title=p.label+' · '+(p.forward+p.backward)+' lanes · '+p.speed+' km/h';profiles.append(item);
           });
-          settings.append(profiles);
-          if(isConstruct()){
+          if(tool!=='road-reshape'&&tool!=='road-roundabout')settings.append(profiles);
+          if(isConstruct()||tool==='road-reshape'||tool==='road-roundabout'){
             const toggle=el('div');toggle.className='city-editor__snap-options';
             toggle.append(el('strong','Snapping'));
             for(const [key,label] of [['grid','Grid'],['angle','Angle'],['length','Length'],['roads','Existing roads']] as const){
@@ -552,6 +634,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
               input.addEventListener('change',()=>{snaps[key]=input.checked;});const wrap=el('label');wrap.append(input,document.createTextNode(label));toggle.append(wrap);
             }
             if(tool==='road-grid'){const label=el('label','Block spacing (m)'),input=el('input');input.type='number';input.min='20';input.max='80';input.step='4';input.value=String(gridSpacing);input.setAttribute('aria-label','Block spacing');input.addEventListener('change',()=>{gridSpacing=Math.max(20,Math.min(80,Number(input.value)||36));input.value=String(gridSpacing);});label.append(input);toggle.append(label);}
+            if(tool==='road-roundabout'){const label=el('label','Radius (m)'),input=el('input');input.type='number';input.min='12';input.max='48';input.step='1';input.value=String(roundaboutRadius);input.setAttribute('aria-label','Roundabout radius');input.addEventListener('change',()=>{roundaboutRadius=Math.max(12,Math.min(48,Number(input.value)||24));input.value=String(roundaboutRadius);cancelRoadEdit();});label.append(input);toggle.append(label);}
             settings.append(toggle);
           }
           controls.push(settings);
@@ -739,8 +822,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!stage||!doc||root.classList.contains('city-editor--preview'))return;
     if(tool==='zone-select'){if(apply){const hit=stage.pick(event.clientX,event.clientY);const object=doc.placements.find(p=>p.id===hit.id);const parcel=doc.parcels.find(p=>p.id===object?.parcelId);const point=parcel?parcel.points.reduce((sum,p)=>({x:sum.x+p.x/parcel.points.length,z:sum.z+p.z/parcel.points.length}),{x:0,z:0}):hit.point;if(point)selectZone(point);}return;}
     if(isRoad(tool)){
-      if(tool==='road-upgrade'||tool==='road-remove'){if(apply)selectRoad(stage.roadAt(event.clientX,event.clientY)?.id??null);return;}
-      const p=stage.pickTerrain(event.clientX,event.clientY);if(p&&Math.abs(p.x)<doc.extent/2&&Math.abs(p.z)<doc.extent/2){if(apply)roadClick(p);else previewRoad(p);}return;
+      if(roadPending)return;
+      if(tool==='road-upgrade'||tool==='road-remove'||tool==='road-reshape'){if(apply)selectRoad(stage.roadAt(event.clientX,event.clientY)?.id??null);return;}
+      const p=stage.pickTerrain(event.clientX,event.clientY);if(p&&Math.abs(p.x)<doc.extent/2&&Math.abs(p.z)<doc.extent/2){if(tool==='road-roundabout')roundabout(p,apply);else if(apply)roadClick(p);else previewRoad(p);}return;
     }
     const hit=stage.pick(event.clientX,event.clientY);
     const raw=hit.point&&Math.abs(hit.point.x)<doc.extent/2&&Math.abs(hit.point.z)<doc.extent/2?hit.point:null;
@@ -792,7 +876,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
   }
   const eventCleanups:(()=>void)[]=[];
   function bind(v:CityStage){
-    const c=v.canvas;let lastHover=0;let gesture:{id:number;button:number;x:number;y:number;travel:number;brushing:boolean;roadDrag:boolean;roadStart:Point|null;zoning:boolean}|undefined;
+    const c=v.canvas;let lastHover=0;let gesture:{id:number;button:number;x:number;y:number;travel:number;brushing:boolean;roadDrag:boolean;roadStart:Point|null;zoning:boolean;handle:RoadHandle|null}|undefined;
     const on=<K extends keyof HTMLElementEventMap>(type:K,handler:(e:HTMLElementEventMap[K])=>void,opts?:AddEventListenerOptions)=>{
       c.addEventListener(type,handler,opts);eventCleanups.push(()=>c.removeEventListener(type,handler,opts));
     };
@@ -809,9 +893,10 @@ export function openCityEditor(host:HTMLElement,options:Options){
       if(gesture||e.button>2)return;c.focus();c.setPointerCapture(e.pointerId);
       const zoning=e.button===0&&isZone(tool)&&!zonePending&&!root.classList.contains('city-editor--preview')&&v.terrainReady();
       const brushing=e.button===0&&isBrush(tool)&&!root.classList.contains('city-editor--preview');
-      const roadDrag=e.button===0&&isConstruct()&&tool!=='road-curve'&&!roadAnchor&&!root.classList.contains('city-editor--preview')&&v.terrainReady();
+      const roadDrag=e.button===0&&isConstruct()&&!roadPending&&tool!=='road-curve'&&!roadAnchor&&!root.classList.contains('city-editor--preview')&&v.terrainReady();
       const raw=roadDrag?brushPoint(e):null,roadStart=raw&&doc?roadPoint(raw,null).point:null;
-      gesture={id:e.pointerId,button:e.button,x:e.clientX,y:e.clientY,travel:0,brushing,roadDrag:!!roadStart,roadStart,zoning};
+      const handle=e.button===0&&tool==='road-reshape'&&!roadPending&&v.terrainReady()?v.roadHandleAt(e.clientX,e.clientY):null;
+      gesture={id:e.pointerId,button:e.button,x:e.clientX,y:e.clientY,travel:0,brushing,roadDrag:!!roadStart,roadStart,zoning,handle};
       if(zoning&&isZone(tool)){const p=brushPoint(e);if(p){zoneStroke=zoneSelection(tool,[p]);queueZonePreview(zoneStroke);}}
       if(roadStart&&tool==='road-freehand'){roadAnchor=roadStart;freehand=[roadStart];}
       if(brushing&&doc&&isBrush(tool)){
@@ -834,7 +919,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
     on('pointermove',e=>{
       if(gesture?.id===e.pointerId){
         const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;gesture.x=e.clientX;gesture.y=e.clientY;gesture.travel+=Math.hypot(dx,dy);
-        if(gesture.zoning){feedZone(e);}
+        if(gesture.handle&&gesture.travel>4){const p=brushPoint(e);if(p&&performance.now()-lastHover>120){lastHover=performance.now();editHandle(gesture.handle,p,false);}}
+        else if(gesture.zoning){feedZone(e);}
         else if(gesture.brushing){feedBrush(e);}
         else if(gesture.roadDrag&&gesture.travel>4){
           const p=brushPoint(e);if(p&&gesture.roadStart){
@@ -847,31 +933,32 @@ export function openCityEditor(host:HTMLElement,options:Options){
         else if(gesture.button===1||gesture.button===0&&tool==='select'&&gesture.travel>4){v.pan(dx,dy);v.showGhost(null,yaw,false);v.showBrush(null,brush.radius);}
       }else if(isZone(tool)&&!zonePending&&performance.now()-lastHover>60){lastHover=performance.now();const p=brushPoint(e);if(p){if(tool!=='zone-marquee'&&tool!=='zone-fill')v.showBrush(p,zoneRadius);queueZonePreview(zoneSelection(tool,[p]));}}
       else if(isBrush(tool)&&performance.now()-lastHover>32){lastHover=performance.now();const p=brushPoint(e);v.showBrush(p,brush.radius);}
-      else if(isConstruct()){const p=brushPoint(e);if(p)queueRoadPreview(p);}
+      else if(isConstruct()||tool==='road-roundabout'&&!roadPending){const p=brushPoint(e);if(p)queueRoadPreview(p);}
       else if((tool==='place'||tool==='line'||tool==='area'||tool==='move'||tool==='select'||tool==='demolish')&&performance.now()-lastHover>32){lastHover=performance.now();pickAt(e,false);}
     });
     on('pointerup',e=>{
       if(gesture?.id!==e.pointerId)return;
       const current=gesture;gesture=undefined;
-      if(current.zoning&&zoneStroke){feedZone(e);finishZone(zoneStroke);}
+      if(current.handle&&current.travel>=5){const p=brushPoint(e);if(p)editHandle(current.handle,p,true);else cancelRoadEdit();}
+      else if(current.zoning&&zoneStroke){feedZone(e);finishZone(zoneStroke);}
       else if(current.button===2&&current.travel<5&&isZone(tool)&&!zonePending&&v.terrainReady()){const p=brushPoint(e);if(p)finishZone({...zoneSelection('zone-erase',[p]),radius:0});}
       else if(current.brushing){feedBrush(e);endBrush();}
       else if(current.roadDrag&&current.travel>=5&&doc&&isConstruct()){
-        const p=brushPoint(e);if(p&&current.roadStart){roadAnchor=current.roadStart;const paths=roadPaths(roadPoint(p).point);applyRoad(planRoads(doc,paths,roadProfileId,v.terrainFootprint),'Road network updated.');}
+        const p=brushPoint(e);if(p&&current.roadStart){roadAnchor=current.roadStart;const paths=roadPaths(roadPoint(p).point);constructRoad(paths);}
         if(tool==='road-freehand'&&freehand){freehand=null;roadAnchor=null;}
       }else if(current.roadDrag&&tool==='road-freehand'){abortRoad();note('Drag to draw a freehand road.');}
       else if(current.button===0&&current.travel<5&&!isZone(tool))pickAt(e,true);
       if(c.hasPointerCapture(e.pointerId))c.releasePointerCapture(e.pointerId);
     });
     on('pointercancel',()=>{gesture=undefined;abortBrush();abortRoad();abortZone();v.showGhost(null,yaw,false);});
-    on('lostpointercapture',()=>{if(gesture?.brushing)abortBrush();if(gesture?.roadDrag)abortRoad();if(gesture?.zoning)abortZone();gesture=undefined;});
+    on('lostpointercapture',()=>{if(gesture?.brushing)abortBrush();if(gesture?.roadDrag||gesture?.handle)abortRoad();if(gesture?.zoning)abortZone();gesture=undefined;});
     on('pointerleave',()=>{if(!gesture){if(isZone(tool)&&!zonePending){window.clearTimeout(zonePreviewTimer);zonePreviewTimer=0;queuedZonePreview=null;zoneDraft=[];renderZoneOverlay();}v.showGhost(null,yaw,false);v.hover(null);v.showBrush(null,brush.radius);if(isConstruct()){window.clearTimeout(roadPreviewTimer);roadPreviewTimer=0;pendingRoadPoint=null;}}});
-    on('wheel',e=>{e.preventDefault();if(stroke||zoneStroke)return;v.zoom(e.deltaY);v.showGhost(null,yaw,false);v.showBrush(null,brush.radius);},{passive:false});
+    on('wheel',e=>{e.preventDefault();if(stroke||zoneStroke||gesture?.handle)return;v.zoom(e.deltaY);v.showGhost(null,yaw,false);v.showBrush(null,brush.radius);},{passive:false});
     on('keydown',e=>{
       const key=e.key.toLowerCase();
       if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();restore(e.shiftKey?'redo':'undo');}
       else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();restore('redo');}
-      else if(key==='escape'){e.preventDefault();e.stopPropagation();if(!resume.hidden)resume.click();else cancel();}
+      else if(key==='escape'){e.preventDefault();e.stopPropagation();if(!resume.hidden)resume.click();else if(roadPending||upgradePreview)cancelRoadEdit();else cancel();}
       else if(key==='backspace'&&isConstruct()){e.preventDefault();if(curveControl){curveControl=null;note('Choose a new curve control point.');}else abortRoad();}
       else if(objectShortcut(e))return;
       else if((e.ctrlKey||e.metaKey)&&key==='d'&&selected&&doc&&stage){e.preventDefault();applyObjectPlan(planDuplicateObject(doc,stage.catalog,selected),'Object duplicated.');}

@@ -34,7 +34,7 @@ export function snapRoadPoint(doc:CityDocument,p:Point,anchor:Point|null,snaps:S
   }
   if(snaps.roads){
     let best=5;for(const node of doc.roadNodes)if(node.grade===0&&distance(node.point,p)<best){q={...node.point};best=distance(node.point,p);guide='Junction';}
-    for(const edge of doc.roadEdges)if(roadSupported(edge)&&!roadProfile(edge.profile)!.bridge){
+    for(const edge of doc.roadEdges)if(guide!=='Junction'&&roadSupported(edge)&&!roadProfile(edge.profile)!.bridge){
       const hit=project(edgePath(edge),p);if(hit&&hit.d<best-.001){best=hit.d;q=hit.point;guide='Road';}
     }
   }
@@ -179,11 +179,16 @@ function intersectsParcel(r:Route,polygon:Point[]){
   return false;
 }
 function protect(doc:CityDocument,r:Route,lookup?:FootprintLookup,upgradeId?:string){
-  const width=roadHalf(r.profile);
+  const width=roadHalf(r.profile),oldEdge=upgradeId&&doc.roadEdges.find(e=>e.id===upgradeId),old=oldEdge?roadRoute(oldEdge):null;
   for(const p of doc.placements){
     if(p.origin==='generated'&&p.role==='road-fixture')continue;
     const radius=footprintRadius(p,lookup);if(radius===null)return 'Unknown object footprint: '+p.assetId;
-    if((project(r.points,p.point)?.d??Infinity)<width+radius+.2)return 'Protected object: '+p.assetId;
+    const clearance=(project(r.points,p.point)?.d??Infinity)-width-radius;
+    // Imported fixed street furniture may already overlap the conservative
+    // radius. A repair that does not make that existing contact worse is
+    // allowed; never move the asset or grant clearance to a new conflict.
+    const prior=old?(project(old.points,p.point)?.d??Infinity)-roadHalf(old.profile)-radius:Infinity;
+    if(clearance<.2&&(prior>=.2||clearance<prior-.005))return 'Protected object: '+p.assetId;
   }
   for(const p of doc.parcels){
     if(p.accessEdgeId===upgradeId&&!r.profile.frontage)return 'Upgrade would remove access to parcel '+p.id;
@@ -251,6 +256,11 @@ function addOne(doc:CityDocument,s:Scratch,points:Point[],profile:RoadProfile,lo
           continue;
         }
       }
+      if(o.profile.id==='roundabout'&&r.profile.id!=='roundabout'){
+        if(!rend)return 'An approach must end at the roundabout, not cross its centre.';
+        const adjacent=rs<EPS?r.points[1]!:r.points.at(-2)!;
+        if(cross(d.x-c.x,d.z-c.z,adjacent.x-hit.point.x,adjacent.z-hit.point.z)<=EPS)return 'Approach the roundabout from outside the circle.';
+      }
       if(hit.angle<Math.PI/9&&!(rend&&oend))return 'Junction angle is too shallow.';
       // Existing endpoint IDs take priority, and crossings share exactly one node.
       const node=nodeFor(s,hit.point);
@@ -281,7 +291,7 @@ function addOne(doc:CityDocument,s:Scratch,points:Point[],profile:RoadProfile,lo
   if(s.edges.size>(doc.originalSource?256:MAX_ROADS)||all.reduce((n,r)=>n+r.points.length,0)>MAX_POINTS||all.reduce((n,r)=>n+r.total,0)>MAX_METRES)return 'Road editing budget reached; use shorter roads for now.';
   return null;
 }
-function validateJunctions(doc:CityDocument,s:Scratch){
+function validateJunctions(doc:CityDocument,s:Scratch,lookup?:FootprintLookup){
   const before=new Map<string,string[]>(),after=new Map<string,RoadEdge[]>();
   for(const e of doc.roadEdges)for(const id of [e.from,e.to]){
     const signature=e.id+':'+e.profile+':'+e.grade;
@@ -293,11 +303,20 @@ function validateJunctions(doc:CityDocument,s:Scratch){
   for(const [id,edges] of after){
     if(edges.length<2)continue;
     const signature=edges.map(e=>e.id+':'+e.profile+':'+e.grade).sort().join('|');
-    if(signature===(before.get(id)??[]).sort().join('|'))continue;
+    if(signature===(before.get(id)??[]).sort().join('|')&&same(s.nodes.get(id)!.point,doc.roadNodes.find(n=>n.id===id)!.point))continue;
     const node=s.nodes.get(id)!;
     const radius=Math.max(...edges.map(e=>roadHalf(roadProfile(e.profile)!)))+1;
     const g=ground(doc,node.point),maxGrade=edges.some(e=>roadRoute(e)!.profile.bridge)?BRIDGE_MAX_GRADE:GROUND_MAX_GRADE;
     if(g.surface==='water')return 'Junction needs dry ground.';
+    const previous=doc.roadNodes.find(n=>n.id===id),oldArms=doc.roadEdges.filter(e=>e.from===id||e.to===id);
+    const previousRadius=oldArms.length>1?Math.max(...oldArms.map(e=>roadHalf(roadProfile(e.profile)!)))+1:0;
+    for(const object of doc.placements){
+      if(object.origin==='generated'&&object.role==='road-fixture')continue;
+      const footprint=footprintRadius(object,lookup);if(footprint===null)continue; // route protection handles unknown footprints
+      const clearance=distance(node.point,object.point)-radius-footprint;
+      const prior=previous&&previousRadius?distance(previous.point,object.point)-previousRadius-footprint:Infinity;
+      if(clearance<.2&&(prior>=.2||clearance<prior-.005))return 'Protected object at junction: '+object.assetId;
+    }
     for(let i=0;i<16;i++){
       const a=i*Math.PI/8,p={x:node.point.x+Math.cos(a)*radius,z:node.point.z+Math.sin(a)*radius},sample=ground(doc,p);
       if(sample.surface==='water'||Math.abs(sample.y-g.y)>radius*maxGrade)return 'Junction needs a wider dry area with a gentler slope.';
@@ -323,7 +342,7 @@ export function citySignalPlan(edges:readonly RoadEdge[],nodes:readonly RoadNode
       const a=from?r.points[0]!:r.points.at(-1)!,b=from?r.points[1]!:r.points.at(-2)!,d=distance(a,b)||1;
       return [{edge,r,toward:{x:(a.x-b.x)/d,z:(a.z-b.z)/d},incoming}];
     });
-    if(members.length<3||members.length>4)continue;
+    if(members.length<3||members.length>4||members.some(m=>m.r.profile.id==='roundabout'))continue;
     const major=[...members].sort((a,b)=>(b.r.profile.forward+b.r.profile.backward)-(a.r.profile.forward+a.r.profile.backward))[0]!;
     if(major.r.profile.forward+major.r.profile.backward<4)continue;
     const groups=new Map<string,SignalMovement>();
@@ -347,7 +366,7 @@ export function roadFurniture(doc:CityDocument,edges:readonly RoadEdge[],nodes:r
   for(const e of edges)for(const id of [e.from,e.to]){const a=junctions.get(id);if(a)a.push(e);else junctions.set(id,[e]);}
   function add(owner:string,station:string,assetId:string,point:Point,yaw:number){
     const id='roadfx-'+hash(owner)+'-'+station;
-    if(omissions.has(id)||manual.some(p=>p.id===id)||out.some(p=>p.id===id)||manual.some(p=>distance(p.point,point)<2.5)||out.some(p=>distance(p.point,point)<1.5)||ground(doc,point).surface==='water')return;
+    if(doc.spawn&&distance(doc.spawn,point)<2.5||omissions.has(id)||manual.some(p=>p.id===id)||out.some(p=>p.id===id)||manual.some(p=>distance(p.point,point)<2.5)||out.some(p=>distance(p.point,point)<1.5)||ground(doc,point).surface==='water')return;
     if(edges.some(e=>{const r=roadRoute(e);return r&&project(r.points,point)!.d<carriageHalf(r.profile)+.15;}))return;
     out.push({id,assetId,point,yaw,scale:1,origin:'generated',parcelId:null,role:'road-fixture'});
   }
@@ -363,14 +382,39 @@ export function roadFurniture(doc:CityDocument,edges:readonly RoadEdge[],nodes:r
     const connected=(junctions.get(n.id)??[]).filter(e=>roadRoute(e)?.profile.forward);
     if(connected.length<3)continue;
     const signal=signalPlan.get(n.id);
+    const circle=connected.some(e=>e.profile==='roundabout');
     for(const edge of connected){
-      const r=roadRoute(edge)!;if(r.profile.id.startsWith('original-')||r.profile.sidewalk<=0||r.profile.bridge||(signal&&!signal.has(edge.id)))continue;
+      const r=roadRoute(edge)!;if(r.profile.id.startsWith('original-')||r.profile.id==='roundabout'||r.profile.sidewalk<=0||r.profile.bridge||(signal&&!signal.has(edge.id))||(circle&&!(edge.to===n.id?r.profile.forward:r.profile.backward)))continue;
       const from=edge.from===n.id,a=along(r.points,r.at,from?Math.min(r.total*.35,roadHalf(r.profile)+3):Math.max(r.total*.65,r.total-roadHalf(r.profile)-3));
       const sign=from?-1:1,pt=offset(a.point,a.dx,a.dz,sign*(roadHalf(r.profile)-.35));
       add(n.id,'j-'+hash(edge.id),signal?'traffic-light-5e5ae6':'street-sign-post-c621b4',pt,Math.atan2(a.dx,a.dz)+(from?Math.PI:0));
     }
   }
   return out;
+}
+/** Keep suppressed lamp stations suppressed on the correct new fragment
+ * after a split. Preserve the prior key too (undo and repeated edits).
+ * Only match a newly minted fragment lying entirely on the old centreline. */
+function remapSplitFurniture(doc:CityDocument,edges:RoadEdge[]){
+  const oldKeys=doc.roadFurnitureSuppressions??[],keys=new Set(oldKeys),oldIds=new Set(doc.roadEdges.map(e=>e.id));
+  if(!oldKeys.length)return [];
+  for(const old of doc.roadEdges){
+    const r=roadRoute(old),retained=edges.find(e=>e.id===old.id);
+    if(!r||!retained||roadRoute(retained)!.total>=r.total-EPS)continue;
+    const fragments=edges.filter(e=>!oldIds.has(e.id)&&e.profile===old.profile&&e.grade===old.grade&&edgePath(e).every(q=>(project(r.points,q)?.d??Infinity)<.015));
+    if(!fragments.length)continue;
+    for(const key of oldKeys){
+      const prefix='roadfx-'+hash(old.id)+'-lamp-';if(!key.startsWith(prefix))continue;
+      const station=Number(key.slice(prefix.length));if(!Number.isFinite(station)||station<roadRoute(retained)!.total-10)continue;
+      let best:{id:string;d:number}|undefined;
+      for(const edge of fragments){const f=roadRoute(edge)!;for(let s=12;s<f.total-10;s+=24){
+        const at=project(r.points,along(f.points,f.at,s).point)?.s??Infinity,d=Math.abs(station-at);
+        if(d<=12&&(!best||d<best.d))best={id:'roadfx-'+hash(edge.id)+'-lamp-'+Math.round(s),d};
+      }}
+      if(best)keys.add(best.id);
+    }
+  }
+  return [...keys];
 }
 function diff(doc:CityDocument,s:Scratch):CityOp[]{
   cleanupNodes(s);const ops:CityOp[]=[];
@@ -381,11 +425,29 @@ function diff(doc:CityDocument,s:Scratch):CityOp[]{
   };
   diffList(doc.roadNodes,s.nodes,(id,value)=>({kind:'roadNode',id,value}));
   diffList(doc.roadEdges,s.edges,(id,value)=>({kind:'roadEdge',id,value}));
-  const furniture=roadFurniture(doc,[...s.edges.values()],[...s.nodes.values()]);
+  const suppressions=remapSplitFurniture(doc,[...s.edges.values()]);
+  if(suppressions.length!==(doc.roadFurnitureSuppressions??[]).length)ops.push({kind:'roadFurniture',value:suppressions});
+  const furniture=roadFurniture({...doc,roadFurnitureSuppressions:suppressions},[...s.edges.values()],[...s.nodes.values()]);
   diffList(doc.placements.filter(p=>p.origin==='generated'&&p.role==='road-fixture'),new Map(furniture.map(p=>[p.id,p])),(id,value)=>({kind:'placement',id,value}));
   return ops;
 }
 function fail(doc:CityDocument,error:string):RoadPlan{return {error,ops:[],nextId:doc.nextId,edges:[]};}
+// Only same-grade interior intersections may split an existing edge.
+export function roadSplitTargets(doc:CityDocument,paths:Point[][],profileId:string){
+  const found=new Set<string>(),profile=roadProfile(profileId);
+  if(!profile||profile.bridge||!doc.parcels.length)return found;
+  for(const edge of doc.roadEdges){
+    if(!doc.parcels.some(p=>p.accessEdgeId===edge.id))continue;
+    const r=roadRoute(edge);if(!r||r.profile.bridge)continue;
+    if(paths.some(path=>path.some((p,i)=>i>0&&r.points.some((q,j)=>{
+      if(j===0)return false;const hit=intersection(path[i-1]!,p,r.points[j-1]!,q);
+      if(!hit||hit.overlap)return false;
+      const station=r.at[j-1]!+hit.u*(r.at[j]!-r.at[j-1]!);
+      return station>EPS&&station<r.total-EPS;
+    }))))found.add(edge.id);
+  }
+  return found;
+}
 export function planRoads(doc:CityDocument,paths:Point[][],profileId:string,lookup?:FootprintLookup,previewOnly=false):RoadPlan{
   const limit=supportedSize(doc),p=roadProfile(profileId);if(limit||!p)return fail(doc,limit??'Unknown road type.');
   if(!paths.length||paths.length>18)return fail(doc,'Draw a larger grid or shorter road.');
@@ -394,13 +456,14 @@ export function planRoads(doc:CityDocument,paths:Point[][],profileId:string,look
     if(points.length<2||points.some(q=>!Number.isFinite(q.x)||!Number.isFinite(q.z)))return fail(doc,'Invalid centreline.');
     const err=addOne(doc,s,points,p,lookup);if(err)return fail(doc,err);
   }
-  const junctionError=validateJunctions(doc,s);if(junctionError)return fail(doc,junctionError);
+  const junctionError=validateJunctions(doc,s,lookup);if(junctionError)return fail(doc,junctionError);
   return {ops:previewOnly?[]:diff(doc,s),nextId:s.nextId,error:null,edges:[...s.edges.values()]};
 }
 export function planUpgrade(doc:CityDocument,id:string,profileId:string,reverse:boolean,lookup?:FootprintLookup,previewOnly=false):RoadPlan{
   const limit=supportedSize(doc),old=doc.roadEdges.find(e=>e.id===id),p=roadProfile(profileId);
   if(limit||!old||!p)return fail(doc,limit??'Select an existing road.');
   const before=roadRoute(old)!;
+  if(old.profile==='roundabout')return fail(doc,'Edit approaches or remove the whole roundabout; keep circulation one-way.');
   if(before.profile.bridge!==p.bridge)return fail(doc,'Bridge and ground upgrades cannot change the vertical connection.');
   const edge:RoadEdge={...old,profile:p.id,points:reverse?[...before.points].reverse():before.points,geometry:'polyline',
     from:reverse?old.to:old.from,to:reverse?old.from:old.to};
@@ -424,13 +487,143 @@ export function planUpgrade(doc:CityDocument,id:string,profileId:string,reverse:
     if(!intersect&&min<roadHalf(r.profile)+roadHalf(o.profile)-.1)return fail(doc,'Upgrade would overlap another road.');
   }
   const s=scratch(doc);s.edges.set(id,edge);
-  const junctionError=validateJunctions(doc,s);if(junctionError)return fail(doc,junctionError);
+  const junctionError=validateJunctions(doc,s,lookup);if(junctionError)return fail(doc,junctionError);
   return {ops:previewOnly?[]:diff(doc,s),nextId:s.nextId,error:null,edges:[...s.edges.values()]};
+}
+/** Handle identity is independent of screen zoom. Interior handles act on
+ * sampled centreline bends; endpoints always move their shared junction. */
+export type RoadHandle={id:string;point:Point;edgeId:string;index:number;nodeId?:string};
+export function roadHandles(doc:CityDocument,id:string):RoadHandle[]{
+  const e=doc.roadEdges.find(r=>r.id===id);if(!e||!roadSupported(e)||e.profile==='roundabout')return [];
+  const path=edgePath(e),nodes=new Map(doc.roadNodes.map(n=>[n.id,n]));
+  // Bound the density of handles while keeping endpoints and even a small
+  // curve's centre selectable. Polyline detail is retained on edit.
+  const count=Math.min(9,path.length-2),indices=new Set(Array.from({length:count},(_,i)=>Math.floor((i+1)*(path.length-1)/(count+1))));
+  indices.add(Math.floor(path.length/2));
+  if(path.length===2)return [{id:e.from,point:path[0]!,edgeId:id,index:0,nodeId:e.from},{id:id+'@mid',point:mix(path[0]!,path[1]!,.5),edgeId:id,index:.5},{id:e.to,point:path[1]!,edgeId:id,index:1,nodeId:e.to}];
+  return path.flatMap((point,index)=>{
+    const nodeId=index===0?e.from:index===path.length-1?e.to:undefined;
+    if(nodeId)return [{id:nodeId,point:nodes.get(nodeId)?.point??point,edgeId:id,index,nodeId}];
+    return indices.has(index)?[{id:id+'@'+index,point,edgeId:id,index}]:[];
+  });
+}
+function editPair(doc:CityDocument,r:Route,o:Route):string|null{
+  const width=roadHalf(r.profile)+roadHalf(o.profile);
+  const joins:{rs:number;os:number;reach:number}[]=[];
+  for(let i=1;i<r.points.length;i++)for(let j=1;j<o.points.length;j++){
+    const a=r.points[i-1]!,b=r.points[i]!,c=o.points[j-1]!,d=o.points[j]!;
+    if(Math.max(a.x,b.x)+width<Math.min(c.x,d.x)||Math.max(c.x,d.x)+width<Math.min(a.x,b.x)||
+       Math.max(a.z,b.z)+width<Math.min(c.z,d.z)||Math.max(c.z,d.z)+width<Math.min(a.z,b.z))continue;
+    const hit=intersection(a,b,c,d);
+    if(!hit)continue;
+    if(hit.overlap)return 'Roads would overlap.';
+    const rs=r.at[i-1]!+hit.t*(r.at[i]!-r.at[i-1]!),os=o.at[j-1]!+hit.u*(o.at[j]!-o.at[j-1]!);
+    const rn=rs<EPS?r.edge.from:r.total-rs<EPS?r.edge.to:null,on=os<EPS?o.edge.from:o.total-os<EPS?o.edge.to:null;
+    if(!rn||rn!==on){
+      if(r.profile.bridge!==o.profile.bridge&&crossingClearance(doc,r.profile.bridge?r:o,r.profile.bridge?rs:os,r.profile.bridge?o:r,hit.angle)){
+        joins.push({rs,os,reach:width/Math.max(.35,Math.sin(hit.angle))+3});continue;
+      }
+      return 'New crossing requires a separate road connection.';
+    }
+    if((r.profile.id==='roundabout')!==(o.profile.id==='roundabout')){
+      const circle=r.profile.id==='roundabout'?r:o,approach=circle===r?o:r;
+      const circleStart=circle.edge.from===rn,approachStart=approach.edge.from===rn;
+      const u=circleStart?circle.points[0]!:circle.points.at(-2)!,v=circleStart?circle.points[1]!:circle.points.at(-1)!;
+      const q=approachStart?approach.points[1]!:approach.points.at(-2)!;
+      if(cross(v.x-u.x,v.z-u.z,q.x-hit.point.x,q.z-hit.point.z)<=EPS)return 'Approach the roundabout from outside the circle.';
+    }
+    joins.push({rs,os,reach:width/Math.max(.35,Math.sin(hit.angle))+3});
+  }
+  // Existing shared endpoint joins may overlap within their junction apron;
+  // no new near-parallel corridor conflicts farther from it.
+  for(const [a,b,reverse] of [[r,o,false],[o,r,true]] as const){
+    const sample=sampledPath(a.points,1.5),at=lengths(sample);
+    for(let i=0;i<sample.length;i++){
+      const q=project(b.points,sample[i]!);if(!q||q.d>=width-.1)continue;
+      const rs=reverse?q.s:at[i]!,os=reverse?at[i]!:q.s;
+      if(!joins.some(j=>Math.abs(rs-j.rs)<=j.reach&&Math.abs(os-j.os)<=j.reach))return 'Road corridors overlap away from the junction.';
+    }
+  }
+  return null;
+}
+export function planMoveRoadHandle(doc:CityDocument,handle:RoadHandle,target:Point,lookup?:FootprintLookup,previewOnly=false):RoadPlan{
+  const limit=supportedSize(doc);if(limit)return fail(doc,limit);
+  if(!Number.isFinite(target.x)||!Number.isFinite(target.z))return fail(doc,'Invalid handle position.');
+  const current=roadHandles(doc,handle.edgeId).find(h=>h.id===handle.id);
+  if(!current)return fail(doc,'Select a road handle.');
+  if(same(current.point,target))return {ops:[],nextId:doc.nextId,error:null,edges:doc.roadEdges};
+  const s=scratch(doc),changed=new Set<string>();
+  if(current.nodeId){
+    const n=s.nodes.get(current.nodeId)!;s.nodes.set(n.id,{...n,point:target});
+    for(const e of s.edges.values())if(e.from===n.id||e.to===n.id){
+      if(e.profile==='roundabout')return fail(doc,'Roundabout entry junctions are fixed to the circle.');
+      const points=[...edgePath(e)];if(e.from===n.id)points[0]=target;if(e.to===n.id)points[points.length-1]=target;
+      s.edges.set(e.id,{...e,points,geometry:'polyline'});changed.add(e.id);
+    }
+  }else{
+    const e=s.edges.get(current.edgeId)!,points=[...edgePath(e)];
+    const index=current.index===.5?1:current.index;if(current.index===.5)points.splice(1,0,current.point);
+    const at=lengths(points);
+    // Distribute displacement over adjacent samples instead of introducing a
+    // sharp kink into a previously sampled curve. Endpoints remain fixed.
+    const station=at[index]!,reach=Math.min(32,Math.max(8,at.at(-1)!*.35));
+    for(let i=1;i<points.length-1;i++){
+      const w=Math.max(0,1-Math.abs(at[i]!-station)/reach),smooth=w*w*(3-2*w);
+      points[i]={x:points[i]!.x+(target.x-current.point.x)*smooth,z:points[i]!.z+(target.z-current.point.z)*smooth};
+    }
+    s.edges.set(e.id,{...e,points,geometry:'polyline'});changed.add(e.id);
+  }
+  const invalid=(error:string)=>({...fail(doc,error),edges:[...s.edges.values()]});
+  for(const id of changed){
+    const edge=s.edges.get(id)!;
+    edge.points[0]=s.nodes.get(edge.from)!.point;edge.points[edge.points.length-1]=s.nodes.get(edge.to)!.point;
+    const r=roadRoute(s.edges.get(id)!)!,err=validateRoute(doc,r)??protect(doc,r,lookup,id);
+    if(err)return invalid(err);
+    for(const o of s.edges.values())if(o.id!==id){
+      const error=editPair(doc,r,roadRoute(o)!);if(error)return invalid(error);
+    }
+  }
+  const junctionError=validateJunctions(doc,s,lookup);if(junctionError)return invalid(junctionError);
+  const updated={...doc,roadNodes:[...s.nodes.values()],roadEdges:[...s.edges.values()]};
+  const budget=supportedSize(updated);if(budget)return fail(doc,budget);
+  return {ops:previewOnly?[]:diff(doc,s),nextId:s.nextId,error:null,edges:updated.roadEdges};
+}
+/** Four exact shared endpoints form a counter-clockwise ring (X/Z plane
+ * viewed from above). Each arc is an ordinary directed road edge. */
+export function roundaboutPaths(center:Point,radius:number):Point[][]{
+  const r=Math.max(12,Math.min(48,radius)),nodes=[{x:center.x+r,z:center.z},{x:center.x,z:center.z-r},{x:center.x-r,z:center.z},{x:center.x,z:center.z+r}];
+  const count=Math.max(8,Math.ceil(r*Math.PI/2/2.5));
+  return nodes.map((p,i)=>[p,...Array.from({length:count-1},(_,j)=>{
+    const a=-(i+(j+1)/count)*Math.PI/2;return {x:center.x+r*Math.cos(a),z:center.z+r*Math.sin(a)};
+  }),nodes[(i+1)%4]!]);
+}
+export function planRoundabout(doc:CityDocument,center:Point,radius:number,lookup?:FootprintLookup,previewOnly=false):RoadPlan{
+  if(!Number.isFinite(radius)||radius<12||radius>48)return fail(doc,'Choose a radius between 12 and 48 m.');
+  const paths=roundaboutPaths(center,radius);
+  for(const edge of doc.roadEdges){
+    const r=roadRoute(edge);if(!r)continue;
+    for(const arc of paths)for(let i=1;i<arc.length;i++)for(let j=1;j<r.points.length;j++){
+      const hit=intersection(arc[i-1]!,arc[i]!,r.points[j-1]!,r.points[j]!);
+      if(hit&&(hit.overlap||![arc[0]!,arc.at(-1)!].some(p=>same(p,hit.point))||![r.points[0]!,r.points.at(-1)!].some(p=>same(p,hit.point))))return fail(doc,'Build the ring on clear land, then connect approaches to its edge.');
+    }
+  }
+  return planRoads(doc,paths,'roundabout',lookup,previewOnly);
+}
+export function roundaboutComponent(doc:CityDocument,id:string){
+  const ring=new Set([id]);let added=true;
+  while(added){added=false;for(const e of doc.roadEdges)if(e.profile==='roundabout'&&!ring.has(e.id)&&doc.roadEdges.some(r=>ring.has(r.id)&&(r.from===e.from||r.from===e.to||r.to===e.from||r.to===e.to))){ring.add(e.id);added=true;}}
+  return ring;
 }
 export function planRemoveRoad(doc:CityDocument,id:string):RoadPlan{
   if(!doc.roadEdges.some(e=>e.id===id))return fail(doc,'Select a road.');
   if(doc.parcels.some(p=>p.accessEdgeId===id))return fail(doc,'Resolve attached parcels before removing this road.');
-  const s=scratch(doc);s.edges.delete(id);
+  const s=scratch(doc);
+  const edge=s.edges.get(id)!;
+  if(edge.profile==='roundabout'){
+    const ring=roundaboutComponent(doc,id);
+    if(doc.parcels.some(p=>p.accessEdgeId&&ring.has(p.accessEdgeId)))return fail(doc,'Resolve attached parcels before removing the roundabout.');
+    for(const key of ring)s.edges.delete(key);
+  }else s.edges.delete(id);
   return {ops:diff(doc,s),nextId:s.nextId,error:null,edges:[...s.edges.values()]};
 }
 export function suppressRoadFurniture(doc:CityDocument,p:Placement):CityOp[]{
@@ -495,7 +688,9 @@ export function cityLaneGraph(source:CityDocument){
     }
   }
   const outgoing=indexOutgoing(lanes,l=>l.from),walking=indexOutgoing(foot,l=>l.from);
-  const next=new Map(lanes.map(l=>[l.id,(outgoing.get(l.to)??[]).filter(n=>n.edgeId!==l.edgeId||(outgoing.get(l.to)??[]).every(x=>x.edgeId===l.edgeId))]));
+  const circulating=new Set(doc.roadEdges.filter(e=>e.profile==='roundabout').map(e=>e.id));
+  const entries=new Set(lanes.filter(l=>!circulating.has(l.edgeId)&&(outgoing.get(l.to)??[]).some(n=>circulating.has(n.edgeId))).map(l=>l.id));
+  const next=new Map(lanes.map(l=>[l.id,(outgoing.get(l.to)??[]).filter(n=>entries.has(l.id)?circulating.has(n.edgeId):n.edgeId!==l.edgeId||(outgoing.get(l.to)??[]).every(x=>x.edgeId===l.edgeId))]));
   const signalPlan=citySignalPlan(doc.roadEdges,doc.roadNodes),signals=new Set(signalPlan.keys());
   const gates=lanes.flatMap(l=>{const movement=signalPlan.get(l.to)?.get(l.edgeId);return movement?[{lane:l.id,junction:l.to,movement}]:[];});
   const nodes=new Map(doc.roadNodes.map(n=>[n.id,n.point]));
@@ -503,5 +698,5 @@ export function cityLaneGraph(source:CityDocument){
     const a=l.points.at(-1)!,b=n.points[0]!,control=nodes.get(l.to)??mix(a,b,.5);
     return {id:l.id+'>'+n.id,from:l.id,to:n.id,node:l.to,points:[a,mix(mix(a,control,.5),mix(control,b,.5),.5),b]};
   }));
-  return {lanes,foot,next,walking,signals,gates,turns};
+  return {lanes,foot,next,walking,signals,gates,turns,circulating,entries};
 }

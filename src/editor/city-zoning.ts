@@ -349,3 +349,57 @@ export function planParcelOwnership(doc:CityDocument,parcelId:string,action:'pin
   if(!doc.parcels.some(o=>o.id!==parcel.id&&o.zoneId===parcel.zoneId))ops.push({kind:'zone',id:parcel.zoneId,value:null});
   return ops;
 }
+
+/** Refit an unlocked rectangular frontage lot against the proposed network.
+ * An existing legal lot is retained. Otherwise use the same normalized road
+ * station/side and dimensions, with bounded outward clearance. All geometry,
+ * access and building choices use the ordinary zoning validators. */
+export function refitRoadParcel(before:CityDocument,after:CityDocument,catalog:EditorCatalog,parcel:Parcel,accessEdgeId=parcel.accessEdgeId,split=false){
+  const originalParcel=parcel;
+  const routes=routeData(after),oldRoutes=routeData(before),oldLot=existingLot(parcel,oldRoutes);
+  const old=oldRoutes.find(r=>r.edge.id===parcel.accessEdgeId),route=routes.find(r=>r.edge.id===accessEdgeId);
+  if(accessEdgeId!==parcel.accessEdgeId)parcel={...parcel,accessEdgeId};
+  const zone=before.zones.find(z=>z.id===parcel.zoneId);
+  if(!oldLot||!old||!route||!route.p.frontage||!zone||zone.kind==='vegetation')return {error:'Parcel has no compatible frontage: '+parcel.id};
+  const groundAt=createCityGroundSampler(after),building=before.placements.find(p=>p.id===parcel.placementId);
+  const issue=(lot:Lot)=>lotIssue(after,lot,routes,groundAt)??(after.parcels.some(p=>p.id!==parcel.id&&overlap(lot.points,p.points))?'Other parcel occupies frontage':null);
+  const existing=existingLot(parcel,routes),existingError=existing?issue(existing):'No usable frontage';
+  // Pinned/manual parcels are checked without moving them or their building.
+  if(parcel.pinned||building?.origin==='manual'||(parcel.placementId&&building?.parcelId!==parcel.id)){
+    if(existingError||!existing||!existing.side||building&&!validatePlacement(after,catalog,building,building.id,groundAt).ok)return {error:'Protected parcel '+parcel.id+': '+(existingError??'access or clearance would change')};
+    return {parcel,zone,building,error:null};
+  }
+  const station=split?(project(route.points,oldLot.front)?.s??0):oldLot.station/Math.max(.001,old.total)*route.total,a=along(route.points,route.at,station);
+  const side=split?Math.sign(-a.dz*oldLot.outward.x+a.dx*oldLot.outward.z)||oldLot.side:oldLot.side;
+  const outward={x:-a.dz*side,z:a.dx*side};
+  if(existing&&!existingError&&split&&building&&validatePlacement(after,catalog,building,building.id,groundAt).ok)return {parcel,zone,building,error:null};
+  const candidates:Lot[]=[];
+  if(existing&&!existingError&&building&&validatePlacement(after,catalog,building,building.id,groundAt).ok){
+    // Retain facing only if the frontage stayed in the same orientation.
+    const delta=distance(existing.front,offset(a.point,a.dx,a.dz,side*(roadHalf(route.p)+1.4)));
+    if(delta<1.6&&existing.outward.x*outward.x+existing.outward.z*outward.z>.97)return {parcel,zone,building,error:null};
+  }
+  for(const delta of [0,-oldLot.width/2,oldLot.width/2,-oldLot.width,oldLot.width]){
+    const s=Math.max(oldLot.width/2,Math.min(route.total-oldLot.width/2,station+delta)),mid=along(route.points,route.at,s),dir={x:-mid.dz*side,z:mid.dx*side},tangent={x:mid.dx,z:mid.dz};
+    for(let shift=0;shift<=5;shift++){
+      const front=offset(mid.point,mid.dx,mid.dz,side*(roadHalf(route.p)+1.4+shift));
+      candidates.push({...oldLot,edgeId:route.edge.id,side,station:s,front,outward:dir,center:plus(front,dir,oldLot.depth/2),points:rectangle(front,tangent,dir,oldLot.width,oldLot.depth)});
+    }
+  }
+  if(existing&&!existingError)candidates.push(existing);
+  const lot=candidates.find(l=>!issue(l));
+  if(!lot)return {error:'No safe replacement frontage for parcel '+parcel.id};
+  const changed=JSON.stringify(lot.points)!==JSON.stringify(originalParcel.points);
+  if(changed&&before.parcels.some(p=>p.id!==parcel.id&&p.zoneId===zone.id))return {error:'Resolve shared imported zone '+zone.id+' before moving its parcel.'};
+  const nextZone=changed?{...zone,points:lot.points}:zone;
+  const fit=chooseBuilding(after,catalog,lot,nextZone,parcel.id,groundAt);
+  const {vacancy:_,...base}=parcel;
+  let nextBuilding:Placement|undefined;
+  if(fit.candidate){
+    let id=building?.id;
+    if(!id){const used=new Set([...after.roadNodes,...after.roadEdges,...after.placements,...after.parcels,...after.zones,...before.placements].map(o=>o.id));do{id=mintId(after,'building');}while(used.has(id));}
+    nextBuilding={...fit.candidate,id,origin:'generated',parcelId:parcel.id};
+  }
+  return {parcel:{...base,points:lot.points,placementId:nextBuilding?.id??null,...(nextBuilding?{}:{vacancy:fit.reason??'No eligible building'})},
+    zone:nextZone,building:nextBuilding,error:null};
+}

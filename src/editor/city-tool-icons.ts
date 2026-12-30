@@ -30,6 +30,8 @@ const geometry = {
   curve: 'M3 21C3 8 8 3 21 3M6 21C6 10 10 6 21 6',
   freehand: 'M3 20c1-8 9 2 10-7S19 4 21 3M3 16v4h4',
   grid: 'M3 3h18v18H3z M9 3v18M15 3v18M3 9h18M3 15h18',
+  reshape: 'M3 19C3 8 8 3 21 3M3 17h4v4H3z M9 7h4v4H9z M17 3h4v4h-4z',
+  roundabout: 'M18 5a8 8 0 0 0-13 9M6 19a8 8 0 0 0 13-9M18 2v5h-5M6 22v-5h5',
   upgrade: 'M6 21V3M18 21V3M9 10l3-4 3 4m-3-4v12',
   reverse: 'M4 7h15l-4-4M19 7l-4 4M20 17H5l4-4M5 17l4 4',
   oneway: 'M5 21V3m14 18V3M12 18V6m-4 4 4-4 4 4',

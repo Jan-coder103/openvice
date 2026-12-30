@@ -19,7 +19,7 @@ import type { Point } from '../world/island.ts';
 export const CITY_TRAFFIC_MAX_CARS = 8;
 export type CityTrafficCar = {
   id: string; laneId: string; x: number; y: number; z: number;
-  yaw: number; speed: number; waiting: boolean;
+  yaw: number; speed: number; waiting: boolean; yielding:boolean;
 };
 export type TrafficBlocker = { x: number; z: number; radius: number };
 
@@ -48,6 +48,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
   let paths = new Map<string, LanePath>();
   let next = new Map<string, CityLane[]>();
   let turns = new Map<string, Point[]>();
+  let circulating=new Set<string>(),entries=new Set<string>();
   let gates = new Map<string, { junction: string; movement: 'main' | 'side' }>();
   let routes = new Map<string, NonNullable<ReturnType<typeof roadRoute>>>();
   let signals = createCitySignalControl(initial);
@@ -60,13 +61,12 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
     const graph = cityLaneGraph(nextDoc);
     paths = new Map(graph.lanes.map(lane => {
       const at = lengths(lane.points), total = at.at(-1)!;
-      const first = lane.points[0]!, last = lane.points.at(-1)!;
       return [lane.id, {
         lane, at, total,
-        signature: [first.x, first.z, last.x, last.z, total].map(n => n.toFixed(2)).join('/'),
+        signature: [...lane.points.flatMap(p=>[p.x,p.z]),total].map(n => n.toFixed(2)).join('/'),
       }];
     }));
-    next = graph.next;
+    next = graph.next;circulating=graph.circulating;entries=graph.entries;
     turns = new Map(graph.turns.map(t => [t.id, t.points]));
     gates = new Map(graph.gates.map(g => [g.lane, { junction: g.junction, movement: g.movement }]));
     const joined = joinedRoadView(nextDoc);
@@ -77,6 +77,19 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
     signals = createCitySignalControl(nextDoc);
   }
 
+  // Entering drivers yield to a circulating car approaching the same
+  // junction or already occupying its turn. The boundary check also
+  // prevents a fast entry from slipping through in one fixed step.
+  function mustYield(car:Car){
+    if(!entries.has(car.path.lane.id))return false;
+    const node=car.path.lane.to;
+    return cars.some(other=>other!==car&&(
+      other.turn?.node===node ||
+      !other.turn&&circulating.has(other.path.lane.edgeId)&&other.path.lane.to===node&&
+      other.path.total-other.s<Math.max(9,other.speed*1.6) ||
+      !other.turn&&circulating.has(other.path.lane.edgeId)&&other.path.lane.from===node&&other.s<5
+    ));
+  }
   function heightAt(path: LanePath, p: Point): number {
     const route = routes.get(path.lane.edgeId);
     if (!route) return cityGround(doc, p).y + .075;
@@ -134,7 +147,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         return {
           id: car.id, laneId: car.turn ? car.turn.to.lane.id : car.path.lane.id,
           x: p.x, y: p.y, z: p.z, yaw: p.yaw,
-          speed: car.speed, waiting: car.speed < .05,
+          speed: car.speed, waiting: car.speed < .05, yielding:!car.turn&&car.path.total-car.s<9&&mustYield(car),
         };
       });
     },
@@ -209,7 +222,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
             target = remaining <= 2.4 ? 0 : Math.min(target, Math.max(0, (remaining - 2.4) * .8));
           const outgoing = next.get(car.path.lane.id) ?? [];
           const reserved = cars.some(other => other !== car && other.turn?.node === car.path.lane.to);
-          if (reserved && outgoing.length && remaining < 7)
+          if ((reserved||mustYield(car)) && outgoing.length && remaining < 9)
             target = remaining <= 2.6 ? 0 : Math.min(target, Math.max(0, (remaining - 2.6) * .8));
           if (!outgoing.length && remaining < 6)
             target = remaining <= 3 ? 0 : Math.min(target, (remaining - 3) * .8);
@@ -232,6 +245,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
           const left = car.path.total - car.s;
           if (travel < left) { car.s += travel; travel = 0; continue; }
           const outgoing = next.get(car.path.lane.id) ?? [];
+          if(mustYield(car)||(entries.has(car.path.lane.id)||circulating.has(car.path.lane.edgeId))&&cars.some(other=>other!==car&&other.turn?.node===car.path.lane.to)){car.s=Math.max(0,car.path.total-.1);car.speed=0;break;}
           const chosen = chooseConnection(outgoing, index, car.hops);
           if (!chosen) { car.s = Math.max(0, car.path.total - 3); travel = 0; break; }
           travel -= left; car.hops++;

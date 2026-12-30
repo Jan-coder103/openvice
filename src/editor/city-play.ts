@@ -496,7 +496,7 @@ export async function playCity(options: Options) {
           frameSteps: timing.steps, backlogSeconds: timing.backlogSeconds },
         playerArt: snapshot.playerArt,
         drivingArt:driving?scene.getVehicleArtPose(driving.id):null,
-        drivingMotion:driving?(()=>{const v=physics.getDrivingVelocity(driving.body),yaw=yawOf(pose);return {speed:Math.hypot(v.vx,v.vz),forward:v.vx*Math.sin(yaw)+v.vz*Math.cos(yaw)};})():null,
+        drivingMotion:driving?(()=>{const v=physics.getDrivingVelocity(driving.body),yaw=yawOf(pose);return {yaw,speed:Math.hypot(v.vx,v.vz),forward:v.vx*Math.sin(yaw)+v.vz*Math.cos(yaw)};})():null,
         traffic: traffic?.snapshot() ?? [], trafficOn: !!traffic,
         tiles: detail.size, objects: objectKey ? objectKey.split(',').length : 0,
         drivable: drives.size, revision: doc.revision, spawn: doc.spawn,

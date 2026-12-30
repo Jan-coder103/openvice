@@ -103,6 +103,7 @@ export function buildCityRoadMesh(doc:CityDocument,edges:readonly RoadEdge[]=doc
   const pos:number[]=[],col:number[]=[],fin:number[]=[],vertices:number[]=[],indices:number[]=[];
   const routes=edges.map(roadRoute).filter((r):r is Route=>!!r&&r.total>.01);
   const signals=options.preview?new Map():citySignalPlan(edges,doc.roadNodes);
+  const circulationNodes=new Set(edges.filter(e=>e.profile==='roundabout').flatMap(e=>[e.from,e.to]));
   const arms=new Map<string,{r:Route;end:boolean}[]>();
   for(const r of routes)for(const end of [false,true]){const id=end?r.edge.to:r.edge.from,list=arms.get(id);if(list)list.push({r,end});else arms.set(id,[{r,end}]);}
   const trim=new Map<string,number>();
@@ -176,7 +177,20 @@ export function buildCityRoadMesh(doc:CityDocument,edges:readonly RoadEdge[]=doc
       }
       for(const incomingAtEnd of [false,true]){
         const count=incomingAtEnd?p.forward:p.backward,node=incomingAtEnd?r.edge.to:r.edge.from;
-        if(!count||!signals.get(node)?.has(r.edge.id))continue;
+        if(!count)continue;
+        if(p.id!=='roundabout'&&circulationNodes.has(node)){
+          // Give-way triangles point toward approaching drivers. Paint is
+          // visual-only, like the existing stop line and lane arrows.
+          const s=incomingAtEnd?Math.max(start,end-1.6):Math.min(end,start+1.6);
+          const base=section(r,s),tip=section(r,incomingAtEnd?Math.max(start,s-.8):Math.min(end,s+.8));
+          const lo=incomingAtEnd?h-count*p.laneWidth:-h;
+          for(let lane=0;lane<count;lane++)for(let k=0;k<3;k++){
+            const mid=lo+(lane+(k+.5)/3)*p.laneWidth,w=p.laneWidth*.12;
+            tri(vertex(r,base,mid-w,.046),vertex(r,base,mid+w,.046),vertex(r,tip,mid,.046),colors.stripe,FINISH.plain,false);
+          }
+          continue;
+        }
+        if(!signals.get(node)?.has(r.edge.id))continue;
         const s=incomingAtEnd?Math.max(start,end-1.5):Math.min(end,start+1.5);
         const a=section(r,s),b=section(r,Math.min(end,s+.18)),lo=incomingAtEnd?h-count*p.laneWidth:-h,hi=incomingAtEnd?h:-h+count*p.laneWidth;
         quad(vertex(r,a,lo,.046),vertex(r,a,hi,.046),vertex(r,b,lo,.046),vertex(r,b,hi,.046),colors.stripe,FINISH.plain,false);

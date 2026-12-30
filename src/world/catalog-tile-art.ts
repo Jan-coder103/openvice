@@ -80,7 +80,19 @@ function facesFor(placement: Placement, parts: readonly Slot[], bounds: Bounds, 
       const p=part.positions;
       if(Math.min(p[i]!,p[i+3]!,p[i+6]!)+x>bounds.max.x||Math.max(p[i]!,p[i+3]!,p[i+6]!)+x<bounds.min.x||Math.min(p[i+2]!,p[i+5]!,p[i+8]!)+z>bounds.max.z||Math.max(p[i+2]!,p[i+5]!,p[i+8]!)+z<bounds.min.z)continue;
       const a=vertex(i),b=vertex(i+3),c=vertex(i+6);
-      result.push({verts:[a,b,c],color:[tileColor(part.colors[i]!),tileColor(part.colors[i+1]!),tileColor(part.colors[i+2]!)],finish:value,...(upper?{slot:`skyline-upper:${upper}`}:{})});
+      // Authored top faces of the rescue-ship deck and the hangar's north
+      // roof slope were wound downward, so single-sided tile material
+      // culled them (half-transparent ship, half-missing roof). Flip those
+      // down-facing triangles back up at ingestion; the GLBs stay as-is.
+      const flipDownTop=(placement.id==='procedural-coast-guard-rescue-ship'
+        ||placement.id==='procedural-coast-guard-hangar')&&part.normals[i+1]!<-.5;
+      // Hangar roof (local y>=7, above the 7 m walls) rides the cutaway
+      // slot so it disappears while the player is inside, like the
+      // Portside warehouse roof.
+      const hangarRoof=placement.id==='procedural-coast-guard-hangar'
+        &&Math.min(p[i+1]!,p[i+4]!,p[i+7]!)>=6.9;
+      const slot=hangarRoof?'coast-guard-hangar':upper;
+      result.push({verts:flipDownTop?[a,c,b]:[a,b,c],color:[tileColor(part.colors[i]!),tileColor(part.colors[i+1]!),tileColor(part.colors[i+2]!)],finish:value,...(slot?{slot:`skyline-upper:${slot}`}:{})});
     }
     if(runs&&run!==runs.length)throw new Error(`Catalog finish count mismatch: ${placement.id}/${part.name}`);
   }

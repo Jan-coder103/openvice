@@ -204,3 +204,30 @@ test('F123 player walks the spiral ramp down from the west gate', () => {
       'standing on shell y=' + pose.y + ' h=' + quarryHeightAt(pose));
   } finally { f.dispose(); }
 });
+
+test('conveyor belt and rails face outward so they are not culled', async () => {
+  const { emitQuarry, CONVEYOR } = await import('../src/world/quarry.ts');
+  const faces = [];
+  emitQuarry((a, b, c, color) => faces.push({ a, b, c, color }));
+  const belt = faces.filter(f => f.color === '#3a3f42');
+  assert.equal(belt.length, 2, 'belt deck triangles');
+  for (const { a, b, c } of belt) {
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    assert.ok(u[2] * v[0] - u[0] * v[2] > 0, 'belt faces up');
+  }
+  // Side rails: steel faces spanning the belt run, normals horizontal and
+  // pointing away from the belt centre line on both sides.
+  const mid = { x: (CONVEYOR.from.x + CONVEYOR.to.x) / 2,
+    z: (CONVEYOR.from.z + CONVEYOR.to.z) / 2 };
+  const rails = faces.filter(f => f.color === '#6d7a80'
+    && Math.hypot(f.a[0] - CONVEYOR.from.x, f.a[2] - CONVEYOR.from.z) < 2
+    && Math.hypot(f.c[0] - CONVEYOR.to.x, f.c[2] - CONVEYOR.to.z) < 2);
+  assert.ok(rails.length >= 2, `rail triangles: ${rails.length}`);
+  for (const { a, b, c } of rails) {
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const cen = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3);
+    assert.ok(n[0] * (cen[0] - mid.x) + n[2] * (cen[2] - mid.z) > 0,
+      'rail faces outward');
+  }
+});

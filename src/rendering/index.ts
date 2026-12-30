@@ -40,6 +40,7 @@ import { createWindFarmArt } from './wind-farm-art.ts';
 import { createQuarryArt } from './quarry-art.ts';
 import { createCoastGuardArt } from './coast-guard-art.ts';
 import { PORTSIDE } from '../world/portside.ts';
+import { COAST_GUARD } from '../world/coast-guard.ts';
 import type { CombatSlot, CombatVisuals, GroundPoint } from '../combat/index.ts';
 import { createWildlifeLayer } from './wildlife.ts';
 import type { WildlifeSite, WildlifeVisual } from '../wildlife/index';
@@ -1037,7 +1038,11 @@ export async function createMainScene(
         for(const [id,group] of skylineUpperMeshes){
           const deck=PUBLIC_PARKING.deck;
           const hall=PORTSIDE.warehouse;
-          const hidden=id==='portside-warehouse'
+          const hangar=COAST_GUARD.hangar;
+          const hidden=id==='coast-guard-hangar'
+            ? target.x>=hangar.l && target.x<=hangar.r
+              && target.z>=hangar.n && target.z<=hangar.s && target.y<hangar.h
+            : id==='portside-warehouse'
             ? target.x>=hall.min.x && target.x<=hall.max.x
               && target.z>=hall.min.z && target.z<=hall.max.z
             : id==='public-parking'

@@ -97,7 +97,10 @@ export function createWalkingController(
       }
       if (swimming?.curbHeightAt) {
         const at = physics.getPose(body).position;
-        if (curbLift === 0 && Math.abs(at.y - previousY) < .01) supportY = at.y;
+        // Refresh while grounded: a descending ramp (quarry haul road)
+        // drops more than a centimetre per step, and a stale support
+        // would hold the capsule walking on air at the old level.
+        if (curbLift === 0 && Math.abs(at.y - previousY) < .06) supportY = at.y;
         const nextLift = approachCurbLift(curbLift, curbTarget(at), stepSeconds);
         let dy = nextLift - curbLift;
         // The physics floor stays at grade, so hold the capsule at

@@ -1,6 +1,6 @@
 import './city-editor.css';
 import { CITY_BYTE_LIMIT, CITY_PRESETS, cityJSON, createCity, createCityHistory, migrateIslandDraft } from './city.ts';
-import type { CityDocument, CityOp } from './city.ts';
+import type { CityDocument, CityOp, Placement } from './city.ts';
 import { browserCityRepository } from './city-store.ts';
 import { createCityStage } from './city-stage.ts';
 import type { CityStage } from './city-stage.ts';
@@ -56,7 +56,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
   const tools=el('nav');tools.className='city-editor__tools';tools.setAttribute('aria-label','City tools');
   const status=el('output');status.className='city-editor__status';status.setAttribute('role','status');
   const stats=el('small');stats.className='city-editor__stats';
-  const hints=el('div','WASD / middle drag · Pan     Right drag · Orbit & pitch     Wheel · Zoom');hints.className='city-editor__hints';
+  const hints=el('div','WASD / middle drag · Pan     Right drag · Orbit & pitch     Wheel · Zoom     Q/E · Rotate props     M · Move selected');hints.className='city-editor__hints';
   const info=el('div','Choose or create a city');info.className='city-editor__info';
   const resume=el('button','Return to editor');resume.type='button';resume.className='city-editor__return';resume.hidden=true;
   let doc:CityDocument|undefined,stage:CityStage|undefined,history=createCityHistory(),dead=false,busy=false;
@@ -259,6 +259,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     root.dataset.originalSource=doc.originalSource?.scope??'';root.dataset.parcels=String(doc.parcels.length);root.dataset.zonedBuildings=String(doc.parcels.filter(p=>p.placementId).length);root.dataset.placements=String(doc.placements.length);root.dataset.roads=String(doc.roadEdges.length);root.dataset.roadNodes=String(doc.roadNodes.length);
     if(selectedModel&&stage)info.textContent+=' · Selected '+(selectedModel.authored?.detail?selectedModel.authored.sourceId+' (fixed site group)':stage.label(selectedModel.assetId))+' ('+selectedModel.origin+', '+selectedModel.role+')';
     root.dataset.selectedOrigin=selectedModel?.origin??'';root.dataset.selectedRole=selectedModel?.role??'';
+    root.dataset.selectedPose=selectedModel?JSON.stringify({point:selectedModel.point,yaw:selectedModel.yaw}):'';
   }
   function commit(ops:CityOp[],geometry=false){
     if(stroke)abortBrush();
@@ -269,7 +270,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc)return;
     abortBrush();abortRoad();abortZone();lineAnchor=null;stage?.showGuideLine(null,null);stage?.clearGhost();
     const keys=history[way](doc);if(keys===null)return;
-    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);stage?.setTraffic(doc.settings.traffic);autosave();refresh();note(way==='undo'?'Undone.':'Redone.');
+    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);stage?.setTraffic(doc.settings.traffic);if(tool==='move')tool='select';if(tool==='place'||tool==='area'||tool==='line')void stage?.preview(model);autosave();renderTools();refresh();note(way==='undo'?'Undone.':'Redone.');
   }
   const undo=button('Undo',()=>restore('undo')),redo=button('Redo',()=>restore('redo'));
   undo.disabled=redo.disabled=true;
@@ -383,8 +384,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
     stage?.hover(null);stage?.clearGhost();
     if(next==='place'||next==='line'||next==='area')void stage?.preview(model);
     if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p)void stage?.preview(p.assetId,p);}
-    renderTools();
-    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-upgrade'||next==='road-remove'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select; drag to pan.');
+    renderTools();stage?.canvas.focus({preventScroll:true});
+    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-upgrade'||next==='road-remove'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. Q/E or R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object. Esc cancels.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select, then Move (M); drag to pan.');
   }
   function applyObjectPlan(plan:ObjectPlan,message:string){
     if(!doc)return false;
@@ -396,6 +397,14 @@ export function openCityEditor(host:HTMLElement,options:Options){
       +(plan.warnings.length?' · Warning: '+plan.warnings[0]:'')+' Undo restores the whole edit.',plan.warnings.length>0);
     return true;
   }
+  function canTransform(p:Placement|undefined):boolean{
+    return !!p&&!p.authored?.detail&&!p.parcelId&&(p.origin==='manual'||p.role==='road-fixture');
+  }
+  function beginMove(){
+    const current=doc?.placements.find(p=>p.id===selected);
+    if(!canTransform(current)){note('Select a movable manual object or override a road fixture first.',true);return;}
+    choose('move',true);stage?.canvas.focus();
+  }
   const categories:Category[]=['Terrain','Roads','Zones','Objects','Demolish'];
   function renderTools(){
     const active=!!stage;
@@ -406,11 +415,32 @@ export function openCityEditor(host:HTMLElement,options:Options){
       if(pressed!==undefined)element.setAttribute('aria-pressed',String(pressed));
       return element;
     };
+    function selectedActions(){
+      const current=doc?.placements.find(p=>p.id===selected);if(!current||!stage)return null;
+      const bar=el('div');bar.className='city-editor__selected';
+      bar.append(el('strong','Selected: '+stage.label(current.assetId)+' · '+current.origin+' · '+current.role
+        +(current.scale!==1?' · '+current.scale+'×':'')));
+      if(canTransform(current)){
+        bar.append(b('Move',beginMove,tool==='move','objects'),
+          b('Rotate -15°',()=>rotate(-1,true),undefined,'rotate'),
+          b('Rotate +15°',()=>rotate(1,true),undefined,'rotate'),
+          b('Duplicate',()=>{if(doc&&stage)applyObjectPlan(planDuplicateObject(doc,stage.catalog,current.id),'Object duplicated.');},undefined,'objects'));
+        const variants=scaleVariants(objectEntry(stage.catalog,current.assetId));
+        if(variants.length>1)bar.append(b('Scale',()=>{
+          if(!doc||!stage)return;
+          const next=variants[(variants.indexOf(current.scale)+1)%variants.length]!;
+          applyObjectPlan(planScaleObject(doc,stage.catalog,current.id,next),'Object scaled to '+next+'×.');
+        },undefined,'objects'));
+      }else bar.append(el('small',current.authored?.detail?'Fixed site group':'Protected generated object; use Zones to convert to manual.'));
+      bar.append(b('Delete',()=>remove(),undefined,'demolish'));
+      return bar;
+    }
     if(!category){
       controls.push(b('Select',()=>choose('select'),tool==='select'),...categories.map((cat,i)=>{
         const item=b(cat,()=>{category=cat;choose(cat==='Demolish'?'demolish':cat==='Roads'?'road-straight':cat==='Zones'?'zone-brush':'select');},false,(['terrain','roads','zones','objects','demolish'] as const)[i]!);
         item.dataset.category=cat;item.setAttribute('aria-label',cat);return item;
       }));
+      const bar=selectedActions();if(bar)controls.push(bar);
     }else{
       controls.push(b('← Tools',()=>{category=null;choose('select');},undefined,'back'),el('strong',category));
       if(category==='Terrain'){
@@ -582,26 +612,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
         }
         panel.append(modes,filters,options,grid);
         if(results.length>72)panel.append(el('small','Showing 72 of '+results.length+' — refine the search.'));
-        const current=doc.placements.find(p=>p.id===selected);
-        if(current){
-          const bar=el('div');bar.className='city-editor__selected';
-          bar.append(el('strong','Selected: '+stage.label(current.assetId)+' · '+current.origin+' · '+current.role
-            +(current.scale!==1?' · '+current.scale+'×':'')));
-          if(!current.authored?.detail)bar.append(
-            b('Move',()=>choose('move',true),tool==='move','objects'),
-            b('Rotate -15°',()=>{if(doc&&stage)applyObjectPlan(planRotateObject(doc,stage.catalog,current.id,-Math.PI/12),'Object rotated.');},undefined,'rotate'),
-            b('Rotate +15°',()=>{if(doc&&stage)applyObjectPlan(planRotateObject(doc,stage.catalog,current.id,Math.PI/12),'Object rotated.');},undefined,'rotate'),
-            b('Duplicate',()=>{if(doc&&stage)applyObjectPlan(planDuplicateObject(doc,stage.catalog,current.id),'Object duplicated.');},undefined,'objects'),
-          );
-          const currentVariants=scaleVariants(objectEntry(stage.catalog,current.assetId));
-          if(!current.authored?.detail&&currentVariants.length>1)bar.append(b('Scale',()=>{
-            if(!doc||!stage)return;
-            const next=currentVariants[(currentVariants.indexOf(current.scale)+1)%currentVariants.length]!;
-            applyObjectPlan(planScaleObject(doc,stage.catalog,current.id,next),'Object scaled to '+next+'×.');
-          },undefined,'objects'));
-          bar.append(b('Delete',()=>remove(),undefined,'demolish'));
-          panel.append(bar);
-        }
+        const bar=selectedActions();if(bar)panel.append(bar);
         controls.push(panel);
       }else if(category==='Demolish'){
         controls.push(b('Pick object',()=>choose('demolish'),tool==='demolish'),b('Pick road',()=>choose('road-remove'),tool==='road-remove','roads'));
@@ -641,16 +652,32 @@ export function openCityEditor(host:HTMLElement,options:Options){
         panel.prepend(kinds,controlsRow,counts);controls.push(panel);
       }else controls.push(el('span','Choose a tool.'));
     }
-    const brushPanel=controls.findIndex(control=>control.classList.contains('city-editor__brush-settings')||control.classList.contains('city-editor__road-options')||control.classList.contains('city-editor__zone-panel'));
+    const brushPanel=controls.findIndex(control=>control.classList.contains('city-editor__brush-settings')||control.classList.contains('city-editor__road-options')||control.classList.contains('city-editor__zone-panel')||control.classList.contains('city-editor__selected'));
     if(brushPanel<0)controls.push(b('Cancel / Esc',cancel,undefined,'cancel'));else controls.splice(brushPanel,0,b('Cancel / Esc',cancel,undefined,'cancel'));
     tools.replaceChildren(...controls);
   }
-  function rotate(){
-    if(selected&&doc&&stage&&(tool==='select'||tool==='move')){
-      applyObjectPlan(planRotateObject(doc,stage.catalog,selected,Math.PI/12),'Object rotated.');return;
+  function rotate(direction=1,forceSelected=false){
+    if(selected&&doc&&stage&&(forceSelected||tool==='select'||tool==='move')){
+      const current=doc.placements.find(p=>p.id===selected);
+      if(!canTransform(current)){note('This object is protected and cannot be rotated here.',true);return;}
+      if(applyObjectPlan(planRotateObject(doc,stage.catalog,selected,direction*Math.PI/12),'Object rotated.')&&tool==='move'){
+        const moved=doc.placements.find(p=>p.id===selected);
+        if(moved&&hover){const check=stage.placementCheck({...moved,point:hover},moved.id);stage.showGhost(hover,moved.yaw,check.ok,moved.scale);}
+      }
+      return;
     }
-    yaw=snapObjectYaw(yaw+(snapAngle?Math.PI/12:Math.PI/36),snapAngle);
+    if(tool!=='place'&&tool!=='line')return;
+    yaw=snapObjectYaw(yaw+direction*(snapAngle?Math.PI/12:Math.PI/36),snapAngle);
     if(hover&&stage)stage.showGhost(hover,yaw,stage.canPlace(model,hover,yaw,objectScale,placeRole),objectScale);
+  }
+  function objectShortcut(e:KeyboardEvent){
+    if(e.ctrlKey||e.metaKey||e.altKey||root.classList.contains('city-editor--preview'))return false;
+    const key=e.key.toLowerCase();
+    if(key==='m'&&selected){e.preventDefault();if(!e.repeat)beginMove();return true;}
+    if(['q','e','r'].includes(key)&&(tool==='place'||tool==='line'||((tool==='select'||tool==='move')&&selected))){
+      e.preventDefault();if(!e.repeat)rotate(key==='q'?-1:1);stage?.canvas.focus();return true;
+    }
+    return false;
   }
   function remove(){
     if(!doc||!selected)return;
@@ -699,8 +726,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
           applyObjectPlan(planAreaObjects(doc,stage.catalog,
             {assetId:model,yaw,scale:objectScale,role:'static'},hover,areaRadius),'Vegetation scattered.');
         }else if(tool==='move'&&selected){
-          if(applyObjectPlan(planMoveObject(doc,stage.catalog,selected,hover),'Object moved.'))
-            choose('select',true);
+          if(applyObjectPlan(planMoveObject(doc,stage.catalog,selected,hover),'Object moved.')){
+            choose('select',true);note('Object moved. Undo restores its previous position.');
+          }
         }
       }else if(check&&!check.ok)note(check.errors[0]!,true);
       else if(check?.warnings.length)note('Warning: '+check.warnings[0]);
@@ -711,7 +739,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     }else if(apply&&tool==='spawn'&&hover){if(cityGround(doc,hover).surface==='water'){note('Start point requires dry land.',true);return;}commit([{kind:'spawn',value:hover}]);note('Start point saved.');}
     else if(tool==='select'||tool==='demolish'){if(apply){selected=hit.id;stage.hover(null);stage.select(selected);renderTools();refresh();
       const p=doc.placements.find(p=>p.id===selected);
-      note(p?'Selected '+stage.label(p.assetId)+' · '+p.origin+' · '+p.role+'.':'No object selected.');}else stage.hover(hit.id);}
+      note(p?'Selected '+stage.label(p.assetId)+' · '+p.origin+' · '+p.role+(canTransform(p)?' · Move (M), rotate (Q/E).':'.'):'No object selected.');}else stage.hover(hit.id);}
   }
   const eventCleanups:(()=>void)[]=[];
   function bind(v:CityStage){
@@ -796,7 +824,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
       else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();restore('redo');}
       else if(key==='escape'){e.preventDefault();e.stopPropagation();if(!resume.hidden)resume.click();else cancel();}
       else if(key==='backspace'&&isConstruct()){e.preventDefault();if(curveControl){curveControl=null;note('Choose a new curve control point.');}else abortRoad();}
-      else if(key==='r'&&(tool==='place'||tool==='line'||selected)){e.preventDefault();rotate();}
+      else if(objectShortcut(e))return;
       else if((e.ctrlKey||e.metaKey)&&key==='d'&&selected&&doc&&stage){e.preventDefault();applyObjectPlan(planDuplicateObject(doc,stage.catalog,selected),'Object duplicated.');}
       else if(key==='delete'&&selected){e.preventDefault();remove();}
       else if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){
@@ -837,7 +865,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     const editing=e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement;
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!resume.hidden)resume.click();else if(!library.hidden&&doc)library.hidden=true;else cancel();}
     else if(!editing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();restore(e.shiftKey?'redo':'undo');}
-    else if(!editing&&e.key.toLowerCase()==='r'&&(tool==='place'||tool==='line'||selected)){e.preventDefault();rotate();}
+    else if(!editing)objectShortcut(e);
   });
   void (async()=>{await list();if(options.initialId){const loaded=await repo.load(options.initialId);if(loaded){await open(loaded.doc);if(options.initialMessage)note(options.initialMessage,true);}}})().catch(fail);
   return {async dispose(){

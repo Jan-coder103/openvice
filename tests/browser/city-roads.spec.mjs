@@ -84,3 +84,55 @@ test('F136 real bridge mode: ground road water rejection, deck build, direction 
   await button(page,'Undo').click();await ready(c);expect((await saved(page)).roadEdges).toEqual(doc.roadEdges);
   await button(page,'Main menu').click();await expect(c).toHaveCount(0);expect(errors).toEqual([]);
 });
+
+test('Editor builds a road up uneven terrain and integrated Play drives uphill',async({page},testInfo)=>{
+  test.setTimeout(240000);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const doc=fixture();doc.name='Slope Bay';doc.settings.traffic=false;
+  // Flat parking approach, then a 32% uphill section (formerly rejected at
+  // 24%) with an irregular, modest cross-slope on the same terrain grid.
+  for(const t of doc.tiles)for(let z=0;z<=16;z++)for(let x=0;x<=16;x++){
+    const wx=(t.tx*16+x)*4-256,wz=(t.tz*16+z)*4-256;
+    const rise=Math.max(0,Math.min(64,wx+24));
+    t.heights[z*17+x]=2+.32*rise+Math.min(1,rise/12)*(.045*wz+.25*Math.sin(wx*.22)*Math.cos(wz*.16));
+  }
+  doc.spawn=P(-40,2.25);
+  const c=await enter(page,doc),root=page.getByRole('region',{name:'OpenVice 3D city editor'});
+  await click(page,c,P(-72,0));await move(page,c,P(72,0));
+  await expect(root).toHaveAttribute('data-road-preview','valid',{timeout:30000});
+  await click(page,c,P(72,0));await ready(c);await expect(root).toHaveAttribute('data-roads','1');
+  const authored=await saved(page);expect(authored.roadEdges[0].grade).toBe(0);
+  await button(page,'← Tools').click();await button(page,'Objects').click();
+  await page.getByLabel('Asset role filter').selectOption('vehicle-spawn');
+  await page.getByLabel('Search assets').fill('minivan');
+  await page.locator('[data-asset="family-minivan-924de0"]').click();
+  for(let i=0;i<6;i++)await page.keyboard.press('e');
+  await expect.poll(async()=>{await move(page,c,P(-40,0));return root.getAttribute('data-ghost');},{timeout:20000}).toBe('valid');
+  await click(page,c,P(-40,0));const car=await root.getAttribute('data-selected');expect(car).toBeTruthy();
+  await expect(root).toHaveAttribute('data-selected-role','vehicle-spawn');
+  const carPose=JSON.parse(await root.getAttribute('data-selected-pose'));expect(carPose.yaw).toBeCloseTo(Math.PI/2,6);
+  await button(page,'Cancel / Esc').click();
+  await expect(page.getByRole('img',{name:'Player start point'})).toBeVisible();
+  const box=await c.boundingBox(),cx=box.x+box.width*.5,cy=box.y+box.height*.5;
+  await page.mouse.move(cx,cy);await page.mouse.down({button:'right'});
+  await page.mouse.move(cx+55,cy-74);await page.mouse.up({button:'right'});
+  await page.mouse.move(cx,cy);await page.mouse.wheel(0,-400);await ready(c);await page.waitForTimeout(600);
+  await page.screenshot({path:testInfo.outputPath('editor-slope-road.png')});
+  await expect(button(page,'Play')).toBeEnabled();await button(page,'Play').click();
+  await expect(page.getByRole('region',{name:'Custom map play'})).toBeVisible({timeout:60000});
+  const state=async()=>JSON.parse(await page.locator('#city-play-diagnostics').textContent()||'{}');
+  await expect.poll(async()=>(await state()).drivable??0,{timeout:30000}).toBeGreaterThan(0);
+  await page.keyboard.press('e');await expect.poll(async()=>(await state()).driving,{timeout:15000}).toBe(car);
+  await expect.poll(async()=>(await state()).drivingArt,{timeout:60000}).not.toBeNull();
+  const start=(await state()).position;
+  await page.keyboard.down('w');
+  try{await expect.poll(async()=>(await state()).position.x,{timeout:30000,intervals:[300]}).toBeGreaterThan(-12);}
+  finally{await page.keyboard.up('w');}
+  const end=await state();
+  expect(end.position.x-start.x).toBeGreaterThan(20);expect(end.position.y-start.y).toBeGreaterThan(2);
+  expect(Math.abs(end.position.z)).toBeLessThan(3);
+  expect(Math.abs(end.position.y-end.drivingArt.y)).toBeLessThan(2);
+  await page.screenshot({path:testInfo.outputPath('editor-uphill-drive.png')});
+  await button(page,'Back to editor').click();await ready(c);await expect(root).toHaveAttribute('data-roads','1');
+  expect((await saved(page)).roadEdges).toEqual(authored.roadEdges);expect(errors).toEqual([]);
+});

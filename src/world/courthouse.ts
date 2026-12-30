@@ -164,7 +164,7 @@ export const COURTHOUSE = {
   courtEntrance: pt(cx, -158.9),
   hqEntrance: pt(cx, -149.2),
   /** Arrest respawn: outside the HQ entrance on the plaza. */
-  respawn: pt(cx, -146.8),
+  respawn: pt(cx, -150.2),
   /** Drivable cruiser home pose, nose-out in the east yard bay. */
   cruiserHome: { x: cruiserBays[2]!.x, z: cruiserBays[2]!.z, yaw: 0 },
   /** Restricted cruiser yard (trespass zone). */

@@ -13,13 +13,13 @@ const expand = ({ min, max }, metres) => ({
 const supported = (point, site) => {
   // The motel cast walks its paved courtyard, so asphalt supports it there.
   const kinds = ['wind-farm-crew', 'quarry-crew'].includes(site?.id) ? ['dirt']
-    : ['palms-motel', 'town-hospital', 'portside-works'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
+    : ['palms-motel', 'town-hospital', 'portside-works', 'courthouse-complex'].includes(site?.id) ? ['grass', 'sand', 'concrete', 'asphalt'] : ['grass', 'sand', 'concrete'];
   assert.ok(kinds.includes(surfaceAt(point)), JSON.stringify(point));
   assert.equal(isInsideBuildingSolid(point, .18), false, JSON.stringify(point));
 };
 
-test('F080/F090/F116/F117/F121/F122/F123/F124/F125 fixed scenes have thirteen sites with supported off-road props and continuous bounded cast paths', () => {
-  assert.equal(FIXED_AMBIENT_SITES.length, 13);
+test('F080/F090/F116/F117/F121/F122/F123/F124/F125/F126 fixed scenes have fourteen sites with supported off-road props and continuous bounded cast paths', () => {
+  assert.equal(FIXED_AMBIENT_SITES.length, 14);
   const roles = new Set();
   const scenery = createSceneryPlan('island-v1').placements;
   const vegetation = createVegetationPlanner('island-v1');
@@ -31,6 +31,8 @@ test('F080/F090/F116/F117/F121/F122/F123/F124/F125 fixed scenes have thirteen si
         || placement.id.startsWith('promenade:'))) continue;
       // The Portside cast works around its own authored vehicles.
       if (site.id === 'portside-works' && placement.id.startsWith('portside:')) continue;
+      // The courthouse cast works around its own yard cruisers.
+      if (site.id === 'courthouse-complex' && placement.id.startsWith('courthouse:')) continue;
       assert.equal(overlapsRetail(placement.bounds, site.bounds), false, site.id + ' ' + placement.id);
     }
     for (const plant of vegetation(expand(site.bounds, 6))) {
@@ -62,7 +64,7 @@ test('F080/F090/F116/F117/F121/F122/F123/F124/F125 fixed scenes have thirteen si
       previous = current;
     }
   }
-  assert.deepEqual([...roles], ['musician', 'listener', 'vendor', 'shopper', 'beachgoer', 'jogger', 'child']);
+  assert.deepEqual([...roles], ['musician', 'listener', 'vendor', 'shopper', 'beachgoer', 'jogger', 'child', 'officer']);
 });
 
 test('F080 leases at most one ready scene, retains visible fixtures and releases all handles', () => {

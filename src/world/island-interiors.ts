@@ -270,7 +270,7 @@ const suite: Interior = {
 const courtroom: Interior = {
   id: 'courthouse', name: 'Heron County Courthouse',
   entrance: COURTHOUSE.courtEntrance,
-  spawn: { x: 0, z: 4.1 }, exit: { x: 0, z: 4.55 }, cameraDistance: 17,
+  spawn: { x: 0, z: 4.1 }, exit: { x: 0, z: 4.35 }, cameraDistance: 17,
   boxes: [
     ...room(14, 10, '#b98d63', '#efe3c8', '#7a5a44'),
     ...Array.from({ length: 12 }, (_, i) => box('#a67c52', 0, i * .82 - 4.5, 13.7, .025, .004)),
@@ -324,7 +324,7 @@ const courtroom: Interior = {
 const policeLobby: Interior = {
   id: 'police-hq', name: 'Police Headquarters',
   entrance: COURTHOUSE.hqEntrance,
-  spawn: { x: 0, z: 3.1 }, exit: { x: 0, z: 3.55 }, cameraDistance: 15,
+  spawn: { x: 0, z: 3.1 }, exit: { x: 0, z: 3.35 }, cameraDistance: 15,
   boxes: [
     ...room(12, 8, '#9aa5a3', '#dfe6e2', '#274b73'),
     ...Array.from({ length: 7 }, (_, i) => box('#8b9694', 0, i * 1.15 - 3.45, 11.7, .03, .004)),

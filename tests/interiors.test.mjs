@@ -27,11 +27,13 @@ test('nearby doors are bounded and resolve to the closest stable entrance', () =
 test('all authored rooms keep door and spawn clear on collidable ground', async () => {
   const { ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
   const { DISTRICT_BUILDINGS, surfaceAt } = await import('../src/world/island.ts');
-  assert.deepEqual(ISLAND_INTERIORS.map(room => room.id), ['marina', 'supermarket', 'north-front-5', 'motel-suite']);
+  assert.deepEqual(ISLAND_INTERIORS.map(room => room.id), ['marina', 'supermarket', 'north-front-5', 'motel-suite', 'courthouse', 'police-hq']);
   const { MOTEL } = await import('../src/world/motel.ts');
   for (const room of ISLAND_INTERIORS) {
     const plot = DISTRICT_BUILDINGS.find(plot => plot.id === room.id);
     if (room.id === 'motel-suite') assert.deepEqual(room.entrance, MOTEL.suiteDoor);
+    else if (room.id === 'courthouse' || room.id === 'police-hq')
+      assert.equal(room.entrance.x, 1096);
     else assert.equal(room.entrance.x, plot.center.x);
     assert.notEqual(surfaceAt(room.entrance), 'water');
     assert.ok(nearDoor(room.spawn, room.exit));
@@ -47,7 +49,7 @@ test('all authored rooms keep door and spawn clear on collidable ground', async 
 test('every existing plot has a stable, bounded room selected lazily by its own ID', async () => {
   const { getIslandInterior, ISLAND_INTERIOR_DOORS, ISLAND_INTERIORS } = await import('../src/world/island-interiors.ts');
   const { DISTRICT_BUILDINGS } = await import('../src/world/island.ts');
-  assert.equal(ISLAND_INTERIOR_DOORS.length, DISTRICT_BUILDINGS.length + 3);
+  assert.equal(ISLAND_INTERIOR_DOORS.length, DISTRICT_BUILDINGS.length + 5);
   assert.equal(new Set(ISLAND_INTERIOR_DOORS.map(d => d.id)).size, ISLAND_INTERIOR_DOORS.length);
   assert.equal(getIslandInterior('missing-plot'), undefined);
   const shapes = new Set();

@@ -191,7 +191,7 @@ test('bench and shelter solids block a walking capsule and a car body', async ()
   const { scenerySolidBoxes } = await import('../src/world/scenery.ts');
   const { initializePhysicsDependency, createPhysicsSimulation } = await import('../src/physics/index.ts');
   await initializePhysicsDependency();
-  const bench = plan.placements.find(p => p.model === 'park-bench-dc8b62');
+  const bench = plan.placements.find(p => p.id.startsWith('street:bench'));
   const shelter = plan.placements.find(p => p.model === 'bus-shelter-f786b4');
   const run = (placement, local) => {
     const sim = createPhysicsSimulation(1 / 60);

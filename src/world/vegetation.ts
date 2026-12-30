@@ -1,6 +1,7 @@
 import { EAST_ISLAND, eastRoadCenter } from './east-island.ts';
 import type { FixedCylinder } from '../core/index.ts';
 import { DISTRICT_BUILDINGS, isVegetationFootprintClear, TOWN } from './island.ts';
+import { PALM_RIDGE_PLANTINGS } from './palm-ridge.ts';
 import type { Bounds, Point } from './island.ts';
 
 export const VEGETATION_MODELS = ['palm-tree-a307da', 'bush-8bb596', 'tropical-fern-bush-c70147'] as const;
@@ -174,6 +175,16 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
 
   return bounds => {
     const plants = garden.filter(plant => owns(bounds, plant.origin));
+    // F127 authored palm grove at analytic hill heights; random
+    // grove planting is excluded from the hill bounds in island.ts.
+    for (const authored of PALM_RIDGE_PLANTINGS) {
+      if (!owns(bounds, authored.origin)) continue;
+      const radius = modelRadii[authored.model] * authored.scale + .25;
+      plants.push({ ...authored, clearance: {
+        min: { x: authored.origin.x - radius, z: authored.origin.z - radius },
+        max: { x: authored.origin.x + radius, z: authored.origin.z + radius },
+      } });
+    }
     for (let z = Math.floor(bounds.min.z / spacing); z < Math.ceil(bounds.max.z / spacing); z++) {
       for (let x = Math.floor(bounds.min.x / spacing); x < Math.ceil(bounds.max.x / spacing); x++) {
         const id = `grove:${x},${z}`;

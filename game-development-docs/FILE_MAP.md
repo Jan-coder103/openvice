@@ -425,6 +425,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/market.ts | Authors weekly market layout |
 | src/world/motel.ts | Authors Palms Motel site |
 | src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
+| src/world/palm-ridge.ts | Authors Palm Ridge hill |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/point-index.ts | Indexes ordered ground candidates |
 | src/world/portside.ts | Authors Portside Works district |
@@ -548,6 +549,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/player-feedback.test.mjs | Tests player feedback sounds |
 | tests/player-health.test.mjs | Verifies player impact health |
 | tests/player-knockdown.test.mjs | Verifies player knockdown behavior |
+| tests/palm-ridge.test.mjs | Verifies Palm Ridge invariants |
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/point-index.test.mjs | Verifies ordered point indexing |
 | tests/police.test.mjs | Verifies police response rules |
@@ -694,6 +696,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/ocean-comparison.spec.mjs | Checks coast traces reflections |
 | tests/browser/parking.spec.mjs | Verifies parked vehicle residency |
 | tests/browser/performance-trace.spec.mjs | Verifies live performance recording |
+| tests/browser/palm-ridge.spec.mjs | Exercises Palm Ridge summit |
 | tests/browser/playtest-player.spec.mjs | Verifies player playtest improvements |
 | tests/browser/playtest-vehicles.spec.mjs | Verifies vehicle playtest fixes |
 | tests/browser/police.spec.mjs | Plays through wanted consequences |

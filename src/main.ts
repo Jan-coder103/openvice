@@ -28,6 +28,7 @@ import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quar
 import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { VILLAGE } from './world/village.ts';
 import { COURTHOUSE, insideCruiserYard } from './world/courthouse.ts';
+import { insidePalmRidge, PALM_RIDGE, palmRidgeDriveSupport, palmRidgeHeightAt, palmRidgeUpperSupport } from './world/palm-ridge.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -250,6 +251,12 @@ async function start(): Promise<void> {
   const civicInspection = inspectionStart === 'civic-square' || inspectionStart === 'pocket-park';
   const civicOverview = inspectionStart === 'civic-square' && query.get('overview') === '1';
   const courthouseOverview = inspectionStart === 'courthouse' && query.get('overview') === '1';
+  const palmRidgeOverview = inspectionStart === 'palm-ridge' && query.get('overview') === '1';
+  // Authored non-flat ground (F123 pit, F127 hill): spawn, save,
+  // teleport and landing probes share the analytic support height.
+  const elevatedGroundAt = (point: { x: number; z: number }): number | undefined =>
+    insideQuarryPit(point) ? quarryHeightAt(point)
+      : insidePalmRidge(point) ? palmRidgeHeightAt(point) : undefined;
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -376,6 +383,11 @@ async function start(): Promise<void> {
     playerSpawn = { ...COURTHOUSE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'courthouse-yard') {
     playerSpawn = { ...COURTHOUSE.previewYard, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'palm-ridge') {
+    playerSpawn = { ...PALM_RIDGE.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'palm-ridge-summit') {
+    playerSpawn = { ...PALM_RIDGE.previewSummit,
+      y: PALM_RIDGE.deck.y + ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -454,13 +466,13 @@ async function start(): Promise<void> {
   const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
     ? Math.max(DEFAULT_WALKING_CAMERA.distance, 31 * host.clientHeight / Math.max(1, host.clientWidth)) : 0;
-  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : courthouseOverview ? COURTHOUSE.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : courthouseOverview ? COURTHOUSE.viewBounds : palmRidgeOverview ? PALM_RIDGE.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview ? {
+  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -500,7 +512,7 @@ async function start(): Promise<void> {
   const retailEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
   const fixedAmbientEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || ambientInspection || inspectionStart === 'courthouse');
+    (query.get('inspect') !== '1' || ambientInspection || inspectionStart === 'courthouse' || inspectionStart === 'palm-ridge' || inspectionStart === 'palm-ridge-summit');
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
@@ -526,6 +538,7 @@ async function start(): Promise<void> {
     { ...COAST_GUARD.center, label: 'CG' as const },
     { ...VILLAGE.center, label: 'HV' as const },
     { ...COURTHOUSE.center, label: 'CH' as const },
+    { ...PALM_RIDGE.center, label: 'PR' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -846,7 +859,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       occlusionBubble: query.get('bubble') !== '0',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -1791,9 +1804,10 @@ async function start(): Promise<void> {
       await prepareInitialTerrain();
       if (returnPoint || resumePlace) {
         physics.step(); // Publish the just-prepared static collision data before the support query.
-        const stand = insideQuarryPit(playerSpawn)
+        const spawnGround = elevatedGroundAt(playerSpawn);
+        const stand = spawnGround !== undefined
           ? physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS,
-            player.physicsBody(), false, quarryHeightAt(playerSpawn))
+            player.physicsBody(), false, spawnGround)
           : physics.findCharacterStand(playerSpawn, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
         if (!stand && returnPoint) throw new Error('No safe exterior door landing.');
         player.dispose();
@@ -2206,6 +2220,7 @@ async function start(): Promise<void> {
           const elevatedSite=floor>.50 || floor<-.50 ? [
             { bounds: PUBLIC_PARKING.bounds, upper: parkingUpperSupport },
             { bounds: QUARRY.bounds, upper: quarryUpperSupport },
+            { bounds: PALM_RIDGE.bounds, upper: palmRidgeUpperSupport },
           ].find(site => pose.position.x>=site.bounds.min.x && pose.position.x<=site.bounds.max.x &&
             pose.position.z>=site.bounds.min.z-1.6 && pose.position.z<=site.bounds.max.z) : undefined;
           const elevated=elevatedSite!==undefined;
@@ -2668,9 +2683,10 @@ async function start(): Promise<void> {
       if (!validPlace(place) || !flightReady(place.x, place.z, .5)) return;
       const old = progress.place;
       if (old && Math.hypot(place.x - old.x, place.z - old.z) < .35) return;
-      const stand = insideQuarryPit(place)
+      const placeGround = elevatedGroundAt(place);
+      const stand = placeGround !== undefined
         ? physics.findCharacterStand(place, PLAYER_HALF_EXTENTS,
-          player.physicsBody(), false, quarryHeightAt(place))
+          player.physicsBody(), false, placeGround)
         : physics.findCharacterStand(place, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
       if (!stand || Math.abs(stand.y - p.y) > .3) return;
       progress.place = place;
@@ -2732,7 +2748,7 @@ async function start(): Promise<void> {
       const car = mode === 'road' && mounted ? driven.get(mounted.site.id) : undefined;
       const craft = mode === 'boat' ? boat : null;
       const supportY = (point: { x: number; z: number }) =>
-        insideQuarryPit(point) ? quarryHeightAt(point) : 0;
+        elevatedGroundAt(point) ?? 0;
       const moveTo = (point: { x: number; z: number }) => {
         if (car) {
           physics.teleportDriving(car.body,
@@ -2763,8 +2779,9 @@ async function start(): Promise<void> {
           { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
           car.halfExtents, yaw, car.body);
         if (craft) return true; // authored open water, checked on resolve
-        const stand = insideQuarryPit(point)
-          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, quarryHeightAt(point))
+        const ground = elevatedGroundAt(point);
+        const stand = ground !== undefined
+          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, ground)
           : physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false);
         if (!stand) return false;
         player.dispose();
@@ -2807,8 +2824,9 @@ async function start(): Promise<void> {
           { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
           car.halfExtents, yaw, car.body);
         if (craft) return surfaceAt(point) === 'water';
-        return (insideQuarryPit(point)
-          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, quarryHeightAt(point))
+        const ground = elevatedGroundAt(point);
+        return (ground !== undefined
+          ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, ground)
           : physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false)) !== null;
       }
     }
@@ -2957,6 +2975,9 @@ async function start(): Promise<void> {
           { bounds: QUARRY.bounds,
             drive: (point: {x:number,z:number}) =>
               quarryDriveSupport(point,p.y-car.halfHeight-.032) },
+          { bounds: PALM_RIDGE.bounds,
+            drive: (point: {x:number,z:number}) =>
+              palmRidgeDriveSupport(point,p.y-car.halfHeight-.032) },
         ].find(site => p.x>=site.bounds.min.x-3&&p.x<=site.bounds.max.x+3&&
           p.z>=site.bounds.min.z-4&&p.z<=site.bounds.max.z+3);
         if(elevatedSite){
@@ -2965,7 +2986,7 @@ async function start(): Promise<void> {
             {x:p.x-span*Math.sin(yaw),z:p.z-span*Math.cos(yaw)}]
             .map(point=>elevatedSite.drive(point)).filter((y):y is number=>y!==null);
           const base=supports.length ? Math.max(...supports) : 0;
-          if (supports.length || p.y>.035 || insideQuarryPit(p))
+          if (supports.length || p.y>.035 || insideQuarryPit(p) || insidePalmRidge(p))
             physics.setDrivingHeight(car.body,car.halfHeight+base+.032);
         }
         const locked = physics.getStepCount() < (adopted.get(car.site.id)?.unlockStep ?? 0);
@@ -3684,6 +3705,9 @@ async function start(): Promise<void> {
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
         ...(motelEnabled ? { motel:{ owned:progress.motelOwned } } : {}),
         ...(hospitalEnabled ? { hospital:{ entrance:HOSPITAL.entrance, respawn:HOSPITAL.respawn } } : {}),
+        palmRidge: { center: PALM_RIDGE.center, summitY: PALM_RIDGE.summitY,
+          onHill: insidePalmRidge(getPlayerPose().position),
+          groundY: elevatedGroundAt(getPlayerPose().position) ?? 0 },
         courthouse: { courtEntrance: COURTHOUSE.courtEntrance, hqEntrance: COURTHOUSE.hqEntrance,
           respawn: COURTHOUSE.respawn, inYard: insideCruiserYard(getPlayerPose().position),
           cruiserPresent: driven.has(CRUISER_ID) },

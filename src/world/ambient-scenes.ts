@@ -7,6 +7,7 @@ import { QUARRY, quarryPolar } from './quarry.ts';
 import { COAST_GUARD } from './coast-guard.ts';
 import { VILLAGE } from './village.ts';
 import { COURTHOUSE } from './courthouse.ts';
+import { PALM_RIDGE } from './palm-ridge.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -355,6 +356,35 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'courthouse:visitor', role: 'listener',
           pose: { x: 1098.2, z: -157.8, yaw: 0, seconds: seconds + 2,
             motion: 'idle' } },
+      ];
+    },
+  },
+  // F127 Palm Ridge summit: a visitor at the telescope facing the
+  // west sunset, one pacing the deck and one at the info board by
+  // day; rain and night leave a single watcher on the deck.
+  {
+    id: 'palm-ridge-summit', anchor: PALM_RIDGE.center,
+    bounds: { min: { x: PALM_RIDGE.deck.x - 9, z: PALM_RIDGE.deck.z - 9 },
+      max: { x: PALM_RIDGE.deck.x + 9, z: PALM_RIDGE.deck.z + 9 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const deckY = PALM_RIDGE.deck.y;
+      const watcher: FixedAmbientActor = { id: 'palm-ridge:watcher', role: 'listener',
+        pose: { x: PALM_RIDGE.telescope.x + 1.1, z: PALM_RIDGE.telescope.z,
+          footY: deckY, yaw: -Math.PI / 2, seconds, motion: 'idle' } };
+      if (phase === 'night' || conditions?.raining) return [watcher];
+      const span = 9, travelled = (seconds * 1.0) % (2 * span);
+      const eastbound = travelled < span;
+      return [
+        watcher,
+        { id: 'palm-ridge:stroller', role: 'shopper',
+          pose: { x: PALM_RIDGE.deck.x - 4.5 + (eastbound ? travelled : 2 * span - travelled),
+            z: PALM_RIDGE.deck.z + 5.2, footY: deckY,
+            yaw: eastbound ? Math.PI / 2 : -Math.PI / 2,
+            seconds: seconds + 1, motion: 'walk' } },
+        { id: 'palm-ridge:reader', role: 'listener',
+          pose: { x: PALM_RIDGE.infoBoard.x, z: PALM_RIDGE.infoBoard.z + 1.1,
+            footY: deckY, yaw: Math.PI, seconds: seconds + 2, motion: 'idle' } },
       ];
     },
   },

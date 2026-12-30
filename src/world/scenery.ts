@@ -9,6 +9,7 @@ import { PORTSIDE_PLACEMENTS } from './portside.ts';
 import { COAST_GUARD_PLACEMENTS } from './coast-guard.ts';
 import { VILLAGE_PLACEMENTS } from './village.ts';
 import { COURTHOUSE_PLACEMENTS } from './courthouse.ts';
+import { PALM_RIDGE_PLACEMENTS } from './palm-ridge.ts';
 import { CIVIC } from './civic-square.ts';
 import { LIFEGUARD } from './lifeguard.ts';
 import type { Bounds } from './island.ts';
@@ -289,6 +290,8 @@ export function createSceneryPlan(seed: string) {
   props.push(...VILLAGE_PLACEMENTS);
   // F126: static yard cruisers and visitor cars.
   props.push(...COURTHOUSE_PLACEMENTS);
+  // F127: summit benches (sittable) and visitor cars at the foot.
+  props.push(...PALM_RIDGE_PLACEMENTS.map(withSolids));
   // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.

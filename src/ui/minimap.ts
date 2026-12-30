@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' | 'WF' | 'QY' | 'CG' | 'HV' | 'CH' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' | 'WF' | 'QY' | 'CG' | 'HV' | 'CH' | 'PR' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -158,7 +158,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     + (landmarks.some(p => p.label === 'QY') ? ' · QY: Heron Pit Quarry' : '')
     + (landmarks.some(p => p.label === 'CG') ? ' · CG: Heron Coast Guard Station' : '')
     + (landmarks.some(p => p.label === 'HV') ? ' · HV: Heron Village' : '')
-    + (landmarks.some(p => p.label === 'CH') ? ' · CH: Courthouse and Police HQ' : '');
+    + (landmarks.some(p => p.label === 'CH') ? ' · CH: Courthouse and Police HQ' : '')
+    + (landmarks.some(p => p.label === 'PR') ? ' · PR: Palm Ridge viewpoint' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

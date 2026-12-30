@@ -435,11 +435,11 @@
         "z": -280
       }
     },
-    "vertices": "de3a602757317ccb96f03f04c3dd58adddecc25b26997991020ecfb86f2e0dc5",
-    "indices": "34310b19b73c78eefc795519fd45224e362a0317e68dbb89e8a89600f3dc8f45",
+    "vertices": "9f876278cea2057396f353c31c12974ddf9666c024b2966bcc0bad18ed7131cf",
+    "indices": "b134f134923873ba3d674e84adc14e2ab8721ad4990b70f22bc9b15f2872f94f",
     "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "triangles": 332
+    "triangles": 346
   },
   {
     "bounds": {
@@ -452,11 +452,11 @@
         "z": -280
       }
     },
-    "vertices": "ebc90f52c6bcea2eb4cebed6d0aeb6a3204686f2630e40acd8c632fbeb70395b",
-    "indices": "74ff78a15858a996ca19bccf8b3b230ffa4215d5ac02dd9d23f2114f3691033a",
+    "vertices": "b288229ba59a22c50b388c00b514c762de65ad6f3d3a378e64635a872a7ed81f",
+    "indices": "13b2d2cfdc7e673d17ff951e281430e8796714dabdaff097263cfe54be2ef440",
     "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "triangles": 456
+    "triangles": 656
   },
   {
     "bounds": {

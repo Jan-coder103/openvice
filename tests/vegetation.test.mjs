@@ -49,7 +49,11 @@ test('registered static plant bounds fit every placement without roads, paths, o
   }));
   const overlap = (a, b) => a.min.x < b.max.x && a.max.x > b.min.x && a.min.z < b.max.z && a.max.z > b.min.z;
   for (const [i, plant] of plantings.entries()) {
-    assert(isVegetationFootprintClear(plant.clearance), plant.id);
+    // Palm Ridge grove is authored on the hill itself, whose bounds are
+    // excluded from random planting; its track clearance is pinned in
+    // tests/palm-ridge.test.mjs instead.
+    if (!plant.id.startsWith('palm-ridge:'))
+      assert(isVegetationFootprintClear(plant.clearance), plant.id);
     assert(plant.clearance.max.x - plant.origin.x > radius.get(plant.model) * plant.scale, plant.id);
     assert(!plantings.slice(i + 1).some(other => overlap(plant.clearance, other.clearance)), plant.id);
   }

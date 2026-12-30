@@ -90,6 +90,11 @@
 | R081 | D175 | Residential/commercial/industrial/office zones and densities, automatic deterministic frontage-fit growth without economic prerequisites, persistent generated buildings/manual placement, pinning and conflict preview | F138 |
 | R082 | D175 | Multiple independent named 512/1024/2048 m cities, v1 migration + autosave and portable validated JSON, optional cars/no ambient pedestrians in editor, same-world build/play, later original-world copies, bounded tile/asset lifecycle; original gameplay/save safe | F133,F139,F140 |
 
+| R083 | D190 | Existing road/junction geometry editable with control handles and connected roundabouts; previewed, confirmed safe generated frontage adjustment; manual/pinned protection and shared graph/collision/undo | F142 |
+| R084 | D190 | Visibly distinct low/medium/high density zoning with reviewed native-size variants, deterministic compatible lot dressing, fitting access and ownership; no economy | F143 |
+| R085 | D190 | Recognizable generated asset thumbnails, full searchable catalog, persistent favorites/recents and placed-model eyedropper; bounded loading without live catalog rendering | F144 |
+| R086 | D190 | Object rectangle/multi-selection, atomic group transform/copy/delete and reusable validated named object templates across independent cities | F145 |
+
 ## Verification index
 
 - Evidence: feature IDs above + [PROGRESS.md](PROGRESS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [historical requirement evidence](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/REQUIREMENTS.md) individual build/browser runs.

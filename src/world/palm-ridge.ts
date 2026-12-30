@@ -314,7 +314,7 @@ export const PALM_RIDGE_PLANTINGS: readonly {
     yaw: i * 2.399 };
 }),
   ...[
-  [2.5, .6], [3.9, .45], [5.2, .36], [.6, .9], [1.7, .6], [4.5, .88],
+  [2.5, .6], [4.6, .4], [5.2, .36], [.6, .9], [1.7, .6], [4.5, .88],
 ].map(([theta, k], i) => {
   const origin = palmRidgePolar(theta!, k!);
   return { id: `palm-ridge:bush-${i}`,

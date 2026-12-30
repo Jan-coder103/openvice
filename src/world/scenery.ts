@@ -291,7 +291,7 @@ export function createSceneryPlan(seed: string) {
   // F126: static yard cruisers and visitor cars.
   props.push(...COURTHOUSE_PLACEMENTS);
   // F127: summit benches (sittable) and visitor cars at the foot.
-  props.push(...PALM_RIDGE_PLACEMENTS);
+  props.push(...PALM_RIDGE_PLACEMENTS.map(withSolids));
   // F118: hospital ambulance is a dynamic mission vehicle (main.ts).
   // The GLB runs along local X, with its open side along local +Z.
   // Shelters sit on their own pads behind the continuous sidewalk.

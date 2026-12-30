@@ -27,6 +27,7 @@ import { WIND_FARM } from './world/wind-farm.ts';
 import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
 import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { VILLAGE } from './world/village.ts';
+import { COURTHOUSE, insideCruiserYard } from './world/courthouse.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
 import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
@@ -146,7 +147,7 @@ import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapL
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
-import { AMBULANCE, createParkingPlan, LAND_CARS } from './world/parking';
+import { AMBULANCE, CRUISER, CRUISER_ID, createParkingPlan, LAND_CARS } from './world/parking';
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance, explosionPlayerDamage } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
@@ -164,6 +165,7 @@ import { createMarinaCharterView } from './ui/marina-charter.ts';
 import { applyMotelPurchase, sleepAdvance } from './gameplay/motel.ts';
 import { createMotelView } from './ui/motel.ts';
 import { applyDeathSettlement, applyTreatment } from './gameplay/hospital.ts';
+import { applyArrestSettlement } from './gameplay/arrest.ts';
 import { AMBULANCE_HOME, AMBULANCE_ID, EMERGENCY_CALLS } from './world/emergency.ts';
 import { createEmergencyCalls } from './gameplay/emergency.ts';
 import { createHospitalView } from './ui/hospital.ts';
@@ -369,6 +371,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...COAST_GUARD.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'village') {
     playerSpawn = { ...VILLAGE.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'courthouse') {
+    playerSpawn = { ...COURTHOUSE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -462,7 +466,7 @@ async function start(): Promise<void> {
   const ambientSites = scenery && vegetationFor
     ? createAmbientSites(worldDefinition.seed, [...scenery.placements, ...(parking?.sites ?? [])], vegetationFor) : [];
     const economyEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'dealer' || goldenPalmInspection || marketInspection);
+    (query.get('inspect') !== '1' || query.get('missions') === '1' || inspectFuel || fishingInspection || marinaInspection || motelInspection || query.get('motel') === '1' || hospitalInspection || query.get('hospital') === '1' || inspectionStart === 'courthouse' || inspectionStart === 'dealer' || goldenPalmInspection || marketInspection);
   const fuelEnabled = economyEnabled && (query.get('inspect') !== '1' || query.get('fuel') === '1');
   const neighborhoodEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || orangeInspection || anglerInspection);
@@ -473,7 +477,7 @@ async function start(): Promise<void> {
   // benchmark keeps its traffic-free route unchanged.
   const policeEnabled = includeScenery && combatEnabled &&
     (query.get('inspect') !== '1' || query.get('police') === '1'
-    || inspectionStart === 'coast-guard');
+    || inspectionStart === 'coast-guard' || inspectionStart === 'courthouse');
   const trafficEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('routines') === '1' || inspectionStart === 'traffic' || trafficReactionInspection || inspectionStart === 'pedestrians' || junctionInspection !== null || busInspection !== null || taxiInspection || takeoverInspection || breakdownInspection);
   const signalsEnabled = trafficEnabled && (query.get('inspect') !== '1' || signalInspection !== false || busInspection !== null || query.get('signals') === '1');
@@ -489,11 +493,11 @@ async function start(): Promise<void> {
   const dayNightClock = fixedDiagnostic || routeBenchmark ? chooseDayNight(new URLSearchParams('time=day&clock=run'), true, false)
     : chooseDayNight(query, query.get('inspect') === '1', benchmarkLike || Boolean(overview));
   const allowInteriors = !overview && !benchmarkLike &&
-    (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1' || motelInspection || motelOwnedInspection);
+    (query.get('inspect') !== '1' || !!doorInspection || query.get('interiors') === '1' || motelInspection || motelOwnedInspection || inspectionStart === 'courthouse');
   const retailEnabled = includeScenery && !benchmarkLike &&
     (query.get('inspect') !== '1' || query.get('retail') === '1');
   const fixedAmbientEnabled = includeScenery && !benchmarkLike &&
-    (query.get('inspect') !== '1' || ambientInspection);
+    (query.get('inspect') !== '1' || ambientInspection || inspectionStart === 'courthouse');
   const workshopEnabled = economyEnabled &&
     (query.get('inspect') !== '1' || query.get('workshop') === '1' || inspectionStart === 'dealer');
   const dealerEnabled = workshopEnabled && (query.get('inspect') !== '1' || inspectionStart === 'dealer' || query.get('dealer') === '1');
@@ -518,6 +522,7 @@ async function start(): Promise<void> {
     { ...QUARRY.center, label: 'QY' as const },
     { ...COAST_GUARD.center, label: 'CG' as const },
     { ...VILLAGE.center, label: 'HV' as const },
+    { ...COURTHOUSE.center, label: 'CH' as const },
     { x:PUBLIC_PARKING.bounds.min.x+12,z:PUBLIC_PARKING.deck.min.z+5,label:'PK' as const },
     { ...CIVIC.center, label: 'SQ' as const },
     { ...WATERFRONT.lookout, label: 'WP' as const },
@@ -873,7 +878,7 @@ async function start(): Promise<void> {
     if (vehicleCamera) scene.setCameraTarget(playerSpawn, vehicleCamera.yaw);
     const world = createWorldContext(worldDefinition);
     const parked = new Map<string, ReturnType<typeof createVehicleInstance>>();
-    type DriveSite = Readonly<{ id: string; definition: ParkingSite['definition'] | typeof AMBULANCE;
+    type DriveSite = Readonly<{ id: string; definition: ParkingSite['definition'] | typeof AMBULANCE | typeof CRUISER;
       pose: ParkingSite['pose']; scale: number }>;
     const residentParking = new Map<string, DriveSite>();
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
@@ -889,6 +894,7 @@ async function start(): Promise<void> {
     const boats = new Map<string, Boat>();
     let boat: Boat | null = null;
     let ambulanceArt: { dispose(): void } | null = null;
+    let cruiserArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
     // Bench sitting shares the vehicle-seat lifecycle: the walking
@@ -961,6 +967,7 @@ async function start(): Promise<void> {
       taxiInspection ? 'inspection' : query.get('inspect') === '1' ? 'off' : 'normal',takeoverInspection,signalsEnabled,signalInspection,busInspection,trafficReactionInspection) : null;
     const police=policeEnabled?createPolice(physics,scene):null;
     let coastGuardInside = false;
+    let cruiserYardInside = false;
     const propSites=includeScenery ? [...createPropSites(worldDefinition.seed,props.get), ...createStreetLightSites(props.get)] : [];
     const interactiveProps: (typeof propSites[number] & { body:ReturnType<typeof physics.createImpactProp>; visual:ReturnType<typeof scene.addProp> })[]=[];
     type ResidentProp = typeof interactiveProps[number];
@@ -1017,7 +1024,7 @@ async function start(): Promise<void> {
     const drivingParkingPads = parking?.sites ?? [];
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads, surfaceAt);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650 })[site.definition.id];
+    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650, 'police-cruiser': 1750 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -1130,6 +1137,51 @@ async function start(): Promise<void> {
         const spawned = startDriving(site);
         physics.setDrivingActive(spawned.body, false);
         ambulanceArt = art;
+      } catch (error) {
+        art.dispose();
+        residentParking.delete(site.id);
+        parked.get(site.id)?.dispose(); parked.delete(site.id);
+        const spawned = driven.get(site.id);
+        if (spawned) { physics.removeBody(spawned.body); driven.delete(site.id); }
+        throw error;
+      }
+    }
+    // F126: the yard cruiser is driveable loot, spawned in its bay
+    // like the ambulance and reset home only once far away and
+    // unseen, so abandoning it never softlocks the yard.
+    function updateCruiser(): void {
+      if (!includeScenery) return;
+      const viewer = getPlayerPose().position;
+      const car = driven.get(CRUISER_ID);
+      if (car) {
+        if (mounted?.site.id === CRUISER_ID) return;
+        const live = drivenPose(car).position;
+        if (Math.hypot(viewer.x - live.x, viewer.z - live.z) > 90 &&
+            !isPropInView(live, scene.getGroundViewBounds())) {
+          cruiserArt?.dispose(); cruiserArt = null;
+          physics.removeBody(car.body); driven.delete(CRUISER_ID);
+          parked.get(CRUISER_ID)?.dispose(); parked.delete(CRUISER_ID);
+          residentParking.delete(CRUISER_ID);
+        }
+        return;
+      }
+      const home = COURTHOUSE.cruiserHome;
+      if (Math.hypot(viewer.x - home.x, viewer.z - home.z) > 75 ||
+          !streaming.isReady(tilesIn(around(home, 4)))) return;
+      const site: DriveSite = { id: CRUISER_ID, definition: CRUISER,
+        pose: { position: [home.x, .027, home.z], yaw: home.yaw }, scale: .9 };
+      const size = CRUISER.size.map(n => n * site.scale) as [number, number, number];
+      const art = scene.addVehicle({ id: site.id, model: CRUISER.model,
+        position: site.pose.position, yaw: site.pose.yaw,
+        scale: [site.scale, site.scale, site.scale],
+        bounds: around(home, 4) }, size);
+      try {
+        const owner = createVehicleInstance(site.id, site.definition, site.pose);
+        residentParking.set(site.id, site);
+        parked.set(site.id, owner);
+        const spawned = startDriving(site);
+        physics.setDrivingActive(spawned.body, false);
+        cruiserArt = art;
       } catch (error) {
         art.dispose();
         residentParking.delete(site.id);
@@ -2026,7 +2078,7 @@ async function start(): Promise<void> {
         const transferred=traffic.takeOver(site.id,position,explicit);
         if(!transferred){driver.dispose();carOwner.dispose();continue;}
         const motor=initialDrivingState(yaw);
-        const car:Driven={site,body:transferred.body,tuning:{massKg:vehicleMass(site),wheelbase:site.definition.size[2]*site.scale*.58},
+        const car:Driven={site,body:transferred.body,tuning:{massKg:vehicleMass(site),wheelbase:site.definition.size[2]!*site.scale*.58},
           halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor,fuel:FULL_TANK,wheels:null,wheelsActive:false};
         driven.set(site.id,car);
         residentParking.set(site.id,site);
@@ -2497,6 +2549,7 @@ async function start(): Promise<void> {
       const { id, definition, scale } = car.site;
       if (definition.id === 'sport-bike') return 'This bay services cars and vans.';
       if (definition.id === 'ambulance') return 'The ambulance stays at the hospital.';
+      if (definition.id === 'police-cruiser') return 'The cruiser stays at Police Headquarters.';
       if (action === 'store') {
         if (!garage.canStore(id)) return 'Your garage slot is already occupied.';
         observeSeatChange(() => interactWithVehicle());
@@ -3173,7 +3226,7 @@ async function start(): Promise<void> {
         for (const [id, site] of residentParking) {
           const hull = parkedHulls.get(id) ?? (id !== mounted?.site.id ? driven.get(id)?.body : undefined);
           if (hull && impact.bodies.includes(hull)) impacts.set(id, Math.max(impacts.get(id) ?? 0,
-            impact.speed * actor.tuning.massKg / vehicleMass(site)));
+            impact.speed * actor.tuning.massKg / (vehicleMass(site) ?? actor.tuning.massKg)));
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
@@ -3321,10 +3374,18 @@ async function start(): Promise<void> {
         if (inside && (!coastGuardInside || police.snapshot().stars === 0))
           police.wanted.report('trespass', pose);
         coastGuardInside = inside;
+        // F126: the fenced cruiser yard is restricted like the
+        // coast guard grounds; the visitor lot and plaza are public.
+        const inYard = pose.y < 3 && insideCruiserYard(pose);
+        if (inYard && (!cruiserYardInside || police.snapshot().stars === 0))
+          police.wanted.report('trespass', pose);
+        cruiserYardInside = inYard;
         const body = flight.pilotBody() ?? (aboard ? boat?.body : undefined) ??
           (mounted ? driven.get(mounted.site.id)?.body : undefined) ??
           traffic?.taxiPassengerBody() ?? (!seated()?player.physicsBody():undefined);
         const hit=police.afterStep(PHYSICS_STEP_SECONDS,{point:getPlayerPose().position,body});
+        if(police.snapshot().arrest.arrested && !changingWorld && !currentRoom)
+          void respawnAfterArrest(police.snapshot().stars);
         if(hit){
           audio?.play('gunShot',.44);
           const hitLost=health ? health.damage(hit) : 0;
@@ -3619,6 +3680,9 @@ async function start(): Promise<void> {
           jetSkiRented:progress.jetSkiRented, jetSki:boatSnapshot(boats.get(JET_SKI_ID)) } } : {}),
         ...(motelEnabled ? { motel:{ owned:progress.motelOwned } } : {}),
         ...(hospitalEnabled ? { hospital:{ entrance:HOSPITAL.entrance, respawn:HOSPITAL.respawn } } : {}),
+        courthouse: { courtEntrance: COURTHOUSE.courtEntrance, hqEntrance: COURTHOUSE.hqEntrance,
+          respawn: COURTHOUSE.respawn, inYard: insideCruiserYard(getPlayerPose().position),
+          cruiserPresent: driven.has(CRUISER_ID) },
         driving: [...driven.values()].map(car => ({ id: car.site.id, pose: drivenPose(car),
           ...physics.getDrivingVelocity(car.body), surface: drivingSurface(drivenPose(car).position),
           kind: car.site.definition.id === 'sport-bike' ? 'motorcycle' : 'car',
@@ -4044,6 +4108,7 @@ async function start(): Promise<void> {
         oceanComparison ? Math.PI : vehicleCamera?.yaw ?? cameraHeading.getYaw(timing.alpha));
       updateBoats();
       updateAmbulance();
+      updateCruiser();
       const manualZoom = cameraZoom?.percent();
       const lensZoom = cameraLens.getZoom(timing.alpha);
       const requestedZoom = oceanComparison ? 100 : cameraLens.isClose() ? lensZoom : manualZoom ?? lensZoom;
@@ -4268,29 +4333,26 @@ async function start(): Promise<void> {
       },
     };
   });
-  async function respawnAfterDeath(): Promise<void> {
+  // F117 death and F126 arrest share the session restart: settle,
+  // end jobs, clear stolen/wanted with the fresh session, wake or
+  // walk out at the authored respawn point.
+  async function respawnAfterSettlement(place: { x: number; z: number },
+      notice: string, daylightMinutes: number, heal: boolean): Promise<void> {
     if (changingWorld || hidden || destroyed || currentRoom) return;
     changingWorld = true;
     const token = ++transition;
     const valid = () => token === transition && !hidden && !destroyed;
     const progress = playthrough;
-    // The bill is capped at the cash on hand; jobs end, the wanted
-    // level and the session world reset with the fresh session, and
-    // treatment takes an hour of the day cycle.
-    const fee = progress.wallet
-      ? applyDeathSettlement(progress.wallet.snapshot().balance, progress.wallet.spend) : 0;
-    progress.health?.heal(100);
+    if (heal) progress.health?.heal(100);
     progress.deliveries?.cancel();
     progress.vehicleJobs?.cancel();
     progress.emergency?.cancel();
     progress.stolen.clear();
-    progress.daylight += 60;
-    progress.place = { ...HOSPITAL.respawn, worldRevision: worldDefinition.revision };
+    progress.daylight += daylightMinutes;
+    progress.place = { ...place, worldRevision: worldDefinition.revision };
     progress.markSave();
     savePlaythrough(progress);
-    deathNotice = fee > 0
-      ? 'You woke up at the Town Hospital. Treatment bill $' + fee + '.'
-      : 'You woke up at the Town Hospital.';
+    deathNotice = notice;
     fade.dataset.covered = 'true';
     view.showSceneState('starting');
     try {
@@ -4300,7 +4362,7 @@ async function start(): Promise<void> {
       await lifecycle.stop();
       if (!valid()) return;
       currentRoom = null;
-      arrival = { ...HOSPITAL.respawn, y: ISLAND_SPAWN.y };
+      arrival = { ...place, y: ISLAND_SPAWN.y };
       const session = await lifecycle.start();
       if (session && valid()) {
         runtime = session.runtime;
@@ -4316,6 +4378,28 @@ async function start(): Promise<void> {
         delete fade.dataset.covered;
       }
     }
+  }
+  async function respawnAfterDeath(): Promise<void> {
+    if (changingWorld || hidden || destroyed || currentRoom) return;
+    const progress = playthrough;
+    // The bill is capped at the cash on hand; treatment takes an
+    // hour of the day cycle.
+    const fee = progress.wallet
+      ? applyDeathSettlement(progress.wallet.snapshot().balance, progress.wallet.spend) : 0;
+    await respawnAfterSettlement(HOSPITAL.respawn, fee > 0
+      ? 'You woke up at the Town Hospital. Treatment bill $' + fee + '.'
+      : 'You woke up at the Town Hospital.', 60, true);
+  }
+  async function respawnAfterArrest(stars: number): Promise<void> {
+    if (changingWorld || hidden || destroyed || currentRoom) return;
+    const progress = playthrough;
+    // The fine is capped at the cash on hand; processing at the
+    // police HQ takes two hours of the day cycle.
+    const fine = progress.wallet
+      ? applyArrestSettlement(progress.wallet.snapshot().balance, stars, progress.wallet.spend) : 0;
+    await respawnAfterSettlement(COURTHOUSE.respawn, fine > 0
+      ? 'Released from Police Headquarters. Fine $' + fine + '.'
+      : 'Released from Police Headquarters.', 120, false);
   }
   async function changeWorld(next: Location | null): Promise<void> {
     if (changingWorld || hidden || destroyed || next === currentRoom) return;

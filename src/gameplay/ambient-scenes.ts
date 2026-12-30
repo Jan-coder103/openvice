@@ -57,7 +57,7 @@ export function createFixedAmbientScenes(
       }
       for (const { id, role, pose } of playing) {
         let actor = live.actors.get(id);
-        if (!actor) { actor = scene.addResident(id, role === 'vendor' ? 'retail' : undefined); live.actors.set(id, actor); }
+        if (!actor) { actor = scene.addResident(id, role === 'vendor' ? 'retail' : role === 'officer' ? 'police' : undefined); live.actors.set(id, actor); }
         actor.move(pose);
       }
     },

@@ -5,6 +5,7 @@ import { box, room } from './room-boxes.ts';
 import { createProceduralInterior, frontDoor } from './procedural-interiors.ts';
 import type { Interior, InteriorDoor, RoomBox } from './interiors.ts';
 import { MOTEL } from './motel.ts';
+import { COURTHOUSE } from './courthouse.ts';
 
 function entrance(id: string, frontFraction: number, approachGap: number) {
   const plot = DISTRICT_BUILDINGS.find(plot => plot.id === id);
@@ -262,7 +263,107 @@ const suite: Interior = {
   ],
 };
 
-export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket, cafe, suite];
+
+/** F126: courtroom behind the courthouse portico. Judge bench and
+ * flags close the north end, counsel tables and a jury box fill the
+ * middle, public benches and a security desk sit by the door. */
+const courtroom: Interior = {
+  id: 'courthouse', name: 'Heron County Courthouse',
+  entrance: COURTHOUSE.courtEntrance,
+  spawn: { x: 0, z: 4.1 }, exit: { x: 0, z: 4.55 }, cameraDistance: 17,
+  boxes: [
+    ...room(14, 10, '#b98d63', '#efe3c8', '#7a5a44'),
+    ...Array.from({ length: 12 }, (_, i) => box('#a67c52', 0, i * .82 - 4.5, 13.7, .025, .004)),
+    box('#274b73', 0, .4, 3.2, 7.6, .014), // centre aisle runner
+    // Raised judge bench with seal, witness stand and clerk desk.
+    box('#6d4f31', 0, -4.35, 7.6, 1.1, .32, true),
+    box('#5a4028', 0, -4.5, 5.6, .8, 1.25, true),
+    box('#8a6844', 0, -4.5, 5.9, .95, .09, false, 1.25),
+    box('#2e7f86', 0, -4.06, .8, .06, .8, false, .55),
+    box('#f2d06b', 0, -4.02, .44, .05, .44, false, .73),
+    box('#6d4f31', -4.6, -4.3, 1.7, 1.0, .95, true),
+    box('#6d4f31', 4.6, -4.3, 1.7, 1.0, .8, true),
+    box('#e8e2cc', 4.6, -4.3, .6, .45, .04, false, .8),
+    // Flags flanking the bench: striped and county teal.
+    ...[-3.4, 3.4].flatMap((x, i) => [
+      box('#8d979c', x, -4.75, .07, .07, 2.6, true),
+      box(i ? '#2e7f86' : '#c23b2e', x + .55, -4.75, 1.05, .05, .62, false, 1.85),
+      box(i ? '#f2d06b' : '#f4ecd8', x + .55, -4.72, 1.05, .04, .2, false, 2.06),
+    ]),
+    // Counsel tables with chairs and papers.
+    ...[-2.2, 2.2].flatMap(x => [
+      box('#7a5a3c', x, -2.1, 3.0, .95, .78, true),
+      box('#e8e2cc', x - .7, -2.1, .55, .4, .035, false, .78),
+      box('#e8e2cc', x + .75, -2.05, .5, .38, .035, false, .78),
+      ...[-.9, 0, .9].map(dx => box('#4a5a64', x + dx, -1.25, .52, .5, .5, true)),
+    ]),
+    // Jury box east, public benches west and centre-south.
+    box('#8a6844', 5.9, -1.6, 1.7, 3.4, .85, true),
+    ...[-2.6, -1.6, -.6].map(z => box('#4a5a64', 5.9, z, .9, .55, .12, false, .85)),
+    ...[-4.4, 0, 4.4].flatMap(x => [1.2, 2.7].flatMap(z => [
+      box('#7a5a3c', x, z, 3.6, .55, .46, true),
+      box('#6d4f31', x, z + .38, 3.6, .14, .5, false, .46),
+    ])),
+    // Security desk and scanner arch by the door, waiting chairs.
+    box('#3c4a54', -5.6, 4.0, 2.2, .8, 1.05, true),
+    box('#57bcc9', -5.6, 4.0, .5, .35, .3, false, 1.05),
+    ...[-1, 1].map(dx => box('#5a6468', dx * 1.05, 3.55, .18, .5, 2.15, true)),
+    box('#5a6468', 0, 3.55, 2.3, .5, .22, false, 2.15),
+    ...[5.2, 6.1].map(x => box('#4a5a64', x, 4.35, .55, .55, .5, true)),
+    // Wall clock, notice boards and tall window blinds.
+    box('#f4ecd8', 0, -4.86, .9, .06, .9, false, 1.9),
+    box('#2e383c', 0, -4.82, .08, .04, .34, false, 2.3),
+    ...[-6.8, 6.8].flatMap(x => [-2.5, .5].map(z =>
+      box('#e8e2cc', x, z, .07, 1.7, 1.5, false, 1.15))),
+  ],
+};
+
+/** F126: police HQ lobby behind the plaza entrance. Duty desk,
+ * waiting benches, notice board, evidence lockers and a barred
+ * holding-cell hint along the back wall. */
+const policeLobby: Interior = {
+  id: 'police-hq', name: 'Police Headquarters',
+  entrance: COURTHOUSE.hqEntrance,
+  spawn: { x: 0, z: 3.1 }, exit: { x: 0, z: 3.55 }, cameraDistance: 15,
+  boxes: [
+    ...room(12, 8, '#9aa5a3', '#dfe6e2', '#274b73'),
+    ...Array.from({ length: 7 }, (_, i) => box('#8b9694', 0, i * 1.15 - 3.45, 11.7, .03, .004)),
+    box('#274b73', 0, .2, 2.6, 6.4, .014),
+    // Duty desk with monitors, radio and the county seal.
+    box('#3c4a54', 0, -2.9, 5.6, 1.0, 1.08, true),
+    box('#274b73', 0, -2.36, 5.6, .07, .62, false, .3),
+    box('#2e7f86', 0, -2.31, .62, .05, .62, false, .32),
+    ...[-1.7, 0, 1.7].flatMap(x => [
+      box('#22323a', x, -3.15, .85, .1, .55, false, 1.08),
+      box('#57bcc9', x, -3.09, .72, .04, .42, false, 1.15),
+    ]),
+    box('#e8e2cc', -2.5, -2.75, .55, .4, .035, false, 1.08),
+    box('#c23b2e', 2.5, -2.8, .3, .3, .22, false, 1.08),
+    // Waiting benches, plant and water cooler by the door.
+    ...[-3.9, 3.9].flatMap(x => [1.4, 2.7].flatMap(z => [
+      box('#4a5a64', x, z, 3.0, .55, .46, true),
+      box('#3c4a54', x, z + .38, 3.0, .14, .5, false, .46),
+    ])),
+    box('#4a7a4a', -5.45, 3.45, .55, .55, .62, true),
+    box('#579c68', -5.45, 3.45, .85, .85, .6, false, .62),
+    box('#dfe7e4', 5.5, 3.4, .5, .5, .95, true),
+    box('#8fd4de', 5.5, 3.4, .4, .4, .45, false, .95),
+    // Notice board with pinned cards, evidence lockers west.
+    box('#8a6844', 5.82, -.6, .08, 3.2, 1.5, false, 1.1),
+    ...[-1.7, -.9, -.1, .7].map((z, i) =>
+      box(i % 2 ? '#f2d06b' : '#f4ecd8', 5.76, z, .04, .55, .7, false, 1.35)),
+    ...[-2.4, -1.2, 0, 1.2].map(z => box('#5a6468', -5.55, z, .75, 1.05, 1.9, true)),
+    // Holding cell hint: barred front and a bench inside, back-east.
+    box('#7d8a8c', 4.6, -3.55, 2.6, .8, .18, true),
+    box('#4a5a64', 4.6, -3.7, 2.2, .45, .42, true),
+    ...Array.from({ length: 7 }, (_, i) =>
+      box('#2e383c', 3.55 + i * .35, -3.12, .07, .07, 2.15, true)),
+    box('#2e383c', 4.6, -3.12, 2.6, .09, .14, false, 2.15),
+    box('#2e383c', 4.6, -3.12, 2.6, .09, .12, false, 1.05),
+  ],
+};
+
+export const ISLAND_INTERIORS: readonly Interior[] = [marina, supermarket, cafe, suite, courtroom, policeLobby];
 
 const authored = new Map(ISLAND_INTERIORS.map(interior => [interior.id, interior]));
 const plots = new Map(DISTRICT_BUILDINGS.map(plot => [plot.id, plot]));
@@ -276,7 +377,9 @@ for (const plot of DISTRICT_BUILDINGS) {
 
 /** Keep only lightweight metadata resident; a selected room's boxes are built on demand. */
 export const ISLAND_INTERIOR_DOORS: readonly InteriorDoor[] = Object.freeze([...doors.values(), ...DOWNTOWN_SHOP_DOORS,
-  Object.freeze({ id: suite.id, name: suite.name, entrance: Object.freeze({ ...suite.entrance }) })]);
+  Object.freeze({ id: suite.id, name: suite.name, entrance: Object.freeze({ ...suite.entrance }) }),
+  Object.freeze({ id: courtroom.id, name: courtroom.name, entrance: Object.freeze({ ...courtroom.entrance }) }),
+  Object.freeze({ id: policeLobby.id, name: policeLobby.name, entrance: Object.freeze({ ...policeLobby.entrance }) })]);
 
 export function getIslandInterior(id: string): Interior | undefined {
   const scripted = authored.get(id);

@@ -201,3 +201,27 @@ test('curb lift steps the figure onto a raised sidewalk and back down', async ()
     spawned.dispose();
   } finally { physics.dispose(); }
 });
+
+test('descending a ramp below grade follows the floor instead of walking on air', () => {
+  // Regression: supportY only refreshed on <1 cm/step height change, so on
+  // the quarry haul road the curb clamp held the capsule at the old level.
+  const pos = { x: 0, y: .92, z: 0 };
+  const floorY = x => .92 - Math.max(0, x) * .3;
+  const physics = {
+    createCharacter: () => ({}),
+    setCharacterVelocity: (body, v) => { pos.x += v.x * dt; pos.y = Math.max(floorY(pos.x), pos.y - .05); },
+    getPose: () => ({ position: { ...pos }, rotation: { x: 0, y: 0, z: 0, w: 1 } }),
+    removeBody: () => {},
+    setCharacterSwimming: () => {},
+    findCharacterStand: () => null,
+    shiftCharacter: (body, dy) => { pos.y += dy; },
+  };
+  const player = createWalkingController(physics, basis, dt, { ...pos },
+    { curbHeightAt: () => 0, isWater: () => false, isShore: () => false, isReady: () => true });
+  for (let i = 0; i < 180; i++) player.step({ ...neutral, moveRight: true });
+  const end = player.getPose().position;
+  assert.ok(end.x > 10, JSON.stringify(end));
+  assert.ok(Math.abs(end.y - floorY(end.x)) < .05,
+    `capsule ${end.y} should rest on ramp floor ${floorY(end.x)}`);
+  player.dispose();
+});

@@ -929,6 +929,11 @@ async function start(): Promise<void> {
     const boats = new Map<string, Boat>();
     let boat: Boat | null = null;
     let ambulanceArt: { dispose(): void } | null = null;
+    // Exploded wrecks burn briefly, then despawn (tile reload respawns fresh).
+    const wreckDespawnAt = new Map<string, number>();
+    // Exploded ambulance/cruiser stay gone until the player leaves the
+    // area, instead of instantly respawning fresh at home.
+    const wreckRespawnSuppressed = new Set<string>();
     let cruiserArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
@@ -1159,6 +1164,10 @@ async function start(): Promise<void> {
         return;
       }
       const home = AMBULANCE_HOME.pose.position;
+      if (wreckRespawnSuppressed.has(AMBULANCE_ID)) {
+        if (Math.hypot(viewer.x - home[0], viewer.z - home[2]) <= 90) return;
+        wreckRespawnSuppressed.delete(AMBULANCE_ID);
+      }
       if (Math.hypot(viewer.x - home[0], viewer.z - home[2]) > 75 ||
           !streaming.isReady(tilesIn(around({ x: home[0], z: home[2] }, 4)))) return;
       const site: DriveSite = { id: AMBULANCE_ID, definition: AMBULANCE,
@@ -1204,6 +1213,10 @@ async function start(): Promise<void> {
         return;
       }
       const home = COURTHOUSE.cruiserHome;
+      if (wreckRespawnSuppressed.has(CRUISER_ID)) {
+        if (Math.hypot(viewer.x - home.x, viewer.z - home.z) <= 90) return;
+        wreckRespawnSuppressed.delete(CRUISER_ID);
+      }
       if (Math.hypot(viewer.x - home.x, viewer.z - home.z) > 75 ||
           !streaming.isReady(tilesIn(around(home, 4)))) return;
       const site: DriveSite = { id: CRUISER_ID, definition: CRUISER,
@@ -1264,6 +1277,21 @@ async function start(): Promise<void> {
     const restoreParkedHull = (id: string): void => {
       const shape = parkedHullShapes.get(id);
       if (shape && !parkedHulls.has(id)) parkedHulls.set(id, physics.createStaticTriangleMesh(shape));
+    };
+    const despawnWreck = (id: string): void => {
+      if (id === AMBULANCE_ID) { ambulanceArt?.dispose(); ambulanceArt = null; }
+      if (id === CRUISER_ID) { cruiserArt?.dispose(); cruiserArt = null; }
+      const owned = adopted.get(id);
+      if (owned) { adopted.delete(id); owned.art.dispose(); }
+      else scene.hideVehicle(id);
+      const car = driven.get(id);
+      if (car) { physics.removeBody(car.body); driven.delete(id); }
+      removeParkedHull(id);
+      parkedHullShapes.delete(id);
+      residentParking.delete(id);
+      parked.get(id)?.dispose();
+      parked.delete(id);
+      paints.delete(id);
     };
     // Generate stable identities near the view/actors, never scan the whole island per frame.
     const tilesIn = (bounds: Bounds) => {
@@ -1985,6 +2013,7 @@ async function start(): Promise<void> {
         const { id } = site;
         const status = parked.get(id)?.snapshot();
         if (!status || Object.keys(status.occupants).length) continue;
+        if (parked.get(id)?.getDamage().exploded) continue; // burning wreck
         const car = driven.get(id);
         const center = car ? drivenPose(car).position : { x: site.pose.position[0], z: site.pose.position[2] };
         const { x, z } = center;
@@ -3306,6 +3335,8 @@ async function start(): Promise<void> {
           if (lost > 0) { audio?.playPlayerHurt(lost); healthView?.update(health.snapshot()); }
         }
         residents?.reportCrash(pose);
+        wreckDespawnAt.set(id, physics.getStepCount()
+          + Math.round(6 / PHYSICS_STEP_SECONDS));
         // Chain reaction: neighbours take a heavy hit and may start
         // smoking, which starts their own 20 s countdown.
         for (const [otherId, other] of parked) {
@@ -3316,6 +3347,18 @@ async function start(): Promise<void> {
             : otherSite ? { x: otherSite.pose.position[0], z: otherSite.pose.position[2] } : null;
           if (otherPose && Math.hypot(otherPose.x - pose.x, otherPose.z - pose.z) <= 7)
             other.applyImpact(14);
+        }
+      }
+      for (const [id, at] of wreckDespawnAt) {
+        if (physics.getStepCount() < at) continue;
+        if (mounted?.site.id === id) continue; // never despawn under the player
+        wreckDespawnAt.delete(id);
+        if (parked.get(id)?.getDamage().exploded) {
+          if (vehicleJobs?.active()?.job.siteId === id)
+            vehicleJobs.fail('Vehicle lost. Pick another job.');
+          if (id === AMBULANCE_ID || id === CRUISER_ID)
+            wreckRespawnSuppressed.add(id);
+          despawnWreck(id);
         }
       }
       const attempt=vehicleJobs?.active();
@@ -4041,7 +4084,7 @@ async function start(): Promise<void> {
           ? (snap.reloading ? 'Reloading…' : `${snap.ammo} / ${snap.magazineSize}`) : null);
       }
       const direction=benchSitting.pose(timing.alpha)?.yaw ?? resolveAim(pose.position) ?? playerYaw;
-      const riding = mounted?.site.definition.id === 'sport-bike';
+      const riding = mounted?.site.definition.id === 'sport-bike' || (aboard && boat?.site.kind === 'jet-ski');
       if (weatherEnabled) {
         const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
         const rainSeconds = rainComparison?.seconds() ?? progress.outdoorSeconds;
@@ -4100,7 +4143,7 @@ async function start(): Promise<void> {
         ...(benchSitting.active() ? { benchPose: benchSitting.pose(timing.alpha)?.amount ?? 0 } : {}),
         motion: knockdown.active || benchSitting.active() ? 'idle' : playerMotion, yaw: knockdown.active ? knockdown.yaw : lineFishing ? Math.atan2(lineFishing.spot.water.x-lineFishing.origin.x,
           lineFishing.spot.water.z-lineFishing.origin.z) : direction, swimming: !seated() && player.getSnapshot().locomotion === 'swimming',
-        seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(driven.get(mounted!.site.id)!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
+        seconds: oceanComparison?.seconds() ?? seconds, ...(riding ? { riding: { lean: motorcycleLean(physics.getDrivingVelocity(mounted ? driven.get(mounted.site.id)!.body : boat!.body), yawOf(pose)) }, yaw: yawOf(pose), motion: 'idle' as const } : {}),
         ...(handoff ? { transfer: handoff } : {}),
         ...(combat ? { weaponVisuals:combat.visuals(),...(canUseCombat() ? {weapon:combat.slot()} : {}) } : {}),
       });

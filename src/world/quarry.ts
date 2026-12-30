@@ -308,7 +308,7 @@ export function emitQuarry(emitFace: Face, collide?: Collide): void {
     const apex: Vertex = [x, base + height, z];
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      emit([a.x, base, a.z], [b.x, base, b.z], apex,
+      emit([b.x, base, b.z], [a.x, base, a.z], apex,
         i % 2 ? c : top, FINISH.dirt);
     }
   };
@@ -386,18 +386,23 @@ export function emitQuarry(emitFace: Face, collide?: Collide): void {
   const dirX = to.x - from.x, dirZ = to.z - from.z;
   const length = Math.hypot(dirX, dirZ);
   const px = -dirZ / length, pz = dirX / length;
+  // Winding: normal up, or the single-sided tile material culls the belt.
   const beltQuad = (half: number, lift: number, color: string) => quad(
-    [from.x + px * half, from.y + lift, from.z + pz * half],
     [from.x - px * half, from.y + lift, from.z - pz * half],
-    [to.x - px * half, to.y + lift, to.z - pz * half],
-    [to.x + px * half, to.y + lift, to.z + pz * half], color);
+    [from.x + px * half, from.y + lift, from.z + pz * half],
+    [to.x + px * half, to.y + lift, to.z + pz * half],
+    [to.x - px * half, to.y + lift, to.z - pz * half], color);
   beltQuad(.55, 0, belt);
   beltQuad(.62, -.18, steelDark);
-  for (const side of [-1, 1])
-    quad([from.x + px * .62 * side, from.y - .18, from.z + pz * .62 * side],
-      [from.x + px * .62 * side, from.y + .32, from.z + pz * .62 * side],
-      [to.x + px * .62 * side, to.y + .32, to.z + pz * .62 * side],
-      [to.x + px * .62 * side, to.y - .18, to.z + pz * .62 * side], steel);
+  for (const side of [-1, 1]) {
+    // Outward-facing rail on both sides (one side was wound inward).
+    const lo: Vertex = [from.x + px * .62 * side, from.y - .18, from.z + pz * .62 * side];
+    const hi: Vertex = [from.x + px * .62 * side, from.y + .32, from.z + pz * .62 * side];
+    const hiTo: Vertex = [to.x + px * .62 * side, to.y + .32, to.z + pz * .62 * side];
+    const loTo: Vertex = [to.x + px * .62 * side, to.y - .18, to.z + pz * .62 * side];
+    if (side > 0) quad(hi, lo, loTo, hiTo, steel);
+    else quad(lo, hi, hiTo, loTo, steel);
+  }
   for (let t = .12; t < 1; t += .14) {
     const x = from.x + dirX * t, z = from.z + dirZ * t;
     const y = from.y + (to.y - from.y) * t;

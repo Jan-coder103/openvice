@@ -8,17 +8,17 @@ test('F030 wear and smoke share resources, remain bounded, and release on evicti
   const parent = new Group();
   const layer = createVehicleDamageLayer(parent);
   const state = { id: 'car', position: { x: 2, y: 0, z: 3 }, yaw: .8, size: [2, 2, 5], damage: UNDAMAGED_VEHICLE };
-  const empty = { worn: [], smoking: [], instances: 0 };
+  const empty = { worn: [], smoking: [], bursting: [], instances: 0 };
   layer.update([state], 0); assert.deepEqual(layer.snapshot(), empty);
   const damaged = { ...state, damage: applyVehicleImpact(state.damage, 15) };
   layer.update([damaged], 1);
-  assert.deepEqual(layer.snapshot(), { worn: ['car'], smoking: ['car'], instances: 9 });
+  assert.deepEqual(layer.snapshot(), { worn: ['car'], smoking: ['car'], bursting: [], instances: 9 });
   const car = parent.children[0].children[0];
   const [scars, smoke] = car.children;
   const initialSmoke = smoke.instanceMatrix.array.slice();
   for (let i = 0; i < 100; i++) layer.update([damaged], 1 + i / 60);
   assert.equal(parent.children[0].children[0], car);
-  assert.equal(car.children.length, 2);
+  assert.equal(car.children.length, 5);
   assert.notDeepEqual(smoke.instanceMatrix.array, initialSmoke);
   assert.equal(smoke.count, 6);
   assert.equal(smoke.geometry.attributes.position.count, 60);
@@ -67,7 +67,7 @@ test('static scar upload and sphere fit occur only on size or integrity changes,
     layer.update([{...v,damage:vehicleDamageAt(.4)}],4);assert.equal(sphereFits,1);
     layer.update([{...v,damage:vehicleDamageAt(.4),size:[2,3,5]}],5);assert.equal(sphereFits,2);
     assert.equal(layer.diagnostics().scarUploads,3);assert.equal(layer.diagnostics().smokeUploads,103);
-    layer.update([],6);assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],instances:0});
+    layer.update([],6);assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],bursting:[],instances:0});
     layer.update([v],7);assert.equal(layer.diagnostics().scarUploads,4);
     layer.update([{...v,damage:vehicleDamageAt(0)}],8);
     const wreck=world.children[0].children[0], fire=wreck.children[1], disabled=fire.material;
@@ -76,6 +76,29 @@ test('static scar upload and sphere fit occur only on size or integrity changes,
     assert.notEqual(fire.material,disabled);
     assert.equal(layer.diagnostics().scarUploads,beforeExplosion);
     layer.update([{...v,damage:vehicleDamageAt(.98)}],10);
-    assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],instances:0});
+    assert.deepEqual(layer.snapshot(),{worn:[],smoking:[],bursting:[],instances:0});
   } finally {layer.dispose();}
+});
+
+test('explosion plays fireball, ring and debris burst, then only burns', async () => {
+  const { vehicleDamageAt } = await import('../src/vehicles/damage.ts');
+  const { EXPLOSION_BURST_SECONDS } = await import('../src/rendering/vehicle-damage.ts');
+  const parent = new Group();
+  const layer = createVehicleDamageLayer(parent);
+  const wreck = { id: 'wreck', position: { x: 0, y: 0, z: 0 }, yaw: 0,
+    size: [2, 1.5, 4.5], damage: vehicleDamageAt(0, true) };
+  layer.update([wreck], 10);
+  assert.deepEqual(layer.snapshot().bursting, ['wreck']);
+  const group = parent.children[0].children[0];
+  const [, , fireball, ring, debris] = group.children;
+  assert.ok(fireball.visible && ring.visible && debris.visible);
+  assert.equal(debris.count, 18);
+  layer.update([wreck], 10 + EXPLOSION_BURST_SECONDS / 2);
+  assert.ok(fireball.scale.x > 1, 'fireball grows');
+  assert.ok(ring.scale.x > fireball.scale.x, 'ring outruns fireball');
+  layer.update([wreck], 10 + EXPLOSION_BURST_SECONDS + .1);
+  assert.deepEqual(layer.snapshot().bursting, []);
+  assert.ok(!fireball.visible && !ring.visible && !debris.visible);
+  assert.deepEqual(layer.snapshot().smoking, ['wreck'], 'wreck keeps burning');
+  layer.dispose();
 });

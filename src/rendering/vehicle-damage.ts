@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { BoxGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import type { Object3D } from 'three/webgpu';
 import type { VehicleDamage } from '../vehicles/index';
 
@@ -14,8 +14,12 @@ export function hasVisibleVehicleDamage(damage: VehicleDamage): boolean { return
 export interface VehicleDamageSnapshot {
   readonly worn: readonly string[];
   readonly smoking: readonly string[];
+  /** Vehicles currently playing the explosion burst animation. */
+  readonly bursting: readonly string[];
   readonly instances: number;
 }
+/** Seconds the fireball/ring/debris burst plays after an explosion. */
+export const EXPLOSION_BURST_SECONDS = 1.4;
 
 /** Original bounded wear marks and six low-poly smoke puffs per damaged car.
  * Shared model materials and gameplay collision are never modified. */
@@ -27,13 +31,18 @@ export function createVehicleDamageLayer(parent: Object3D) {
   const smokeMaterial = new MeshBasicMaterial({ color: '#6e7370', transparent: true, opacity: .58, depthWrite: false });
   const disabledMaterial = new MeshBasicMaterial({ color: '#303734', transparent: true, opacity: .72, depthWrite: false });
   const fireMaterial = new MeshBasicMaterial({ color: '#e8762a', transparent: true, opacity: .8, depthWrite: false });
-  type Entry = { group: Group; scars: InstancedMesh; smoke: InstancedMesh; width: number; height: number; length: number; integrity: number };
+  type Entry = { group: Group; scars: InstancedMesh; smoke: InstancedMesh;
+    fireball: Mesh; ring: Mesh; debris: InstancedMesh;
+    burstMaterials: MeshBasicMaterial[]; explodedSince?: number;
+    width: number; height: number; length: number; integrity: number };
   const entries = new Map<string, Entry>(), relevant = new Set<string>();
   const matrix = new Matrix4(), position = new Vector3(), scale = new Vector3(), rotation = new Quaternion();
   let disposed = false, updates = 0, payloads = 0, scarUploads = 0, smokeUploads = 0;
   const remove = (entry: Entry) => {
     entry.group.removeFromParent();
-    entry.scars.dispose(); entry.smoke.dispose(); entry.group.clear();
+    entry.scars.dispose(); entry.smoke.dispose(); entry.debris.dispose();
+    for (const material of entry.burstMaterials) material.dispose();
+    entry.group.clear();
   };
   return {
     update(vehicles: readonly VehicleDamageVisual[], seconds: number): void {
@@ -47,9 +56,20 @@ export function createVehicleDamageLayer(parent: Object3D) {
         if (!hasVisibleVehicleDamage(v.damage)) continue;
         let entry = entries.get(v.id);
         if (!entry) {
+          const burstMaterials = [
+            new MeshBasicMaterial({ color: '#ffb03a', transparent: true, opacity: .9, depthWrite: false }),
+            new MeshBasicMaterial({ color: '#ff7a26', transparent: true, opacity: .55, depthWrite: false }),
+            new MeshBasicMaterial({ color: '#3a332c' }),
+          ];
           entry = { group: new Group(), scars: new InstancedMesh(scarGeometry, scarMaterial, 3),
-            smoke: new InstancedMesh(smokeGeometry, smokeMaterial, 6), width: NaN, height: NaN, length: NaN, integrity: NaN };
-          entry.group.add(entry.scars, entry.smoke); root.add(entry.group); entries.set(v.id, entry);
+            smoke: new InstancedMesh(smokeGeometry, smokeMaterial, 6),
+            fireball: new Mesh(smokeGeometry, burstMaterials[0]),
+            ring: new Mesh(smokeGeometry, burstMaterials[1]),
+            debris: new InstancedMesh(scarGeometry, burstMaterials[2], 18),
+            burstMaterials, width: NaN, height: NaN, length: NaN, integrity: NaN };
+          entry.fireball.visible = entry.ring.visible = entry.debris.visible = false;
+          entry.group.add(entry.scars, entry.smoke, entry.fireball, entry.ring, entry.debris);
+          root.add(entry.group); entries.set(v.id, entry);
         }
         const [width, height, length] = v.size;
         entry.group.position.copy(v.position); entry.group.rotation.y = v.yaw;
@@ -80,12 +100,46 @@ export function createVehicleDamageLayer(parent: Object3D) {
         smokeUploads++;
         entry.smoke.instanceMatrix.needsUpdate = true;
         entry.smoke.computeBoundingSphere();
+        // Explosion burst: fireball flash, ground shockwave ring and
+        // ballistic debris for EXPLOSION_BURST_SECONDS, then the wreck
+        // just burns until main despawns it.
+        if (v.damage.exploded && entry.explodedSince === undefined)
+          entry.explodedSince = seconds;
+        const age = entry.explodedSince === undefined ? Infinity
+          : seconds - entry.explodedSince;
+        const bursting = age >= 0 && age < EXPLOSION_BURST_SECONDS;
+        entry.fireball.visible = entry.ring.visible = entry.debris.visible = bursting;
+        if (bursting) {
+          const t = age / EXPLOSION_BURST_SECONDS;
+          const flash = Math.min(1, age / .45);
+          const fireScale = (0.6 + 2.6 * (1 - (1 - flash) ** 3)) * Math.max(width, length) / 4.5;
+          entry.fireball.position.set(0, height * .75, 0);
+          entry.fireball.scale.setScalar(fireScale);
+          entry.burstMaterials[0]!.opacity = .9 * (1 - t) ** 1.5;
+          const ringScale = .5 + 6.5 * (1 - (1 - t) ** 2);
+          entry.ring.position.set(0, .18, 0);
+          entry.ring.scale.set(ringScale, .12, ringScale);
+          entry.burstMaterials[1]!.opacity = .55 * (1 - t);
+          for (let i = 0; i < 18; i++) {
+            const angle = i * 2.39996, speed = 2.2 + (i % 5) * .9;
+            const vy = 4.5 + (i % 4) * 1.3;
+            position.set(Math.cos(angle) * speed * age,
+              Math.max(.08, height * .8 + vy * age - 4.9 * age * age),
+              Math.sin(angle) * speed * age);
+            rotation.setFromAxisAngle({ x: 1, y: .4, z: 0 }, age * (3 + i % 3));
+            scale.setScalar(.16 + (i % 3) * .07);
+            entry.debris.setMatrixAt(i, matrix.compose(position, rotation, scale));
+          }
+          entry.debris.instanceMatrix.needsUpdate = true;
+          entry.debris.computeBoundingSphere();
+        }
       }
     },
     diagnostics: () => ({ updates, payloads, scarUploads, smokeUploads }),
     snapshot(): VehicleDamageSnapshot {
+      const bursting = [...entries].filter(([, e]) => e.fireball.visible).map(([id]) => id).sort();
       return { worn: [...entries.keys()].sort(), smoking: [...entries].filter(([,e]) => e.smoke.visible).map(([id]) => id).sort(),
-        instances: entries.size * 9 };
+        bursting, instances: entries.size * 9 + bursting.length * 20 };
     },
     dispose(): void {
       if (disposed) return;

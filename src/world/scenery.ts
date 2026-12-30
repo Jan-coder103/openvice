@@ -50,6 +50,8 @@ export interface SceneryPlacement {
   readonly replaces?: true;
   readonly optional?: true;
   readonly staticBatch?: string;
+  /** Dynamic vehicle art: moveVehicle may follow the physics pose. */
+  readonly movable?: true;
   readonly solids?: readonly ScenerySolid[];
 }
 type Triple = SceneryPlacement['position'];

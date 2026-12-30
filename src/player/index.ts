@@ -97,7 +97,10 @@ export function createWalkingController(
       }
       if (swimming?.curbHeightAt) {
         const at = physics.getPose(body).position;
-        if (curbLift === 0 && Math.abs(at.y - previousY) < .01) supportY = at.y;
+        // Refresh while grounded: a descending ramp (quarry haul road)
+        // drops more than a centimetre per step, and a stale support
+        // would hold the capsule walking on air at the old level.
+        if (curbLift === 0 && Math.abs(at.y - previousY) < .06) supportY = at.y;
         const nextLift = approachCurbLift(curbLift, curbTarget(at), stepSeconds);
         let dy = nextLift - curbLift;
         // The physics floor stays at grade, so hold the capsule at
@@ -105,7 +108,8 @@ export function createWalkingController(
         // through the visual sidewalk. Far above/below (falls, decks)
         // the lift never teleports the figure.
         const desiredY = supportY + nextLift;
-        if (supportY < 1.2 && at.y + dy < desiredY && at.y > desiredY - .3)
+        if ((curbLift > 0 || nextLift > 0) && supportY < 1.2
+          && at.y + dy < desiredY && at.y > desiredY - .3)
           dy = desiredY - at.y;
         if (dy !== 0) physics.shiftCharacter(body, dy);
         curbLift = nextLift;

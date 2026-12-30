@@ -184,3 +184,39 @@ test('F124 rescue ship moors west of the pier, patrol boat stays east', () => {
   assert.equal(insideCoastGuardSolid(COAST_GUARD.boarding, .2), false,
     'patrol boarding still clear');
 });
+
+test('rescue ship deck and hangar roof face up; hangar roof is cutaway-slotted', async () => {
+  const { catalogTileArtForTests } = await import('../src/world/catalog-tile-art.ts');
+  const normalY = ([a, b, c]) => {
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    return u[2] * v[0] - u[0] * v[2];
+  };
+  // Ship deck (world y around 1.5 at the mooring) must not be culled.
+  const ship = catalogTileArtForTests(
+    { min: { x: 1000, z: -545 }, max: { x: 1040, z: -515 } }, 'coast-guard');
+  const deck = ship.filter(f => f.verts.every(v => v[1] > 1.4 && v[1] < 1.9)
+    && Math.max(...f.verts.map(v => v[1])) - Math.min(...f.verts.map(v => v[1])) < .01
+    && f.verts.every(v => v[2] < -515));
+  assert.ok(deck.length > 0, 'ship deck faces exist');
+  assert.ok(deck.every(f => normalY(f.verts) > 0), 'ship deck faces up');
+  // Hull sides below deck face outward, not into the ship.
+  const hull = ship.filter(f => f.verts.every(v => v[1] < 2 && v[2] < -515)
+    && Math.abs(normalY(f.verts)) < .01);
+  assert.ok(hull.length > 0, 'ship hull side faces exist');
+  for (const f of hull) {
+    const [a, b, c] = f.verts;
+    const u = b.map((v, i) => v - a[i]), v = c.map((x, i) => x - a[i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[0] * v[1] - u[1] * v[0]];
+    const cen = [0, 2].map(k => (a[k] + b[k] + c[k]) / 3);
+    assert.ok(n[0] * (cen[0] - 1016.614) + n[1] * (cen[1] + 531.5) > 0,
+      'ship hull faces outward');
+  }
+  // Hangar roof faces ride the cutaway slot and face up on both slopes.
+  const hangar = catalogTileArtForTests(
+    { min: { x: 980, z: -500 }, max: { x: 1020, z: -465 } }, 'coast-guard');
+  const roof = hangar.filter(f => f.slot === 'skyline-upper:coast-guard-hangar');
+  assert.ok(roof.length >= 8, `hangar roof faces slotted: ${roof.length}`);
+  const slopes = roof.filter(f => Math.min(...f.verts.map(v => v[1])) >= 7);
+  assert.ok(slopes.some(f => normalY(f.verts) > 0) && slopes.every(f => normalY(f.verts) >= 0),
+    'both hangar roof slopes face up');
+});

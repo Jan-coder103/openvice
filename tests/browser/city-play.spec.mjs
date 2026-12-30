@@ -170,3 +170,102 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   expect(await page.evaluate(() => localStorage.getItem('openvice.progress'))).toBe('sentinel');
   expect(errors).toEqual([]);
 });
+
+test('City Play starts a fresh 60Hz clock and faces collision-resolved walking direction', async ({ page }) => {
+  test.setTimeout(180000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // Leave the title and editor on normal RAF, but control the integrated Play
+  // scene's frames. A two-minute document age reproduces a long editing session
+  // instantly without weakening the assertion for slow software renderers.
+  await page.addInitScript(() => {
+    const nativeRequest = window.requestAnimationFrame.bind(window);
+    const nativeCancel = window.cancelAnimationFrame.bind(window);
+    const queued = new Map();
+    let id = 0, time = 120000;
+    window.requestAnimationFrame = callback => {
+      if (!document.querySelector('#city-play-diagnostics')) return nativeRequest(callback);
+      queued.set(--id, callback);
+      return id;
+    };
+    window.cancelAnimationFrame = key => key < 0 ? queued.delete(key) : nativeCancel(key);
+    window.stepCityPlay = (count, codes = []) => {
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      for (let frame = 0; frame < count; frame++) {
+        time += 100;
+        const batch = [...queued.values()];
+        queued.clear();
+        for (const callback of batch) callback(time);
+      }
+      for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+      return JSON.parse(document.querySelector('#city-play-diagnostics').textContent);
+    };
+  });
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto('/?inspect=1&quality=balanced&backend=webgl2');
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running', { timeout: 60000 });
+  await page.keyboard.press('Escape');
+  await B(page, 'Exit').click();
+  await B(page, 'City editor (3D)').click();
+  const doc = createCity(512, 'Walking clock', 139, 'city-play-clock-browser');
+  for (const tx of [3, 4]) for (const tz of [3, 4])
+    doc.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(.25) });
+  doc.spawn = P(0, 0);
+  doc.settings.traffic = false;
+  await page.getByLabel('City JSON file').setInputFiles({
+    name: 'walking.city.json', mimeType: 'application/json', buffer: Buffer.from(cityJSON(doc)),
+  });
+  const canvas = page.getByLabel('City 3D viewport');
+  await expect(canvas).toHaveAttribute('data-terrain-ready', 'true', { timeout: 30000 });
+  const root = page.getByRole('region', { name: 'OpenVice 3D city editor' });
+  const revision = await root.getAttribute('data-revision');
+  await B(page, 'Play').click();
+  await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });
+  const advance = (n, codes = []) => page.evaluate(([count, keys]) => window.stepCityPlay(count, keys), [n, codes]);
+  const first = await advance(1);
+  // A synchronous still image and the first actual RAF do not simulate the
+  // past 120 seconds. Subsequent 100ms ticks advance exactly six steps.
+  expect(first.physics.steps).toBe(0);
+  expect(first.physics.backlogSeconds).toBe(0);
+  const oneTick = await advance(1);
+  expect(oneTick.physics.steps).toBe(6);
+  expect(oneTick.physics.frameSteps).toBe(6);
+  expect(oneTick.physics.backlogSeconds).toBeLessThan(1e-8);
+  await expect.poll(async () => (await advance(1)).playerArt.state, { timeout: 30000 }).toBe('ready');
+
+  function headingError(a, b) { return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); }
+  async function walk(codes, expectedYaw, expectedSpeed, motion) {
+    const before = await diagnostics(page);
+    const after = await advance(10, codes);
+    const dx = after.position.x - before.position.x, dz = after.position.z - before.position.z;
+    expect(after.physics.steps - before.physics.steps).toBe(60);
+    expect(after.physics.seconds - before.physics.seconds).toBeCloseTo(1, 8);
+    expect(after.physics.backlogSeconds).toBeLessThan(1e-8);
+    expect(Math.hypot(dx, dz)).toBeGreaterThan(expectedSpeed - .2);
+    expect(Math.hypot(dx, dz)).toBeLessThan(expectedSpeed + .2);
+    expect(headingError(after.playerArt.yaw, Math.atan2(dx, dz))).toBeLessThan(.02);
+    expect(headingError(after.playerArt.yaw, expectedYaw)).toBeLessThan(.02);
+    expect(after.playerArt.motion).toBe(motion);
+    expect(after.playerArt.visible).toBe(true);
+    const idle = await advance(1);
+    expect(idle.playerArt.motion).toBe('idle');
+    expect(headingError(idle.playerArt.yaw, after.playerArt.yaw)).toBeLessThan(.02);
+    return after;
+  }
+  await walk(['KeyW'], Math.PI, 4, 'walk');
+  await walk(['KeyA'], -Math.PI / 2, 4, 'walk');
+  await walk(['KeyD', 'KeyS'], Math.PI / 4, 4, 'walk');
+  await walk(['KeyD', 'ShiftLeft'], Math.PI / 2, 6.5, 'run');
+  await B(page, 'Back to editor').click();
+  await expect(canvas).toHaveAttribute('data-terrain-ready', 'true', { timeout: 30000 });
+  await expect(root).toHaveAttribute('data-revision', revision);
+  // Re-enter after further editor time; the new clock must also start fresh.
+  await B(page, 'Play').click();
+  await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });
+  const fresh = await advance(1);
+  expect(fresh.physics.steps).toBe(0);
+  expect(fresh.physics.backlogSeconds).toBe(0);
+  await B(page, 'Back to editor').click();
+  await expect(canvas).toBeVisible({ timeout: 60000 });
+  expect(errors).toEqual([]);
+});

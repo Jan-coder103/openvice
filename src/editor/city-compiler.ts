@@ -1,6 +1,7 @@
 import { CITY_TILE_CELLS, cityCells, cityTilesPerSide, expandRle, tileAt, tileKey } from './city.ts';
 import type { CityDocument, Placement, RoadEdge, Zone, Parcel } from './city.ts';
 import { edgePath, roadProfile, roadHalf } from './city-road-profiles.ts';
+import { coastVertexY, citySurfaceIndex } from './city-coast.ts';
 
 /**
  * F133 shared chunk compilation. Canonical city data compiles into bounded
@@ -36,9 +37,9 @@ export function compileChunk(doc: CityDocument, tx: number, tz: number): Compile
   let landCells = 0, shoreTriangles = 0;
   if (tile) {
     const grid = expandRle(tile.surfaces, CITY_TILE_CELLS ** 2);
-    const side = CITY_TILE_CELLS + 1;
+    const side = CITY_TILE_CELLS + 1, cell=citySurfaceIndex(doc);
     for (let z = 0; z < side; z++) for (let x = 0; x < side; x++)
-      vertices.push(bounds.minX + x * doc.cellSize, tile.heights[z * side + x]!,
+      vertices.push(bounds.minX + x * doc.cellSize, coastVertexY(doc,tx*CITY_TILE_CELLS+x,tz*CITY_TILE_CELLS+z,tile.heights[z * side + x]!,cell),
         bounds.minZ + z * doc.cellSize);
     const vertex = (x: number, z: number) => {
       const i = (z * side + x) * 3;
@@ -73,10 +74,21 @@ export function compileChunk(doc: CityDocument, tx: number, tz: number): Compile
       if (surface === 0) continue;
       landCells++;
       const a = vertex(x, z), b = vertex(x + 1, z), c = vertex(x, z + 1), d = vertex(x + 1, z + 1);
-      positions.push(...a, ...c, ...b, ...b, ...c, ...d);
-      surfaces.push(surface, surface);
       const base = z * side + x;
-      indices.push(base, base + side, base + 1, base + 1, base + side, base + side + 1);
+      const raw=tile.heights;
+      // Preserve the canonical centre and unmodified interior edges while
+      // dropping coastal sand corners toward the water plane.
+      if(a[1]!==raw[base]||b[1]!==raw[base+1]||c[1]!==raw[base+side]||d[1]!==raw[base+side+1]){
+        const mid=[a[0]+doc.cellSize/2,(raw[base+1]!+raw[base+side]!)/2,a[2]+doc.cellSize/2];
+        const m=vertices.length/3;vertices.push(...mid);
+        positions.push(...a,...c,...mid,...c,...d,...mid,...d,...b,...mid,...b,...a,...mid);
+        surfaces.push(surface,surface,surface,surface);
+        indices.push(base,base+side,m,base+side,base+side+1,m,base+side+1,base+1,m,base+1,base,m);
+      }else{
+        positions.push(...a, ...c, ...b, ...b, ...c, ...d);
+        surfaces.push(surface, surface);
+        indices.push(base, base + side, base + 1, base + 1, base + side, base + side + 1);
+      }
       if(wet(x,z-1))shore(base+1,base,surface);
       if(wet(x+1,z))shore(base+side+1,base+1,surface);
       if(wet(x,z+1))shore(base+side,base+side+1,surface);

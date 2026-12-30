@@ -68,7 +68,7 @@ test('F135 actual terrain toolbar, drag transaction, cancel, undo/redo, paint, g
   await button(page,'Main menu').click();await expect(c).toHaveCount(0);await button(page,'City editor (3D)').click();await button(page,'Terraform Bay · 512 m').click();await ready(c);
   expect((await saved(page)).tiles).toEqual(lake.tiles);expect(errors).toEqual([]);
 });
-test('F135 protected legacy road blocks full stroke; safe terrain edited and actual sandbox runs',async({page})=>{
+test('F135 protected legacy road blocks full stroke; safe terrain edited and integrated Play runs',async({page})=>{
   test.setTimeout(180000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const map=createIslandDraft(934);map.name='Protected Bay';
   for(const x of [-36,0,36])applyBrush(map,{x,z:0},40,'land');
@@ -86,12 +86,11 @@ test('F135 protected legacy road blocks full stroke; safe terrain edited and act
   await expect(root).toHaveAttribute('data-revision','2');
   await button(page,'Start point').click();await drag(page,c,0,0,0,-110);
   await expect(root).toHaveAttribute('data-revision','3');
-  await button(page,'Test map').click();await expect(page.getByRole('region',{name:'Custom map sandbox'})).toBeVisible({timeout:60000});
-  await expect(page.locator('#custom-map-diagnostics')).toContainText('"invalidRoads":0');
-  await expect.poll(async()=>JSON.parse(await page.locator('#custom-map-diagnostics').textContent()).position.y).toBeGreaterThan(2.5);
+  await button(page,'Play').click();await expect(page.getByRole('region',{name:'Custom map play'})).toBeVisible({timeout:60000});
+  await expect.poll(async()=>JSON.parse(await page.locator('#city-play-diagnostics').textContent()).position.y).toBeGreaterThan(2.5);
   await page.keyboard.down('w');await page.waitForTimeout(600);await page.keyboard.up('w');
-  await expect.poll(async()=>JSON.parse(await page.locator('#custom-map-diagnostics').textContent()).position.y).toBeGreaterThan(2.5);
-  await button(page,'Leave custom map').click();await ready(c);
+  await expect.poll(async()=>JSON.parse(await page.locator('#city-play-diagnostics').textContent()).position.y).toBeGreaterThan(2.5);
+  await button(page,'Back to editor').click();await ready(c);
   await button(page,'Main menu').click();await expect(c).toHaveCount(0);
   expect(await page.evaluate(()=>localStorage.getItem('openvice.custom-map.v1'))).toBe(JSON.stringify(map));
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel');expect(errors).toEqual([]);

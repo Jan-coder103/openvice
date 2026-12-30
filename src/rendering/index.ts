@@ -75,6 +75,7 @@ import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
 import type { RainSky } from './rain-sky.ts';
 import { COAST_ATTRIBUTE, islandCoastVertices } from './island-coasts.ts';
+import { createRasterCoast, type RasterCoastData } from './raster-coasts.ts';
 import type { GroundLayer } from './ground.ts';
 import { createSunShadow } from './shadows.ts';
 import type { ShadowSnapshot } from './shadows.ts';
@@ -260,6 +261,7 @@ export interface MainScene {
   readonly gpuTimingAvailable: boolean;
   readonly gpuTimingDiagnostics: GpuTimingDiagnostics;
   setOceanStyle(enabled: boolean): boolean;
+  setRasterCoast(data:RasterCoastData):void;
   setBenchmarkRenderScale(scale: BenchmarkRenderScale, upscaling?: boolean): void;
   benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
@@ -360,6 +362,7 @@ export async function createMainScene(
     readonly groundVariant?: GroundVariant;
     readonly fixedNpcDetail?: NpcDetail;
     readonly authoredCoasts?: boolean;
+    readonly rasterCoast?: RasterCoastData;
     readonly fastRainReflections?: boolean;
     readonly originalOcean?: boolean;
     readonly benchmarkUpscaling?: boolean;
@@ -469,9 +472,11 @@ export async function createMainScene(
   const fill = new HemisphereLight(warm ? 0xe2edff : 0xe4f6ff, warm ? 0x72685a : 0x51684d, warm ? 1.65 : 2);
   const terrainLight = cycle ? createTerrainLight(shadows) : undefined;
   const authoredCoasts = options.authoredCoasts === true && !options.overview;
-  const coastalSky = cycle && authoredCoasts && !options.originalMaterials
+  const rasterCoast = options.rasterCoast && !options.overview ? createRasterCoast(options.rasterCoast) : undefined;
+  const coastalMaterials=authoredCoasts||!!rasterCoast;
+  const coastalSky = cycle && coastalMaterials && !options.originalMaterials
     ? await loadCoastalSky().catch(() => undefined) : undefined;
-  const water = cycle ? createWaterLayer(authoredCoasts, coastalSky) : undefined;
+  const water = cycle ? createWaterLayer(coastalMaterials, coastalSky, rasterCoast?.nodes) : undefined;
   let oceanStyle = true;
   const setOceanStyle = (enabled: boolean) => {
     oceanStyle = enabled;
@@ -512,7 +517,7 @@ export async function createMainScene(
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
   const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);
-  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, authoredCoasts, puddles, rainSky, rainExposure, occlusionBubble.apply, options.groundVariant);
+  finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, coastalMaterials, puddles, rainSky, rainExposure, occlusionBubble.apply, options.groundVariant, rasterCoast?.nodes);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
   if (sample) nightLights?.setNightFactor(sample.nightFactor);
@@ -886,6 +891,7 @@ export async function createMainScene(
       rainCover?.dispose();
       rainReflections?.dispose();
       water?.dispose();
+      rasterCoast?.dispose();
       coastalSky?.panorama.dispose();
       driveUpscaling?.dispose();
       atmosphere?.dispose();
@@ -1154,6 +1160,7 @@ export async function createMainScene(
       setTrafficSignals: heads=>signalArt?.update(heads),
       backend, renderFrame, dispose: () => { glTiming?.dispose(); gpuTiming.dispose(); return dispose(); }, setDebugVisibility, setVehicleHitboxes, setTrafficArrows,
       setOceanStyle,
+      setRasterCoast(data){rasterCoast?.update(data);},
       prepareInitialMaterials: () => !options.legacyMaterialPreparation
         ? materialWarmup?.prepare('initial-world', scene) ?? Promise.resolve() : Promise.resolve(),
       gpuTimingAvailable: gpuTiming.available,

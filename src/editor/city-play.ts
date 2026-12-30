@@ -16,15 +16,21 @@ import { initialDrivingState, stepDriving } from '../vehicles/driving.ts';
 import type { CityDocument, Placement } from './city.ts';
 import { CITY_TILE_CELLS, tileKey } from './city.ts';
 import { compileChunk } from './city-compiler.ts';
+import { buildCityCoast } from './city-coast.ts';
 import { cityChunkSurface, cityGround, cityOverview, cityWater } from './city-view-data.ts';
 import { buildCityRoadMesh } from './city-road-mesh.ts';
-import { joinedRoadView, roadDeckY, roadRoute } from './city-road-network.ts';
+import { cityLaneGraph, joinedRoadView, roadDeckY, roadRoute } from './city-road-network.ts';
 import { project, roadHalf } from './city-road-profiles.ts';
 import { footprintCorners, objectEntry, objectSourceScale } from './city-objects.ts';
 import { createCityTraffic, playPlacementKind, validateCitySpawn } from './city-traffic.ts';
 import type { CityTraffic } from './city-traffic.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
+import { getPlantTrunks } from '../world/vegetation.ts';
+import { cityLegacyPlants } from './legacy-plants.ts';
+import { createDebugOverlay } from '../debug/index.ts';
+import { buildArrowGeometry } from '../debug/traffic-arrows.ts';
+import type { ArrowPath } from '../debug/traffic-arrows.ts';
 
 /**
  * F139 integrated Custom Map play. Runs on a snapshot of the draft with the
@@ -53,6 +59,7 @@ type Options = {
 export async function playCity(options: Options) {
   const { host, assets, doc, forceWebGL, inspect, touch, quality, exit, onError } = options;
   const catalog = createEditorCatalog(assets);
+  const legacyPlants=cityLegacyPlants(doc,catalog);
   const spawnCheck = validateCitySpawn(doc, catalog);
   if (!spawnCheck.ok) throw Error(spawnCheck.error);
   const spawn = { ...spawnCheck.point, y: spawnCheck.y + PLAYER_HALF_EXTENTS.y + .04 };
@@ -74,7 +81,7 @@ export async function playCity(options: Options) {
   };
 
   const scene = await createMainScene(host, {
-    forceWebGL, onError, player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
+    forceWebGL, onError, rasterCoast:buildCityCoast(doc), player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: assets, staticScenery: true, dayNight: { offset: 180, running: false },
   });
   const physics = createPhysicsSimulation(dt);
@@ -139,9 +146,10 @@ export async function playCity(options: Options) {
       for (const key of wanted) if (!detail.has(key)) {
         const [tx, tz] = key.split(':').map(Number) as [number, number];
         const chunk = compileChunk(doc, tx, tz);
-        const art = scene.addIslandTile('city-play-' + key, cityChunkSurface(chunk,!!doc.originalSource));
+        const plants=legacyPlants.filter(p=>p.origin.x>=chunk.bounds.minX&&p.origin.x<chunk.bounds.maxX&&p.origin.z>=chunk.bounds.minZ&&p.origin.z<chunk.bounds.maxZ);
+        const art = scene.addIslandTile('city-play-' + key, cityChunkSurface(chunk),plants);
         const body = chunk.collider
-          ? physics.createStaticTriangleMesh(chunk.collider, false, [], CUSTOM_GROUND_GROUPS) : null;
+          ? physics.createStaticTriangleMesh(chunk.collider, false, plants.flatMap(getPlantTrunks), CUSTOM_GROUND_GROUPS) : null;
         detail.set(key, { dispose: art.dispose, body });
         changed = true;
       }
@@ -317,7 +325,7 @@ export async function playCity(options: Options) {
 
     const newPlayer = (position: PhysicsPose['position']) =>
       createWalkingController(physics, scene.getGroundDirections(), dt, position);
-    let player = newPlayer(spawn), heading = Math.PI, gait: 'idle' | 'walk' | 'run' = 'idle';
+    let player = newPlayer(spawn), heading = 0, gait: 'idle' | 'walk' | 'run' = 'idle';
     cleanups.push(() => player.dispose());
     const input = createKeyboardInput(window, document);
     cleanups.push(input.dispose);
@@ -346,6 +354,18 @@ export async function playCity(options: Options) {
     window.addEventListener('keydown', keys, true);
     cleanups.push(() => window.removeEventListener('keydown', keys, true));
     setTraffic(doc.settings.traffic);
+    // Keep the F075 traffic-arrow and collision diagnostics on the only
+    // remaining custom-map play route, using the actual v2 lane graph.
+    const debug=createDebugOverlay(host,scene.setDebugVisibility);
+    if(touch)debug.mountTouchLauncher();
+    debug.addOption('Traffic arrows (cyan lanes / amber turns / pink turnarounds)',enabled=>{
+      if(!enabled){scene.setTrafficArrows(null);return;}
+      const graph=cityLaneGraph(doc),lanes=new Map(graph.lanes.map(lane=>[lane.id,lane]));
+      const paths:ArrowPath[]=graph.lanes.map(lane=>({kind:'lane',points:lane.points}));
+      for(const turn of graph.turns)paths.push({kind:lanes.get(turn.from)?.edgeId===lanes.get(turn.to)?.edgeId?'around':'turn',points:turn.points});
+      scene.setTrafficArrows(buildArrowGeometry(paths,surfaceY));
+    });
+    cleanups.push(debug.dispose);
 
     const candidate = () => {
       if (driving) return undefined;
@@ -377,7 +397,7 @@ export async function playCity(options: Options) {
           // above the carriageway query; do not spawn inside their collider.
           const stand=physics.findCharacterStand(p,PLAYER_HALF_EXTENTS,driving.body,true,y);
           if(!stand||!physics.isCharacterClear(stand,PLAYER_HALF_EXTENTS))continue;
-          player = newPlayer(stand); heading = yaw;
+          player = newPlayer(stand); heading = yaw; gait = 'idle';
           physics.setDrivingActive(driving.body, false);
           input.reset(); controls?.reset(); driving = undefined;
           return;
@@ -387,13 +407,14 @@ export async function playCity(options: Options) {
         if (drive) {
           player.dispose();
           physics.setDrivingActive(drive.body, true);
-          driving = drive; input.reset(); controls?.reset();
+          driving = drive; gait = 'idle'; input.reset(); controls?.reset();
         }
       }
     };
     let residencyCenter = { ...spawnCheck.point };
     const clock = createFixedStepClock(() => {
       const snapshot = input.getSnapshot(), actions = controls?.movement(snapshot) ?? snapshot;
+      const walkingFrom = driving ? null : player.getPose().position;
       if (driving) {
         const p = physics.getPose(driving.body).position;
         const axes = movementAxes(actions), velocity = physics.getDrivingVelocity(driving.body);
@@ -406,12 +427,7 @@ export async function playCity(options: Options) {
         driving.motor = moving;
         physics.setDrivingVelocity(driving.body, moving);
       } else {
-        const old = player.getPose().position;
         player.step(actions);
-        const p = player.getPose().position;
-        const dx = p.x - old.x, dz = p.z - old.z;
-        gait = Math.hypot(dx, dz) > .003 ? (actions.sprint ? 'run' : 'walk') : 'idle';
-        if (gait !== 'idle') heading = Math.atan2(dx, dz);
       }
       const focus = driving ? physics.getPose(driving.body).position : player.getPose().position;
       traffic?.step(dt, [{ x: focus.x, z: focus.z, radius: driving ? 2.4 : .5 }]);
@@ -422,7 +438,18 @@ export async function playCity(options: Options) {
         if (y !== null) physics.setDrivingHeight(driving.body, y + driving.halfY + .04);
       } else {
         const p = player.getPose().position;
-        if (p.y < doc.settings.waterLevel - .6) { player.dispose(); player = newPlayer(spawn); }
+        gait = 'idle';
+        if (p.y < doc.settings.waterLevel - .6) {
+          player.dispose(); player = newPlayer(spawn); heading = 0;
+        } else if (walkingFrom) {
+          // As in the original game, face the actual collision-resolved
+          // movement. player.step() sets intent; only physics.step() moves it.
+          const dx = p.x - walkingFrom.x, dz = p.z - walkingFrom.z;
+          if (Math.hypot(dx, dz) > .005) {
+            heading = Math.atan2(dx, dz);
+            gait = actions.sprint ? 'run' : 'walk';
+          }
+        }
       }
       if (Math.hypot(focus.x - residencyCenter.x, focus.z - residencyCenter.z) > 32) {
         residencyCenter = { x: focus.x, z: focus.z };
@@ -431,8 +458,14 @@ export async function playCity(options: Options) {
       if (input.takeInteract() || controls?.takeCommand()) action();
       return true;
     });
-    function render(time: number) {
-      const { alpha } = clock.advance(time);
+    function render(time?: number) {
+      // The first synchronous draw is not a frame tick. Only the first
+      // requestAnimationFrame timestamp establishes this Play clock's epoch,
+      // otherwise time spent in the title screen/editor becomes physics debt.
+      const simStart=debug.active()?performance.now():undefined;
+      const timing = time === undefined ? { alpha: 1, steps: 0, backlogSeconds: 0 } : clock.advance(time);
+      const physicsMs=simStart===undefined?0:performance.now()-simStart;
+      const { alpha } = timing;
       for (const drive of drives.values()) {
         const pose = physics.getPose(drive.body, alpha), { x, y, z } = pose.position;
         // Art origin offset was baked into the initial placement; moving
@@ -451,18 +484,27 @@ export async function playCity(options: Options) {
       controls?.update(driving ? 'drive' : 'walk',
         driving ? 'Exit vehicle' : nearby ? 'Enter vehicle' : 'Interact', !!driving);
       scene.renderFrame(pose, !driving, { motion: gait, yaw: heading, seconds: physics.getStepCount() * dt });
-      if (inspect) diagnostics.textContent = JSON.stringify({
+      if(time!==undefined&&debug.active())debug.update(time,()=>{
+        const counts=scene.getRenderCounts();
+        return {backend:scene.backend,triangles:counts.triangles,drawCalls:counts.drawCalls,
+          activeTiles:detail.size,pendingLoads:0,actors:physics.getSnapshot().characters,physicsMs,quality};
+      });
+      if (inspect) {const snapshot=scene.getSnapshot();diagnostics.textContent = JSON.stringify({
         position: pose.position, driving: driving?.placement.id ?? null,
+        legacyPlants:legacyPlants.length,trafficArrowTriangles:snapshot.trafficArrowTriangles,
+        physics: { steps: physics.getStepCount(), seconds: physics.getStepCount() * dt,
+          frameSteps: timing.steps, backlogSeconds: timing.backlogSeconds },
+        playerArt: snapshot.playerArt,
         drivingArt:driving?scene.getVehicleArtPose(driving.id):null,
         drivingMotion:driving?(()=>{const v=physics.getDrivingVelocity(driving.body),yaw=yawOf(pose);return {speed:Math.hypot(v.vx,v.vz),forward:v.vx*Math.sin(yaw)+v.vz*Math.cos(yaw)};})():null,
         traffic: traffic?.snapshot() ?? [], trafficOn: !!traffic,
         tiles: detail.size, objects: objectKey ? objectKey.split(',').length : 0,
         drivable: drives.size, revision: doc.revision, spawn: doc.spawn,
         bodies: physics.getSnapshot().bodies,
-      });
+      });}
     }
     scene.setQualityTier(quality);
-    render(0);
+    render();
     const loop = startFrameLoop({
       requestFrame: cb => window.requestAnimationFrame(cb),
       cancelFrame: id => window.cancelAnimationFrame(id), render, onError,

@@ -118,7 +118,7 @@ export function insideRegion({x,z}:Point, region:Region) {
   return inside;
 }
 
-const hash = (seed:number,x:number,z:number) => {
+export const customPlantHash = (seed:number,x:number,z:number) => {
   let h=(seed^Math.imul(x,73856093)^Math.imul(z,19349663))|0;
   h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);
   return ((h^(h>>>16))>>>0)/4294967296;
@@ -129,11 +129,11 @@ export function customPlants(map:IslandDraft, network:RoadNetwork): Planting[] {
   // Visit cells in a stable order and let the last lasso painted own overlaps.
   for(let z=1;z<MAP_CELLS-1;z+=2)for(let x=1;x<MAP_CELLS-1;x+=2){
     if(plants.length>=180)return plants;
-    const a=hash(map.seed,x,z), b=hash(map.seed^0x9fabc77,x,z);
+    const a=customPlantHash(map.seed,x,z), b=customPlantHash(map.seed^0x9fabc77,x,z);
     const origin={x:coordinate(x)+a*2.7,z:coordinate(z)+b*2.7};
     let region:Region|undefined;
     for(let i=map.regions.length-1;i>=0;i--) if(insideRegion(origin,map.regions[i]!)){region=map.regions[i];break;}
-    if(!region || hash(map.seed^0x49b931,x,z)>region.density*.27 || !clearGround(map,origin,.65))continue;
+    if(!region || customPlantHash(map.seed^0x49b931,x,z)>region.density*.27 || !clearGround(map,origin,.65))continue;
     if(map.spawn&&Math.hypot(map.spawn.x-origin.x,map.spawn.z-origin.z)<4)continue;
     if(map.props.some(p=>propContains(p,origin,2.1)))continue;
     if(network.roads.some(r=>!r.error&&r.points.some(p=>Math.hypot(p.x-origin.x,p.z-origin.z)<ROAD_WIDTH[r.kind]/2+2.25)))continue;

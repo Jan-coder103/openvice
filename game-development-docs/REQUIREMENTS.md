@@ -71,7 +71,7 @@
 | R062 | D098 | Earned cash workshop repair/repaint; store/retrieve one vehicle recognizable open-bay garage, cross-restart persistence | F072, F074 |
 | R063 | D098 | Brief tropical showers rain audio, wet asphalt, modest grip cut, drying; local surface water + main-road gutter flow (D-139); no flooding | F073, F089 |
 | R064 | D098,D102 | Local resume safe exterior, durable progress + stored garage vehicle; ambient actors regenerate; pause resume/exit/settings/confirmed reset; independent audio categories persist (D-129) | F074, F096 |
-| R065 | D098,D117,D175 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic (shared directed adjacency/choice D-157), placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept; v1 retained/migrated to v2 | F075, F132–F141 |
+| R065 | D098,D117,D175,D192 | Separate map editor/sandbox: water-first land mask, surface/height brushes, Bézier roads generated traffic (shared directed adjacency/choice D-157), placeable props, seeded lasso vegetation, local/JSON persistence; original map/save kept; v1 saved data retained and migrated/imported into v2; retired v1 UI/standalone sandbox (D-192) | F075, F132–F141 |
 | R066 | D-114 | Supermarket/café/snack stand/food truck inhabited; bounded staff/customer routines; random events separate | F077 |
 | R067 | D-122 | Living world before story: daily routines, fixed ambient scenes, player reactions, fuller beach; streaming/residency bounded | F079, F080, F081, F090 |
 | R068 | D-122 | Purposeful places + simple economy: fuel, dealership, harbor boat sales/rental, supermarket delivery jobs, earned cash | F082, F083, F084, F087 |

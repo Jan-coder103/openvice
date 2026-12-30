@@ -16,11 +16,9 @@ interface PauseMenuOptions {
   onPause(paused: boolean): void;
   onExit(): void;
   onStart(): void;
-  onEditMap?(): void;
   onEditCity?(): void;
   onTestModes?(): void;
   testModesOpen?(): boolean;
-  onCustomMap?(): void;
   onQuality(tier: QualityTier): void;
   onPuddleReflections(enabled: boolean): void;
   onWireframeView(enabled: boolean): void;
@@ -96,11 +94,9 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   const titleTestModes = options.onTestModes ? button('Test modes', options.onTestModes) : null;
   const start = button('Start game', options.onStart);
   start.title = 'Play the original island';
-  const custom = options.onCustomMap ? button('Play custom map', options.onCustomMap) : null;
-  const editor = options.onEditMap ? button('Map editor', options.onEditMap) : null;
   const cityEditor = options.onEditCity ? button('City editor (3D)', options.onEditCity) : null;
   const titleNotice = page.createElement('p'); titleNotice.setAttribute('role','status'); titleNotice.hidden = true;
-  if (editor) {
+  if (cityEditor) {
     const original = page.createElement('small');original.textContent='Original island';
     original.setAttribute('aria-hidden','true');
     start.append(original);
@@ -239,9 +235,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start);
-  if (custom) titleScreen.append(custom);
   if (cityEditor) titleScreen.append(cityEditor);
-  if (editor) titleScreen.append(editor);
   if (titleTestModes) titleScreen.append(titleTestModes);
   titleScreen.append(titleNotice);
   screenTo('pause');

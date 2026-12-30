@@ -2,6 +2,7 @@ import { trimFaces } from '../rendering/scenery.ts';
 import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
 import type { Object3D, Object3DEventMap } from 'three/webgpu';
 import { createMainScene } from '../rendering/index.ts';
+import { buildCityCoast } from './city-coast.ts';
 import { createSharedPropArt } from '../rendering/props.ts';
 import { createEditorCatalog } from '../assets/catalog.ts';
 import type { AssetRegistry } from '../assets/index.ts';
@@ -10,9 +11,9 @@ import type { CityDocument, Placement } from './city.ts';
 import { transactionTiles } from './city.ts';
 import { cityToolIcon } from './city-tool-icons.ts';
 import { createCityCompiler, expandDirty } from './city-compiler.ts';
-import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, cityWater, detailTileKeys, legacyTestIsland } from './city-view-data.ts';
-import { buildCustomTerrain, customPlants, PROP_SIZES } from './terrain.ts';
-import { buildRoadNetwork } from './roads.ts';
+import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, cityWater, detailTileKeys } from './city-view-data.ts';
+import { PROP_SIZES } from './terrain.ts';
+import { cityLegacyPlants } from './legacy-plants.ts';
 import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
 import { LEGACY_OBJECT_ASSETS, footprintCorners, objectLabel, validatePlacement } from './city-objects.ts';
 import type { ObjectCandidate } from './city-objects.ts';
@@ -50,11 +51,12 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   let terrainGeneration=0,terrainQueued=false,terrainBusy=false;
   const catalog=createEditorCatalog(options.assets);
   let artChanged=()=>{};
-  const scene=await createMainScene(host,{forceWebGL:options.forceWebGL,editorExtent:doc.extent,vegetationAssets:options.assets,dayNight:{offset:180,running:false},editorArtChanged:()=>artChanged(),onError:options.onError});
+  const scene=await createMainScene(host,{forceWebGL:options.forceWebGL,editorExtent:doc.extent,rasterCoast:buildCityCoast(doc),vegetationAssets:options.assets,dayNight:{offset:180,running:false},editorArtChanged:()=>artChanged(),onError:options.onError});
   const viewport=scene.editorViewport!;
   const canvas=host.querySelector('canvas')!;
   canvas.tabIndex=0;
   scene.setQualityTier(options.quality);
+  canvas.dataset.coastUpdates='1';
   const compiler=createCityCompiler({maxChunks:256});
   const camera:CameraPose={x:doc.originalSource?doc.spawn?.x??0:0,z:doc.originalSource?doc.spawn?.z??0:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
@@ -73,7 +75,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
-    try{scene.renderFrame();updateSpawn();}catch(error){options.onError(error);}
+    try{scene.renderFrame();if(!canvas.dataset.coastalOcean)canvas.dataset.coastalOcean=String(scene.getSnapshot().water?.revised??false);updateSpawn();}catch(error){options.onError(error);}
     if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},100);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
@@ -87,6 +89,16 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   let laneStats={lanes:0,foot:0,signals:0},laneRevision=-1,roadRevision=0,renderedRoads=0;
   function updateLaneStats(){if(laneRevision!==roadRevision){laneRevision=roadRevision;const edges=boundedRoads(doc.roadEdges,camera);const graph=cityLaneGraph({...doc,roadEdges:edges});laneStats={lanes:graph.lanes.length,foot:graph.foot.length,signals:graph.signals.size};}}
   let overview:Handle|undefined,roadArt:Handle|undefined,roadArtKey='',roadMeshDirty=true;
+  let legacyPlantArt:Handle|undefined,legacyPlantRevision=-1,legacyPlantKey='';
+  function refreshLegacyPlants(){
+    if(doc.migratedFrom!==1||legacyPlantRevision===doc.revision)return;
+    legacyPlantRevision=doc.revision;
+    const plants=cityLegacyPlants(doc,catalog),key=JSON.stringify(plants);
+    if(key===legacyPlantKey)return;
+    legacyPlantKey=key;legacyPlantArt?.dispose();legacyPlantArt=undefined;
+    if(plants.length)legacyPlantArt=scene.addIslandTile('city-legacy-plants',
+      {positions:new Float32Array(),colors:new Float32Array(),waterDepth:0,collider:null},plants);
+  }
   const half=doc.extent/2, level=doc.settings.waterLevel+.02;
   const boundary=new Line(new BufferGeometry().setAttribute('position',new Float32BufferAttribute([-half,level,-half,half,level,-half,half,level,half,-half,level,half,-half,level,-half],3)),new LineBasicMaterial({color:'#a9e3dd',transparent:true,opacity:.65}));
   viewport.mount(boundary);
@@ -107,6 +119,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   updateSpawn();
   const water=scene.addIslandTile('city-water',cityWater(doc));
   let requestedKeys='',overviewKey='',terrainRevision=-1,geometryVersion=0,overviewDirty=true;
+  let coastSurfaces=new Map(doc.tiles.map(t=>[t.tx+':'+t.tz,t.surfaces]));
   canvas.dataset.terrainReady='false';
   const invalid=new Set<string>();
   let readyKeys=new Set<string>();
@@ -135,12 +148,16 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
         const chunks=needed.length?await compiler.compile(current,needed):[];
         if(dead||token!==terrainGeneration||version!==geometryVersion||terrainQueued)continue;
         const installed=new Set(chunks);
+        const nextCoast=new Map(current.tiles.map(t=>[t.tx+':'+t.tz,t.surfaces]));
+        const coastChanged=nextCoast.size!==coastSurfaces.size||[...nextCoast].some(([k,v])=>{const before=coastSurfaces.get(k);return !before||before.length!==v.length||before.some((n,i)=>n!==v[i]);});
+        if(coastChanged){scene.setRasterCoast(buildCityCoast(current));canvas.dataset.coastUpdates=String(Number(canvas.dataset.coastUpdates)+1);}
+        coastSurfaces=nextCoast;
         for(const [k,h] of detail)if(!keep.has(k)){h.dispose();detail.delete(k);}
         for(const k of keys){
           const chunk=compiler.get(k);
           if(!installed.has(k)||!chunk||chunk.revision!==current.revision)continue;
           detail.get(k)?.dispose();
-          detail.set(k,scene.addIslandTile('city-'+k,cityChunkSurface(chunk,!!doc.originalSource)));invalid.delete(k);
+          detail.set(k,scene.addIslandTile('city-'+k,cityChunkSurface(chunk)));invalid.delete(k);
         }
         readyKeys=new Set(detail.keys());
         const nextOverview=readyKeys.size+':'+key;
@@ -149,22 +166,15 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
         }
         // Reuse road art when a landscape edit is outside its dirty tiles
         // or a camera move keeps the same road selection.
-        const view=legacyTestIsland({...current,placements:current.placements.filter(p=>p.assetId.startsWith('legacy:'))});
-        const roads=view?current.roadEdges:boundedRoads(current.roadEdges,camera);
-        const nextRoadKey=(view?'legacy:':'v2:')+JSON.stringify(roads);
+        const roads=boundedRoads(current.roadEdges,camera);
+        const nextRoadKey=JSON.stringify(roads);
         if(roadMeshDirty||nextRoadKey!==roadArtKey){
           roadArt?.dispose();roadArt=undefined;renderedRoads=roads.length;
-          if(view){
-            const network=buildRoadNetwork(view),mesh=buildCustomTerrain(view,network);
-            const first=(2+view.land.filter(n=>n!==0).length*2)*9;
-            roadArt=scene.addIslandTile('city-roads',{positions:mesh.positions.slice(first),colors:mesh.colors.slice(first),
-              ...(mesh.finish?{finish:mesh.finish.slice(first/3)}:{}),waterDepth:0,collider:null},customPlants(view,network));
-          }else{
-            const joined=joinedRoadView({...current,roadEdges:roads});
-            roadArt=scene.addIslandTile('city-roads',buildCityRoadMesh(joined));
-          }
+          if(roads.length){const joined=joinedRoadView({...current,roadEdges:roads});
+            roadArt=scene.addIslandTile('city-roads',buildCityRoadMesh(joined));}
           roadArtKey=nextRoadKey;roadMeshDirty=false;
         }
+        refreshLegacyPlants();
         terrainRevision=version;canvas.dataset.terrainReady='true';onProgress();
       }
     }catch(error){if(!dead)options.onError(error);}
@@ -331,7 +341,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       const roadTiles=new Set(infrastructureChanged?transactionTiles(doc,doc.roadEdges.map(e=>({kind:'roadEdge',id:e.id,value:e}))):[]);
       if(infrastructureChanged&&(doc.migratedFrom===1||!keys||keys.some(k=>roadTiles.has(k))))roadMeshDirty=true;
       canvas.dataset.terrainReady='false';if(!keys||keys.some(k=>!detail.has(k)))overviewDirty=true;geometryVersion++;for(const k of keys?expandDirty(doc,keys):detail.keys())invalid.add(k);void refreshTerrain();}
-    refreshObjects();updateSpawn();refreshZoneOverlay();updateCamera();
+    refreshObjects();refreshLegacyPlants();updateSpawn();refreshZoneOverlay();updateCamera();
     if(trafficSim){trafficSim.updateDocument(doc);syncTrafficVisuals();request();}
   }
   function scheduleDetail(){
@@ -530,7 +540,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       if(dead)return;dead=true;generation++;terrainGeneration++;compiler.invalidateAll();window.clearTimeout(assetTimer);resize.disconnect();if(frame)cancelAnimationFrame(frame);
       setTraffic(false);clearGhost();setSelection(null);setHover(null);for(const item of objects.values())item.dispose();objects.clear();
       for(const src of sources.values())src.loader.dispose();sources.clear();
-      for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();water.dispose();
+      for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();legacyPlantArt?.dispose();water.dispose();
       growing.clear();growthQueue.clear();zoneMesh.removeFromParent();zoneMesh.geometry.dispose();zoneMaterial.dispose();zoneLines.removeFromParent();zoneLines.geometry.dispose();zoneLineMaterial.dispose();
       roadPreview.removeFromParent();roadPreview.geometry.dispose();roadPreviewMaterial.dispose();
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();

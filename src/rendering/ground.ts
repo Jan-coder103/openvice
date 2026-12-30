@@ -6,6 +6,7 @@ import {
 import type { QualityTier } from '../quality/index.ts';
 import { FINISH } from '../world/surface-finish.ts';
 import { islandCoastNodes } from './island-coasts.ts';
+import type { RasterCoastNodes } from './raster-coasts.ts';
 import { createGroundMap, DEFAULT_GROUND_VARIANT, GROUND_MAPS, type GroundVariant } from './ground-maps.ts';
 
 /**
@@ -119,7 +120,7 @@ export function groundTint(kind: number, x: number, z: number, tier: QualityTier
     largeTint[2] * fineMul * wetMul];
 }
 
-export function createGroundLayer(authoredIslands = false, variant: GroundVariant = DEFAULT_GROUND_VARIANT) {
+export function createGroundLayer(authoredIslands = false, variant: GroundVariant = DEFAULT_GROUND_VARIANT, rasterCoast?:RasterCoastNodes) {
   const coarseMap = variant === 'original' ? undefined : createGroundMap('coarse');
   const fineMap = variant === 'original' ? undefined : createGroundMap('fine');
   const largeAmt = uniform(GROUND_DETAIL.high.large).setGroup(renderGroup);
@@ -208,7 +209,8 @@ export function createGroundLayer(authoredIslands = false, variant: GroundVarian
         if (!authoredIslands) return original;
         return Fn(() => {
           const result = original.toVar();
-          const shore = islandCoastNodes();
+          const raster = rasterCoast?.();
+          const shore = raster ?? islandCoastNodes();
           // Same material and noise; only ground gets the new palette. Low keeps F094 art.
           If(largeAmt.greaterThan(0).and(grass.add(sand).greaterThan(0)), () => {
             const palette = (hex: number) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
@@ -220,9 +222,13 @@ export function createGroundLayer(authoredIslands = false, variant: GroundVarian
             // Sand creeps into the verge; the same blending curve is used on
             // both sides of the old polygon edge, including the wet-sand seam.
             const ragged = fine.mul(2.4).add(patch.sub(.5).mul(1.7));
-            const beach = smoothstep(-1.6, 1.8, shore.beachward.add(ragged))
+            const coastBeach = smoothstep(-1.6, 1.8, shore.beachward.add(ragged))
               .mul(shore.beachWidth.greaterThan(0).select(1, 0));
-            const damp = smoothstep(-3.1, -.4, shore.waterward.add(ragged.mul(.52)));
+            // Custom maps retain explicit paint (including inland sand),
+            // while using the original natural coast verge on adjacent grass.
+            const beach=raster?raster.paintedSand.max(coastBeach.mul(grass)):coastBeach;
+            const coastDamp = smoothstep(-3.1, -.4, shore.waterward.add(ragged.mul(.52)));
+            const damp=rasterCoast?coastDamp.mul(shore.beachWidth.greaterThan(1).select(1,0)):coastDamp;
             const drySand = mix(palette(0xc6b188), palette(0xe4cba1), patch);
             const sandColor = mix(drySand, palette(0xab9474), damp);
             const grit = smoothstep(.06, .20, aggregate).mul(smoothstep(.52, .75, patch))

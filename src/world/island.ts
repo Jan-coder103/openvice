@@ -25,6 +25,7 @@ import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guar
 import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
 import { COURTHOUSE, emitCourthouse, insideCourthouseSolid } from './courthouse.ts';
 import { emitPalmRidge, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
+import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -1096,6 +1097,16 @@ for (const surface of COURTHOUSE.surfaces)
 // F127 Palm Ridge access track, parking apron and bay paint.
 for (const surface of PALM_RIDGE.surfaces)
   surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// F128 reservoir access track, parking, lake, pool and channel.
+for (const surface of RESERVOIR.surfaces)
+  surfaces.push({ polygon: surface.polygon, shade: surface.shade, y: surface.y });
+// Cars never enter the reservoir; swimmers and the moored boat do.
+// The barrier ring sits on the inner crest edge at crest height.
+for (let i = 0; i < 48; i++) {
+  const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
+  vehicleBarriers.push([reservoirPolar(a, .90), reservoirPolar(b, .90),
+    RESERVOIR.waterY - .35, RESERVOIR.damY + 1.25]);
+}
 // Cars never enter the groundwater lake; swimmers walk through.
 for (let i = 0; i < QUARRY.lake.length; i++) {
   const a = QUARRY.lake[i]!, b = QUARRY.lake[(i + 1) % QUARRY.lake.length]!;
@@ -1305,6 +1316,10 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
   // F123 pit lake on the quarry floor, classified as water; the
   // rest of the pit is worked dirt at the analytic shell height.
   if (contains(QUARRY.lake, point)) return { kind: 'water', y: QUARRY.lakeY };
+  // F128 reservoir basin: lake, jetty, crest path/road, sand shore
+  // and levee grass at the analytic shell height.
+  const reservoir = reservoirSurfaceAt(point);
+  if (reservoir) return reservoir;
   // F127 hill: dirt on the switchback bench, wood on the summit
   // deck, grass on the flanks, all at the analytic shell height.
   if (insidePalmRidge(point) && palmRidgeHeightAt(point) > .05) {
@@ -1405,7 +1420,7 @@ export function isVegetationFootprintClear(bounds: Bounds): boolean {
       && clip(feature.polygon, bounds).length >= 3) return false;
   }
   if (VILLAGE.gardenBounds.some(garden => intersects(bounds,garden))) return false;
-  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds) || intersects(bounds,COAST_GUARD.bounds) || intersects(bounds,COAST_GUARD.trackBounds) || intersects(bounds,COURTHOUSE.bounds) || intersects(bounds,PALM_RIDGE.bounds)) return false;
+  if (intersects(bounds,LIFEGUARD.bounds) || intersects(bounds,MOTEL.bounds) || intersects(bounds,HOSPITAL.bounds) || intersects(bounds,PORTSIDE.bounds) || intersects(bounds,QUARRY.bounds) || intersects(bounds,QUARRY.trackBounds) || intersects(bounds,COAST_GUARD.bounds) || intersects(bounds,COAST_GUARD.trackBounds) || intersects(bounds,COURTHOUSE.bounds) || intersects(bounds,PALM_RIDGE.bounds) || intersects(bounds,RESERVOIR.bounds)) return false;
   if ([LIGHTHOUSE.path,LIGHTHOUSE.terrace,AIRPORT.apron,AIRPORT.taxiway].some(poly=>intersects(bounds,rangeOf(poly)) && clip(poly,bounds).length >= 3)) return false;
   return !DISTRICT_BUILDINGS.some(plot => intersects(bounds, {
     min: p(plot.bounds.min.x - .45, plot.bounds.min.z - .45),
@@ -1598,6 +1613,19 @@ emitPalmRidge((a,b,c,hex,finish)=>{
     if(list) list.push(face); else palmRidgeDetails.set(band,[face]);
   }
 }, (a,b,c)=>palmRidgeCollision.push([a,b,c]));
+const reservoirDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
+const reservoirColors = new Map<string, number[]>();
+const reservoirCollision: (readonly Vertex[])[] = [];
+emitReservoir((a,b,c,hex,finish)=>{
+  let color=reservoirColors.get(hex);
+  if (!color) { color=linearColor(hex); reservoirColors.set(hex,color); }
+  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
+  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
+  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
+    const list=reservoirDetails.get(band);
+    if(list) list.push(face); else reservoirDetails.set(band,[face]);
+  }
+}, (a,b,c)=>reservoirCollision.push([a,b,c]));
 const constructionDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const constructionColors = new Map<string, number[]>();
 function sampleConstructionSoil(x:number,z:number): readonly number[] {
@@ -1689,7 +1717,7 @@ const buildingMeshes = DISTRICT_BUILDINGS.map(building => {
 /** Triangle-shell collision cannot detect positions entirely inside a
  * building. Check the same authored solid footprints for saved outdoor spawns. */
 export function isInsideBuildingSolid(point: Point, padding: number): boolean {
-  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || insideCoastGuardSolid(point,padding) || insideVillageSolid(point,padding) || insideCourthouseSolid(point,padding) || insidePalmRidgeSolid(point,padding)
+  return insideWaterfrontSolid(point,padding) || insideDowntownShopSolid(point,padding) || insideSkylineSolid(point,padding) || insideCivicSolid(point,padding) || insidePrisonSolid(point,padding) || insideFarmSolid(point,padding) || insideMotelSolid(point,padding) || insideHospitalSolid(point,padding) || insidePortsideSolid(point,padding) || insideConstructionSolid(point,padding) || insideLifeguardSolid(point,padding) || insideLighthouseFootprint(point,padding) || insideAirportSolid(point,padding) || insideCoastGuardSolid(point,padding) || insideVillageSolid(point,padding) || insideCourthouseSolid(point,padding) || insidePalmRidgeSolid(point,padding) || insideReservoirSolid(point,padding)
     || PROMENADE.solids.some(({ corners }) => contains(corners, point))
     || buildingMeshes.some(building => {
     const { min, max } = building.bounds;
@@ -2092,6 +2120,24 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
       }
     }
   }
+  if (intersects(bounds,RESERVOIR.bounds)) {
+    const faces = new Set<BuildingTriangle>();
+    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
+      for(const face of reservoirDetails.get(i) ?? [])
+        if(intersects(bounds,face.range)) faces.add(face);
+    appendDetails([...faces],true);
+    if(physics) {
+      for(const {corners,height,base} of RESERVOIR.solids) appendSolid(corners,height,base);
+      for(const face of reservoirCollision) {
+        const poly=clipTriangle(face,bounds);
+        for(let i=2;i<poly.length;i++) {
+          const a=poly[0]!, b=poly[i-1]!, c=poly[i]!;
+          if(!visibleTriangle(a,b,c))continue;
+          indices.push(...[a,b,c].map(([x,y,z])=>vertex(p(x,z),y)));
+        }
+      }
+    }
+  }
   const constructionSites = CONSTRUCTION.filter(site=>intersects(bounds,site.bounds));
   if (constructionSites.length) {
     const faces = new Set<BuildingTriangle>();
@@ -2253,7 +2299,12 @@ export function getIslandMapLayers(): readonly { readonly kind: IslandSurface | 
       { kind: 'water' as const, polygon: QUARRY.lake },
       // F127 hill footprint reads as a grass mound on the map.
       { kind: 'grass' as const, polygon: Array.from({ length: 36 },
-        (_, i) => palmRidgePolar(i * Math.PI / 18, 1)) }]);
+        (_, i) => palmRidgePolar(i * Math.PI / 18, 1)) },
+      // F128 levee ring and lake read as grass rim + water.
+      { kind: 'grass' as const, polygon: Array.from({ length: 36 },
+        (_, i) => reservoirPolar(i * Math.PI / 18, 1.05)) },
+      { kind: 'water' as const, polygon: Array.from({ length: 36 },
+        (_, i) => reservoirPolar(i * Math.PI / 18, .83)) }]);
 }
 
 /** F140 read-only source inventory of specialised, non-catalog detail art.

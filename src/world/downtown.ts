@@ -39,7 +39,7 @@ export const DOWNTOWN = {
     skyline:['skyline-2','skyline-3','skyline-4'],
     civicSquare:'civic-and-retail-3', pocketPark:'south-frontage-3',
     diner:'civic-and-retail-2', recordShop:'civic-and-retail-4',
-    parkingDeck:'south-frontage-4',
+    parkingDeck:'south-frontage-4', courthouse:'civic-and-retail-1',
   },
   waterfrontAccess: {
     min: { x: crossingX-3, z: -38 },

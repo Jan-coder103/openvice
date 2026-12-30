@@ -2,7 +2,7 @@
 
 - Authoritative execution queue: table order, not ID magnitude. IDs and completed rows permanent. `[ ]` not built, `[~]` work started/built awaiting acceptance, `[!]` blocked, `[x]` verified complete. See [progress](PROGRESS.md) and [problems](PROBLEMS.md).
 - Before each feature: explain scope/paths/dependencies/tests, get explicit owner assignment (D-012); no automatic next task or silent reorder. F101 is a parent brief, not an executable task.
-- Next unimplemented: F126 → F127 → F128 → F129 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
+- Next unimplemented: F126 → F127 → F128 → F129 → F142 → F143 → F144 → F145 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
 - Full prior descriptions and measured history: [pre-cleanup roadmap](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/FEATURE_ROADMAP.md).
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
@@ -145,13 +145,18 @@
 | [~] | F138 | 17 | Zoning and automatic building growth | R036,R065,R079,R081 | D-185 built: four zones/three densities, deterministic frontage growth, vacancy/pin/manual/undo, protected edits. Dense art gaps and native acceptance open. |
 | [~] | F139 | 17 | Live traffic toggle and integrated Custom Map play | R005,R013,R016,R019,R059,R061,R065,R082 | D-186 built: legal-lane traffic toggle, no editor walkers, snapshot play on same map, walk/drive, exact history return. No operable boat/air/bike or swim; native/Pixel acceptance open. |
 | [~] | F140 | 17 | Editable original-world copies | R005,R019,R065,R079,R082 | D-187 built: independent 512 m harbor / 2 km original fork, source poses/facades, connected roads, bounded site snapshots, edit/play. Native acceptance and fidelity limits: MAP_EDITOR_V2.md. |
-| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142); story scope separate owner approval; free roam independent. |
+| [ ] | F142 | 17 | Advanced road and junction editing | R065,R080,R083 | D-190: edit existing control points, relocate junctions, construct connected roundabouts; preview/confirm affected lots and buildings, safely re-fit generated parcels, preserve manual/pinned assets. Depends F136/F138/F140; graph, furniture, collision and edit/play parity. |
+| [ ] | F143 | 17 | Distinct zoning densities and lot dressing | R002,R020,R036,R081,R084 | D-190: distinct low/medium/high building families, reviewed native-size variants, coherent driveways, yards and parking where fitting; deterministic frontage and ownership. Depends F132/F138/F142; test density/fit, persistence and play collision. |
+| [ ] | F144 | 17 | Visual asset browser and quick reuse | R002,R020,R079,R085 | D-190: actual offline model thumbnails, favorites, recently used, eyedropper from placed art; searchable complete catalog and bounded lazy image loading. Depends F132/F137/F143; no per-frame catalog rendering. |
+| [ ] | F145 | 17 | Multi-selection and reusable build templates | R065,R079,R080,R082,R086 | D-190: rectangle selection, group move/rotate/copy/delete, reusable object layouts (parks, blocks, parking); validated atomic previews, one undo per operation, independent saved templates. Depends F137/F140/F144; no source-map mutation. |
+| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142) and editor extensions F142–F145 (D-190); story scope separate owner approval; free roam independent. |
 | [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142) after world filling + story: license clearance, setup docs, tests, benchmark evidence complete. |
 
 ## Ordering decisions
 
 - D-098/D-122/D-131/D-141/D-142: living sandbox, interiors, original-island and second-island districts before optional story/release; preserve assigned queue. F118 depends on F117. F101 covers F102–F108; routes/parcels before skyline, park, shops, parking, waterfront and routines.
 - D-175/D-176/D-178/D-180: creative [Map Editor 2.0](MAP_EDITOR_V2.md) asset catalog → main-world reusable GLBs → shared map format → editor tools → play → original fork. F075 retained. Owner separately assigned F133 before F141 visual acceptance; the latter remains open.
+- D-190: after F140 and before F060, advanced road editing → zoning variety → visual asset browser → group tools/templates (F142–F145). Existing F126–F129 order and prior acceptance gates unchanged; separate assignment for each. The proposed overview/minimap/LOD feature is excluded.
 - Remainder of D-138 asset reserve: use approved assets eventually; no deleting unused models (D-145 two impact-audio exceptions). Remaining unplaced buildings/vehicles/vegetation/props and rabbit wait owner placement. Exact asset rights and intake in [asset evidence](../asset-licenses/README.md).
 - Deferred checkpoint racing is not scheduled. Native acceptance distinct from merged implementation. Story scope requires separate approval; release includes license, setup, checks and benchmark evidence.
 

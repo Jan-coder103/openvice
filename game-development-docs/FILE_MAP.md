@@ -186,6 +186,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/player/bench-sitting.ts | Models bench sitting state |
 | src/player/health.ts | Owns session player health |
 | src/player/index.ts | Controls walking swimming transitions |
 | src/player/knockdown.ts | Models player road knockdown |
@@ -379,6 +380,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/ambient-scenes.ts | Authors fixed island scenes |
 | src/world/ambient.ts | Selects nearby ambient detail |
 | src/world/beach-life.ts | Authors beach visitor pockets |
+| src/world/bench-seats.ts | Registers main world benches |
 | src/world/boating.ts | Defines boat berth boundaries |
 | src/world/breakdown-sites.ts | Authors clear roadside sites |
 | src/world/building-art.ts | Emits original exterior geometry |
@@ -453,6 +455,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/assets.test.mjs | Verifies asset redistribution enforcement |
 | tests/atmosphere.test.mjs | Checks deterministic atmosphere cues |
 | tests/audio.test.mjs | Tests audio playback cleanup |
+| tests/bench-sitting.test.mjs | Verifies bench sitting behavior |
 | tests/boating.test.mjs | Verifies boating and docking |
 | tests/breakdown.test.mjs | Verifies roadside event scheduling |
 | tests/bus-service.test.mjs | Checks bounded bus service |
@@ -618,6 +621,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/atmosphere.spec.mjs | Exercises real island atmosphere |
 | tests/browser/audio-settings.spec.mjs | Checks persistent category controls |
 | tests/browser/audio.spec.mjs | Checks integrated audio lifecycle |
+| tests/browser/bench-sitting.spec.mjs | Exercises bench sitting interactions |
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/browser/breakdown.spec.mjs | Exercises roadside event lifecycle |
 | tests/browser/bus-service.spec.mjs | Exercises real bus stops |

@@ -164,6 +164,8 @@ interface PlayerGait {
   readonly motion: ResidentMotion; readonly yaw: number; readonly seconds: number;
   readonly swimming?: boolean; readonly transfer?: VehicleTransferSample;
   readonly riding?: { readonly lean: number };
+  /** Bench-sitting pose blend, 0 standing to 1 seated. */
+  readonly benchPose?: number;
   readonly weapon?: CombatSlot; readonly weaponVisuals?: CombatVisuals;
 }
 
@@ -180,7 +182,7 @@ export interface MainSceneSnapshot {
   readonly shadows: ShadowSnapshot;
   readonly finishedModels: readonly string[];
   readonly disposed: boolean;
-  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean; readonly transfer: VehicleTransferSample | null; readonly reaction: ResidentReactionPose | null };
+  readonly playerArt: { readonly state: string; readonly motion: ResidentMotion; readonly yaw: number; readonly visible: boolean; readonly swimming: boolean; readonly transfer: VehicleTransferSample | null; readonly reaction: ResidentReactionPose | null; readonly benchPose: number };
   readonly terrainTiles: number;
   readonly vegetation: VegetationSnapshot;
   readonly scenery: ScenerySnapshot;
@@ -443,6 +445,7 @@ export async function createMainScene(
   let playerTransfer: VehicleTransferSample | null = null;
   let playerMotion: ResidentMotion = 'idle', playerYaw = 0, playerSwimming = false, playerVisible = !options.overview;
   let playerReaction: ResidentReactionPose | null = null;
+  let playerBenchPose = 0;
   const terrainGroup = new Group();
   scene.add(terrainGroup);
   const wildlifeLayer = options.wildlife && options.vegetationAssets
@@ -969,6 +972,7 @@ export async function createMainScene(
         playerMotion = handoff ? 'idle' : gait.motion;
         playerReaction = handoff ? null : gait.reaction ?? null;
         playerSwimming = gait.swimming ?? false;
+        playerBenchPose = handoff ? 0 : gait.benchPose ?? 0;
         playerYaw = handoff?.yaw ?? gait.yaw;
         const avatarSwimming = !handoff && playerSwimming;
         const riding = !handoff ? gait.riding : undefined;
@@ -1007,12 +1011,12 @@ export async function createMainScene(
         // The visible fallback follows the animation; F3 still follows the
         // actual capsule only, never a seated or presentation-only figure.
         const fallbackPose = handoff ? getTransferArtPose(handoff) : null;
-        const scaleY = riding ? .68 : 1 - .34 * (fallbackPose?.bend ?? 0);
+        const scaleY = riding ? .68 : 1 - .34 * (fallbackPose?.bend ?? 0) - .3 * playerBenchPose;
         player.scale.set(1, scaleY, 1);
         player.rotation.set(playerReaction ? sampleResidentReaction(playerReaction).pitch
             : avatarSwimming ? Math.PI / 2 : fallbackPose?.lean ?? 0,
-          avatarSwimming || handoff || riding || playerReaction ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
-        player.position.set(x, handoff || riding ? footY + halfHeight * scaleY : position.y + (avatarSwimming ? 0 : .032), z);
+          avatarSwimming || handoff || riding || playerReaction || playerBenchPose ? playerYaw : 0, riding?.lean ?? 0, 'YXZ');
+        player.position.set(x, handoff || riding || playerBenchPose ? footY + halfHeight * scaleY : position.y + (avatarSwimming ? 0 : .032), z);
         player.visible = playerVisible && playerRig?.state() !== 'ready';
         playerAnchor.visible = walkerVisible && !overviewMesh;
         playerAnchor.position.set(position.x, position.y, position.z);
@@ -1523,7 +1527,7 @@ export async function createMainScene(
         shadows: disposed || !shadows ? shadowless : shadows.snapshot(),
         finishedModels: finishes?.upgradedModels() ?? [], disposed, terrainTiles: terrain.size,
         playerArt: { state: disposed ? 'disposed' : playerRig?.state() ?? 'unrequested',
-          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed, reaction: playerReaction,
+          motion: playerMotion, yaw: playerYaw, swimming: playerSwimming, visible: playerVisible && !disposed, reaction: playerReaction, benchPose: playerBenchPose,
           transfer: disposed ? null : playerTransfer },
         vegetation: vegetation?.snapshot() ?? emptyVegetationSnapshot,
         scenery: scenery?.snapshot() ?? emptyScenerySnapshot,

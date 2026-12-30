@@ -56,13 +56,15 @@ export interface PhysicsSimulation {
   getDrivingImpact(body: PhysicsBody): { readonly speed: number; readonly bodies: readonly PhysicsBody[] };
   setDrivingActive(body: PhysicsBody, active: boolean): void;
   setDrivingHeight(body: PhysicsBody, height: number): void;
+  /** F146 map teleport: relocate a chassis, stationary, no interpolation streak. */
+  teleportDriving(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   step(): void;
   getStepCount(): number;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getWalkerRoadImpact(body: PhysicsBody): { readonly speed: number;
     readonly away: { readonly x: number; readonly z: number } };
   traceSight(from: PhysicsPose['position'], to: PhysicsPose['position'], ignore: readonly PhysicsBody[]): PhysicsPose['position'] | null;
-  isRoadSpawnClear(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number): boolean;
+  isRoadSpawnClear(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, exclude?: PhysicsBody): boolean;
   traceCombat(from: PhysicsPose['position'], to: PhysicsPose['position'], exclude: PhysicsBody | undefined, knock: boolean): SegmentHit | null;
   getSnapshot(): { readonly bodies: number; readonly colliders: number; readonly characters: number; readonly steps: number; readonly disposed: boolean };
   dispose(): void;
@@ -180,6 +182,18 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       if (!Number.isFinite(height)) throw new Error('Invalid driving support height.');
       const { body } = drivingFor(id), position = body.translation();
       if (Math.abs(position.y - height) > 1e-5) body.setTranslation({ x: position.x, y: height, z: position.z }, true);
+    },
+    teleportDriving(id, position, yaw) {
+      if (![position.x, position.y, position.z, yaw].every(Number.isFinite))
+        throw new Error('Invalid driving teleport.');
+      const entry = drivingFor(id);
+      entry.body.setTranslation(position, true);
+      entry.body.setRotation(yawRotation(yaw), true);
+      commandDrivingBody(entry.body, { vx: 0, vz: 0, yawRate: 0 });
+      entry.impactSpeed = 0;
+      entry.impactBodies = [];
+      entry.beforeVelocity = { x: 0, z: 0 };
+      entry.previous = readPose(entry.body);
     },
     createCuboid(options) {
       assertActive();
@@ -418,9 +432,10 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       });
       return {speed,away};
     },
-    isRoadSpawnClear(position,half,yaw){
+    isRoadSpawnClear(position,half,yaw,exclude){
       assertActive();
-      return !world.intersectionWithShape(position,yawRotation(yaw),new RAPIER.Cuboid(half.x,half.y,half.z));
+      return !world.intersectionWithShape(position,yawRotation(yaw),new RAPIER.Cuboid(half.x,half.y,half.z),
+        undefined,undefined,undefined,exclude ? entryFor(exclude).body : undefined);
     },
     traceSight(from,to,ignore){
       assertActive();

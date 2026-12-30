@@ -929,6 +929,8 @@ async function start(): Promise<void> {
     const boats = new Map<string, Boat>();
     let boat: Boat | null = null;
     let ambulanceArt: { dispose(): void } | null = null;
+    // Exploded wrecks burn briefly, then despawn (tile reload respawns fresh).
+    const wreckDespawnAt = new Map<string, number>();
     let cruiserArt: { dispose(): void } | null = null;
     let aboard = false;
     let mounted: { site: DriveSite; vehicle: ReturnType<typeof createVehicleInstance>; pose: PhysicsPose } | null = null;
@@ -1264,6 +1266,21 @@ async function start(): Promise<void> {
     const restoreParkedHull = (id: string): void => {
       const shape = parkedHullShapes.get(id);
       if (shape && !parkedHulls.has(id)) parkedHulls.set(id, physics.createStaticTriangleMesh(shape));
+    };
+    const despawnWreck = (id: string): void => {
+      if (id === AMBULANCE_ID) { ambulanceArt?.dispose(); ambulanceArt = null; }
+      if (id === CRUISER_ID) { cruiserArt?.dispose(); cruiserArt = null; }
+      const owned = adopted.get(id);
+      if (owned) { adopted.delete(id); owned.art.dispose(); }
+      else scene.hideVehicle(id);
+      const car = driven.get(id);
+      if (car) { physics.removeBody(car.body); driven.delete(id); }
+      removeParkedHull(id);
+      parkedHullShapes.delete(id);
+      residentParking.delete(id);
+      parked.get(id)?.dispose();
+      parked.delete(id);
+      paints.delete(id);
     };
     // Generate stable identities near the view/actors, never scan the whole island per frame.
     const tilesIn = (bounds: Bounds) => {
@@ -3306,6 +3323,8 @@ async function start(): Promise<void> {
           if (lost > 0) { audio?.playPlayerHurt(lost); healthView?.update(health.snapshot()); }
         }
         residents?.reportCrash(pose);
+        wreckDespawnAt.set(id, physics.getStepCount()
+          + Math.round(6 / PHYSICS_STEP_SECONDS));
         // Chain reaction: neighbours take a heavy hit and may start
         // smoking, which starts their own 20 s countdown.
         for (const [otherId, other] of parked) {
@@ -3317,6 +3336,12 @@ async function start(): Promise<void> {
           if (otherPose && Math.hypot(otherPose.x - pose.x, otherPose.z - pose.z) <= 7)
             other.applyImpact(14);
         }
+      }
+      for (const [id, at] of wreckDespawnAt) {
+        if (physics.getStepCount() < at) continue;
+        if (mounted?.site.id === id) continue; // never despawn under the player
+        wreckDespawnAt.delete(id);
+        if (parked.get(id)?.getDamage().exploded) despawnWreck(id);
       }
       const attempt=vehicleJobs?.active();
       if (attempt?.vehicle !== null && attempt?.vehicle !== undefined) {

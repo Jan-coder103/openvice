@@ -266,7 +266,7 @@ export const PALM_RIDGE = {
   ],
   solids,
   /** Inspect spawn on the apron, hill and track entrance ahead. */
-  preview: pt(826, -309),
+  preview: pt(830, -307),
   previewSummit: pt(deck.x + 2, deck.z + 5),
 } as const;
 
@@ -371,7 +371,7 @@ const GLYPHS: Record<string, readonly string[]> = {
  * mesh; the shell also emits collision. */
 export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
   const emit: Face = emitFace;
-  const grass = '#7fae62', grassDark = '#67934f', grassPale = '#93ba72',
+  const grass = '#86aa68', grassDark = '#73965a', grassPale = '#93b177',
     dirt = '#b99568', dirtDark = '#a37f52', gravel = '#b8ab90',
     timber = '#b98653', timberDark = '#8a6238', steel = '#6d7a80',
     steelDark = '#4c565a', rockGrey = '#9a958a', rockDark = '#7c766b';
@@ -418,13 +418,13 @@ export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
       const mid = palmRidgePolar(midTheta, midK);
       const hash = Math.abs(Math.sin(i * 12.9898 + ring * 78.233)) % 1;
       let color = hash > .66 ? grassPale : hash > .33 ? grass : grassDark;
-      let finish: number = FINISH.grass;
+      let finish: number = FINISH.plain;
       if (onPalmRidgeTrack(mid)) {
         color = hash > .5 ? dirt : dirtDark;
         finish = FINISH.dirt;
-      } else if (midK < .34) {
-        color = hash > .45 ? gravel : grass;
-        finish = hash > .45 ? FINISH.dirt : FINISH.grass;
+      } else if (midK < .31) {
+        color = hash > .82 ? gravel : grass;
+        finish = hash > .82 ? FINISH.dirt : FINISH.plain;
       }
       quad(a, d, c, b, color, finish, true);
       quad(a, b, c, d, color, finish, true);
@@ -450,6 +450,13 @@ export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
       slab(footprint(a, b, .045), deck.y + y, deck.y + y + .07,
         timber, timberDark, FINISH.timber);
   }
+  // Compass rose inlay at the deck centre, north arrow included.
+  slab(octagon(deck.x, deck.z, 2.3), deck.y, deck.y + .03, timberDark, timberDark, FINISH.timber);
+  slab(octagon(deck.x, deck.z, 1.75), deck.y + .03, deck.y + .055, '#2e7f86', '#3b98a0');
+  box(deck.x - .16, deck.x + .16, deck.z - 1.65, deck.z - .2,
+    deck.y + .055, deck.y + .09, '#f4ecd8', '#f4ecd8');
+  box(deck.x - 1.65, deck.x - .2, deck.z - .16, deck.z + .16,
+    deck.y + .055, deck.y + .09, '#c23b2e', '#d04a3a');
   // Coin telescope on a pedestal, aimed west over the sunset.
   box(telescope.x - .22, telescope.x + .22, telescope.z - .22, telescope.z + .22,
     deck.y, deck.y + 1.05, steelDark, steel);

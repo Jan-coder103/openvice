@@ -105,17 +105,21 @@ function trackBench(p: Point): { offset: number; height: number } {
 /** Analytic hill height at a point; 0 outside the foot contour. */
 export function palmRidgeHeightAt(p: Point): number {
   const { k } = polarOf(p);
-  if (k >= 1) return 0;
+  if (k >= 1.08) return 0;
   const bench = trackBench(p);
   // Flat bench within .055 of the centreline, blending back to the
   // natural slope by .16 (about 6 m of cut/fill shoulder).
   const weight = 1 - smooth((bench.offset - .055) / .105);
-  return profileHeight(k) + (bench.height - profileHeight(k)) * weight;
+  const height = profileHeight(k)
+    + (bench.height - profileHeight(k)) * weight;
+  // Bench fill at the foot tapers out past the contour instead of
+  // ending in a small cliff where the shell meets flat ground.
+  return k <= 1 ? height : height * smooth((1.08 - k) / .08);
 }
-export const insidePalmRidge = (p: Point): boolean => polarOf(p).k < 1;
+export const insidePalmRidge = (p: Point): boolean => polarOf(p).k < 1.08;
 /** True on the drivable dirt bench of the switchback track. */
 export function onPalmRidgeTrack(p: Point): boolean {
-  return polarOf(p).k < 1 && trackBench(p).offset < .075;
+  return polarOf(p).k < 1.02 && trackBench(p).offset < .075;
 }
 /** Centreline point at spiral parameter u (0 foot, 1 summit). */
 export function palmRidgeTrackPoint(u: number): Point {
@@ -400,7 +404,7 @@ export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
   const SEGMENTS = 72, RINGS = 26;
   const vertexAt = (ring: number, i: number): Vertex => {
     const theta = i * 2 * Math.PI / SEGMENTS;
-    const k = ring / RINGS;
+    const k = ring / RINGS * 1.08;
     const p = palmRidgePolar(theta, k);
     return [p.x, palmRidgeHeightAt(p), p.z];
   };
@@ -409,7 +413,7 @@ export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
       const j = (i + 1) % SEGMENTS;
       const a = vertexAt(ring, i), b = vertexAt(ring, j);
       const c = vertexAt(ring + 1, j), d = vertexAt(ring + 1, i);
-      const midK = (ring + .5) / RINGS;
+      const midK = (ring + .5) / RINGS * 1.08;
       const midTheta = (i + .5) * 2 * Math.PI / SEGMENTS;
       const mid = palmRidgePolar(midTheta, midK);
       const hash = Math.abs(Math.sin(i * 12.9898 + ring * 78.233)) % 1;

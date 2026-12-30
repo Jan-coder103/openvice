@@ -1307,7 +1307,7 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
   if (contains(QUARRY.lake, point)) return { kind: 'water', y: QUARRY.lakeY };
   // F127 hill: dirt on the switchback bench, wood on the summit
   // deck, grass on the flanks, all at the analytic shell height.
-  if (insidePalmRidge(point)) {
+  if (insidePalmRidge(point) && palmRidgeHeightAt(point) > .05) {
     const height = palmRidgeHeightAt(point);
     if (onPalmRidgeTrack(point)) return { kind: 'dirt', y: height };
     const deck = PALM_RIDGE.deck;

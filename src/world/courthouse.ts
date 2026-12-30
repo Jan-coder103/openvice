@@ -172,7 +172,9 @@ export const COURTHOUSE = {
   bounds: { min: pt(1078, -179), max: pt(1114, -121) } as Bounds,
   surfaces, solids,
   /** Inspect spawn on the plaza axis, courthouse ahead, HQ behind. */
-  preview: pt(cx, -152),
+  preview: pt(cx, -155.5),
+  previewYard: pt(1102, -122.5),
+  viewBounds: { min: pt(1062, -196), max: pt(1130, -112) } as Bounds,
 } as const;
 
 export const COURTHOUSE_PLACEMENTS: readonly SceneryPlacement[] = [
@@ -247,13 +249,17 @@ export function emitCourthouse(emitFace: Face): void {
     slab(rect(l, r, n, s), lo, hi, c, top, finish);
   /** South-facing pixel text; cell = pixel size in metres. */
   function sign(text: string, centerX: number, z: number, topY: number,
-    cell: number, color: string) {
+    cell: number, color: string, mirror = false) {
     const width = text.length * 4 * cell - cell;
     [...text].forEach((ch, i) => {
       const glyph = GLYPHS[ch]; if (!glyph) return;
       glyph.forEach((row, ry) => [...row].forEach((bit, rx) => {
         if (bit !== '1') return;
-        const x = centerX - width / 2 + (i * 4 + rx) * cell;
+        // North-facing signs read mirrored from the plaza unless
+        // the glyph order flips with the viewing direction.
+        const along = mirror ? width - (i * 4 + rx) * cell - cell
+          : (i * 4 + rx) * cell;
+        const x = centerX - width / 2 + along;
         box(x, x + cell * .92, z, z + .07, topY - (ry + 1) * cell,
           topY - ry * cell, color, color);
       }));
@@ -329,7 +335,8 @@ export function emitCourthouse(emitFace: Face): void {
     [cx, 9.9, portico.n], [portico.l - .4, 8.15, portico.n], roof);
   quad([cx, 9.9, portico.s + .5], [portico.r + .4, 8.15, portico.s + .5],
     [portico.r + .4, 8.15, portico.n], [cx, 9.9, portico.n], roof);
-  slab(octagon(cx, portico.s + .56, .62), 8.35, 9.55, teal, teal);
+  box(cx - .5, cx + .5, portico.s + .5, portico.s + .62, 8.55, 9.35, teal, teal);
+  box(cx - .26, cx + .26, portico.s + .62, portico.s + .7, 8.79, 9.11, '#f2d06b', '#f2d06b');
 
   // --- Police HQ: blue-banded block, entrance canopy, POLICE sign,
   // lit windows, roof plant and antenna.
@@ -339,7 +346,7 @@ export function emitCourthouse(emitFace: Face): void {
   box(q.l - .3, q.r + .3, q.n - .3, q.s + .3, q.h - .55, q.h, trim, trim);
   box(q.l - .15, q.r + .15, q.n - .15, q.s + .15, q.h, q.h + .4, '#5a6468', '#6a7478');
   box(q.l, q.r, q.n - .1, q.n, 4.6, 5.5, blue, blue);
-  sign('POLICE', cx, q.n - .18, 5.42, .16, trim);
+  sign('POLICE', cx, q.n - .18, 5.42, .16, trim, true);
   windows(q.l, q.r, q.n - .02, [1.8, 5.9], -1);
   windows(q.l, q.r, q.s + .02, [1.8, 5.9], 1);
   box(cx - 1.6, cx + 1.6, q.n - .12, q.n, 0, 3.4, glass, glass, FINISH.windowDark);
@@ -369,7 +376,7 @@ export function emitCourthouse(emitFace: Face): void {
       box(p.x + .07, p.x + .85, p.z - .05, p.z + .05, 6.87, 7.35, blue, blue);
     } else {
       box(p.x + .07, p.x + 1.9, p.z - .04, p.z + .04, 6.15, 7.35, teal, teal);
-      slab(octagon(p.x + .95, p.z, .3), 6.45, 7.05, '#f2d06b', '#f2d06b');
+      box(p.x + .68, p.x + 1.22, p.z - .06, p.z + .06, 6.48, 7.02, '#f2d06b', '#f2d06b');
     }
   }
   for (const p of trees) {

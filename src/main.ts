@@ -249,6 +249,7 @@ async function start(): Promise<void> {
   const waterfrontOverview = inspectionStart === 'waterfront' && query.get('overview') === '1';
   const civicInspection = inspectionStart === 'civic-square' || inspectionStart === 'pocket-park';
   const civicOverview = inspectionStart === 'civic-square' && query.get('overview') === '1';
+  const courthouseOverview = inspectionStart === 'courthouse' && query.get('overview') === '1';
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -373,6 +374,8 @@ async function start(): Promise<void> {
     playerSpawn = { ...VILLAGE.preview, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'courthouse') {
     playerSpawn = { ...COURTHOUSE.preview, y: ISLAND_SPAWN.y };
+  } else if (inspectionStart === 'courthouse-yard') {
+    playerSpawn = { ...COURTHOUSE.previewYard, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'emergency') {
     playerSpawn = { x: HOSPITAL.ambulance.x - 2.2, z: HOSPITAL.ambulance.z, y: ISLAND_SPAWN.y };
   } else if (inspectionStart === 'prison' || inspectionStart === 'prison-yard') {
@@ -451,13 +454,13 @@ async function start(): Promise<void> {
   const vehicleCamera = vehicleStressMode ? vehicleStressCamera(host.clientWidth, host.clientHeight) : undefined;
   const npcCameraDistance = npcStressMode
     ? Math.max(DEFAULT_WALKING_CAMERA.distance, 31 * host.clientHeight / Math.max(1, host.clientWidth)) : 0;
-  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
+  const overviewBounds = waterfrontOverview ? WATERFRONT.viewBounds : parkingOverview ? PUBLIC_PARKING.bounds : skylineOverview ? SKYLINE.viewBounds : civicOverview ? CIVIC.viewBounds : courthouseOverview ? COURTHOUSE.viewBounds : prisonOverview ? PRISON.viewBounds : downtownOverview ? DOWNTOWN.viewBounds : ISLAND_BOUNDS;
   const reviewMargin = 84;
-  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || parkingOverview ? {
+  const overviewMeshBounds = waterfrontOverview || prisonOverview || downtownOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview ? {
     min: { x: overviewBounds.min.x-reviewMargin, z: overviewBounds.min.z-reviewMargin },
     max: { x: overviewBounds.max.x+reviewMargin, z: overviewBounds.max.z+reviewMargin },
   } : overviewBounds;
-  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
+  const overview = query.get('overview') === '1' ? buildIslandMesh(overviewMeshBounds, downtownOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview || waterfrontOverview ? 'overview-detail' : 'overview', undefined, [], false, [], true, undefined, await prepareCatalogTileArt(overviewMeshBounds)) : undefined;
   let minimapImage: string | undefined;
   let assets: AssetRegistry;
   let props: ReturnType<typeof createPropRegistry>;
@@ -843,7 +846,7 @@ async function start(): Promise<void> {
       originalShadows: query.get('shadows') === 'original',
       occlusionBubble: query.get('bubble') !== '0',
       neutralLighting: query.get('inspect') === '1' && query.get('lighting') === 'neutral',
-      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
+      onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
@@ -1105,7 +1108,7 @@ async function start(): Promise<void> {
     // near its bay like the boats and released (reset home, repaired)
     // only once far away and unseen, so abandoning it never softlocks.
     function updateAmbulance(): void {
-      if (!includeScenery || !hospitalEnabled) return;
+      if (!includeScenery || !hospitalEnabled || player.getSnapshot().disposed) return;
       const viewer = getPlayerPose().position;
       const car = driven.get(AMBULANCE_ID);
       if (car) {
@@ -1150,7 +1153,7 @@ async function start(): Promise<void> {
     // like the ambulance and reset home only once far away and
     // unseen, so abandoning it never softlocks the yard.
     function updateCruiser(): void {
-      if (!includeScenery) return;
+      if (!includeScenery || player.getSnapshot().disposed) return;
       const viewer = getPlayerPose().position;
       const car = driven.get(CRUISER_ID);
       if (car) {
@@ -3629,6 +3632,7 @@ async function start(): Promise<void> {
       ...physics.getDrivingVelocity(craft.body), dockable:docked(craft),
     } : null;
     const publish = (): void => {
+      if (physics.getSnapshot().disposed) return;
       if (query.get('inspect') === '1') view.showSceneDiagnostics(JSON.stringify({ ...scene.getSnapshot(), physics: physics.getSnapshot(),
         parked: [...parked.values()].map(vehicle => vehicle.snapshot()).sort((a,b) => a.id.localeCompare(b.id)),
         streaming: { ...streaming.getSnapshot(), waitingForCollision, preparation: mapPreparation.snapshot() },

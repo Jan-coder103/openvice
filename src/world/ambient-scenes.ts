@@ -8,6 +8,7 @@ import { COAST_GUARD } from './coast-guard.ts';
 import { VILLAGE } from './village.ts';
 import { COURTHOUSE } from './courthouse.ts';
 import { PALM_RIDGE } from './palm-ridge.ts';
+import { RESERVOIR, reservoirHeightAt, reservoirPolar } from './reservoir.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { box } from './room-boxes.ts';
 import type { RoomBox } from './interiors.ts';
@@ -385,6 +386,37 @@ export const FIXED_AMBIENT_SITES = [
         { id: 'palm-ridge:reader', role: 'listener',
           pose: { x: PALM_RIDGE.infoBoard.x, z: PALM_RIDGE.infoBoard.z + 1.1,
             footY: deckY, yaw: Math.PI, seconds: seconds + 2, motion: 'idle' } },
+      ];
+    },
+  },
+  // F128 Heron Reservoir: an angler on the fishing jetty and a
+  // walker pacing the dam crest road by day, a visitor at the dam
+  // viewpoint; rain and night leave the angler alone on the jetty.
+  {
+    id: 'heron-reservoir', anchor: RESERVOIR.center,
+    bounds: { min: { x: 958, z: -80 }, max: { x: 1058, z: 2 } }, boxes: [],
+    sample(seconds: number, conditions?: AmbientConditions): readonly FixedAmbientActor[] {
+      const phase = conditions?.phase ?? 'day';
+      const angler: FixedAmbientActor = { id: 'reservoir:angler', role: 'listener',
+        pose: { x: 999.0, z: -58.2,
+          footY: RESERVOIR.jetty.y, yaw: 0, seconds, motion: 'idle',
+          fishingLift: .25 + .2 * Math.sin(seconds * .7) } };
+      if (phase === 'night' || conditions?.raining) return [angler];
+      const span = .75, travelled = (seconds * .02) % (2 * span);
+      const eastbound = travelled < span;
+      const theta = eastbound ? 1.1 + travelled : 1.1 + 2 * span - travelled;
+      const crest = reservoirPolar(theta, .94);
+      return [
+        angler,
+        { id: 'reservoir:dam-walker', role: 'shopper',
+          pose: { x: crest.x, z: crest.z, footY: reservoirHeightAt(crest),
+            yaw: eastbound ? -theta : Math.PI - theta,
+            seconds: seconds + 1, motion: 'walk' } },
+        { id: 'reservoir:viewer', role: 'listener',
+          pose: { x: RESERVOIR.damViewpoint.x - 1.6,
+            z: RESERVOIR.damViewpoint.z + 1.2,
+            footY: reservoirHeightAt(RESERVOIR.damViewpoint),
+            yaw: -1.94, seconds: seconds + 2, motion: 'idle' } },
       ];
     },
   },

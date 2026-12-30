@@ -437,6 +437,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/props.ts | Places and streams props |
 | src/world/public-parking.ts | Authors stacked public parking |
 | src/world/quarry.ts | Authors Heron Pit quarry |
+| src/world/reservoir.ts | Authors Heron Reservoir dam |
 | src/world/retail-fixtures.ts | Defines roadside service fixtures |
 | src/world/room-boxes.ts | Builds shared interior geometry |
 | src/world/runway.ts | Defines authored grass airstrip |
@@ -563,6 +564,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/public-parking.test.mjs | Checks parking geometry contracts |
 | tests/quality.test.mjs | Tests graphics preference persistence |
 | tests/quarry.test.mjs | Verifies quarry lake benches |
+| tests/reservoir.test.mjs | Verifies reservoir dam invariants |
 | tests/rain-cover.test.mjs | Checks projected shelter heights |
 | tests/rain-puddles.test.mjs | Checks gutter shader inputs |
 | tests/rain-sky.test.mjs | Checks reflected daylight palette |
@@ -710,6 +712,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/public-parking.spec.mjs | Exercises both parking levels |
 | tests/browser/quality-settings.mjs | Drives pause graphics controls |
 | tests/browser/quarry.spec.mjs | Exercises quarry conveyor start |
+| tests/browser/reservoir.spec.mjs | Exercises reservoir dam crest |
 | tests/browser/rain-comparison.spec.mjs | Checks combined rain export |
 | tests/browser/rain-reflections.spec.mjs | Checks reflection weather transitions |
 | tests/browser/resident-reactions.spec.mjs | Tests pedestrian contact gameplay |

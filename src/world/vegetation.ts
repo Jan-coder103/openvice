@@ -2,6 +2,7 @@ import { EAST_ISLAND, eastRoadCenter } from './east-island.ts';
 import type { FixedCylinder } from '../core/index.ts';
 import { DISTRICT_BUILDINGS, isVegetationFootprintClear, TOWN } from './island.ts';
 import { PALM_RIDGE_PLANTINGS } from './palm-ridge.ts';
+import { RESERVOIR_PLANTINGS } from './reservoir.ts';
 import type { Bounds, Point } from './island.ts';
 
 export const VEGETATION_MODELS = ['palm-tree-a307da', 'bush-8bb596', 'tropical-fern-bush-c70147'] as const;
@@ -177,7 +178,8 @@ export function createVegetationPlanner(seed: string): (bounds: Bounds) => reado
     const plants = garden.filter(plant => owns(bounds, plant.origin));
     // F127 authored palm grove at analytic hill heights; random
     // grove planting is excluded from the hill bounds in island.ts.
-    for (const authored of PALM_RIDGE_PLANTINGS) {
+    // F128 authored levee palms at analytic basin heights.
+    for (const authored of [...PALM_RIDGE_PLANTINGS, ...RESERVOIR_PLANTINGS]) {
       if (!owns(bounds, authored.origin)) continue;
       const radius = modelRadii[authored.model] * authored.scale + .25;
       plants.push({ ...authored, clearance: {

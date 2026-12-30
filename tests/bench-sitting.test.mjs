@@ -19,7 +19,8 @@ test('bench registry covers every main-world bench placement family', () => {
   assert.equal(byPrefix('waterfront:bench').length, 8);
   assert.equal(byPrefix('hospital:').length, 3);
   assert.equal(byPrefix('palm-ridge:').length, 3);
-  assert.equal(seats.length, 76);
+  assert.equal(byPrefix('reservoir:').length, 3);
+  assert.equal(seats.length, 79);
   assert.equal(new Set(seats.map(seat => seat.id)).size, seats.length);
   for (const seat of seats) {
     assert.ok([seat.x, seat.y, seat.z, seat.yaw].every(Number.isFinite), seat.id);
@@ -28,7 +29,7 @@ test('bench registry covers every main-world bench placement family', () => {
   // Every scenery bench placement is registered at its own pose.
   const sceneryBenches = plan.placements.filter(p =>
     ['park-bench-dc8b62', 'wooden-bench-661da4'].includes(p.model));
-  assert.equal(sceneryBenches.length, 61);
+  assert.equal(sceneryBenches.length, 64);
   for (const placement of sceneryBenches) {
     const seat = seats.find(candidate => candidate.id === placement.id);
     assert.ok(seat, placement.id);

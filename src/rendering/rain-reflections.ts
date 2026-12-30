@@ -5,7 +5,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import type { RainSky } from './rain-sky.ts';
 
 export const FAST_RAIN_SSR = {
-  resolutionScale: .5, quality: .125, maxDistance: 8, thickness: .19, intensity: .58,
+  resolutionScale: .5, quality: .125, maxDistance: 8, thickness: .19, intensity: .92,
 } as const;
 
 /** Pack scene normals and the rain mask in a single byte attachment.
@@ -35,8 +35,6 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   reflected.thickness.value = FAST_RAIN_SSR.thickness;
   reflected.intensity.value = FAST_RAIN_SSR.intensity;
 
-  // Low-resolution rays must not brighten adjacent dry pixels at their edges.
-  const gate = mask.a.greaterThan(0).select(1, 0);
   // A perspective ray direction is independent of its reconstruction depth.
   // Use the same world-up elevation and wet coverage as the terrain shade.
   // The composition quad has its own camera. Use the actual scene matrices.
@@ -49,7 +47,10 @@ export function createRainReflections(renderer: WebGPURenderer, world: Scene, ca
   // Replace only the covered portion of the sky; misses retain the sky.
   const border = screenUV.min(screenUV.oneMinus());
   const edge = smoothstep(0, .12, border.x.min(border.y));
-  const combined = color.rgb.add(reflected.rgb.sub(skyLight.mul(reflected.a)).mul(edge).mul(gate));
+  // The byte mask carries continuous wet coverage, not just eligibility.
+  // Weight reflected RGB by it so the stronger mirror fades at pool edges
+  // and during drying; skyLight already includes the same wet coverage.
+  const combined = color.rgb.add(reflected.rgb.mul(mask.a).sub(skyLight.mul(reflected.a)).mul(edge));
   const pipeline = new RenderPipeline(renderer, vec4(combined.max(0), color.a));
   // Match attachment formats and the exact MRT node, without allocating the
   // full-screen beauty buffers on a dry startup. r188's build key is independent

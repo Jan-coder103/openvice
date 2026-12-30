@@ -4,9 +4,9 @@ import type { CityDocument, CityOp, Placement } from './city.ts';
 import { browserCityRepository } from './city-store.ts';
 import { createCityStage } from './city-stage.ts';
 import type { CityStage } from './city-stage.ts';
-import { legacyTestIsland, cityGround } from './city-view-data.ts';
-import { readIslandJSON, clearGround, SURFACES } from './map.ts';
-import { propContains } from './terrain.ts';
+import { cityGround } from './city-view-data.ts';
+import { createCityCompiler } from './city-compiler.ts';
+import { readIslandJSON, SURFACES } from './map.ts';
 import type { IslandDraft } from './map.ts';
 import type { AssetRegistry } from '../assets/index.ts';
 import type { QualityTier } from '../quality/index.ts';
@@ -37,8 +37,8 @@ const isRoad=(tool:Tool):tool is RoadTool=>Object.hasOwn(roadModes,tool);
 const terrainLabels:Record<TerrainMode,string>={land:'Add land',water:'Remove land',raise:'Raise',lower:'Lower',smooth:'Smooth',level:'Level',slope:'Slope',paint:'Paint'};
 const isBrush=(tool:Tool):tool is TerrainMode=>Object.hasOwn(terrainLabels,tool);
 type Category='Terrain'|'Roads'|'Zones'|'Objects'|'Demolish';
-type Options={assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;currentDraft():IslandDraft;
-  initialId?:string;initialMessage?:string;inspect?:boolean;touch?:boolean;test(map:IslandDraft,id:string):void;exit():void};
+type Options={assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;legacyDraft():IslandDraft|null;
+  inspect?:boolean;touch?:boolean;exit():void};
 
 /** F134 city-building shell. New tool families extend this controller in F135–F138. */
 export function openCityEditor(host:HTMLElement,options:Options){
@@ -209,7 +209,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     commit(result.ops,true);note('Terrain changed · '+result.changedCells+' cells. Undo restores the whole stroke.');
   }
 
-  const note=(message:string,bad=false)=>{if(!dead){status.textContent=message;status.dataset.state=bad?'error':'ready';}};
+  const note=(message:string,bad=false)=>{if(!dead){const state=bad?'error':'ready';if(status.textContent!==message)status.textContent=message;if(status.dataset.state!==state)status.dataset.state=state;}};
   const fail=(error:unknown)=>note(error instanceof Error?error.message:String(error),true);
   const button=(label:string,action:()=>void|Promise<void>)=>{
     const b=el('button',label);b.type='button';b.addEventListener('click',()=>{try{void Promise.resolve(action()).catch(fail);}catch(error){fail(error);}});return b;
@@ -235,9 +235,6 @@ export function openCityEditor(host:HTMLElement,options:Options){
     name.value=doc.name;name.disabled=false;
     undo.disabled=!history.canUndo();redo.disabled=!history.canRedo();
     save.disabled=backup.disabled=preview.disabled=!stage;
-    const legacy=legacyTestIsland(doc);
-    testMap.disabled=!stage||!legacy||!legacy.spawn||!clearGround(legacy,legacy.spawn)||legacy.props.some(p=>propContains(p,legacy.spawn!,.55));
-    testMap.title=legacy?'Requires a clear start point':'Legacy sandbox for exactly representable migrated islands; Play covers every v2 city.';
     if(stage&&(validatedDoc!==doc||validatedRevision!==doc.revision)){validatedDoc=doc;validatedRevision=doc.revision;validatedSpawn=validateCitySpawn(doc,stage.catalog);}
     const spawnCheck=stage?validatedSpawn:null;
     play.disabled=!stage||busy||!spawnCheck?.ok;
@@ -270,7 +267,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc)return;
     abortBrush();abortRoad();abortZone();lineAnchor=null;stage?.showGuideLine(null,null);stage?.clearGhost();
     const keys=history[way](doc);if(keys===null)return;
-    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);stage?.setTraffic(doc.settings.traffic);if(tool==='move')tool='select';if(tool==='place'||tool==='area'||tool==='line')void stage?.preview(model);autosave();renderTools();refresh();note(way==='undo'?'Undone.':'Redone.');
+    selected=null;stage?.select(null);stage?.updateDocument(doc,true,keys);stage?.setTraffic(doc.settings.traffic);if(tool==='move')tool='select';if(tool==='place'||tool==='area'||tool==='line')void stage?.preview(model);autosave();renderTools();refresh();if(!library.hidden)void list().catch(fail);note(way==='undo'?'Undone.':'Redone.');
   }
   const undo=button('Undo',()=>restore('undo')),redo=button('Redo',()=>restore('redo'));
   undo.disabled=redo.disabled=true;
@@ -281,11 +278,6 @@ export function openCityEditor(host:HTMLElement,options:Options){
   });
   const preview=button('Preview',()=>{if(!stage)return;cancel();root.classList.add('city-editor--preview');stage.showZoning(false);resume.hidden=false;resume.focus();note('Visual preview. Play walks and drives the same city.');});
   resume.addEventListener('click',()=>{root.classList.remove('city-editor--preview');resume.hidden=true;renderZoneOverlay();stage?.canvas.focus();});
-  const testMap=button('Test map',async()=>{
-    if(!doc)return;const map=legacyTestIsland(doc);
-    if(!map||!map.spawn||!clearGround(map,map.spawn)||map.props.some(p=>propContains(p,map.spawn!,.55)))return;
-    await queueSave();options.test(map,doc.id);
-  });
   const trafficToggle=button('Traffic: off',()=>{
     if(!doc||!stage)return;
     const enabled=!doc.settings.traffic;
@@ -327,15 +319,19 @@ export function openCityEditor(host:HTMLElement,options:Options){
   const cities=button('Cities',async()=>{await queueSave();library.hidden=!library.hidden;if(!library.hidden)await list();});
   const overview=button('Overview',()=>{abortBrush();stage?.overview();stage?.canvas.focus();});
   const topView=button('Top down',()=>{abortBrush();stage?.top();stage?.canvas.focus();});
-  save.disabled=backup.disabled=testMap.disabled=preview.disabled=play.disabled=trafficToggle.disabled=true;
+  save.disabled=backup.disabled=preview.disabled=play.disabled=trafficToggle.disabled=true;
   name.addEventListener('change',()=>{if(!doc)return;const value=name.value.trim()||'New city';if(value!==doc.name)commit([{kind:'meta',name:value,settings:doc.settings}]);});
-  top.append(brand,title,name,saveLabel,cities,save,backup,undo,redo,overview,topView,trafficToggle,preview,play,testMap,leave);
+  top.append(brand,title,name,saveLabel,cities,save,backup,undo,redo,overview,topView,trafficToggle,preview,play,leave);
   const newName=el('input');newName.placeholder='City name';newName.maxLength=64;newName.setAttribute('aria-label','New city name');
   const size=el('select');size.setAttribute('aria-label','City size');
   for(const extent of CITY_PRESETS){const opt=el('option',extent+' × '+extent+' m');opt.value=String(extent);size.append(opt);}
   const rows=el('div');rows.className='city-editor__list';
   const create=button('Create city',async()=>{if(busy)return;await queueSave();const next=await repo.create(createCity(Number(size.value) as typeof CITY_PRESETS[number],newName.value.trim()||'New city'));await open(next);});
-  const migrate=button('Migrate saved island',async()=>{if(busy)return;await queueSave();await open(await repo.create(migrateIslandDraft(options.currentDraft())));});
+  const migrate=button('Migrate saved island',async()=>{
+    if(busy)return;const legacy=options.legacyDraft();
+    if(!legacy)throw Error('No saved v1 island. Import a legacy JSON backup instead.');
+    await queueSave();await open(await repo.create(migrateIslandDraft(legacy)));note('Saved island migrated. Original v1 save is unchanged.');
+  });
   const copyScope=el('select');copyScope.setAttribute('aria-label','Original copy area');
   for(const [value,label] of [['both-islands','Both original islands (2 km)'],['neighborhood','Harbor neighborhood (512 m)']]){
     const option=el('option',label);option.value=value!;copyScope.append(option);
@@ -366,11 +362,64 @@ export function openCityEditor(host:HTMLElement,options:Options){
       }await open(next);})().catch(fail);
   });
   const libraryRow=el('div');libraryRow.className='city-editor__new';libraryRow.append(newName,size,create,migrate,importButton,file);
-  library.append(el('h2','Your cities'),el('p','Create a water-first city or open a saved map. The original island is never overwritten.'),libraryRow,copyRow,copyNotice,rows);
+  library.append(el('h2','Your cities'),el('p','Create a water-first city or open a saved map. Legacy islands can still be migrated or imported; the original save is never overwritten.'),libraryRow,copyRow,copyNotice,rows);
   async function list(){
     const cities=await repo.list();if(dead)return;
-    rows.replaceChildren(...cities.map(city=>button(city.name+' · '+city.extent+' m',async()=>{if(busy)return;await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
-      await open(loaded.doc);if(loaded.recovered)note('Recovered from the previous saved revision.');})));
+    rows.replaceChildren(...cities.map(savedCity=>{
+      const city=doc?.id===savedCity.id?{...savedCity,name:doc.name,revision:doc.revision}:savedCity;
+      const row=el('div');row.className='city-editor__new';
+      const openCity=button(city.name+' · '+city.extent+' m',async()=>{if(busy)return;await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
+        await open(loaded.doc);if(loaded.recovered)note('Recovered from the previous saved revision.');});
+      const copy=button('Copy',async()=>{
+        if(busy)return;busy=true;
+        try{await queueSave();const next=await repo.copy(city.id);busy=false;await open(next);}
+        finally{busy=false;refresh();}
+      });
+      copy.setAttribute('aria-label','Copy '+city.name);
+      const compile=button('Compile check',async()=>{
+        if(busy)return;busy=true;
+        const compiler=createCityCompiler({maxChunks:64});
+        try{await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
+          const keys=loaded.doc.tiles.slice(0,64).map(t=>t.tx+':'+t.tz);
+          if(!keys.length)keys.push('0:0');
+          const installed=await compiler.compile(loaded.doc,keys);
+          note('Compiled '+installed.length+' chunks for '+city.name+'.');
+        }finally{compiler.invalidateAll();busy=false;refresh();}
+      });
+      compile.setAttribute('aria-label','Compile check '+city.name);
+      const rename=button('Rename',async()=>{
+        if(busy)return;const label=window.prompt('City name',city.name);if(label===null)return;
+        busy=true;
+        try{
+          if(doc?.id===city.id){
+            const name=label.trim().slice(0,64)||doc.name;
+            if(name!==doc.name)commit([{kind:'meta',name,settings:doc.settings}]);
+            await queueSave();
+          }else{await queueSave();await repo.rename(city.id,label);}
+          await list();note('City renamed.');
+        }finally{busy=false;refresh();}
+      });
+      rename.setAttribute('aria-label','Rename '+city.name);
+      const removeCity=button('Delete',async()=>{
+        if(busy||!window.confirm('Delete city "'+city.name+'"? This cannot be undone.'))return;
+        busy=true;
+        try{
+          await queueSave();await repo.remove(city.id);
+          if(doc?.id===city.id){
+            abortBrush();abortRoad();abortZone();stageToken++;
+            for(const remove of eventCleanups.splice(0))remove();
+            doc=undefined;const previous=stage;stage=undefined;note('Closing deleted city…');await previous?.dispose();
+            history=createCityHistory();name.value='';name.disabled=true;saveLabel.textContent='No city';
+            save.disabled=backup.disabled=preview.disabled=play.disabled=trafficToggle.disabled=undo.disabled=redo.disabled=true;
+            info.textContent='Choose or create a city';stats.textContent='';selected=null;category=null;tool='select';
+            renderTools();
+          }
+          await list();note('City deleted.');
+        }finally{busy=false;refresh();}
+      });
+      removeCity.setAttribute('aria-label','Delete '+city.name);
+      row.append(openCity,copy,rename,compile,removeCity);return row;
+    }));
     if(!cities.length)rows.append(el('p','No cities yet.'));
   }
   function cancel(){
@@ -857,8 +906,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
     renderTools();refresh();view.canvas.focus();
     return true;
   }
-  footer.append(tools,status,stats);
-  stageHost.append(info,hints,library,resume);
+  // Notices are anchored to the viewport, not part of toolbar layout.
+  footer.append(tools,stats);
+  stageHost.append(info,hints,status,library,resume);
   root.append(top,stageHost,footer);host.append(root);renderTools();
   root.addEventListener('keydown',e=>{
     if(e.target===stage?.canvas)return;
@@ -867,7 +917,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     else if(!editing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();restore(e.shiftKey?'redo':'undo');}
     else if(!editing)objectShortcut(e);
   });
-  void (async()=>{await list();if(options.initialId){const loaded=await repo.load(options.initialId);if(loaded){await open(loaded.doc);if(options.initialMessage)note(options.initialMessage,true);}}})().catch(fail);
+  void list().catch(fail);
   return {async dispose(){
     if(dead)return;abortBrush();abortRoad();abortZone();dead=true;stageToken++;window.clearTimeout(saveTimer);
     for(const remove of eventCleanups.splice(0))remove();

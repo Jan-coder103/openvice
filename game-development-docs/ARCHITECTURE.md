@@ -72,8 +72,8 @@ Current contracts, not feature history. See [requirements](REQUIREMENTS.md), [de
 
 ## City Editor 2.0 (F132–F140, F141)
 
-- [MAP_EDITOR_V2.md](MAP_EDITOR_V2.md) is the authoritative current data/transaction/renderer/play contract, limits and native acceptance. Engine-free canonical city, dirty chunk compiler and separate lifecycles; do not copy main engine or silently remove v1. Original adapter read-only; save namespaces independent. Real GLB preview, bounded source and tile lifetimes, deterministic geometry/placements/lanes/zones; actual collision support in integrated play.
-- F075 still available as water-first 192 m v1 editor: material/height mask, Bézier roads, props/seeded lasso, separate local/JSON slot; same-grade custom mesh and Rapier triangles, no original world/save writes; linked generated traffic paths and safe support. Exact v1 migration into separate v2 map; old slot retained.
+- [MAP_EDITOR_V2.md](MAP_EDITOR_V2.md) is the authoritative current data/transaction/renderer/play contract, limits and native acceptance. Engine-free canonical city, dirty chunk compiler and separate lifecycles; do not copy the main engine or discard legacy saved data. Original adapter read-only; save namespaces independent. Real GLB preview, bounded source and tile lifetimes, deterministic geometry/placements/lanes/zones; actual collision support in integrated play. D-192 custom coast raster from painted cells drives the original ocean/ground shader and shared low-sand shoreline geometry/query/collision; one scene-owned texture, updated on surface edits, no shipping-world changes.
+- D-192 retires F075's 2D UI and standalone play entry after dependency audit. Preserve v1 192 m/3 m local/JSON data and migration to separate v2 cities, legacy road/terrain/traffic helpers still shared, and original world/save isolation. Unified integrated Play uses the fixed-step controller and movement presentation; initial editor residence time is not accumulated as simulation debt.
 
 ## Diagnostics and verification (F012/F013)
 

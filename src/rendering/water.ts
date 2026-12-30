@@ -8,6 +8,7 @@ import { DEEP_SEA, SEA_REFLECTION_FLOOR, SEA_REFLECTION_ROUGH_LOD, seaSkyTint } 
 import type { CoastalSky } from './coastal-sky.ts';
 import { createOceanDetail } from './ocean-detail.ts';
 import { COAST_ATTRIBUTE, islandCoastNodes } from './island-coasts.ts';
+import type { RasterCoastNodes } from './raster-coasts.ts';
 
 /**
  * F091: visual waves, reflection and surf in the existing terrain pass.
@@ -29,7 +30,7 @@ export function waterDepthFactor(depth: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
+export function createWaterLayer(authoredIslands = false, sky?: CoastalSky, rasterCoast?:RasterCoastNodes) {
   // All tiles see the same waves and coast color in a given render.
   const time = uniform(0).setGroup(renderGroup);
   const detail = uniform(WATER_DETAIL.high).setGroup(renderGroup);
@@ -146,7 +147,7 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
      * Only the shoreline vertices are raised; gameplay uses original data
      * and deeper water retains the ordinary flat surface. */
     surfacePosition() {
-      if (!sky || !authoredIslands) return undefined;
+      if (!sky || !authoredIslands || rasterCoast) return undefined;
       const coast = attribute(COAST_ATTRIBUTE, 'vec4');
       const north = coast.x.greaterThan(coast.y);
       const distance = coast.x.max(coast.y);
@@ -167,9 +168,9 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
         // Keep water math off dry fragments. An unprofiled submerged face
         // still falls back to the original F091 shade.
         If(depth.greaterThan(.01), () => {
-          const shore = islandCoastNodes();
+          const shore = rasterCoast ? rasterCoast() : islandCoastNodes();
           const legacy = () => {
-            If(shore.waterward.greaterThanEqual(-.001), () => {
+            If(rasterCoast?float(1).greaterThan(0):shore.waterward.greaterThanEqual(-.001), () => {
               const d = shore.waterward.max(0);
               // Blend by actual distance from the sculpted shore. Unlike vertex
               // depth this does not reveal the 7 m shelf polygon or static ripples.
@@ -202,15 +203,20 @@ export function createWaterLayer(authoredIslands = false, sky?: CoastalSky) {
         });
         if (sky) {
           If(revised.greaterThan(.5).and(detail.greaterThan(.01)), () => {
-            const shore = islandCoastNodes();
+            const shore = rasterCoast ? rasterCoast() : islandCoastNodes();
             const waveWater = depth.greaterThan(.01);
             // Restrict wash to genuine beach sand near the mapped shore;
             // it cannot cross a path, quay deck, wall or inland sand prop.
             const waveSand = sand?.and(shore.beachWidth.greaterThan(1))
-              .and(shore.waterward.greaterThan(-3.25)).and(shore.waterward.lessThanEqual(0));
+              .and(shore.waterward.greaterThan(-3.25)).and(shore.waterward.lessThanEqual(rasterCoast?2.2:0));
             If(waveSand ? waveWater.or(waveSand) : waveWater, () => {
+              // The authored north/south profiles use a negative water
+              // fragment for cut harbours. A custom raster has explicit
+              // water geometry; interpolation at a diagonal corner can
+              // cross zero, but must never trigger that authored cut.
               const cut = waveWater.and(shore.waterward.lessThan(0));
-              result.assign(ocean(cut.select(float(12), shore.waterward), shore.harbor.max(cut.select(.85, 0)),
+              const distance = rasterCoast?waveWater.select(shore.waterward.max(0),shore.waterward.min(0)):cut.select(float(12), shore.waterward);
+              result.assign(ocean(distance, rasterCoast?shore.harbor:shore.harbor.max(cut.select(.85, 0)),
                 shore.shelfEnd, color, waveWater.not()));
             });
           });

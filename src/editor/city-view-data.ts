@@ -1,13 +1,14 @@
 import { CITY_TILE_CELLS, cityCells, expandRle, tileAt, tileKey } from './city.ts';
 import type { CityDocument, CityOp, CityTile } from './city.ts';
 import type { CompiledChunk } from './city-compiler.ts';
-import { COLORS, EDGE, MAP_CELLS, createIslandDraft, readIslandJSON, SURFACES } from './map.ts';
+import { EDGE, MAP_CELLS, createIslandDraft, readIslandJSON, SURFACES } from './map.ts';
 import type { IslandDraft, PropKind, Surface } from './map.ts';
 import type { Point } from '../world/island.ts';
 import { FINISH } from '../world/surface-finish.ts';
+import { coastVertexY, coastCellY, citySurfaceId, citySurfaceIndex } from './city-coast.ts';
 
 /** Use the exact triangle interpolation of the compiler, including signed heights. */
-export function cityGround(doc: CityDocument, p: Point, lookup:(tx:number,tz:number)=>CityTile|undefined=(tx,tz)=>tileAt(doc,tx,tz)): { surface: Surface; y: number } {
+export function cityGround(doc: CityDocument, p: Point, lookup:(tx:number,tz:number)=>CityTile|undefined=(tx,tz)=>tileAt(doc,tx,tz), cell?:(cx:number,cz:number)=>number): { surface: Surface; y: number } {
   const x = (p.x + doc.extent / 2) / doc.cellSize, z = (p.z + doc.extent / 2) / doc.cellSize;
   const cx = Math.floor(x), cz = Math.floor(z);
   const water = { surface: 'water' as const, y: doc.settings.waterLevel };
@@ -20,35 +21,41 @@ export function cityGround(doc: CityDocument, p: Point, lookup:(tx:number,tz:num
   for(let i=0;i<tile.surfaces.length;i+=2){const count=tile.surfaces[i+1]!;if(index<count){surface=SURFACES[tile.surfaces[i]!]!;break;}index-=count;}
   if (surface === 'water') return water;
   const i = lz * (CITY_TILE_CELLS + 1) + lx, u = x - cx, v = z - cz;
-  const a = tile.heights[i]!, b = tile.heights[i+1]!, c = tile.heights[i+CITY_TILE_CELLS+1]!, d = tile.heights[i+CITY_TILE_CELLS+2]!;
-  return { surface, y: u + v <= 1 ? a+u*(b-a)+v*(c-a) : d+(1-u)*(c-d)+(1-v)*(b-d) };
+  // The compiler applies this same seam-local derived beach bevel.
+  const lookupCell=surface==='sand'&&doc.migratedFrom!==1?(cell??((x:number,z:number)=>citySurfaceId(doc,x,z,lookup))):null;
+  const height=(vx:number,vz:number,y:number)=>lookupCell?coastVertexY(doc,vx,vz,y,lookupCell):y;
+  const A=tile.heights[i]!,B=tile.heights[i+1]!,C=tile.heights[i+CITY_TILE_CELLS+1]!,D=tile.heights[i+CITY_TILE_CELLS+2]!;
+  const a=height(cx,cz,A),b=height(cx+1,cz,B),c=height(cx,cz+1,C),d=height(cx+1,cz+1,D);
+  if(a===A&&b===B&&c===C&&d===D)return {surface,y:u+v<=1?a+u*(b-a)+v*(c-a):d+(1-u)*(c-d)+(1-v)*(b-d)};
+  return {surface,y:coastCellY(u,v,[a,b,c,d],[A,B,C,D])};
 }
 
 /** Immutable tile lookup for a bounded editor transaction. */
 export function createCityGroundSampler(doc:CityDocument){
   const tiles=new Map(doc.tiles.map(t=>[tileKey(t.tx,t.tz),t]));
   const lookup=(tx:number,tz:number)=>tiles.get(tileKey(tx,tz));
-  return (p:Point)=>cityGround(doc,p,lookup);
+  const cell=citySurfaceIndex(doc,lookup);
+  return (p:Point)=>cityGround(doc,p,lookup,cell);
 }
 
 const linear = (hex: string) => [1,3,5].map(i => {
   const c = parseInt(hex.slice(i,i+2),16)/255;
   return c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
 });
-const colors = SURFACES.map(s=>linear(COLORS[s]));
-const originalColors=['#2985a9','#f0d4a0','#93b177','#b99568','#525c62','#cbc2ae'].map(linear);
+// Match the original game's authored surface palette before its shared shader.
+const colors=['#68cfc0','#f0d4a0','#93b177','#b99568','#525c62','#cbc2ae'].map(linear);
 const finishes = [FINISH.plain,FINISH.sand,FINISH.grass,FINISH.dirt,FINISH.asphalt,FINISH.concrete];
-export function cityChunkSurface(chunk: CompiledChunk, original=false) {
+export function cityChunkSurface(chunk: CompiledChunk) {
   const rgb = new Float32Array(chunk.positions.length), finish = new Float32Array(chunk.positions.length/3);
   for (let i=0;i<chunk.surfaces.length;i++) {
-    const s=chunk.surfaces[i]!, c=(original?originalColors:colors)[s]!;
+    const s=chunk.surfaces[i]!, c=colors[s]!;
     for(let n=0;n<3;n++) { rgb.set(c,i*9+n*3); finish[i*3+n]=finishes[s]!; }
   }
   return {positions:chunk.positions,colors:rgb,finish,waterDepth:0,collider:chunk.collider};
 }
 
 export function cityWater(doc: CityDocument) {
-  const e=doc.extent/2+Math.max(180,doc.extent), y=doc.settings.waterLevel-.08;
+  const e=doc.extent/2+Math.max(180,doc.extent), y=doc.settings.waterLevel;
   return {positions:Float32Array.from([-e,y,-e,-e,y,e,e,y,-e,e,y,-e,-e,y,e,e,y,e]),
     colors:Float32Array.from(Array.from({length:6},()=>colors[0]!).flat()),waterDepth:.53,collider:null};
 }
@@ -56,7 +63,8 @@ export function cityWater(doc: CityDocument) {
 /** Bounded overview geometry, one representative land cell per 4x4 block.
  * Detail replaces these blocks near the camera; never used for collision. */
 export function cityOverview(doc:CityDocument, detail:ReadonlySet<string>, step=4) {
-  const pos:number[]=[], rgb:number[]=[];
+  const pos:number[]=[], rgb:number[]=[],finish:number[]=[];
+  const lookup=citySurfaceIndex(doc);
   const cell=doc.cellSize, half=doc.extent/2, side=CITY_TILE_CELLS+1;
   for(const tile of doc.tiles) {
     if(detail.has(tileKey(tile.tx,tile.tz)))continue;
@@ -66,14 +74,28 @@ export function cityOverview(doc:CityDocument, detail:ReadonlySet<string>, step=
       for(let dz=0;dz<step;dz++)for(let dx=0;dx<step;dx++)counts[grid[(z+dz)*CITY_TILE_CELLS+x+dx]!]!++;
       const most=counts.slice(1).reduce((a,b,i)=>b>counts[a]!?i+1:a,1);
       if(!most || counts[most]===0)continue;
-      const x0=-half+(tile.tx*CITY_TILE_CELLS+x)*cell,z0=-half+(tile.tz*CITY_TILE_CELLS+z)*cell;
-      const size=step*cell, h=(dx:number,dz:number)=>tile.heights[(z+dz)*side+x+dx]!;
-      const a=[x0,h(0,0),z0],b=[x0+size,h(step,0),z0],c=[x0,h(0,step),z0+size],d=[x0+size,h(step,step),z0+size];
-      pos.push(...a,...c,...b,...b,...c,...d);
-      for(let i=0;i<6;i++)rgb.push(...(doc.originalSource?originalColors:colors)[most]!);
+      function stamp(x:number,z:number,step:number,material:number){
+        const x0=-half+(tile.tx*CITY_TILE_CELLS+x)*cell,z0=-half+(tile.tz*CITY_TILE_CELLS+z)*cell;
+        const size=step*cell, raw=(dx:number,dz:number)=>tile.heights[(z+dz)*side+x+dx]!,
+          h=(dx:number,dz:number)=>coastVertexY(doc,tile.tx*CITY_TILE_CELLS+x+dx,tile.tz*CITY_TILE_CELLS+z+dz,raw(dx,dz),lookup);
+        const a=[x0,h(0,0),z0],b=[x0+size,h(step,0),z0],c=[x0,h(0,step),z0+size],d=[x0+size,h(step,step),z0+size];
+        if(step===1&&(a[1]!==raw(0,0)||b[1]!==raw(1,0)||c[1]!==raw(0,1)||d[1]!==raw(1,1))){
+          const m=[x0+size/2,(raw(1,0)+raw(0,1))/2,z0+size/2];
+          pos.push(...a,...c,...m,...c,...d,...m,...d,...b,...m,...b,...a,...m);
+          for(let i=0;i<12;i++){rgb.push(...colors[material]!);finish.push(finishes[material]!);}
+        }else{
+          pos.push(...a,...c,...b,...b,...c,...d);
+          for(let i=0;i<6;i++){rgb.push(...colors[material]!);finish.push(finishes[material]!);}
+        }
+      }
+      // Only mixed shore blocks are emitted at full cell detail; offshore
+      // overview cells never cover water just because one neighbour is dry.
+      if(counts[0]){for(let dz=0;dz<step;dz++)for(let dx=0;dx<step;dx++){
+        const material=grid[(z+dz)*CITY_TILE_CELLS+x+dx]!;if(material)stamp(x+dx,z+dz,1,material);
+      }}else stamp(x,z,step,most);
     }
   }
-  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),waterDepth:0,collider:null};
+  return {positions:Float32Array.from(pos),colors:Float32Array.from(rgb),finish:Float32Array.from(finish),waterDepth:0,collider:null};
 }
 
 export function detailTileKeys(doc:CityDocument,target:Point,limit=25):string[]{
@@ -119,8 +141,8 @@ export function starterLandOps(doc:CityDocument,p:Point,radius:number):CityOp[]{
   });
 }
 
-/** Only an exactly representable migrated city may use the existing F075
- * playable sandbox. Never truncate a larger city or silently drop entities. */
+/** Reconstruct an exactly representable v1 city for legacy plant parity and
+ * migration checks, never truncate a larger city or silently drop entities. */
 export function legacyTestIsland(doc:CityDocument):IslandDraft|null{
   if(doc.extent!==EDGE*2||doc.migratedFrom!==1||doc.settings.waterLevel!==0||!doc.settings.traffic||
     doc.parcels.length||doc.zones.some(z=>z.kind!=='vegetation')||

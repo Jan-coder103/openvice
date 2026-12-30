@@ -26,9 +26,9 @@ Touch: left stick; right context/sprint or gas/brake; camera buttons, magnifier,
 
 ### City editor
 
-Title **City editor (3D)**: create 512 m, 1 km or 2 km named cities, or **Cities → Copy Original World** (harbor/both islands). Actual 3D terrain and approved assets, bottom Terrain/Roads/Zones/Objects/Demolish toolbar; free camera, snaps, undo/redo, save/import/export JSON, optional car traffic. Set valid spawn, **Play**, walk/drive, **Return to editor** with history intact. No construction money/demand, no autonomous editor pedestrians. Laptop-first editing; native acceptance pending and original-copy fidelity/transport limits in [editor guide](game-development-docs/MAP_EDITOR_V2.md).
+Title **City editor (3D)**: create 512 m, 1 km or 2 km named cities, or **Cities → Copy Original World** (harbor/both islands). Actual 3D terrain and approved assets, bottom Terrain/Roads/Zones/Objects/Demolish toolbar and nonblocking notices; free camera, snaps, undo/redo, save/import/export JSON, optional car traffic. Set valid spawn, **Play**, walk/drive, **Return to editor** with history intact. No construction money/demand, no autonomous editor pedestrians. Laptop-first editing; native acceptance pending and original-copy fidelity/transport limits in [editor guide](game-development-docs/MAP_EDITOR_V2.md).
 
-Original **Start game** and old **Map editor** / **Play custom map** remain independent. V1 supports sand island, Shift+wheel brush size, right-drag pan, height/material painting, Bézier roads, props and lasso vegetation; Test map and Esc return to draft. V1 migration creates a separate named city. Export JSON to share map across devices; original world and normal save untouched.
+Original **Start game** remains independent. The former 2D editor and standalone custom sandbox are retired (D-192). Use **City editor (3D)** for all editing and **Play** for test gameplay. Existing v1 saves and JSON remain readable via migration to separate named cities (including seeded vegetation). The old slot is not deleted or overwritten. Cities retains copy, rename, delete with confirmation and compile check. Export JSON to share a map across devices; original world and normal save untouched.
 
 ## Develop and test
 

@@ -97,11 +97,11 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/editor/city-authored-art.ts | Builds authored prefab geometry |
+| src/editor/city-coast.ts | Derives raster coast distances |
 | src/editor/city-compiler.ts | Compiles dirty city chunks |
 | src/editor/city-detail-codec.ts | Encodes bounded site geometry |
 | src/editor/city-editor.css | Styles city editor interface |
 | src/editor/city-editor.ts | Controls city editor interactions |
-| src/editor/city-library.ts | Manages named city library |
 | src/editor/city-objects.ts | Plans catalog object placement |
 | src/editor/city-original.ts | Snapshots authored world copies |
 | src/editor/city-play.ts | Runs integrated city play |
@@ -116,11 +116,10 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-zoning.ts | Plans deterministic frontage growth |
 | src/editor/city.ts | Validates versioned city documents |
-| src/editor/editor.css | Styles editor and sandbox |
-| src/editor/editor.ts | Drives canvas editing interactions |
+| src/editor/editor.css | Styles integrated play HUD |
+| src/editor/legacy-plants.ts | Preserves migrated vegetation lassos |
 | src/editor/map.ts | Validates versioned island drafts |
-| src/editor/modes.ts | Switches alternate title modes |
-| src/editor/play.ts | Runs isolated custom sandbox |
+| src/editor/modes.ts | Coordinates city mode lifecycles |
 | src/editor/roads.ts | Builds directed Bézier lanes |
 | src/editor/terrain.ts | Builds custom terrain geometry |
 | src/editor/traffic.ts | Animates bounded custom traffic |
@@ -270,6 +269,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/rendering/rain-puddles.ts | Shades localized surface rainwater |
 | src/rendering/rain-reflections.ts | Composes optional puddle reflections |
 | src/rendering/rain-sky.ts | Shades procedural sky reflections |
+| src/rendering/raster-coasts.ts | Samples shared coastal shading |
 | src/rendering/rain.ts | Renders bounded camera streaks |
 | src/rendering/render-timing.ts | Measures render submission scopes |
 | src/rendering/resident-detail.ts | Selects resident detail levels |
@@ -519,6 +519,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/lifeguard.test.mjs | Checks lifeguard post patrol |
 | tests/lighthouse.test.mjs | Checks coastal lighthouse geometry |
 | tests/local-save.test.mjs | Verifies durable checkpoint contracts |
+| tests/legacy-plants.test.mjs | Verifies retained legacy vegetation |
 | tests/map-editor.test.mjs | Verifies custom map contracts |
 | tests/map-preparation.test.mjs | Checks worker cache behavior |
 | tests/marina-charter.test.mjs | Verifies charter transaction invariants |
@@ -625,7 +626,9 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/boating.spec.mjs | Verifies playable boating lifecycle |
 | tests/browser/breakdown.spec.mjs | Exercises roadside event lifecycle |
 | tests/browser/bus-service.spec.mjs | Exercises real bus stops |
+| tests/browser/city-coast.spec.mjs | Exercises shared coastal visuals |
 | tests/browser/city-editor.spec.mjs | Exercises real city editor |
+| tests/browser/city-notice.spec.mjs | Verifies stable nonblocking notices |
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
@@ -669,7 +672,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/local-save.spec.mjs | Exercises resume and reset |
 | tests/browser/main.spec.mjs | Verifies main scene behavior |
 | tests/browser/manual-quality.spec.mjs | Checks fixed graphics presets |
-| tests/browser/map-editor.spec.mjs | Exercises authored island roundtrip |
+| tests/browser/map-editor.spec.mjs | Exercises legacy city migration |
 | tests/browser/map-preparation.spec.mjs | Exercises splash and reuse |
 | tests/browser/marina-charter.spec.mjs | Exercises real charter trips |
 | tests/browser/material-preparation.spec.mjs | Verifies streamed material preparation |

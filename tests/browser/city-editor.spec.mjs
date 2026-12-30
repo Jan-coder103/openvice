@@ -7,7 +7,9 @@ async function enter(page,backend='webgl2'){
   await page.goto('/?inspect=1&quality=balanced'+(backend==='webgl2'?'&backend=webgl2':''));
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:60000});
   await page.keyboard.press('Escape');
-  await button(page,'Exit').click();await button(page,'City editor (3D)').click();
+  await button(page,'Exit').click();
+  await expect(button(page,'Map editor')).toHaveCount(0);await expect(button(page,'Play custom map')).toHaveCount(0);
+  await button(page,'City editor (3D)').click();
 }
 test('F134 real editor: create, 3D camera, ghost, tool ownership, undo, save, reopen and dispose',async({page})=>{
   test.setTimeout(120000);
@@ -40,21 +42,31 @@ test('F134 real editor: create, 3D camera, ghost, tool ownership, undo, save, re
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel');expect(errors).toEqual([]);
 });
 
-test('F134 migrated road/GLB island can enter existing real playable map and return',async({page})=>{
+test('Migrated v1 island keeps roads, vehicles and lasso plants in integrated Play',async({page})=>{
   test.setTimeout(120000);
   const map=createIslandDraft(934);map.name='Legacy Bay';
   for(const x of [-36,0,36])applyBrush(map,{x,z:0},32,'land');
   map.roads.push({kind:'main',points:[{x:-45,z:0},{x:45,z:0}]});
   map.props.push({kind:'house',point:{x:10,z:13},yaw:Math.PI},{kind:'minivan',point:{x:-15,z:7},yaw:Math.PI/2});map.spawn={x:0,z:4};
+  map.regions.push({density:3,points:[{x:-36,z:-24},{x:36,z:-24},{x:36,z:-12},{x:-36,z:-12}]});
   await page.addInitScript(map=>{localStorage.setItem('openvice.custom-map.v1',JSON.stringify(map));localStorage.setItem('openvice.progress','sentinel');},map);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await enter(page);await button(page,'Migrate saved island').click();
   const c=page.getByLabel('City 3D viewport');await expect(c).toHaveAttribute('data-assets','2',{timeout:60000});
-  await expect(button(page,'Test map')).toBeEnabled();await button(page,'Test map').click();
-  await expect(page.getByRole('region',{name:'Custom map sandbox'})).toBeVisible({timeout:60000});
-  await expect(page.locator('#custom-map-diagnostics')).toContainText('"invalidRoads":0');
-  await button(page,'Leave custom map').click();await expect(c).toHaveAttribute('data-assets','2',{timeout:60000});
+  await expect(button(page,'Test map')).toHaveCount(0);
+  await expect.poll(async()=>Number((await page.locator('.city-editor__stats').textContent()).match(/(\d+) trees/)?.[1]??0),{timeout:30000}).toBeGreaterThan(0);
+  await expect(button(page,'Play')).toBeEnabled();await button(page,'Play').click();
+  await expect(page.getByRole('region',{name:'Custom map play'})).toBeVisible({timeout:60000});
+  const state=async()=>JSON.parse(await page.locator('#city-play-diagnostics').textContent()||'{}');
+  await expect.poll(async()=>(await state()).legacyPlants,{timeout:30000}).toBeGreaterThan(0);
+  await expect.poll(async()=>(await state()).drivable??0).toBeGreaterThan(0);
+  await page.keyboard.press('F3');await page.getByLabel(/Traffic arrows/).check();await page.keyboard.press('F3');
+  await expect.poll(async()=>(await state()).trafficArrowTriangles).toBeGreaterThan(0);
+  await page.keyboard.press('F3');await page.getByLabel(/Traffic arrows/).uncheck();await page.keyboard.press('F3');
+  await expect.poll(async()=>(await state()).trafficArrowTriangles).toBe(0);
+  await button(page,'Back to editor').click();await expect(c).toHaveAttribute('data-assets','2',{timeout:60000});
   await button(page,'Main menu').click();await expect(c).toHaveCount(0);
+  await button(page,'Start game').click();await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:60000});
   expect(await page.evaluate(()=>localStorage.getItem('openvice.custom-map.v1'))).toBe(JSON.stringify(map));
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel');expect(errors).toEqual([]);
 });

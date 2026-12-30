@@ -2,6 +2,8 @@ import type { CityDocument, RoadEdge } from './city.ts';
 import type { Point } from '../world/island.ts';
 import { FINISH } from '../world/surface-finish.ts';
 import { createCityGroundSampler } from './city-view-data.ts';
+import { cityCoastFanAt, citySurfaceIndex } from './city-coast.ts';
+import { tileKey } from './city.ts';
 import { roadDeckY, roadRoute, citySignalPlan } from './city-road-network.ts';
 import { along, carriageHalf, roadHalf, offset } from './city-road-profiles.ts';
 
@@ -41,7 +43,10 @@ function splitPolygon(poly:ConformPoint[],distance:(p:ConformPoint)=>number):Con
 }
 function createRoadConformer(doc:CityDocument,sample:ReturnType<typeof createCityGroundSampler>){
   const cell=doc.cellSize,half=doc.extent/2;
-  const gridHeights=new Map<string,number>();
+  const gridHeights=new Map<string,number>(),fans=new Map<string,boolean>();
+  const tiles=new Map(doc.tiles.map(t=>[tileKey(t.tx,t.tz),t]));
+  const lookup=(tx:number,tz:number)=>tiles.get(tileKey(tx,tz)),cellAt=citySurfaceIndex(doc,lookup);
+  function beachFan(x:number,z:number){const key=x+','+z;let v=fans.get(key);if(v===undefined){v=cityCoastFanAt(doc,x,z,cellAt,lookup);fans.set(key,v);}return v;}
   function gridHeight(x:number,z:number){
     const key=x+','+z;let y=gridHeights.get(key);
     if(y===undefined){y=sample({x:x*cell-half,z:z*cell-half}).y;gridHeights.set(key,y);}
@@ -68,7 +73,12 @@ function createRoadConformer(doc:CityDocument,sample:ReturnType<typeof createCit
       const z=Math.floor((poly.reduce((n,p)=>n+p.z,0)/poly.length+half)/cell);
       // Exact terrain compiler diagonal: u + v = 1.
       const diagonal=(x+z+1)*cell-2*half;
-      return splitPolygon(poly,p=>p.x+p.z-diagonal);
+      // Natural city beaches include a centre fan (the additional
+      // x-z diagonal). Splitting both keeps road/sidewalk support exactly
+      // on those same triangles. Flat triangles still take the old path.
+      const otherDiagonal=(x-z)*cell;
+      const parts=splitPolygon(poly,p=>p.x+p.z-diagonal);
+      return beachFan(x,z)?parts.flatMap(part=>splitPolygon(part,p=>p.x-p.z-otherDiagonal)):parts;
     });
     let changed=false;
     const result:V[][]=[];

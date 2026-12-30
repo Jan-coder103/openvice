@@ -634,14 +634,14 @@ async function start(): Promise<void> {
   const startupSplash = menuEnabled && !inspection ? createLoadingSplash(host) : undefined;
   const usePreparedTiles = !benchmarkLike && query.get('tile-prep') !== 'sync';
   const mapModes = menuEnabled ? createMapModes({
-    host,storage,assets:()=>assets,quality:()=>qualityTier,mapPreparation,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
+    host,storage,assets:()=>assets,quality:()=>qualityTier,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
     title(message) {
       titleShown=true;
       pauseMenu?.showTitle();
       pauseMenu?.showTitleNotice(message);
     },
   }) : null;
-  async function openMapMode(mode:'editor'|'city'|'play') {
+  async function openMapMode() {
     if(!ready||hidden||destroyed||!mapModes||mapModes.active()||restarting)return;
     restarting=true;
     titleShown=true;
@@ -650,9 +650,7 @@ async function start(): Promise<void> {
     restarting=false;
     if(hidden||destroyed)return;
     pauseMenu?.hideTitle();
-    if(mode==='editor')await mapModes.edit();
-    else if(mode==='city')await mapModes.city();
-    else await mapModes.saved();
+    await mapModes.city();
   }
   const launchHost = host;
   let launchOwnsPause = false;
@@ -729,9 +727,7 @@ async function start(): Promise<void> {
     onStart() { pauseMenu?.showTitleNotice(); void startScene(); },
     onTestModes: openTestModes,
     testModesOpen: () => launchMenu?.isOpen() ?? false,
-    onEditMap() { void openMapMode('editor'); },
-    onEditCity() { void openMapMode('city'); },
-    onCustomMap() { void openMapMode('play'); },
+    onEditCity() { void openMapMode(); },
     onSettings: setAudioSettings,
     onReset() {
       if (restarting) return;

@@ -1,6 +1,6 @@
 # Map Editor 2.0 — creative city builder (D-175)
 
-F132 and F141 followed by F133–F140, all implemented. F142 and F143 are implemented; F144–F145 remain planned below (D-190/D-197/D-198). F132 approved; other features await native acceptance as noted in [roadmap](FEATURE_ROADMAP.md). F075's 2D UI and standalone sandbox are retired by owner decision D-192; v1 data/migration remain supported, original game and saves never overwritten. [Full approved scope and implementation history](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/MAP_EDITOR_V2.md).
+F132 and F141 followed by F133–F140, all implemented. F142–F144 are implemented; F145 remains planned below (D-190/D-197/D-198/D-201). F132 approved; other features await native acceptance as noted in [roadmap](FEATURE_ROADMAP.md). F075's 2D UI and standalone sandbox are retired by owner decision D-192; v1 data/migration remain supported, original game and saves never overwritten. [Full approved scope and implementation history](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/MAP_EDITOR_V2.md).
 
 ## Experience
 
@@ -37,7 +37,7 @@ F132 and F141 followed by F133–F140, all implemented. F142 and F143 are implem
 
 ## Objects (F137; D-184)
 
-- `city-objects`: all 221 catalog entries + 3 legacy aliases, search/category/role filter, metadata footprint thumbnails (not renders), real selection GLB ghost. Move/rotate/duplicate/delete, grid/angle snap, supported prop/vegetation scale variants, line and seeded area brushes as single deltas. Main Select now exposes object actions without reopening the catalog; Move/M then click target with valid/invalid ghost, Q/E rotate in opposite directions (R still rotates), no shortcut while typing. Manual edits keep the same ID; ordinary loaded model poses are reused; resize-aware picking and exact undo/redo (D-191). Role markers inert; no autonomous walkers or mandatory life sim.
+- `city-objects`: all 271 catalog entries + 3 legacy aliases, search/category/role filter, real offline model thumbnails (F144), real selection GLB ghost. Move/rotate/duplicate/delete, grid/angle snap, supported prop/vegetation scale variants, line and seeded area brushes as single deltas. Main Select now exposes object actions without reopening the catalog; Move/M then click target with valid/invalid ghost, Q/E rotate in opposite directions (R still rotates), no shortcut while typing. Manual edits keep the same ID; ordinary loaded model poses are reused; resize-aware picking and exact undo/redo (D-191). Role markers inert; no autonomous walkers or mandatory life sim.
 - Engine-free support/material/slope, oriented footprint overlap with furnishing/vegetation exceptions, carriageway/sidewalk and spawn blockage; access/material warnings. Manual ownership explicit and protected from zoning. Generated road fixtures delete/override via stable suppression and manual copy, no resurrection/duplicate. Near source caps unchanged; no all-model preload. Native browse/ghost/large-placement responsiveness and actual supported collision/role parity pending.
 
 ## Zoning (F138; D-185)
@@ -80,9 +80,9 @@ Owner-selected order: **F142 → F143 → F144 → F145**, directly after F140 a
 
 ### F144 — Visual asset browser and quick reuse
 
-- Replace footprint-only catalog tiles with recognizable rendered images of actual approved assets, including new F143 models. Generate thumbnails once from the same GLB/prefab, fixed camera/lighting and source revision; persist/version generated images, not live mini-scenes. Preserve dimensions/roles, search/category filters and actual placement ghost; browse all entries (paging or virtualization, no hidden 72-entry cutoff), lazy decode/cache bounded thumbnails, accessible labels and clear error fallback.
-- Add persistent favorites and recent-use list and an eyedropper to select a placed object's catalog ID, supported role/orientation/scale for subsequent placement. Respect fixed authored detail limitations and imported unknown IDs; no duplicate model bundles or new dependencies. Preferences stay separate from original/v1 saves and do not alter city geometry.
-- Acceptance: visually inspect distinct models, all catalog entries reachable, filtering and favorite/recent/pipette persist; actual chosen asset/preview/placement matches thumbnail and metadata, alias/unknown/loading behavior safe; measure cold/warm catalog browsing on laptop without all-model preload or extra per-frame draw passes.
+- D-201: 274 actual source previews (271 reviewed GLBs + three fitted aliases), fixed 128×96 orthographic angle/lighting, packed into 18 content-addressed 4×4 WebP sheets. Asset check binds each slot to its exact source hash, alias scale and front angle; no duplicate model bundles, dependency or live catalog scene. Only a 16-card page is mounted, browser lazy image decode/cache, category/role/search and explicit page controls, clear missing-image label. Search ranks exact/relevant names; every entry reachable.
+- Versioned separate browser preference key stores favorites and 24 deduplicated recent choices, never city geometry or original/v1 saves. Eyedropper samples a placed catalog ID, supported role/yaw/scale; generated road fixtures may be sampled as static, fixed detail/fitted facade, unsupported scale/role and unknown IDs explain rejection. Sampling itself is read-only; placement still uses the real shared validated ghost and undo.
+- Native laptop cold/warm browsing, readability and interactive latency acceptance remain open; see PROBLEMS.
 
 ### F145 — Multi-selection and reusable build templates
 

@@ -45,6 +45,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/assets/catalog-canonical.ts | Identifies canonical catalog models |
 | src/assets/catalog-model-bounds.json | Stores measured model metadata |
 | src/assets/catalog-prefab-bounds.json | Stores authored prefab measurements |
+| src/assets/catalog-thumbnails.json | Maps source thumbnail revisions |
 | src/assets/catalog.ts | Indexes editor asset metadata |
 | src/assets/index.ts | Validates reviewed model metadata |
 | src/assets/public-url.ts | Resolves public deployment paths |
@@ -96,6 +97,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/editor/city-asset-browser.ts | Plans browser preference queries |
+| src/editor/city-asset-thumbnail.ts | Displays bounded atlas thumbnails |
 | src/editor/city-authored-art.ts | Builds authored prefab geometry |
 | src/editor/city-coast.ts | Derives raster coast distances |
 | src/editor/city-compiler.ts | Compiles dirty city chunks |
@@ -480,6 +483,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
+| tests/city-asset-browser.test.mjs | Verifies browser preference contracts |
 | tests/city-density.test.mjs | Verifies density dressing contracts |
 | tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
 | tests/civic-square.test.mjs | Checks square park contracts |
@@ -656,6 +660,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
+| tests/browser/city-asset-browser.spec.mjs | Exercises visual catalog interactions |
 | tests/browser/city-density.spec.mjs | Exercises density district gameplay |
 | tests/browser/city-zoning.spec.mjs | Exercises real zoning tools |
 | tests/browser/civic-square.spec.mjs | Exercises square park traversal |
@@ -771,6 +776,9 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | scripts/models/capture-review.mjs | Captures model review images |
+| scripts/models/check-thumbnails.mjs | Validates derived thumbnail inventory |
+| scripts/models/generate-thumbnails.mjs | Generates source thumbnail sheets |
+| scripts/models/thumbnail-render.html | Renders offline catalog previews |
 | scripts/models/export-original-models.mjs | Exports original binary models |
 | scripts/models/export-zoning-buildings.mjs | Exports native zoning buildings |
 | scripts/models/export-prefab-samples.mjs | Reproduces approved asset outputs |

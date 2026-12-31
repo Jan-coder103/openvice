@@ -36,7 +36,7 @@ export interface CatalogEntry {
   readonly category: string;
   readonly searchTerms: readonly string[];
   readonly source: CatalogSource;
-  /** Render the registered source on demand using the editor's existing loader/material ownership. */
+  /** Source identity for offline thumbnails and the existing placement loader. */
   readonly thumbnail: { readonly kind: 'source-preview'; readonly source: CatalogSource };
   readonly origin: CatalogPoint;
   /** Native metre scale; default yaw is zero, frontYaw records oriented recipes. */

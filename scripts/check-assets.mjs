@@ -3,6 +3,7 @@ import { readdir, readFile, lstat } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAssetRegistry } from '../src/assets/index.ts';
+import { checkThumbnails } from './models/check-thumbnails.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const audioReviewPath = 'asset-licenses/2026-12-10-freesound-audio.md';
@@ -52,14 +53,19 @@ export async function checkAssets({ publicDir = join(projectRoot, 'public'), evi
       throw new Error(`Original art review does not cover these bytes: ${model.id}.`);
     }
   }
+  // Full project builds must include the complete derived thumbnail inventory.
+  // Minimal isolated packaging fixtures deliberately have no editor catalog.
+  const fullProject=resolve(evidenceRoot)===resolve(projectRoot);
+  const thumbnailPaths=fullProject?new Set(JSON.parse(await readFile(join(evidenceRoot,'src/assets/catalog-thumbnails.json'),'utf8')).sheets.map(s=>s.path)):new Set();
   const audioCount = await checkAudioAssets({ publicDir, evidenceRoot, decisions, allowed });
   for (const file of files) {
-    if (allowed.has(file)) continue;
+    if (allowed.has(file)||thumbnailPaths.has(file)) continue;
     if (file.endsWith('/.gitkeep') && (await readFile(join(publicDir, file))).length === 0) continue;
     throw new Error(`Unregistered public file would be redistributed: ${file}.`);
   }
+  const thumbnailCount=fullProject?await checkThumbnails({publicDir,evidenceRoot,registry,allowed}):0;
   if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    console.log(`Asset checks passed: ${registry.models.length} reviewed models and ${audioCount} reviewed audio files.`);
+    console.log(`Asset checks passed: ${registry.models.length} reviewed models and ${audioCount} reviewed audio files and ${thumbnailCount} derived thumbnail sheets.`);
   }
   return registry.models.length;
 }

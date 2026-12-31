@@ -154,8 +154,8 @@
 | [ ] | F148 | 17 | Life on custom maps: pedestrians, traffic, police | R088 | D-203: ambient pedestrians on foot lanes + actor-marker figures/animals, player-near traffic, more models, animated signals, police/wanted/arrest, weapons, ambience sources, generic reactions. One PR, many commits. Brief below. |
 | [ ] | F149 | 17 | Complete vehicles on custom maps | R089 | D-203: wheel physics + profiles, motorcycle/bicycle, boat/jet ski, helicopter (terrain-relative), damage/explosion/wreck, fuel use, traffic takeover, wet grip. One PR, many commits. Brief below. |
 | [ ] | F150 | 17 | POIs and generated content on custom maps | R090 | D-203: placeable POI roles (hospital/shop/workshop/fuel/marina/motel/bus stop), generated missions/jobs/fishing, generated interiors, refuel/repair, generic cutaway, window light, functional markers/signs. One PR, many commits. Brief below. |
-| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142) and editor extensions F142–F145 (D-190); story scope separate owner approval; free roam independent. |
-| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142) after world filling + story: license clearance, setup docs, tests, benchmark evidence complete. |
+| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142), editor extensions F142–F145 (D-190) and full-value custom-map play F147–F150 (D-203); story scope separate owner approval; free roam independent. |
+| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142,D-203) after world filling + F147–F150 + story: license clearance, setup docs, tests, benchmark evidence complete. |
 
 ## Ordering decisions
 

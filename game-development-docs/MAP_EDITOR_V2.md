@@ -96,6 +96,7 @@ Owner-selected order: **F142 → F143 → F144 → F145**, directly after F140 a
 - Owner decision 2026-12-31: a saved map must play as the full game from the main menu (Play list: original world + all saved maps), not only as reduced editor Play. Few large features, each ONE PR with many separate commits; queue F129 → F145 → F147 → F148 → F149 → F150 → F060 → F063.
 - F147 menu/atmosphere/basis, F148 life, F149 complete vehicles, F150 POIs/generated content; shared WorldSource wiring, original behaviour-identical, own save per map, title screen first. Full brief + system checklist: [roadmap](FEATURE_ROADMAP.md).
 - Issues only, not features: routines/casts #203, bus/taxi routing #204, aircraft/runway #205. Editor Play remains the build test with exact history return; menu Play is the game session with its own save.
+- Canonical contract (runtime boundary, per-city progress, dependencies, parity matrix, acceptance): [roadmap brief](FEATURE_ROADMAP.md), not duplicated here. As each phase lands, update current limitations above (frozen daylight, inert markers, swim/vehicles) in the same PR; no full-parity claim before it exists.
 
 ## Acceptance and future work
 

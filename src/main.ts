@@ -759,15 +759,14 @@ async function start(): Promise<void> {
   async function playEntries() {
     const { browserCityRepository } = await import('./editor/city-store.ts');
     const summaries = await browserCityRepository().list();
-    return [
-      { id: null, name: 'Original island', detail: 'The authored world' },
-      ...summaries.map(summary => ({
-        id: summary.id, name: summary.name,
-        detail: summary.extent + ' m · ' + new Date(summary.updatedAt).toLocaleDateString(),
-        disabled: summary.spawnStatus === 'missing' || summary.spawnStatus === 'invalid',
-        ...(summary.spawnReason ? { reason: summary.spawnReason } : {}),
-      })),
-    ];
+    // Saved maps only: the menu renders the original world itself, so a
+    // storage failure here can never block starting it.
+    return summaries.map(summary => ({
+      id: summary.id, name: summary.name,
+      detail: summary.extent + ' m \u00b7 ' + new Date(summary.updatedAt).toLocaleDateString(),
+      disabled: summary.spawnStatus === 'missing' || summary.spawnStatus === 'invalid',
+      ...(summary.spawnReason ? { reason: summary.spawnReason } : {}),
+    }));
   }
   async function openCityPlay(id: string) {
     if (!ready || hidden || destroyed || !mapModes || mapModes.active() || restarting) return;

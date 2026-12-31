@@ -2,18 +2,14 @@ import './pause-menu.css';
 import type { AudioChannel, AudioSettings } from '../audio/settings.ts';
 import { parseQualityTier, qualityLabel, QUALITY_TIERS } from '../quality/index.ts';
 import type { QualityTier } from '../quality/index.ts';
+import { createPlayListLoader } from './play-list.ts';
+import type { PlayEntry, PlayListState } from './play-list.ts';
+
+export type { PlayEntry };
 
 export type PauseSettings = AudioSettings;
 type Screen = 'pause' | 'settings' | 'reset';
 
-export interface PlayEntry {
-  /** Null = original world. */
-  readonly id: string | null;
-  readonly name: string;
-  readonly detail: string;
-  readonly disabled?: boolean;
-  readonly reason?: string;
-}
 interface PauseMenuOptions {
   readonly version: string;
   readonly settings: PauseSettings;
@@ -24,7 +20,7 @@ interface PauseMenuOptions {
   onPause(paused: boolean): void;
   onExit(): void;
   onStart(): void;
-  /** F147: Play list entries (original world first, then saved maps). */
+  /** F147: saved-map Play entries; the original world is menu-owned. */
   playEntries?(): Promise<readonly PlayEntry[]>;
   onPlayCity?(id: string): void;
   onEditCity?(): void;
@@ -82,6 +78,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   function showTitle(): void {
     close();
     if (disposed) return;
+    playLoader.close();
     playList.hidden = true;
     if (!titleScreen.hidden) return;
     titleScreen.hidden = false;
@@ -111,45 +108,67 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   playList.setAttribute('aria-label', 'Choose a world to play');
   const start = button(options.playEntries ? 'Play' : 'Start game', () => {
     if (!options.playEntries) { options.onStart(); return; }
-    void showPlayList();
+    showPlayList();
   });
   start.title = 'Play the original island or a saved map';
-  async function showPlayList(): Promise<void> {
+  const customList = page.createElement('div');
+  customList.className = 'pause-menu__play-custom';
+  function renderCustom(state: PlayListState): void {
+    customList.replaceChildren();
+    if (state.kind === 'loading') {
+      const loading = page.createElement('p');
+      loading.textContent = 'Loading saved maps\u2026';
+      customList.append(loading);
+      return;
+    }
+    if (state.kind === 'error') {
+      const failed = page.createElement('p');
+      failed.textContent = 'Saved maps could not be loaded: ' + String(state.error);
+      const retry = button('Retry saved maps', () => { void playLoader.open(); });
+      customList.append(failed, retry);
+      return;
+    }
+    for (const entry of state.entries) {
+      const item = button(entry.name, () => {
+        playLoader.close();
+        playList.hidden = true;
+        options.onPlayCity?.(entry.id);
+      });
+      const detail = page.createElement('small');
+      detail.textContent = entry.reason ? entry.detail + ' \u00b7 ' + entry.reason : entry.detail;
+      item.append(detail);
+      item.disabled = !!entry.disabled;
+      customList.append(item);
+    }
+    if (!state.entries.length) {
+      const empty = page.createElement('p');
+      empty.textContent = 'No saved maps yet. Build one in the City editor.';
+      customList.append(empty);
+    }
+  }
+  const playLoader = createPlayListLoader(
+    () => options.playEntries?.() ?? Promise.resolve([]), renderCustom);
+  function showPlayList(): void {
     playList.hidden = false;
     playList.replaceChildren();
-    const loading = page.createElement('p');
-    loading.textContent = 'Loading saved maps…';
-    playList.append(loading);
-    try {
-      const entries = await options.playEntries!();
-      playList.replaceChildren();
-      for (const entry of entries) {
-        const item = button(entry.name, () => {
-          playList.hidden = true;
-          if (entry.id === null) options.onStart();
-          else options.onPlayCity?.(entry.id);
-        });
-        const detail = page.createElement('small');
-        detail.textContent = entry.reason
-          ? entry.detail + ' · ' + entry.reason : entry.detail;
-        item.append(detail);
-        item.disabled = !!entry.disabled;
-        playList.append(item);
-      }
-      if (entries.length <= 1) {
-        const empty = page.createElement('p');
-        empty.textContent = 'No saved maps yet. Build one in the City editor.';
-        playList.append(empty);
-      }
-    } catch (error) {
-      playList.replaceChildren();
-      const failed = page.createElement('p');
-      failed.textContent = 'Saved maps could not be loaded: ' + String(error);
-      playList.append(failed);
-    }
-    const backToTitle = button('Back', () => { playList.hidden = true; start.focus(); });
-    playList.append(backToTitle);
-    playList.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    // Original world first, synchronously and always enabled: city
+    // storage loading/failure only affects the custom entries below.
+    const original = button('Original island', () => {
+      playLoader.close();
+      playList.hidden = true;
+      options.onStart();
+    });
+    const originalDetail = page.createElement('small');
+    originalDetail.textContent = 'The authored world';
+    original.append(originalDetail);
+    const backToTitle = button('Back', () => {
+      playLoader.close();
+      playList.hidden = true;
+      start.focus();
+    });
+    playList.append(original, customList, backToTitle);
+    original.focus();
+    void playLoader.open();
   }
   const cityEditor = options.onEditCity ? button('City editor (3D)', options.onEditCity) : null;
   const titleNotice = page.createElement('p'); titleNotice.setAttribute('role','status'); titleNotice.hidden = true;
@@ -316,6 +335,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      playLoader.close();
       keys?.removeEventListener('keydown', keydown, true);
       modal.removeEventListener('cancel', cancelNative);
       close();

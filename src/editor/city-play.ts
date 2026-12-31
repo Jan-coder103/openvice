@@ -547,9 +547,16 @@ export async function playCity(options: Options) {
     let playerAlive = true;
     cleanups.push(() => { if (playerAlive) player.dispose(); });
     const bench = createBenchSitting(cityBenchSeats(doc, catalog));
-    const input = createKeyboardInput(window, document);
+    // Pause state owns input suspension from creation: held or queued
+    // inputs during pause/map/clouds never carry into the resume.
+    let externalPaused = false, pauseOpen = false, teleporting = false;
+    let minimapOpen = () => false;
+    const isPaused = () => externalPaused || pauseOpen || teleporting || minimapOpen();
+    const input = createKeyboardInput(window, document, undefined,
+      () => disposed || isPaused());
     cleanups.push(input.dispose);
-    const controls = touch ? createTouchControls(host, () => disposed) : null;
+    const controls = touch
+      ? createTouchControls(host, () => disposed || isPaused()) : null;
     if (controls) cleanups.push(controls.dispose);
 
     const focusPoint = (): PhysicsPose['position'] => driving
@@ -636,7 +643,6 @@ export async function playCity(options: Options) {
     host.append(hud, notice);
     cleanups.push(() => { hud.remove(); notice.remove(); });
 
-    let externalPaused = false, pauseOpen = false, teleporting = false;
     const cloud = createCloudTransitionView(host);
     cleanups.push(cloud.dispose);
     // Teleport landings share the checkpoint validator (support level,
@@ -820,6 +826,7 @@ export async function playCity(options: Options) {
       startPoint, () => { input.reset(); controls?.reset(); }, [],
       () => !pauseOpen && !teleporting && !externalPaused,
       { select: selectTeleport, hint: teleportHint });
+    minimapOpen = () => minimap.isOpen();
     cleanups.push(minimap.dispose);
     const healthView = createHealthView(host);
     healthView.update(health.snapshot());
@@ -968,15 +975,17 @@ export async function playCity(options: Options) {
       volumeSlider.value = String(Math.round(audioSettings.volume * 100));
       muteToggle.checked = audioSettings.muted;
     }
-    const isPaused = () => externalPaused || pauseOpen || teleporting || minimap.isOpen();
     function setPauseOpen(open: boolean) {
-      if (pauseOpen === open) return;
+      if (pauseOpen === open || open && teleporting) return;
       pauseOpen = open;
       pausePanel.hidden = !open;
+      // Release on opening AND closing: nothing held or queued in the
+      // modal (or before it) moves the player after resume.
+      input.reset(); controls?.reset();
       if (!open) disarmReset();
       if (open) {
         syncSettingsControls(); updateProgressWarning();
-        input.reset(); controls?.reset(); resumeButton.focus();
+        resumeButton.focus();
       }
       audio.setPaused(isPaused());
       if (!open) saveProgress(true);
@@ -986,10 +995,10 @@ export async function playCity(options: Options) {
       const target = event.target as HTMLElement | null;
       const inField = !!target?.closest?.('input, textarea, select, [contenteditable]');
       if (event.key === 'Escape') {
-        if (minimap.isOpen()) return; // the map dialog closes itself
+        if (minimap.isOpen() || teleporting) return; // map closes itself; clouds own input
         event.preventDefault(); event.stopImmediatePropagation();
         setPauseOpen(!pauseOpen);
-      } else if (event.code === 'KeyV' && !inField && !pauseOpen) {
+      } else if (event.code === 'KeyV' && !inField && !isPaused()) {
         event.preventDefault();
         applyWireframe(!wireframe); settings?.onWireframe(wireframe);
       }
@@ -1255,7 +1264,7 @@ export async function playCity(options: Options) {
       const timing = time === undefined || paused
         ? { alpha: 1, steps: 0, backlogSeconds: 0 }
         : clock.advance(time);
-      if (paused) clock.reset();
+      if (paused) { clock.reset(); input.reset(); controls?.reset(); }
       const physicsMs = simStart === undefined ? 0 : performance.now() - simStart;
       const { alpha } = timing;
       for (const drive of drives.values()) {
@@ -1325,7 +1334,9 @@ export async function playCity(options: Options) {
             }] : [];
           }),
         ],
-      }, Math.max(timing.steps, 1) * dt);
+      // Real accepted simulation delta: zero while paused, and at
+      // 120 Hz the alternating 0/1 steps sum to true track time.
+      }, timing.steps * dt);
       scene.renderFrame(pose, !driving, {
         motion: bench.active() ? 'idle' : gait,
         yaw: benchPose?.yaw ?? heading,
@@ -1373,7 +1384,7 @@ export async function playCity(options: Options) {
         if (disposed) return;
         externalPaused = p;
         audio.setPaused(isPaused());
-        if (p) { input.reset(); controls?.reset(); }
+        input.reset(); controls?.reset();
       },
       setAudio(s: SavedAudio) { if (!disposed) applyAudio(s); },
       setQuality(t: QualityTier) { if (!disposed) applyQuality(t); },

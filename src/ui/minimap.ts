@@ -247,7 +247,7 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     picker.cancel();
     captionUpdate();
   }
-  const dismiss = () => { if (dialog.open) dialog.close(); finishDestination(); };
+  const dismiss = () => { if (dialog.open) dialog.close(); resetInput(); finishDestination(); };
   function chooseDestination(select: (point:Point)=>boolean, cancel: ()=>void) {
     open();
     if (!dialog.open) { cancel(); return; }
@@ -272,7 +272,11 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
       else { teleportInvalid = true; captionUpdate(); }
     }
   }
-  const onClose = () => { if (!dialog.open && destinationPicker) finishDestination(); };
+  const onClose = () => {
+    // Release held/queued input on close as well as open (Escape and
+    // native dialog dismissal included), so nothing carries into play.
+    if (!dialog.open) { resetInput(); if (destinationPicker) finishDestination(); }
+  };
   dialog.addEventListener('close',onClose);
   largeMap.addEventListener('click',pickDestination);
   const toggle = (event: KeyboardEvent) => {

@@ -89,6 +89,11 @@ export function createFixedStepClock(step: () => void | boolean): {
 /** Serializes ownership transfers; stop invalidates even an unfinished asynchronous start. */
 export function createSessionLifecycle<T extends DisposableSession>(create: () => Promise<T>): {
   start(): Promise<T | undefined>;
+  /** Serialized ownership transfer: dispose the current session, create
+   * a candidate locally and publish it only if this transition is still
+   * current. A stop/replace during creation drains it, disposes the
+   * candidate unpublished and resolves undefined. */
+  replace(createNext: () => Promise<T>): Promise<T | undefined>;
   stop(): Promise<void>;
   dispose(): Promise<void>;
 } {
@@ -116,6 +121,19 @@ export function createSessionLifecycle<T extends DisposableSession>(create: () =
         if (closed || token !== generation) return undefined;
         if (active) return active;
         const candidate = await create();
+        if (closed || token !== generation) { await candidate.dispose(); return undefined; }
+        active = candidate;
+        return active;
+      });
+    },
+    replace(createNext) {
+      const token = ++generation;
+      return enqueue(async () => {
+        const previous = active;
+        active = undefined;
+        await previous?.dispose();
+        if (closed || token !== generation) return undefined;
+        const candidate = await createNext();
         if (closed || token !== generation) { await candidate.dispose(); return undefined; }
         active = candidate;
         return active;

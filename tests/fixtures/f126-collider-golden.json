@@ -1,0 +1,146 @@
+[
+  {
+    "bounds": {
+      "min": {
+        "x": 1060,
+        "z": -180
+      },
+      "max": {
+        "x": 1080,
+        "z": -160
+      }
+    },
+    "vertices": "c579c403934cf717751843416b530bf2e1241bee5615be8f6aada27fb22bd6c5",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1060,
+        "z": -160
+      },
+      "max": {
+        "x": 1080,
+        "z": -140
+      }
+    },
+    "vertices": "de193ab92cdb792ed9ad497630a65e58a39cc55551a2f15b07b6f3c6485baa21",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1060,
+        "z": -140
+      },
+      "max": {
+        "x": 1080,
+        "z": -120
+      }
+    },
+    "vertices": "66fec33fc2e45b49549adf5ceca154d510d667629518f8c16d8a5827eb4d881d",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1080,
+        "z": -180
+      },
+      "max": {
+        "x": 1100,
+        "z": -160
+      }
+    },
+    "vertices": "f7b48a293343e68216a60bf3b280d7c0cdc6fee4dd60ca9116e29e1d6d6b7203",
+    "indices": "d63f109f4db587ceaefa0d489e3e17b4b8f1bc2eff90ec0d3861a1c3b8f54b59",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1080,
+        "z": -160
+      },
+      "max": {
+        "x": 1100,
+        "z": -140
+      }
+    },
+    "vertices": "d2ee93a3f7f27072349e1ea24a93b6b2cc62a06d19b27e2cfd6be7c42522d54d",
+    "indices": "2888669974c0bb76ab5dfec3df56961565adf3d7bab0836b5584faddf4e9bed6",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1080,
+        "z": -140
+      },
+      "max": {
+        "x": 1100,
+        "z": -120
+      }
+    },
+    "vertices": "936dde91e00558466486e67bf09b38166725d1027e6de5098ed5f13a5e9e5cca",
+    "indices": "5c5c23df4eabfddd26b4c17160e4c6717947155419a2745c97e48a19b4cf246c",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1100,
+        "z": -180
+      },
+      "max": {
+        "x": 1120,
+        "z": -160
+      }
+    },
+    "vertices": "6f493f53fdc0cf9f70db092571baaf54eccc40a166ad4a29679ed356343b1d8c",
+    "indices": "8e90c6eaec61826eef5dfaa4257d7c34ade43546452811370739952e136d77ca",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1100,
+        "z": -160
+      },
+      "max": {
+        "x": 1120,
+        "z": -140
+      }
+    },
+    "vertices": "be08cd038ab5deebe80235ce4ab185e454a9b8b4657420040bc2cba5a358e17c",
+    "indices": "01c89b51a6c5643b178465855458f5189cf7eb8a84fde991ea32b03d7f2cd882",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1100,
+        "z": -140
+      },
+      "max": {
+        "x": 1120,
+        "z": -120
+      }
+    },
+    "vertices": "858310cd20cf4aa6ca7a497c585f89fdba6d9a1d3245591e7f8f647ed5c568be",
+    "indices": "fefbb5dabde3e211b4857fdf054f8236c35cae41342e62781387b2515897c0cf",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

@@ -1348,5 +1348,2207 @@
       -143.9
     ],
     "path": "models/props/industrial/procedural-portside-barrel.glb"
+  },
+  {
+    "id": "procedural-courthouse",
+    "path": "models/buildings/procedural-courthouse.glb",
+    "family": "courthouse",
+    "position": [
+      1096,
+      0,
+      -170
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          340,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          14,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          1706,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-hq",
+    "path": "models/buildings/procedural-police-hq.glb",
+    "family": "courthouse",
+    "position": [
+      1096,
+      0,
+      -143.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          716,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          32,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          60,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-colonnade",
+    "path": "models/props/street/procedural-civic-colonnade.glb",
+    "family": "courthouse",
+    "position": [
+      1085,
+      0,
+      -156
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          52,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-striped-flag",
+    "path": "models/props/street/procedural-civic-striped-flag.glb",
+    "family": "courthouse",
+    "position": [
+      1092.5,
+      0,
+      -156.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          82,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-county-flag",
+    "path": "models/props/street/procedural-civic-county-flag.glb",
+    "family": "courthouse",
+    "position": [
+      1099.5,
+      0,
+      -156.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          34,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1084.6,
+      0,
+      -158.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1107.4,
+      0,
+      -158.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1084.6,
+      0,
+      -150
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1107.4,
+      0,
+      -150
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1088,
+      0,
+      -177.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1104,
+      0,
+      -177.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-south",
+    "path": "models/props/street/procedural-civic-bench-south.glb",
+    "family": "courthouse",
+    "position": [
+      1090,
+      0,
+      -152
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-south",
+    "path": "models/props/street/procedural-civic-bench-south.glb",
+    "family": "courthouse",
+    "position": [
+      1102,
+      0,
+      -152
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-north",
+    "path": "models/props/street/procedural-civic-bench-north.glb",
+    "family": "courthouse",
+    "position": [
+      1090,
+      0,
+      -158.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-north",
+    "path": "models/props/street/procedural-civic-bench-north.glb",
+    "family": "courthouse",
+    "position": [
+      1102,
+      0,
+      -158.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1085,
+      0,
+      -154.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1107,
+      0,
+      -154.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1091,
+      0,
+      -128.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1106.5,
+      0,
+      -128.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-monument-sign",
+    "path": "models/props/street/procedural-civic-monument-sign.glb",
+    "family": "courthouse",
+    "position": [
+      1086,
+      0,
+      -149.4
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          34,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-1",
+    "path": "models/props/street/procedural-police-yard-fence-1.glb",
+    "family": "courthouse",
+    "position": [
+      1100.65,
+      0,
+      -137.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          96,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-2",
+    "path": "models/props/street/procedural-police-yard-fence-2.glb",
+    "family": "courthouse",
+    "position": [
+      1107.8,
+      0,
+      -132.15
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          86,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-3",
+    "path": "models/props/street/procedural-police-yard-fence-3.glb",
+    "family": "courthouse",
+    "position": [
+      1106.4,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          56,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-4",
+    "path": "models/props/street/procedural-police-yard-fence-4.glb",
+    "family": "courthouse",
+    "position": [
+      1096.25,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          66,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-5",
+    "path": "models/props/street/procedural-police-yard-fence-5.glb",
+    "family": "courthouse",
+    "position": [
+      1093.5,
+      0,
+      -132.15
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          86,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-gate-leaf",
+    "path": "models/props/street/procedural-police-yard-gate-leaf.glb",
+    "family": "courthouse",
+    "position": [
+      1105,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          36,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1096.2,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1099.8,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1103.4,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -134.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -131.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -127.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-accessible-pictogram",
+    "path": "models/props/street/procedural-civic-accessible-pictogram.glb",
+    "family": "courthouse",
+    "position": [
+      1086.5,
+      0.03,
+      -127.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          32,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-deck",
+    "path": "models/props/street/palm-ridge-deck.glb",
+    "family": "palm-ridge",
+    "position": [
+      812,
+      18,
+      -368
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          2
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          22,
+          2
+        ],
+        [
+          58,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-telescope",
+    "path": "models/props/street/palm-ridge-telescope.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.6,
+      18.25,
+      -368.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          36,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-info-board",
+    "path": "models/props/street/palm-ridge-info-board.glb",
+    "family": "palm-ridge",
+    "position": [
+      816.6,
+      18.25,
+      -363.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          26,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.2,
+      18.25,
+      -372.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      818.8,
+      18.25,
+      -364.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      779.0468950531458,
+      1.1604022202352142,
+      -360.39046093905233
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      812,
+      6.859059194788073,
+      -405.1679460428775
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      833.6005217333443,
+      13.94364632807092,
+      -363.01200223372507
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-ground-lamp",
+    "path": "models/props/street/palm-ridge-ground-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      828,
+      0,
+      -307
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-1",
+    "path": "models/props/street/palm-ridge-rock-1.glb",
+    "family": "palm-ridge",
+    "position": [
+      790.2242586117828,
+      9.449228395061766,
+      -352.141848308768
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-2",
+    "path": "models/props/street/palm-ridge-rock-2.glb",
+    "family": "palm-ridge",
+    "position": [
+      782.8793240341987,
+      3.3884817669087344,
+      -377.3175261534862
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-3",
+    "path": "models/props/street/palm-ridge-rock-3.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.0356207501136,
+      10.84775921971387,
+      -394.1037568970734
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-4",
+    "path": "models/props/street/palm-ridge-rock-4.glb",
+    "family": "palm-ridge",
+    "position": [
+      830.7744436439688,
+      5.749382716049389,
+      -386.4984549003917
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-5",
+    "path": "models/props/street/palm-ridge-rock-5.glb",
+    "family": "palm-ridge",
+    "position": [
+      836.4436576489754,
+      7.950771604938239,
+      -355.48967936903625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-6",
+    "path": "models/props/street/palm-ridge-rock-6.glb",
+    "family": "palm-ridge",
+    "position": [
+      826.8885914574953,
+      1.7182291666666785,
+      -332.58907428812086
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-shelter",
+    "path": "models/props/street/palm-ridge-picnic-shelter.glb",
+    "family": "palm-ridge",
+    "position": [
+      810,
+      0,
+      -311
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          40,
+          0
+        ],
+        [
+          8,
+          2
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "path": "models/props/street/palm-ridge-picnic-table.glb",
+    "family": "palm-ridge",
+    "position": [
+      806.5,
+      0,
+      -308.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          22,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "path": "models/props/street/palm-ridge-picnic-table.glb",
+    "family": "palm-ridge",
+    "position": [
+      813.5,
+      0,
+      -308.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          22,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-entrance-sign",
+    "path": "models/props/street/palm-ridge-entrance-sign.glb",
+    "family": "palm-ridge",
+    "position": [
+      845.5,
+      0,
+      -300
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          1100,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-reservoir-spillway",
+    "path": "models/props/marina/procedural-reservoir-spillway.glb",
+    "family": "reservoir",
+    "position": [
+      1011.9394079036799,
+      0,
+      -8.206096723045071
+    ]
+  },
+  {
+    "id": "procedural-reservoir-jetty",
+    "path": "models/props/marina/procedural-reservoir-jetty.glb",
+    "family": "reservoir",
+    "position": [
+      1000,
+      0.6,
+      -66.75
+    ]
+  },
+  {
+    "id": "procedural-reservoir-info-board",
+    "path": "models/props/street/procedural-reservoir-info-board.glb",
+    "family": "reservoir",
+    "position": [
+      996.6,
+      3.35,
+      -75.4
+    ]
+  },
+  {
+    "id": "procedural-reservoir-footbridge",
+    "path": "models/props/marina/procedural-reservoir-footbridge.glb",
+    "family": "reservoir",
+    "position": [
+      1033.5,
+      -0.1,
+      24
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp",
+    "path": "models/props/street/procedural-reservoir-lamp.glb",
+    "family": "reservoir",
+    "position": [
+      994,
+      0,
+      -96
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      998.9,
+      3.05,
+      -75.8
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      1001.1,
+      3.05,
+      -61.6
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      1024.1214310177693,
+      4.114449345245116,
+      -16.569488705858987
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      996.0356403666891,
+      4.264409701527347,
+      2.493475094114345
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      964.2316666639967,
+      4.097920146042142,
+      -14.20048652508017
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp",
+    "path": "models/props/street/procedural-reservoir-lamp.glb",
+    "family": "reservoir",
+    "position": [
+      1012.2320073232568,
+      0,
+      4.359811545688451
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-1",
+    "path": "models/props/street/procedural-reservoir-rock-1.glb",
+    "family": "reservoir",
+    "position": [
+      1032.1708169176534,
+      -0.2,
+      -14.63663011719202
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-2",
+    "path": "models/props/street/procedural-reservoir-rock-2.glb",
+    "family": "reservoir",
+    "position": [
+      1022.8893575135822,
+      -0.2,
+      -10.30611092320446
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-3",
+    "path": "models/props/street/procedural-reservoir-rock-3.glb",
+    "family": "reservoir",
+    "position": [
+      1003.7702700920399,
+      -0.2,
+      8.266877998550356
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-4",
+    "path": "models/props/street/procedural-reservoir-rock-4.glb",
+    "family": "reservoir",
+    "position": [
+      986.7766892796986,
+      -0.2,
+      8.06701938423425
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-5",
+    "path": "models/props/street/procedural-reservoir-rock-5.glb",
+    "family": "reservoir",
+    "position": [
+      970.443617194031,
+      -0.2,
+      1.5358268099369283
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-6",
+    "path": "models/props/street/procedural-reservoir-rock-6.glb",
+    "family": "reservoir",
+    "position": [
+      957.7379737004553,
+      -0.2,
+      -12.13956433892638
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-7",
+    "path": "models/props/street/procedural-reservoir-rock-7.glb",
+    "family": "reservoir",
+    "position": [
+      1030,
+      -0.2,
+      38
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-8",
+    "path": "models/props/street/procedural-reservoir-rock-8.glb",
+    "family": "reservoir",
+    "position": [
+      1034,
+      -0.2,
+      58
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-shelter",
+    "path": "models/props/street/procedural-reservoir-picnic-shelter.glb",
+    "family": "reservoir",
+    "position": [
+      958.5,
+      0,
+      -98
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-table",
+    "path": "models/props/street/procedural-reservoir-picnic-table.glb",
+    "family": "reservoir",
+    "position": [
+      955,
+      0,
+      -95.5
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-table",
+    "path": "models/props/street/procedural-reservoir-picnic-table.glb",
+    "family": "reservoir",
+    "position": [
+      962,
+      0,
+      -95.5
+    ]
+  },
+  {
+    "id": "procedural-reservoir-entrance-sign",
+    "path": "models/props/street/procedural-reservoir-entrance-sign.glb",
+    "family": "reservoir",
+    "position": [
+      996.5,
+      0,
+      -159.85938124282293
+    ]
   }
 ]

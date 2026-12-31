@@ -397,7 +397,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/charter-pier.ts | Places charter pier fixtures |
 | src/world/civic-square.ts | Authors civic square park |
 | src/world/coast-guard.ts | Authors coast guard station |
-| src/world/courthouse.ts | Authors courthouse police complex |
+| src/world/courthouse.ts | Defines civic layout collision |
 | src/world/construction.ts | Authors two construction sites |
 | src/world/dealership.ts | Authors showroom and stock |
 | src/world/deliveries.ts | Authors supermarket delivery routes |
@@ -427,7 +427,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/market.ts | Authors weekly market layout |
 | src/world/motel.ts | Authors Palms Motel site |
 | src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
-| src/world/palm-ridge.ts | Authors Palm Ridge hill |
+| src/world/palm-ridge.ts | Defines ridge terrain layout |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/point-index.ts | Indexes ordered ground candidates |
 | src/world/portside.ts | Authors Portside Works district |
@@ -439,7 +439,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/props.ts | Places and streams props |
 | src/world/public-parking.ts | Authors stacked public parking |
 | src/world/quarry.ts | Authors Heron Pit quarry |
-| src/world/reservoir.ts | Authors Heron Reservoir dam |
+| src/world/reservoir.ts | Defines reservoir terrain layout |
 | src/world/retail-fixtures.ts | Defines roadside service fixtures |
 | src/world/room-boxes.ts | Builds shared interior geometry |
 | src/world/runway.ts | Defines authored grass airstrip |
@@ -470,6 +470,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/bus-service.test.mjs | Checks bounded bus service |
 | tests/camera.test.mjs | Verifies shared camera projection |
 | tests/catalog-main-world.test.mjs | Verifies catalog world integration |
+| tests/civic-catalog-parity.test.mjs | Checks civic export parity |
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/city-document.test.mjs | Verifies city document contracts |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |
@@ -511,6 +512,10 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/fishing.test.mjs | Checks fishing and saves |
 | tests/fixed-ambient-scenes.test.mjs | Verifies ambient scene residency |
 | tests/fixtures/f141-collider-golden.json | Stores baseline collision hashes |
+| tests/fixtures/f126-collider-golden.json | Stores civic collision hashes |
+| tests/fixtures/f141-palm-ridge-art.json | Stores ridge geometry hashes |
+| tests/fixtures/f141-palm-ridge-collider.json | Stores ridge collision hashes |
+| tests/fixtures/f141-reservoir-collider-golden.json | Stores reservoir collision hashes |
 | tests/food-display.test.mjs | Verifies supported food placements |
 | tests/footsteps.test.mjs | Tests procedural footstep timing |
 | tests/foundation-verges.test.mjs | Checks verges and seams |
@@ -554,6 +559,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/player-feedback.test.mjs | Tests player feedback sounds |
 | tests/player-health.test.mjs | Verifies player impact health |
 | tests/player-knockdown.test.mjs | Verifies player knockdown behavior |
+| tests/palm-ridge-catalog.test.mjs | Checks ridge export parity |
 | tests/palm-ridge.test.mjs | Verifies Palm Ridge invariants |
 | tests/player.test.mjs | Verifies walking collision behavior |
 | tests/point-index.test.mjs | Verifies ordered point indexing |
@@ -783,6 +789,9 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | asset-licenses/2026-12-15-wildlife-animation-trim.md | Records modified wildlife approvals |
 | asset-licenses/2026-12-20-coastal-sky.md | Records owner panorama permission |
 | asset-licenses/2026-12-27-editor-prefabs.md | Records prefab distribution approvals |
+| asset-licenses/2026-12-31-civic-prefabs.md | Records civic export provenance |
+| asset-licenses/2026-12-31-palm-ridge.md | Records ridge export provenance |
+| asset-licenses/2026-12-31-reservoir-prefabs.md | Records reservoir export provenance |
 | asset-licenses/README.md | Records asset licensing evidence |
 | asset-licenses/previews/codex-models.jpg | Shows reviewed original exports |
 | public/audio/ENGINE_PERMISSION.txt | Ships supplied permission statement |

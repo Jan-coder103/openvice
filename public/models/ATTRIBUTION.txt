@@ -880,3 +880,190 @@ Residential Medium Palm Terraces by OpenVice contributors, CC BY 4.0 (https://cr
 
 models/buildings/zoning-residential-high-oceanview-tower.glb
 Residential High Oceanview Tower by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/procedural-courthouse.glb
+Courthouse by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-police-hq.glb
+Police Hq by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-colonnade.glb
+Civic Colonnade by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-striped-flag.glb
+Civic Striped Flag by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-county-flag.glb
+Civic County Flag by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-tree-planter.glb
+Civic Tree Planter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-bench-south.glb
+Civic Bench South by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-bench-north.glb
+Civic Bench North by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-plaza-lamp.glb
+Civic Plaza Lamp by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-monument-sign.glb
+Civic Monument Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-1.glb
+Police Yard Fence 1 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-2.glb
+Police Yard Fence 2 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-3.glb
+Police Yard Fence 3 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-4.glb
+Police Yard Fence 4 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-5.glb
+Police Yard Fence 5 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-gate-leaf.glb
+Police Yard Gate Leaf by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-wheel-stop-east-west.glb
+Civic Wheel Stop East West by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-wheel-stop-north-south.glb
+Civic Wheel Stop North South by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-accessible-pictogram.glb
+Civic Accessible Pictogram by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/palm-ridge-deck.glb
+palm ridge deck by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-telescope.glb
+palm ridge telescope by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-info-board.glb
+palm ridge info board by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-lamp.glb
+palm ridge lamp by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-ground-lamp.glb
+palm ridge ground lamp by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-1.glb
+palm ridge rock 1 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-2.glb
+palm ridge rock 2 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-3.glb
+palm ridge rock 3 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-4.glb
+palm ridge rock 4 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-5.glb
+palm ridge rock 5 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-6.glb
+palm ridge rock 6 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-picnic-shelter.glb
+palm ridge picnic shelter by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-picnic-table.glb
+palm ridge picnic table by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-entrance-sign.glb
+palm ridge entrance sign by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+
+models/props/marina/procedural-reservoir-spillway.glb
+Reservoir Spillway by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/marina/procedural-reservoir-jetty.glb
+Reservoir Jetty by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-info-board.glb
+Reservoir Info Board by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/marina/procedural-reservoir-footbridge.glb
+Reservoir Footbridge by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-lamp.glb
+Reservoir Lamp by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-lamp-elevated.glb
+Reservoir Lamp Elevated by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-1.glb
+Reservoir Rock 1 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-2.glb
+Reservoir Rock 2 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-3.glb
+Reservoir Rock 3 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-4.glb
+Reservoir Rock 4 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-5.glb
+Reservoir Rock 5 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-6.glb
+Reservoir Rock 6 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-7.glb
+Reservoir Rock 7 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-8.glb
+Reservoir Rock 8 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-picnic-shelter.glb
+Reservoir Picnic Shelter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-picnic-table.glb
+Reservoir Picnic Table by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-entrance-sign.glb
+Reservoir Entrance Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/

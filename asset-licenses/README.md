@@ -51,3 +51,7 @@ SHA-256 hashes.
 - D-177 owner approval for 100 original OpenVice GLBs under CC BY 4.0.
 - [Exact hashes and approval](2026-12-27-editor-prefabs.md); shipping credits in `public/models/ATTRIBUTION.txt`.
 - 209 reviewed GLBs after intake; generated art source remains in the project code.
+
+## Landmark follow-up (2026-12-31)
+
+D-200: 50 original F126–F128 fixed-art exports, hash-bound in the [civic](2026-12-31-civic-prefabs.md), [ridge](2026-12-31-palm-ridge.md) and [reservoir](2026-12-31-reservoir-prefabs.md) records. Original source licensed under the established D-177 catalog policy; no third-party art or separate runtime copies. Owner approved the matched images on 2026-12-31 before opening the PR.

@@ -1,0 +1,386 @@
+[
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -160
+      },
+      "max": {
+        "x": 960,
+        "z": -120
+      }
+    },
+    "vertices": "b39444ddd953d50d42419009c3c0144b0a2a5246871c760b7731e377336a935d",
+    "indices": "1906ca712f1314c2282c661f05a3987d051bf0ce232f390b4ecc178096f2d3e7",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -120
+      },
+      "max": {
+        "x": 960,
+        "z": -80
+      }
+    },
+    "vertices": "162081100a63a3a6cda6e51e5b4bf0a00ea54013a0ec30beebe3e0353ab9b95e",
+    "indices": "79d6e8c9571753163372cdeb365506f5b47436f6c3f6d21c3ce8ca3d9f6c804e",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -80
+      },
+      "max": {
+        "x": 960,
+        "z": -40
+      }
+    },
+    "vertices": "2d0e843e7f45bd5247554ca6fcd82641b60ff3f76ddbaab087b7607026ac0827",
+    "indices": "75b5bbf9cce3d7fe74df9d4ed74465e149535df70a7cd22662eaf7c02cc437ef",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": -40
+      },
+      "max": {
+        "x": 960,
+        "z": 0
+      }
+    },
+    "vertices": "04e9fd693397e7a231d5ec9ff920e7c772e8a728ca1b362be8a1946720069071",
+    "indices": "3a38bb58252114a811785e3c15067ae9a6bd1de61523a73e0a8dd24fb974c1b4",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": 0
+      },
+      "max": {
+        "x": 960,
+        "z": 40
+      }
+    },
+    "vertices": "075e6db5c2832c09d431346c5aed7045ed27ae615947107b5277b7c1b077743b",
+    "indices": "e421c3e4167852da423ccfad93c89f5dbcee095a43e325ac4cce9951b28835fd",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 920,
+        "z": 40
+      },
+      "max": {
+        "x": 960,
+        "z": 80
+      }
+    },
+    "vertices": "43a3bd296359665fa7ee33f99ad4c8feb3b4a67f3fa01c25265f2d030f3cccbd",
+    "indices": "b33491a682a3221837045c63e91cba4c62e07bc0f119bed442655c8a64a832f8",
+    "vehicleVertices": "d5a5be51b75ee27c34867d777d1a09bca1567baff5b35d30b9d0c6fb92d35f65",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -160
+      },
+      "max": {
+        "x": 1000,
+        "z": -120
+      }
+    },
+    "vertices": "2019dce43384d6fdbfa2fb5f68da27a3c97cae3655f2a0812eb1f128ab6f2bef",
+    "indices": "bdbb6eb2914d2b0aa7545d9fe6666c5228354c4674552a2369d256a5e060659c",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -120
+      },
+      "max": {
+        "x": 1000,
+        "z": -80
+      }
+    },
+    "vertices": "2809d00d4dc112ea6a5c984d2ee657f0a47a0586bbb9d0cfa084040e19aa11ec",
+    "indices": "f66cf5443ae62b6b2d0b95a0eaaf2253c14add7cd1a01f5be8aaeaf2ee66c08a",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -80
+      },
+      "max": {
+        "x": 1000,
+        "z": -40
+      }
+    },
+    "vertices": "d9f56c0aff8b4f1135008c0a6b725d8984b2f02de214c77b0f9ef3d3cd105f9d",
+    "indices": "f93c9c3e1998a323e45f886ed6b0012236d3e54fd67c8ee7f3b224ef38bb5e20",
+    "vehicleVertices": "4c2cd2a3aaa6f1ca74f59d9bda40b803b3e52ed8429bdbf2b9005ab9db42406f",
+    "vehicleIndices": "31a565a3979219a15d89f0e249c47e7d72c25490783d323307499cc14bc07db9"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": -40
+      },
+      "max": {
+        "x": 1000,
+        "z": 0
+      }
+    },
+    "vertices": "8f63b755e031058c1d215d26428e86ffdcf847031026152f276aac9e9660f369",
+    "indices": "c0c0f8f8ae6325e617268cc980dfeee53809703f07c8cd585b8274a7cbd47f24",
+    "vehicleVertices": "1e7972830eac2823e94c7bb8ae0256326679f5386a9d99bbd85e220f946e64b7",
+    "vehicleIndices": "64807c84b9307df69da7514d9e93237cb428d1242f9553bbdd5e881303cf2671"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": 0
+      },
+      "max": {
+        "x": 1000,
+        "z": 40
+      }
+    },
+    "vertices": "0f085ca2520ddde18ecf8774efd4969d5ece1521a0507924c5a4cfa60ca3135d",
+    "indices": "f788d3f7940f970d1c1ddafd139b477f44da206d843e677706554fd05b24b9f3",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 960,
+        "z": 40
+      },
+      "max": {
+        "x": 1000,
+        "z": 80
+      }
+    },
+    "vertices": "ee11834b1dd2569c17ac470606f12b4d21787a7b0579eea69909914ac0da148c",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "acc70a14bc7670ee1b0469103f0e6404f62d0cc6af3709f14b587ef9c87c7178",
+    "vehicleIndices": "1b42490e08fdaf6c776388f3c449c2832b60a328d632207021a1d1650ee57cd6"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -160
+      },
+      "max": {
+        "x": 1040,
+        "z": -120
+      }
+    },
+    "vertices": "0977ed224da8e9fec397017172c1bac248efe5cfe9d8b1aded32db2650dc65db",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -120
+      },
+      "max": {
+        "x": 1040,
+        "z": -80
+      }
+    },
+    "vertices": "ec20100a1d1c75bb284248ef720d5ff367bee62f1b1c79210b813e7237a715f1",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -80
+      },
+      "max": {
+        "x": 1040,
+        "z": -40
+      }
+    },
+    "vertices": "9ad97091b3fa8e69dd51f5a9e2264d43b10119fa9cb27fa9f7295f8457ac8794",
+    "indices": "eb96dd668654b95dc4bdfdd02215875e481487269bac281671d3908d84521d25",
+    "vehicleVertices": "630e2b8a04f231ee38fd52aeda400a2766ccc80112fc0504da264d575059e90c",
+    "vehicleIndices": "2402eb313f73f7a12cc7967a1b1a41ec500c934ded216cfe50037dba08f64f77"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": -40
+      },
+      "max": {
+        "x": 1040,
+        "z": 0
+      }
+    },
+    "vertices": "9596b0aa61f47ab61bcc76710b5423df7972e8cf937075c241b740a6dd168e27",
+    "indices": "c591bab318743852c5a69de0c46170ecb036d7e0b0c19b5d92adc10431f49ed5",
+    "vehicleVertices": "d7c65cafc786f6765ceb157bd960ecadd82d544c9896a459ec99e31eca864eec",
+    "vehicleIndices": "31a565a3979219a15d89f0e249c47e7d72c25490783d323307499cc14bc07db9"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": 0
+      },
+      "max": {
+        "x": 1040,
+        "z": 40
+      }
+    },
+    "vertices": "43260c7dd447e1d9ba48fe7c154467c29cb1ffd3d46f752d98c2f01c5400f8d1",
+    "indices": "38625f2750c033a3b3011787e44d9e5e7a768759f5c8591a4bae4ae6e0beedb0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1000,
+        "z": 40
+      },
+      "max": {
+        "x": 1040,
+        "z": 80
+      }
+    },
+    "vertices": "69f6e30c6fd9ca3bc14514cf225580b0de5ee73d3d82751ce0755a907c4f6cbf",
+    "indices": "9ec1750713ffc4b72b827bbef400d2eae9aa4eeb9d0080364ed40cdf612ed643",
+    "vehicleVertices": "f0d2fcf0f1f644e88c154aa6c4bd111fa08fa1b686edebb95f052f2fb7849461",
+    "vehicleIndices": "a55571c9db30026e44ac0bdd7674d9c597d8254732feb18418f3aaf8a5b4f418"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": -160
+      },
+      "max": {
+        "x": 1080,
+        "z": -120
+      }
+    },
+    "vertices": "4df6a3469dac76bde844e08114cc4fd40b933b3e61bedcd3fdeb384934a79388",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": -120
+      },
+      "max": {
+        "x": 1080,
+        "z": -80
+      }
+    },
+    "vertices": "ce020db06dc35c8bc14ff4aa13ef1a37b81b78ec5c829ad0c14ee5a6cc7e9c79",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": -80
+      },
+      "max": {
+        "x": 1080,
+        "z": -40
+      }
+    },
+    "vertices": "cc6b31c17325fcd4e243e3726be0d83da30e0a498c5047bcae1ad79fb5492396",
+    "indices": "4302ec290c26f057ccda71d558e6ea9472cd653bfeb704af4078ceaba9696b0f",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": -40
+      },
+      "max": {
+        "x": 1080,
+        "z": 0
+      }
+    },
+    "vertices": "1a01796e0c0a7edc9f4f1d842401760ad1768223a17fcfbc455bca80d8af5e28",
+    "indices": "1d69967493715eff72596e1b1f1f7e7370ef3006cf7f691ae609f72edb4fd12e",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": 0
+      },
+      "max": {
+        "x": 1080,
+        "z": 40
+      }
+    },
+    "vertices": "44c250ea77b324cb58530ede7fe81e0883584ab1f4f30c430a120f16f86a0b98",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "bounds": {
+      "min": {
+        "x": 1040,
+        "z": 40
+      },
+      "max": {
+        "x": 1080,
+        "z": 80
+      }
+    },
+    "vertices": "96a474148d091d873b13a49df70645ef8e0bec9cfbf5585afbdfc342b1b71931",
+    "indices": "62964f3886ab782d31708686c31d7d4ad8a82874a8976c9679202d56db3588c0",
+    "vehicleVertices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vehicleIndices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

@@ -4215,5 +4215,1858 @@
     ],
     "bytes": 11556,
     "sha256": "874d4174c56f86ab303c54a268f4901355934f47e871aea94d9275a5cf32f23f"
+  },
+  "procedural-courthouse": {
+    "category": "buildings",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": 0,
+    "min": [
+      -10.35,
+      0,
+      -6.35
+    ],
+    "max": [
+      10.35,
+      15.6,
+      10.7
+    ],
+    "access": [
+      [
+        0,
+        0,
+        11.099999999999994
+      ]
+    ],
+    "collision": [
+      {
+        "min": [
+          -10,
+          0,
+          -6
+        ],
+        "max": [
+          10,
+          9.5,
+          6
+        ]
+      },
+      {
+        "min": [
+          -6,
+          0,
+          6
+        ],
+        "max": [
+          6,
+          0.54,
+          9.2
+        ]
+      },
+      {
+        "min": [
+          -4,
+          0,
+          9.2
+        ],
+        "max": [
+          4,
+          0.36,
+          9.7
+        ]
+      },
+      {
+        "min": [
+          -4,
+          0,
+          9.7
+        ],
+        "max": [
+          4,
+          0.18,
+          10.7
+        ]
+      },
+      {
+        "min": [
+          -5.5,
+          0,
+          8.3
+        ],
+        "max": [
+          -4.9,
+          7.2,
+          8.9
+        ]
+      },
+      {
+        "min": [
+          -3.4,
+          0,
+          8.3
+        ],
+        "max": [
+          -2.8,
+          7.2,
+          8.9
+        ]
+      },
+      {
+        "min": [
+          -1.3,
+          0,
+          8.3
+        ],
+        "max": [
+          -0.7,
+          7.2,
+          8.9
+        ]
+      },
+      {
+        "min": [
+          0.8,
+          0,
+          8.3
+        ],
+        "max": [
+          1.4,
+          7.2,
+          8.9
+        ]
+      },
+      {
+        "min": [
+          2.9,
+          0,
+          8.3
+        ],
+        "max": [
+          3.5,
+          7.2,
+          8.9
+        ]
+      },
+      {
+        "min": [
+          4.9,
+          0,
+          8.3
+        ],
+        "max": [
+          5.5,
+          7.2,
+          8.9
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 258228,
+    "sha256": "6eb056e2336b21c28e990340172a645b4a11b46ad08b113e11734a55d8143bcf"
+  },
+  "procedural-police-hq": {
+    "category": "buildings",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": 3.141592653589793,
+    "min": [
+      -10.3,
+      0,
+      -6.48
+    ],
+    "max": [
+      10.3,
+      12.9,
+      4.8
+    ],
+    "access": [
+      [
+        0,
+        0,
+        -5.699999999999989
+      ]
+    ],
+    "collision": [
+      {
+        "min": [
+          -10,
+          0,
+          -4.5
+        ],
+        "max": [
+          10,
+          7.5,
+          4.5
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 125604,
+    "sha256": "3289cd03643197cbafbc06d483ba7c395391186c905056e253dbebd5e7576135"
+  },
+  "procedural-civic-colonnade": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1,
+      0,
+      -8
+    ],
+    "max": [
+      1,
+      3.45,
+      8
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.8,
+          0,
+          -6.25
+        ],
+        "max": [
+          -0.3,
+          3.2,
+          -5.75
+        ]
+      },
+      {
+        "min": [
+          -0.8,
+          0,
+          -2.25
+        ],
+        "max": [
+          -0.3,
+          3.2,
+          -1.75
+        ]
+      },
+      {
+        "min": [
+          -0.8,
+          0,
+          1.75
+        ],
+        "max": [
+          -0.3,
+          3.2,
+          2.25
+        ]
+      },
+      {
+        "min": [
+          -0.8,
+          0,
+          5.75
+        ],
+        "max": [
+          -0.3,
+          3.2,
+          6.25
+        ]
+      },
+      {
+        "min": [
+          -1,
+          3.2,
+          -8
+        ],
+        "max": [
+          1,
+          3.45,
+          8
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 6732,
+    "sha256": "37697a96e5952da6b566fba7b523a811563b833f2f68a2aba238e5ade447d6f1"
+  },
+  "procedural-civic-striped-flag": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.07,
+      0,
+      -0.07
+    ],
+    "max": [
+      1.9,
+      7.5,
+      0.07
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.12,
+          0,
+          -0.12
+        ],
+        "max": [
+          0.12,
+          7.5,
+          0.12
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 10032,
+    "sha256": "918f83cd4ab9197ae1e37bf9ffa18722453c0ef13a8bd97dad5f81e5a6063cff"
+  },
+  "procedural-civic-county-flag": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.07,
+      0,
+      -0.07
+    ],
+    "max": [
+      1.9,
+      7.5,
+      0.07
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.12,
+          0,
+          -0.12
+        ],
+        "max": [
+          0.12,
+          7.5,
+          0.12
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 4852,
+    "sha256": "6efd53318b20576d445ddf84a8927bcc4607daa993bbc4962c520770145efea2"
+  },
+  "procedural-civic-tree-planter": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.570595,
+      0,
+      -1.570595
+    ],
+    "max": [
+      1.570595,
+      4.7,
+      1.570595
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.17,
+          0,
+          -0.17
+        ],
+        "max": [
+          0.17,
+          2.4,
+          0.17
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 10912,
+    "sha256": "eeed37e3244ac1bd0d9860d3b0fd850d2abec268b028f78300316d8cb21ab05f"
+  },
+  "procedural-civic-bench-south": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": 0,
+    "min": [
+      -1.1,
+      0,
+      -0.42
+    ],
+    "max": [
+      1.1,
+      1,
+      0.3
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5924,
+    "sha256": "371d177b5fa5ccfb7016b2fc8f98d2eac360141a726557422bee867b0b49f39a"
+  },
+  "procedural-civic-bench-north": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": 3.141592653589793,
+    "min": [
+      -1.1,
+      0,
+      -0.3
+    ],
+    "max": [
+      1.1,
+      1,
+      0.42
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5924,
+    "sha256": "a5ffb81db31825d2ba23b190e10ba4dfb4616f6b27a5d9039763d5d3db400ac3"
+  },
+  "procedural-civic-plaza-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.5,
+      0,
+      -0.16
+    ],
+    "max": [
+      0.5,
+      5.5,
+      0.16
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.14,
+          0,
+          -0.14
+        ],
+        "max": [
+          0.14,
+          5.2,
+          0.14
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 3516,
+    "sha256": "0668c7bf4206476bd6cd8a92641462a7d2ec11168b219b38512418bc360a86dc"
+  },
+  "procedural-civic-monument-sign": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.4,
+      0,
+      -0.28
+    ],
+    "max": [
+      1.4,
+      1.5,
+      0.2
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -1.4,
+          0,
+          -0.2
+        ],
+        "max": [
+          1.4,
+          1.5,
+          0.2
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 4848,
+    "sha256": "a97a5844da6199e2341c551dcbbca4a5c4fbb5ec5617dc9a010eaea6c55eb36b"
+  },
+  "procedural-police-yard-fence-1": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -7.21,
+      0,
+      -0.06
+    ],
+    "max": [
+      7.21,
+      2.25,
+      0.06
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -7.15,
+          0,
+          -0.09
+        ],
+        "max": [
+          7.15,
+          2.2,
+          0.09
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 11548,
+    "sha256": "d24a9b64957a76b43f10882048fcd6fafb30ade185b93c5c84af08185c78d3b5"
+  },
+  "procedural-police-yard-fence-2": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.06,
+      0,
+      -5.41
+    ],
+    "max": [
+      0.06,
+      2.25,
+      5.41
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.09,
+          0,
+          -5.35
+        ],
+        "max": [
+          0.09,
+          2.2,
+          5.35
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 10468,
+    "sha256": "d7ab3509859217421d3c547d25091bb2fdc2920469abe048c1d33627028f1a0f"
+  },
+  "procedural-police-yard-fence-3": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.46,
+      0,
+      -0.06
+    ],
+    "max": [
+      1.46,
+      2.25,
+      0.06
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -1.4,
+          0,
+          -0.09
+        ],
+        "max": [
+          1.4,
+          2.2,
+          0.09
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7232,
+    "sha256": "5b9ad8f67cdf6ee6b82476c8543d898d66d60590cef842a515cfaec9db68ed4b"
+  },
+  "procedural-police-yard-fence-4": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.81,
+      0,
+      -0.06
+    ],
+    "max": [
+      2.81,
+      2.25,
+      0.06
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -2.75,
+          0,
+          -0.09
+        ],
+        "max": [
+          2.75,
+          2.2,
+          0.09
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 8308,
+    "sha256": "5071834e902610b76326ee54e41e6b04add7d5f5c5bc029e3d04a34d2bce0268"
+  },
+  "procedural-police-yard-fence-5": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.06,
+      0,
+      -5.41
+    ],
+    "max": [
+      0.06,
+      2.25,
+      5.41
+    ],
+    "access": [],
+    "collision": [
+      {
+        "min": [
+          -0.09,
+          0,
+          -5.35
+        ],
+        "max": [
+          0.09,
+          2.2,
+          5.35
+        ]
+      }
+    ],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 10468,
+    "sha256": "28bff8724e4504b2f284a883bac1730535df1f63a3f2eefbdb8dba80b4990165"
+  },
+  "procedural-police-yard-gate-leaf": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.03109,
+      0.7,
+      -4.225168
+    ],
+    "max": [
+      3.43109,
+      2.19,
+      0.025168
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5172,
+    "sha256": "4214578b54fce4dea31d038ab771f7d70d790516cf60ef98d607983898f04193"
+  },
+  "procedural-civic-wheel-stop-east-west": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.8,
+      0,
+      -0.125
+    ],
+    "max": [
+      0.8,
+      0.18,
+      0.125
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 2240,
+    "sha256": "58779570d8c6e855c14b63da03eaccc4ff0d30fc55cd676c6af701f296f9e230"
+  },
+  "procedural-civic-wheel-stop-north-south": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.125,
+      0,
+      -0.8
+    ],
+    "max": [
+      0.125,
+      0.18,
+      0.8
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 2244,
+    "sha256": "02adf85609b2d8194812fc60618defe81b9a7d8f62a3da324127c1bc1282cd7e"
+  },
+  "procedural-civic-accessible-pictogram": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.508134,
+      0,
+      -1.1
+    ],
+    "max": [
+      0.508134,
+      0.04,
+      0.508134
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "boxes",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 4644,
+    "sha256": "87bbe47bd37da300b9c247b1257c269bd751b61fa62cd8bff77a3ae2d089c7bb"
+  },
+  "palm-ridge-deck": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -7.446036338806152,
+      0,
+      -7.446036338806152
+    ],
+    "max": [
+      7.446036338806152,
+      1.3200000524520874,
+      7.391036033630371
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 73756,
+    "sha256": "87b326a053f1cb62c0c44898904573284f426fccf3ba6b3c019e18dfc243fd36"
+  },
+  "palm-ridge-telescope": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.8500000238418579,
+      0,
+      -0.2199999988079071
+    ],
+    "max": [
+      0.25,
+      1.3700000047683716,
+      0.2199999988079071
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5060,
+    "sha256": "d33debbaace782ead1a199a083c5b985d90857ff2fa6a280317c1b4ca0482540"
+  },
+  "palm-ridge-info-board": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.949999988079071,
+      0.550000011920929,
+      -0.09000000357627869
+    ],
+    "max": [
+      0.949999988079071,
+      1.5,
+      0.17000000178813934
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5072,
+    "sha256": "8ffb29caedfa5957319e8177c0cb12e383c27ab85552f5e3d56a176c393445a8"
+  },
+  "palm-ridge-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.41999998688697815,
+      0,
+      -0.12999999523162842
+    ],
+    "max": [
+      0.41999998688697815,
+      4.480000019073486,
+      0.12999999523162842
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 3764,
+    "sha256": "b4f3b422b5ee51ebc0b198170470c7d1abbbbdf7eefc322bc9bbc2f6da15d965"
+  },
+  "palm-ridge-ground-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.41999998688697815,
+      0,
+      -0.12999999523162842
+    ],
+    "max": [
+      0.41999998688697815,
+      4.480000019073486,
+      0.12999999523162842
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 3556,
+    "sha256": "f9b38777bcbe751dc6bbba71bf33072370c4f6e54b3b7eb4152822745d06b920"
+  },
+  "palm-ridge-rock-1": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.4782072305679321,
+      0,
+      -1.4782072305679321
+    ],
+    "max": [
+      1.4782072305679321,
+      1.100000023841858,
+      1.4782072305679321
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7228,
+    "sha256": "c7beb63784ea5d65da5601d1e113ca3f2d7a6ecb35089d7b2d47314b207a8e80"
+  },
+  "palm-ridge-rock-2": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.940147042274475,
+      0,
+      -1.940147042274475
+    ],
+    "max": [
+      1.940147042274475,
+      1.399999976158142,
+      1.940147042274475
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7224,
+    "sha256": "144d6822f1ea470ef88460d7d32c9b8cbe26680776ce7ee8e476973c7be89f5a"
+  },
+  "palm-ridge-rock-3": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.2934314012527466,
+      0,
+      -1.2934314012527466
+    ],
+    "max": [
+      1.2934314012527466,
+      0.8999999761581421,
+      1.2934314012527466
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7228,
+    "sha256": "6f6531ee18b2905e84ad3fd2d5bc355f586463c4b008f62d02a653350aafaaad"
+  },
+  "palm-ridge-rock-4": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.75537109375,
+      0,
+      -1.75537109375
+    ],
+    "max": [
+      1.75537109375,
+      1.2000000476837158,
+      1.75537109375
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7208,
+    "sha256": "9b36be8cf3356395352e5301a6bbd6e08ee51798b8fe82208e2643f4fd717904"
+  },
+  "palm-ridge-rock-5": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.3858193159103394,
+      0,
+      -1.3858193159103394
+    ],
+    "max": [
+      1.3858193159103394,
+      1,
+      1.3858193159103394
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7212,
+    "sha256": "b584c95d47b13e971853a407f3d01c25c0139ab8bb0eef3ba187848d9edc9c4c"
+  },
+  "palm-ridge-rock-6": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.12492299079895,
+      0,
+      -2.12492299079895
+    ],
+    "max": [
+      2.12492299079895,
+      1.5,
+      2.12492299079895
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7204,
+    "sha256": "d768318ad5d6741d07aa8ebd09d56e2a9187ee9237d9a312f63150e361af9559"
+  },
+  "palm-ridge-picnic-shelter": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -3.299999952316284,
+      0,
+      -2.5
+    ],
+    "max": [
+      3.299999952316284,
+      3.450000047683716,
+      2.5
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 6360,
+    "sha256": "09fc1d08e0c6a2cb0d9c173a24faccf2ca20d3f0a62687b5d86de08364e51c8b"
+  },
+  "palm-ridge-picnic-table": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1,
+      0,
+      -1.0099999904632568
+    ],
+    "max": [
+      1,
+      0.7799999713897705,
+      1.0099999904632568
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7204,
+    "sha256": "01c532b09025ff4d446efac977abb5cc9943f2825ed081feb9efa7fc740e79ad"
+  },
+  "palm-ridge-entrance-sign": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.200000047683716,
+      0,
+      -0.10000000149011612
+    ],
+    "max": [
+      2.200000047683716,
+      2.75,
+      0.17000000178813934
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 119980,
+    "sha256": "c601889ebb3a9ca46f2b6275f908ffed3479c33296c5a0cd7fa5109bc83b5645"
+  },
+  "procedural-reservoir-spillway": {
+    "category": "props/marina",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.4865239,
+      0.3,
+      -1.330262716
+    ],
+    "max": [
+      8.508077997,
+      4.85,
+      12.585737288
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-5",
+      "finish-0"
+    ],
+    "bytes": 20384,
+    "sha256": "5111f424c04043d9a1a0fa5bde761bd96d41cfa4d466e5fe1b065d3f9ffd082a"
+  },
+  "procedural-reservoir-jetty": {
+    "category": "props/marina",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.4,
+      0,
+      -9.805
+    ],
+    "max": [
+      1.4,
+      3.42,
+      9.805
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-2",
+      "finish-0"
+    ],
+    "bytes": 77268,
+    "sha256": "7bb1f32a453f426422d03ab7cae754a5d44be332f2351a2cd774c9d579639342"
+  },
+  "procedural-reservoir-info-board": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.95,
+      0.55,
+      -0.09
+    ],
+    "max": [
+      0.95,
+      1.5,
+      0.17
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-2",
+      "finish-0"
+    ],
+    "bytes": 5988,
+    "sha256": "63641fd164bd59d12cbe0d4c1a50f9d52a96840e1df45a237cc67ef9a98bb1d6"
+  },
+  "procedural-reservoir-footbridge": {
+    "category": "props/marina",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -3.455,
+      0,
+      -1.1
+    ],
+    "max": [
+      3.455,
+      1.56,
+      1.1
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-2",
+      "finish-0"
+    ],
+    "bytes": 25876,
+    "sha256": "366cd29ae8fbd23c386b43cd9fac6350d4f9bb89b723c28af5ebca862ab9db5a"
+  },
+  "procedural-reservoir-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.42,
+      0,
+      -0.13
+    ],
+    "max": [
+      0.42,
+      4.48,
+      0.13
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-0",
+      "finish-6"
+    ],
+    "bytes": 4472,
+    "sha256": "604a09d3a5be3acdb9d5227bd07b9b41ebd6e9d400e6c27a878b8d764b378d94"
+  },
+  "procedural-reservoir-lamp-elevated": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.42,
+      0,
+      -0.13
+    ],
+    "max": [
+      0.42,
+      4.48,
+      0.13
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-0",
+      "finish-6"
+    ],
+    "bytes": 4696,
+    "sha256": "631654c83c95f5e65cf9d7d2928fd6cfd44d62d822b4a8f73d3ff75357ff1e49"
+  },
+  "procedural-reservoir-rock-1": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.923879533,
+      0,
+      -0.923879533
+    ],
+    "max": [
+      0.923879533,
+      1.3,
+      0.923879533
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "77ace07720151fecafc9cb69ac5df718ca6e83de61414089ac0aae235204c797"
+  },
+  "procedural-reservoir-rock-2": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.154849416,
+      0,
+      -1.154849416
+    ],
+    "max": [
+      1.154849416,
+      1.7,
+      1.154849416
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "fe531ce3db7b43baba04aaa1ef3220edeef35bb335ceb43e1a2af49777d4dd0d"
+  },
+  "procedural-reservoir-rock-3": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.385819299,
+      0,
+      -1.385819299
+    ],
+    "max": [
+      1.385819299,
+      1.3,
+      1.385819299
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "88cc8ef12e1d155a9dd81c095182fd46cfb937bf069fc1023167ec726a3fbebd"
+  },
+  "procedural-reservoir-rock-4": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.923879533,
+      0,
+      -0.923879533
+    ],
+    "max": [
+      0.923879533,
+      1.7,
+      0.923879533
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "4c46f8fbc151625e90a5ae6c0b94b27a18435b54b2c880c11d201ac1722e45ef"
+  },
+  "procedural-reservoir-rock-5": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.154849416,
+      0,
+      -1.154849416
+    ],
+    "max": [
+      1.154849416,
+      1.3,
+      1.154849416
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "d63aefce665dd85e9ca1b42e3b5a6bdd66aaef62e89b2dff0513c5a248cae7d0"
+  },
+  "procedural-reservoir-rock-6": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.385819299,
+      0,
+      -1.385819299
+    ],
+    "max": [
+      1.385819299,
+      1.7,
+      1.385819299
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "64477123baeb80f7bb3d64454278faf879e855f6ade6687260d18276e245dadd"
+  },
+  "procedural-reservoir-rock-7": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.385819299,
+      0,
+      -1.385819299
+    ],
+    "max": [
+      1.385819299,
+      1.1,
+      1.385819299
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "992151f820f38d0f66b304f1e41ebc9cb3c9784fef8306de4e096b0fbb174b49"
+  },
+  "procedural-reservoir-rock-8": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.662983159,
+      0,
+      -1.662983159
+    ],
+    "max": [
+      1.662983159,
+      1.3,
+      1.662983159
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-10",
+      "finish-0"
+    ],
+    "bytes": 7504,
+    "sha256": "c2481a8bf41b27e1b53f61b4db1cefe2c3d7c8c13690676bee0dd065fab10724"
+  },
+  "procedural-reservoir-picnic-shelter": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -3.3,
+      0,
+      -2.5
+    ],
+    "max": [
+      3.3,
+      3.45,
+      2.5
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-0",
+      "finish-2"
+    ],
+    "bytes": 7332,
+    "sha256": "2171d4a3cd64a5d5e522294c82cb0c7e2d835aa2ad1148c672e886f78d3c2cf5"
+  },
+  "procedural-reservoir-picnic-table": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1,
+      0,
+      -1.01
+    ],
+    "max": [
+      1,
+      0.78,
+      1.01
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-2",
+      "finish-0"
+    ],
+    "bytes": 8092,
+    "sha256": "f5920ed2c46b0997cc270b8a7cacde732a451d6ece5fd22e312ce348607d56bc"
+  },
+  "procedural-reservoir-entrance-sign": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -3.2,
+      0,
+      -0.17
+    ],
+    "max": [
+      3.2,
+      2.75,
+      0.17
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "finish-0"
+    ],
+    "bytes": 383092,
+    "sha256": "bb0ded3daa29e6965fe213a8237167c97e2ee3cd81326a15a33f6acd945a1b60"
   }
 }

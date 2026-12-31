@@ -171,3 +171,31 @@ test('F128 cast: day three, rain and night one angler', () => {
     assert.ok(actor.pose.footY >= RESERVOIR.jetty.y, actor.id);
   }
 });
+
+test('F141 follow-up: reservoir catalog supplies every exported face and preserves support', async () => {
+  const {createHash} = await import('node:crypto');
+  const {readFileSync} = await import('node:fs');
+  const {catalogTileArtForTests} = await import('../src/world/catalog-tile-art.ts');
+  const {emitReservoir} = await import('../src/world/reservoir.ts');
+  const {buildIslandMesh} = await import('../src/world/island.ts');
+  const faces = catalogTileArtForTests({min:{x:900,z:-180},max:{x:1100,z:100}},'reservoir');
+  assert.equal(faces.length,5380);
+  // Derived from F128 source at 59707162d after local Float32 export,
+  // preserving original vertex/face order within each finish batch.
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  assert.equal(hash(JSON.stringify(faces)), 'aaf28a71da4c5cc156de148257c8b8436f89722da9f92a1ba6f50c4b7bbb2604');
+  let terrain=0, collision=0;
+  emitReservoir(()=>terrain++,()=>collision++);
+  assert.equal(terrain,6054);
+  assert.equal(collision,4236);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/f141-reservoir-collider-golden.json',import.meta.url),'utf8'));
+  assert.equal(fixture.length,24);
+  const bufferHash = array => hash(Buffer.from(array?.buffer ?? new ArrayBuffer(0)));
+  for (const sample of fixture) {
+    const data = buildIslandMesh(sample.bounds);
+    assert.equal(bufferHash(data.collider?.vertices),sample.vertices);
+    assert.equal(bufferHash(data.collider?.indices),sample.indices);
+    assert.equal(bufferHash(data.vehicleBarrier?.vertices),sample.vehicleVertices);
+    assert.equal(bufferHash(data.vehicleBarrier?.indices),sample.vehicleIndices);
+  }
+});

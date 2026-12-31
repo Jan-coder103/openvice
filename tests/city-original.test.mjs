@@ -15,6 +15,7 @@ import { cityLaneGraph, planRemoveRoad, planRoads } from '../src/editor/city-roa
 import { planDeleteObject, footprintCorners } from '../src/editor/city-objects.ts';
 import { facadeMesh, originalDetailMesh, authoredBoxMesh } from '../src/editor/city-authored-art.ts';
 import { compileChunk } from '../src/editor/city-compiler.ts';
+import catalogPlacements from '../src/world/catalog-placement-data.json' with {type:'json'};
 import { cityGround } from '../src/editor/city-view-data.ts';
 const registry=createAssetRegistry(JSON.parse(readFileSync(new URL('../public/models/manifest.json',import.meta.url))));
 const catalog=createEditorCatalog(registry);
@@ -90,4 +91,22 @@ test('F140 edits, delta undo/redo and independent repository/export/import do no
   assert.equal(cityJSON((await repo.load(original.id)).doc),initial);
   const tile=d.tiles.find(t=>t.tx===Math.floor((d.spawn.x+1024)/64)&&t.tz===Math.floor((d.spawn.z+1024)/64));
   assert.ok(compileChunk(d,tile.tx,tile.tz).collider);
+});
+
+test('F141 follow-up original copy resolves each new landmark GLB exactly once at its authored transform',()=>{
+  const doc=whole(), origin=doc.originalSource.origin, families=new Set(['courthouse','palm-ridge','reservoir']);
+  const expected=catalogPlacements.map((p,index)=>({p,index})).filter(({p})=>families.has(p.family));
+  assert.equal(expected.length,75);
+  assert.equal(new Set(expected.map(({p})=>p.id)).size,50);
+  assert.ok(!bySource(doc,'courthouse-detail'),'replaced civic mesh must not survive as duplicated detail');
+  for(const {p,index} of expected){
+    const same=doc.placements.filter(q=>q.authored?.sourceId===p.family+':'+index);
+    assert.equal(same.length,1,p.id);
+    const q=same[0], e=catalog.get(p.id);
+    assert.equal(q.assetId,p.id);
+    assert.deepEqual(e.source,{kind:'model',modelId:p.id});
+    near(q.point.x+origin.x-e.origin[0],p.position[0]);
+    near(q.authored.baseY-e.origin[1],p.position[1]);
+    near(q.point.z+origin.z-e.origin[2],p.position[2]);
+  }
 });

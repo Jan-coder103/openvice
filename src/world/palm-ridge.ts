@@ -358,44 +358,15 @@ export function palmRidgeUpperSupport(p: Point, current: number): number | null 
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
 type Collide = (a: Vertex, b: Vertex, c: Vertex) => void;
 
-// 3x5 pixel glyphs for the entrance sign.
-const GLYPHS: Record<string, readonly string[]> = {
-  P: ['110', '101', '110', '100', '100'], A: ['111', '101', '111', '101', '101'],
-  L: ['100', '100', '100', '100', '111'], M: ['101', '111', '111', '101', '101'],
-  R: ['110', '101', '110', '101', '101'], I: ['111', '010', '010', '010', '111'],
-  D: ['110', '101', '101', '101', '110'], G: ['111', '100', '101', '101', '111'],
-  E: ['111', '100', '110', '100', '111'],
-};
-
-/** Hill shell, summit deck and site detail baked into the tile
- * mesh; the shell also emits collision. */
-export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
-  const emit: Face = emitFace;
+/** Hill shell alone stays procedural; fixed deck and fixtures are catalog GLBs. */
+export function emitPalmRidgeTerrain(emit: Face, collide?: Collide): void {
   const grass = '#86aa68', grassDark = '#73965a', grassPale = '#93b177',
-    dirt = '#b99568', dirtDark = '#a37f52', gravel = '#b8ab90',
-    timber = '#b98653', timberDark = '#8a6238', steel = '#6d7a80',
-    steelDark = '#4c565a', rockGrey = '#9a958a', rockDark = '#7c766b';
+    dirt = '#b99568', dirtDark = '#a37f52', gravel = '#b8ab90';
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex,
     color: string, finish?: number, solid = false) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
     if (solid && collide) { collide(a, b, c); collide(a, c, d); }
   };
-  const slab = (q: readonly Point[], lo: number, hi: number,
-    c: string, top = c, finish?: number) => {
-    const v = (p: Point, y: number): Vertex => [p.x, y, p.z];
-    for (let i = 0; i < q.length; i++) {
-      const a = q[i]!, b = q[(i + 1) % q.length]!;
-      quad(v(a, lo), v(a, hi), v(b, hi), v(b, lo), c, finish);
-    }
-    for (let i = 2; i < q.length; i++)
-      emit(v(q[0]!, hi), v(q[i]!, hi), v(q[i - 1]!, hi), top, finish);
-    if (lo > .05)
-      for (let i = 2; i < q.length; i++)
-        emit(v(q[0]!, lo), v(q[i - 1]!, lo), v(q[i]!, lo), c);
-  };
-  const box = (l: number, r: number, n: number, s: number,
-    lo: number, hi: number, c: string, top = c, finish?: number) =>
-    slab(rect(l, r, n, s), lo, hi, c, top, finish);
 
   // Hill shell: polar grid over the height field. Track bench
   // faces read as dirt, the summit ring as worn gravel, flanks as
@@ -431,101 +402,4 @@ export function emitPalmRidge(emitFace: Face, collide?: Collide): void {
     }
   }
 
-  // Summit deck: timber octagon, plank seams, railing posts/rails.
-  slab(deckPolygon, PALM_RIDGE_SUMMIT_Y, deck.y, timberDark, timber, FINISH.timber);
-  for (let x = deck.x - deck.r + 1.2; x < deck.x + deck.r - .6; x += 1.2) {
-    const half = Math.sqrt(Math.max(0, deck.r * deck.r - (x - deck.x) ** 2)) * .92;
-    box(x - .035, x + .035, deck.z - half, deck.z + half,
-      deck.y, deck.y + .012, timberDark, timberDark, FINISH.timber);
-  }
-  for (const { a, b } of railRuns) {
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    const count = Math.max(1, Math.round(length / 1.6));
-    for (let i = 0; i <= count; i++) {
-      const x = a.x + (b.x - a.x) * i / count, z = a.z + (b.z - a.z) * i / count;
-      box(x - .055, x + .055, z - .055, z + .055,
-        deck.y, deck.y + 1.05, timberDark, timber, FINISH.timber);
-    }
-    for (const y of [.55, 1.0])
-      slab(footprint(a, b, .045), deck.y + y, deck.y + y + .07,
-        timber, timberDark, FINISH.timber);
-  }
-  // Compass rose inlay at the deck centre, north arrow included.
-  slab(octagon(deck.x, deck.z, 2.3), deck.y, deck.y + .03, timberDark, timberDark, FINISH.timber);
-  slab(octagon(deck.x, deck.z, 1.75), deck.y + .03, deck.y + .055, '#2e7f86', '#3b98a0');
-  box(deck.x - .16, deck.x + .16, deck.z - 1.65, deck.z - .2,
-    deck.y + .055, deck.y + .09, '#f4ecd8', '#f4ecd8');
-  box(deck.x - 1.65, deck.x - .2, deck.z - .16, deck.z + .16,
-    deck.y + .055, deck.y + .09, '#c23b2e', '#d04a3a');
-  // Coin telescope on a pedestal, aimed west over the sunset.
-  box(telescope.x - .22, telescope.x + .22, telescope.z - .22, telescope.z + .22,
-    deck.y, deck.y + 1.05, steelDark, steel);
-  box(telescope.x - .75, telescope.x + .25, telescope.z - .14, telescope.z + .14,
-    deck.y + 1.08, deck.y + 1.34, steel, '#93a5ab');
-  box(telescope.x - .85, telescope.x - .72, telescope.z - .17, telescope.z + .17,
-    deck.y + 1.05, deck.y + 1.37, '#2e7f86', '#3b98a0');
-  // Info board with a pale map panel.
-  box(infoBoard.x - .95, infoBoard.x + .95, infoBoard.z - .09, infoBoard.z + .09,
-    deck.y + .55, deck.y + 1.5, timberDark, timber, FINISH.timber);
-  box(infoBoard.x - .8, infoBoard.x + .8, infoBoard.z + .09, infoBoard.z + .14,
-    deck.y + .68, deck.y + 1.38, '#e8dfc8', '#f4ecd8');
-  box(infoBoard.x - .6, infoBoard.x + .1, infoBoard.z + .14, infoBoard.z + .17,
-    deck.y + .95, deck.y + 1.2, '#7fae62', '#93ba72');
-
-  // Lamp posts with lit heads (summit, track, parking).
-  for (const lamp of lamps) {
-    box(lamp.at.x - .07, lamp.at.x + .07, lamp.at.z - .07, lamp.at.z + .07,
-      lamp.base, lamp.base + 4.2, steelDark, steel);
-    box(lamp.at.x - .42, lamp.at.x + .42, lamp.at.z - .13, lamp.at.z + .13,
-      lamp.base + 4.2, lamp.base + 4.48, '#f2e3b3', '#f7ecc4', FINISH.windowLit);
-  }
-  // Rocks on the flanks.
-  for (const rock of rocks) {
-    const base = palmRidgeHeightAt(rock.at) - .3;
-    slab(octagon(rock.at.x, rock.at.z, rock.r), base, base + rock.h * .6,
-      rockDark, rockGrey, FINISH.dirt);
-    slab(octagon(rock.at.x, rock.at.z, rock.r * .62), base + rock.h * .6,
-      base + rock.h, rockGrey, '#aaa498', FINISH.dirt);
-  }
-  // Picnic shelter: posts, pitched roof, tables with benches.
-  for (const dx of [-2.6, 2.6]) for (const dz of [-1.8, 1.8])
-    box(shelter.x + dx - .09, shelter.x + dx + .09,
-      shelter.z + dz - .09, shelter.z + dz + .09, 0, 2.6, timberDark, timber);
-  for (const side of [-1, 1]) {
-    const eave: Vertex[] = [
-      [shelter.x - 3.3, 2.6, shelter.z + side * 2.5],
-      [shelter.x + 3.3, 2.6, shelter.z + side * 2.5]];
-    const ridge: Vertex[] = [
-      [shelter.x - 3.3, 3.45, shelter.z], [shelter.x + 3.3, 3.45, shelter.z]];
-    quad(eave[0]!, eave[1]!, ridge[1]!, ridge[0]!, '#7a5a44', FINISH.timber);
-    quad(eave[1]!, eave[0]!, ridge[0]!, ridge[1]!, '#8a6a48', FINISH.timber);
-  }
-  for (const table of picnicTables) {
-    box(table.x - 1, table.x + 1, table.z - .5, table.z + .5,
-      .68, .78, timber, timber, FINISH.timber);
-    for (const dz of [-.85, .85])
-      box(table.x - 1, table.x + 1, table.z + dz - .16, table.z + dz + .16,
-        .4, .48, timberDark, timber, FINISH.timber);
-    for (const dx of [-.8, .8])
-      box(table.x + dx - .08, table.x + dx + .08, table.z - .45, table.z + .45,
-        0, .68, timberDark, timber);
-  }
-  // Entrance sign beside the access track, facing the road (south):
-  // two posts and a board with PALM RIDGE pixel letters.
-  for (const dx of [-1.7, 1.7])
-    box(sign.x + dx - .09, sign.x + dx + .09, sign.z - .09, sign.z + .09,
-      0, 2.6, timberDark, timber);
-  box(sign.x - 2.2, sign.x + 2.2, sign.z - .1, sign.z + .1,
-    1.55, 2.75, '#2e5d4f', '#39705e');
-  const text = 'PALM RIDGE', cell = .1;
-  const width = text.length * 4 * cell - cell;
-  [...text].forEach((ch, i) => {
-    const glyph = GLYPHS[ch]; if (!glyph) return;
-    glyph.forEach((row, ry) => [...row].forEach((bit, rx) => {
-      if (bit !== '1') return;
-      const x = sign.x - width / 2 + (i * 4 + rx) * cell;
-      box(x, x + cell * .92, sign.z + .1, sign.z + .17,
-        2.62 - (ry + 1) * cell, 2.62 - ry * cell, '#f4ecd8', '#f4ecd8');
-    }));
-  });
 }

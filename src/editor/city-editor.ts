@@ -22,16 +22,20 @@ import type { RoadPlan, RoadHandle, SnapOptions } from './city-road-network.ts';
 import { editRoadHandle, editRoadUpgrade, editRoadConstruction } from './city-road-edit.ts';
 import type { RoadEditPlan } from './city-road-edit.ts';
 import { sampleRoad } from './roads.ts';
-import { objectCategories, objectEntry, planAreaObjects, planDeleteObject, planDuplicateObject,
+import { objectCategories, objectEntry, objectSourceScale, planAreaObjects, planDeleteObject, planDuplicateObject,
   planLineObjects, planMoveObject, planPlaceObject, planRotateObject, planScaleObject,
-  scaleVariants, searchObjects, snapObjectPoint, snapObjectYaw } from './city-objects.ts';
+  scaleVariants, snapObjectPoint, snapObjectYaw } from './city-objects.ts';
 import type { ObjectPlan } from './city-objects.ts';
+import { ASSET_PREFERENCES_KEY, ASSET_PAGE_SIZE, assetPage, browserAssets, emptyAssetPreferences, favoriteAsset,
+  readAssetPreferences, sampleAsset, useAsset } from './city-asset-browser.ts';
+import type { AssetView } from './city-asset-browser.ts';
+import { assetThumbnail } from './city-asset-thumbnail.ts';
 import { validateCitySpawn } from './city-traffic.ts';
 import { ZONING_KINDS, ZONE_COLORS, planZoning, previewZoning, planParcelOwnership, zoneAt, zoningAssets } from './city-zoning.ts';
 import type { BuildingZone, ZoneMode, ZoneSelection, ZonePlan, ZonePreview } from './city-zoning.ts';
 
 type RoadTool='road-straight'|'road-curve'|'road-freehand'|'road-grid'|'road-upgrade'|'road-remove'|'road-reshape'|'road-roundabout';
-type Tool='select'|'spawn'|'place'|'line'|'area'|'move'|'demolish'|'sample'|TerrainMode|RoadTool|ZoneMode|'zone-select';
+type Tool='select'|'spawn'|'place'|'line'|'area'|'move'|'demolish'|'sample'|'eyedropper'|TerrainMode|RoadTool|ZoneMode|'zone-select';
 const roadModes:Record<RoadTool,string>={'road-straight':'Straight','road-curve':'Curve','road-freehand':'Freehand','road-grid':'Grid','road-upgrade':'Upgrade','road-remove':'Remove road','road-reshape':'Reshape','road-roundabout':'Roundabout'};
 const zoneModes:Record<ZoneMode,string>={'zone-brush':'Zone brush','zone-marquee':'Marquee','zone-fill':'Fill frontage','zone-erase':'Erase zone'};
 const isZone=(tool:Tool):tool is ZoneMode=>Object.hasOwn(zoneModes,tool);
@@ -64,6 +68,16 @@ export function openCityEditor(host:HTMLElement,options:Options){
   let doc:CityDocument|undefined,stage:CityStage|undefined,history=createCityHistory(),dead=false,busy=false;
   let tool:Tool='select',category:Category|null=null,model='legacy:house',yaw=0,selected:string|null=null,hover:Point|null=null;
   let objectQuery='',objectCategory='',objectRole='',placeRole='static',objectScale=1;
+  let assetView:AssetView='all',assetPageIndex=0,assetPrefs=emptyAssetPreferences(),assetPrefsReady=false;
+  function loadAssetPrefs(){
+    if(!stage||assetPrefsReady)return;
+    try{assetPrefs=readAssetPreferences(localStorage.getItem(ASSET_PREFERENCES_KEY),stage.catalog);}catch{}
+    assetPrefsReady=true;
+  }
+  function saveAssetPrefs(){
+    try{localStorage.setItem(ASSET_PREFERENCES_KEY,JSON.stringify(assetPrefs));}catch{note('Asset preferences could not be saved.',true);}
+  }
+  function recordAsset(id:string){loadAssetPrefs();assetPrefs=useAsset(assetPrefs,id);saveAssetPrefs();}
   let snapGrid=true,snapAngle=true,lineAnchor:Point|null=null,areaRadius=24;
   let saveTimer=0,saveQueue=Promise.resolve(),savedRevision=0,queuedRevision=0,saveFailed=false,stageToken=0;
   const brush:Brush={mode:'land',radius:32,strength:.65,falloff:'soft',material:'sand',target:.25,slope:10,direction:0};
@@ -504,10 +518,11 @@ export function openCityEditor(host:HTMLElement,options:Options){
     abortBrush();abortRoad();abortZone();tool=next;renderZoneOverlay();lineAnchor=null;stage?.showGuideLine(null,null);stage?.showBrush(null,areaRadius);
     if(!keepSelection){selected=null;stage?.select(null);}
     stage?.hover(null);stage?.clearGhost();
-    if(next==='place'||next==='line'||next==='area')void stage?.preview(model);
-    if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p)void stage?.preview(p.assetId,p);}
+    root.dataset.ghost='';
+    if(next==='place'||next==='line'||next==='area'){root.dataset.ghost='loading';void stage?.preview(model);}
+    if(next==='move'&&selected&&doc){const p=doc.placements.find(p=>p.id===selected);if(p){root.dataset.ghost='loading';void stage?.preview(p.assetId,p);}}
     renderTools();stage?.canvas.focus({preventScroll:true});
-    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-roundabout'?'Choose a centre for a one-way roundabout.':next==='road-upgrade'||next==='road-remove'||next==='road-reshape'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='place'?'Click to place. Q/E or R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object. Esc cancels.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select, then Move (M); drag to pan.');
+    note(isZone(next)?'Paint dry frontage lots. Right-click erases; drag to paint, Esc cancels.':next==='zone-select'?'Select a parcel to inspect, pin or convert.':isRoad(next)?(next==='road-roundabout'?'Choose a centre for a one-way roundabout.':next==='road-upgrade'||next==='road-remove'||next==='road-reshape'?'Select an existing road.':next==='road-freehand'?'Drag a road centreline, release to build.':'Choose a road start point.'):isBrush(next)?'Click or drag a terrain stroke. Release to apply; Esc cancels.':next==='sample'?'Click dry ground to sample the target height.':next==='eyedropper'?'Click a placed catalog object to reuse its asset and pose.':next==='place'?'Click to place. Q/E or R rotates, Esc cancels.':next==='line'?'Click the line start, then the end. One undo step.':next==='area'?'Click to scatter seeded vegetation. One undo step.':next==='move'?'Click the new position for the selected object. Esc cancels.':next==='spawn'?'Click dry ground to place the start point.':next==='demolish'?'Select an object, then confirm removal.':'Click an object to select, then Move (M); drag to pan.');
   }
   function applyObjectPlan(plan:ObjectPlan,message:string){
     if(!doc)return false;
@@ -528,7 +543,10 @@ export function openCityEditor(host:HTMLElement,options:Options){
     choose('move',true);stage?.canvas.focus();
   }
   const categories:Category[]=['Terrain','Roads','Zones','Objects','Demolish'];
+  let lastAssetGridKey='';
   function renderTools(){
+    const oldGrid=tools.querySelector<HTMLElement>('.city-editor__object-grid');
+    const oldScroll=oldGrid?.scrollLeft??0;
     stageHost.querySelector('.city-editor__road-review')?.remove();
     const active=!!stage;
     const controls:HTMLElement[]=[];
@@ -643,39 +661,46 @@ export function openCityEditor(host:HTMLElement,options:Options){
       }else if(category==='Objects'&&stage&&doc){
         const panel=el('div');panel.className='city-editor__object-panel';
         const modes=el('div');modes.className='city-editor__object-modes';
-        modes.append(
+        // Keep the city visible: put navigation and tools in the same compact row.
+        modes.append(...controls.splice(0),
           b('Select object',()=>choose('select'),tool==='select'),
+          b('Eyedropper',()=>choose('eyedropper'),tool==='eyedropper','sample'),
           b('Place',()=>choose('place'),tool==='place','objects'),
           b('Line',()=>choose('line'),tool==='line','straight'),
           b('Area scatter',()=>choose('area'),tool==='area','terrain'),
+          b('Cancel / Esc',cancel,undefined,'cancel'),
         );
-        const search=el('input');search.type='search';search.placeholder='Search 209 assets…';
+        loadAssetPrefs();
+        const search=el('input');search.type='search';search.placeholder='Search '+stage.assets.length+' assets…';
         search.value=objectQuery;search.setAttribute('aria-label','Search assets');
-        search.addEventListener('input',()=>{objectQuery=search.value;renderTools();
+        search.addEventListener('input',()=>{const caret=search.selectionStart??search.value.length;objectQuery=search.value;assetPageIndex=0;renderTools();
           const again=tools.querySelector<HTMLInputElement>('input[aria-label="Search assets"]');
-          again?.focus();again?.setSelectionRange(again.value.length,again.value.length);});
+          again?.focus();again?.setSelectionRange(caret,caret);});
         const catSelect=el('select');catSelect.setAttribute('aria-label','Asset category');
         for(const value of ['',...objectCategories(stage.catalog)]){
           const opt=el('option',value?value.replace(/\//g,' / '):'All categories');opt.value=value;catSelect.append(opt);
         }
         catSelect.value=objectCategory;
-        catSelect.addEventListener('change',()=>{objectCategory=catSelect.value;renderTools();});
+        catSelect.addEventListener('change',()=>{objectCategory=catSelect.value;assetPageIndex=0;renderTools();});
         const roleSelect=el('select');roleSelect.setAttribute('aria-label','Asset role filter');
         for(const [value,label] of [['','All roles'],['static','Static'],['vehicle-spawn','Vehicle spawn'],['actor-marker','Actor marker']] as const){
           const opt=el('option',label);opt.value=value;roleSelect.append(opt);
         }
         roleSelect.value=objectRole;
-        roleSelect.addEventListener('change',()=>{objectRole=roleSelect.value;
-          if(objectRole)placeRole=objectRole;renderTools();});
+        roleSelect.addEventListener('change',()=>{objectRole=roleSelect.value;assetPageIndex=0;renderTools();});
         const filters=el('div');filters.className='city-editor__object-filters';
         filters.append(search,catSelect,roleSelect);
+        for(const [view,label] of [['all','All assets'],['favorites','Favorites'],['recent','Recent']] as const){
+          const tab=button(label,()=>{assetView=view;assetPageIndex=0;renderTools();});
+          tab.setAttribute('aria-pressed',String(assetView===view));filters.append(tab);
+        }
         const entry=objectEntry(stage.catalog,model);
         const options=el('div');options.className='city-editor__object-options';
-        if(entry&&entry.roles.length>1){
+        if(entry&&entry.roles.length>1&&!model.startsWith('legacy:')){
           const roleLabel=el('span','Place as:');options.append(roleLabel);
           for(const role of entry.roles)options.append(b(role,()=>{placeRole=role;renderTools();},placeRole===role,'objects'));
         }
-        const variants=scaleVariants(entry);
+        const variants=model.startsWith('legacy:')?[1]:scaleVariants(entry);
         if(variants.length>1){
           const scaleLabel=el('label','Scale ');
           const scaleSelect=el('select');scaleSelect.setAttribute('aria-label','Object scale');
@@ -700,51 +725,52 @@ export function openCityEditor(host:HTMLElement,options:Options){
           range.addEventListener('input',()=>{areaRadius=Number(range.value);wrap.firstChild!.textContent='Radius '+areaRadius+' m ';});
           wrap.append(range);options.append(wrap);
         }
-        const legacyCategory=(id:string)=>id==='legacy:house'?'buildings':'vehicles/land';
-        const legacy=stage.assets.filter(asset=>asset.id.startsWith('legacy:')
-          &&(!objectQuery||asset.label.toLowerCase().includes(objectQuery.toLowerCase()))
-          &&(!objectCategory||objectCategory===legacyCategory(asset.id))
-          &&(!objectRole||objectRole==='static'));
-        const results=searchObjects(stage.catalog,objectQuery,objectCategory||undefined,
-          (objectRole||undefined) as 'static'|'vehicle-spawn'|'actor-marker'|undefined);
+        const results=browserAssets(stage.catalog,assetPrefs,assetView,objectQuery,objectCategory,objectRole);
+        const page=assetPage(results,assetPageIndex);assetPageIndex=page.page;
         const grid=el('div');grid.className='city-editor__object-grid';
-        grid.setAttribute('aria-label','Asset catalog');
-        root.dataset.objectResults=String(results.length+legacy.length);
-        const thumb=(footprint:{minX:number;maxX:number;minZ:number;maxZ:number},height:number,cat:string)=>{
-          const canvas=el('canvas');canvas.width=56;canvas.height=32;canvas.className='city-editor__thumb';
-          canvas.setAttribute('aria-hidden','true');canvas.style.width='56px';canvas.style.height='32px';
-          const ctx=canvas.getContext('2d');if(!ctx)return canvas;
-          const colors:Record<string,string>={buildings:'#e8c99a',vegetation:'#7fc97f',characters:'#e2a1c9',wildlife:'#a9d97c'};
-          ctx.fillStyle='#17333d';ctx.fillRect(0,0,56,32);
-          const w=Math.max(.4,footprint.maxX-footprint.minX),d=Math.max(.4,footprint.maxZ-footprint.minZ);
-          const scale=Math.min(44/w,20/d);
-          ctx.fillStyle=colors[cat]??(cat.startsWith('vehicles')?'#8ec9e8':cat.startsWith('props')?'#b8d7d5':'#d5efeb');
-          ctx.fillRect(28-w*scale/2,16-d*scale/2,Math.max(3,w*scale),Math.max(3,d*scale));
-          ctx.fillStyle='#8de2d2';ctx.fillRect(50,30-Math.min(26,height*1.2),3,Math.min(26,height*1.2));
-          return canvas;
+        grid.setAttribute('aria-label','Asset catalog');root.dataset.objectResults=String(results.length);
+        grid.addEventListener('wheel',e=>{
+          if(!e.ctrlKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&grid.scrollWidth>grid.clientWidth){
+            e.preventDefault();grid.scrollLeft+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?grid.clientWidth:1);
+          }
+        },{passive:false});
+        for(const id of page.ids){
+          const result=objectEntry(stage.catalog,id)!;
+          const label=stage.label(id)+(id.startsWith('legacy:')?' (legacy)':'');
+          const card=el('div');card.className='city-editor__asset-card';
+          const item=button('',()=>{
+            model=id;placeRole=!id.startsWith('legacy:')&&objectRole&&result.roles.includes(objectRole as never)?objectRole:'static';
+            if(id.startsWith('legacy:')||!scaleVariants(result).includes(objectScale))objectScale=1;
+            recordAsset(id);choose(tool==='line'||(tool==='area'&&result.category==='vegetation')?tool:'place');
+          });
+          item.className='city-editor__object';item.dataset.asset=id;
+          const dimensions=result.dimensions.map((n,i)=>n*objectSourceScale(id)[i]!);
+          item.title=label+' · '+result.category+' · '+dimensions.map(n=>n.toFixed(1)).join(' × ')+' m · '+result.roles.join(', ');
+          item.setAttribute('aria-label',label);
+          item.setAttribute('aria-pressed',String(model===id&&(tool==='place'||tool==='line'||tool==='area')));
+          item.append(assetThumbnail(id),el('span',label),el('small',dimensions.map(n=>n.toFixed(1)).join(' × ')+' m · '+result.category));
+          const star=button(assetPrefs.favorites.includes(id)?'★':'☆',()=>{
+            assetPrefs=favoriteAsset(assetPrefs,id);saveAssetPrefs();renderTools();
+            tools.querySelector<HTMLButtonElement>('[data-favorite="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+          });
+          star.className='city-editor__favorite';star.dataset.favorite=id;
+          star.setAttribute('aria-label','Favorite '+label);star.setAttribute('aria-pressed',String(assetPrefs.favorites.includes(id)));
+          card.append(item,star);grid.append(card);
+        }
+        if(!results.length)grid.append(el('p',assetView==='favorites'?'No matching favorites. Star an asset to save it.':assetView==='recent'?'No matching recently used assets.':'No matching assets.'));
+        const pager=el('div');pager.className='city-editor__asset-pages';
+        const navigate=(direction:number)=>{
+          assetPageIndex+=direction;renderTools();
+          const buttons=tools.querySelectorAll<HTMLButtonElement>('.city-editor__asset-pages button:not(:disabled)');
+          (direction>0?buttons[buttons.length-1]:buttons[0])?.focus({preventScroll:true});
         };
-        for(const asset of legacy){
-          const item=button('',()=>{model=asset.id;placeRole='static';objectScale=1;choose('place');});item.append(el('span',asset.label+' (legacy)'));
-          item.className='city-editor__object';item.dataset.asset=asset.id;
-          item.setAttribute('aria-pressed',String(tool==='place'&&model===asset.id));
-          const e=objectEntry(stage.catalog,asset.id);
-          if(e)item.prepend(thumb(e.footprint,e.dimensions[1],e.category));
-          grid.append(item);
-        }
-        for(const result of results.slice(0,72)){
-          const item=button('',()=>{model=result.id;
-            placeRole=objectRole&&result.roles.includes(objectRole as never)?objectRole:'static';
-            if(!scaleVariants(result).includes(objectScale))objectScale=1;
-            choose(tool==='line'||(tool==='area'&&result.category==='vegetation')?tool:'place');});
-          item.className='city-editor__object';item.dataset.asset=result.id;
-          item.title=result.label+' · '+result.category+' · '+result.dimensions.map(n=>n.toFixed(1)).join(' × ')+' m · '+result.roles.join(', ');
-          item.setAttribute('aria-pressed',String(model===result.id&&tool!=='select'));
-          item.append(thumb(result.footprint,result.dimensions[1],result.category),el('span',result.label));
-          const meta=el('small',result.category+' · '+result.dimensions[0].toFixed(0)+'×'+result.dimensions[2].toFixed(0)+' m');
-          item.append(meta);grid.append(item);
-        }
-        panel.append(modes,filters,options,grid);
-        if(results.length>72)panel.append(el('small','Showing 72 of '+results.length+' — refine the search.'));
+        const prev=button('‹ Previous',()=>navigate(-1));prev.disabled=page.page===0;
+        const next=button('Next ›',()=>navigate(1));next.disabled=page.page===page.count-1;
+        const count=el('span',results.length?(page.page*ASSET_PAGE_SIZE+1)+'–'+Math.min(results.length,(page.page+1)*ASSET_PAGE_SIZE)+' of '+results.length+' assets':'0 assets');
+        count.setAttribute('aria-live','polite');pager.append(prev,count,next);
+        const header=el('div');header.className='city-editor__asset-header';header.append(modes,options);
+        const filterRow=el('div');filterRow.className='city-editor__asset-header';filterRow.append(filters,pager);
+        panel.append(header,filterRow,grid);
         const bar=selectedActions();if(bar)panel.append(bar);
         controls.push(panel);
       }else if(category==='Demolish'){
@@ -789,8 +815,12 @@ export function openCityEditor(host:HTMLElement,options:Options){
       }else controls.push(el('span','Choose a tool.'));
     }
     const brushPanel=controls.findIndex(control=>control.classList.contains('city-editor__brush-settings')||control.classList.contains('city-editor__road-options')||control.classList.contains('city-editor__zone-panel')||control.classList.contains('city-editor__selected'));
-    if(brushPanel<0)controls.push(b('Cancel / Esc',cancel,undefined,'cancel'));else controls.splice(brushPanel,0,b('Cancel / Esc',cancel,undefined,'cancel'));
+    if(category!=='Objects'||!stage||!doc){if(brushPanel<0)controls.push(b('Cancel / Esc',cancel,undefined,'cancel'));else controls.splice(brushPanel,0,b('Cancel / Esc',cancel,undefined,'cancel'));}
+    const gridKey=JSON.stringify([assetView,objectQuery,objectCategory,objectRole,assetPageIndex]);
     tools.replaceChildren(...controls);
+    const newGrid=tools.querySelector<HTMLElement>('.city-editor__object-grid');
+    if(newGrid&&oldGrid&&gridKey===lastAssetGridKey)newGrid.scrollLeft=oldScroll;
+    lastAssetGridKey=gridKey;
   }
   function rotate(direction=1,forceSelected=false){
     if(selected&&doc&&stage&&(forceSelected||tool==='select'||tool==='move')){
@@ -874,6 +904,14 @@ export function openCityEditor(host:HTMLElement,options:Options){
       if(ground.surface==='water'){note('Sample height on dry ground.',true);return;}
       brush.target=Math.round(ground.y*1000)/1000;choose(sampleReturn);note('Sampled '+brush.target+' m. Click or drag to apply.');
     }else if(apply&&tool==='spawn'&&hover){if(cityGround(doc,hover).surface==='water'){note('Start point requires dry land.',true);return;}commit([{kind:'spawn',value:hover}]);note('Start point saved.');}
+    else if(tool==='eyedropper'){
+      if(!apply){stage.hover(hit.id);return;}
+      const picked=sampleAsset(stage.catalog,doc.placements.find(p=>p.id===hit.id));
+      if('error' in picked){note(picked.error,true);return;}
+      model=picked.assetId;placeRole=picked.role;objectScale=picked.scale;yaw=picked.yaw;
+      category='Objects';assetView='all';objectQuery=model;objectCategory='';objectRole='';assetPageIndex=0;
+      recordAsset(model);choose('place');note('Sampled '+stage.label(model)+' · '+placeRole+' · '+objectScale+'×. Click to place.');
+    }
     else if(tool==='select'||tool==='demolish'){if(apply){selected=hit.id;stage.hover(null);stage.select(selected);renderTools();refresh();
       const p=doc.placements.find(p=>p.id===selected);
       note(p?'Selected '+stage.label(p.assetId)+' · '+p.origin+' · '+p.role+(canTransform(p)?' · Move (M), rotate (Q/E).':'.'):'No object selected.');}else stage.hover(hit.id);}

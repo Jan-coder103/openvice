@@ -63,10 +63,10 @@
 .city-editor__object-filters input[type=search]{width:13rem}
 .city-editor__object-options label,.city-editor__object-options span{color:#c0d8d8;font-size:.78rem;display:flex;align-items:center;gap:.3rem}
 .city-editor__object-options input[type=checkbox]{accent-color:var(--accent)}
-.city-editor__object-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr));grid-auto-rows:max-content;align-content:start;gap:.4rem;width:100%;max-height:8.6rem;overflow:auto;padding:.15rem}
+.city-editor__object-grid{display:grid;align-content:start;gap:.45rem;width:100%;overscroll-behavior:contain;flex:none}
 .city-editor__object{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.35rem .3rem;font-size:.68rem;line-height:1.15;text-align:center}
 .city-editor__object small{color:#9fc3c3;font-size:.6rem}
-.city-editor__thumb{width:56px;height:32px;border-radius:.25rem;flex:none}
+.city-editor__thumb{border-radius:.25rem;flex:none}
 .city-editor__selected{border-top:1px solid var(--border);padding-top:.45rem;width:100%}
 .city-editor__selected strong{color:#e8c99a;font-size:.78rem}
 
@@ -93,3 +93,29 @@
 .city-editor__road-review button svg{width:1.35rem;height:1.35rem}
 .city-editor--preview .city-editor__road-review{display:none}
 .city-editor__road-review small{max-width:40rem;max-height:4rem;overflow:auto;color:#e8c99a;pointer-events:auto}
+
+/* F144: real, offline atlas previews; only one bounded catalog page is mounted. */
+.city-editor__asset-card{position:relative;min-width:0}
+.city-editor__asset-card .city-editor__object{width:100%;height:100%;min-height:8.7rem;padding:.28rem .3rem .4rem;justify-content:flex-start;overflow:hidden}
+.city-editor__asset-card .city-editor__object>span:not(.city-editor__thumb){font-weight:650;color:#edf5f2;overflow-wrap:anywhere}
+.city-editor__asset-card .city-editor__object small{font-size:.59rem;overflow-wrap:anywhere}
+.city-editor__thumb{position:relative;display:block;width:100%;max-width:128px;height:auto;aspect-ratio:4/3;overflow:hidden;background:#50636a;isolation:isolate}
+.city-editor__thumb img{position:absolute;max-width:none;object-fit:fill;pointer-events:none}
+.city-editor__thumb-fallback{position:absolute;inset:0;display:grid;place-content:center;font-size:.58rem;color:#c0d8d8;padding:.2rem}
+.city-editor .city-editor__favorite{position:absolute;top:.3rem;right:.3rem;z-index:1;background:#102730df;color:#f5d992;border-color:#75928d;padding:.12rem .32rem;font-size:1.04rem;line-height:1.15}
+.city-editor .city-editor__favorite[aria-pressed=true]{color:#ffe49e;background:#604d2b;border-color:#f5d992}
+.city-editor__asset-pages{display:flex;align-items:center;justify-content:center;gap:.65rem;min-height:1.7rem;font-size:.74rem}
+.city-editor__asset-pages button{padding:.2rem .55rem}
+/* A compact two-row toolbar and a single horizontally scrollable card strip. */
+.city-editor__object-panel{gap:.35rem}
+.city-editor__asset-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.35rem .85rem;width:100%}
+.city-editor__object-panel .city-editor__tool{min-width:3.5rem;min-height:2.55rem;padding:.2rem .4rem;font-size:.64rem;gap:.12rem}
+.city-editor__object-panel .city-editor__tool svg{width:1.2rem;height:1.2rem}
+.city-editor__object-panel .city-editor__selected{padding-top:.2rem}
+.city-editor__object-panel .city-editor__object-filters input[type=search]{width:11.5rem}
+.city-editor__object-grid{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:7.6rem;grid-auto-rows:1fr;height:9.6rem;max-height:9.6rem;overflow-x:auto;overflow-y:hidden;justify-content:start;padding:.1rem .15rem .35rem;scrollbar-color:#658c90 #16343f}
+.city-editor__asset-card .city-editor__object{min-height:0;height:100%;padding:.22rem .25rem .26rem;gap:.12rem}
+.city-editor__asset-card .city-editor__thumb{max-width:112px}
+.city-editor__asset-card .city-editor__object>span:not(.city-editor__thumb){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.7rem;line-height:1.15}
+.city-editor__asset-card .city-editor__object small{line-height:1.1;font-size:.59rem}
+.city-editor__object-grid>p{min-width:22rem;align-self:center}

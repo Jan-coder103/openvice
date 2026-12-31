@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>Offline catalog thumbnails</title>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const w=128,h=96,n=4;
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(w,h);renderer.setPixelRatio(1);
+renderer.outputColorSpace=T.SRGBColorSpace;
+const loader=new GLTFLoader();
+const atlas=document.createElement('canvas');atlas.width=w*n;atlas.height=h*n;
+const ctx=atlas.getContext('2d');
+const scene=new T.Scene();scene.background=new T.Color('#50636a');
+scene.add(new T.HemisphereLight(0xfff8ec,0x829394,2.1));
+const key=new T.DirectionalLight(0xfff0d7,2.5);key.position.set(4,8,-5);scene.add(key);
+const fill=new T.DirectionalLight(0xd0e9ff,.65);fill.position.set(-5,3,6);scene.add(fill);
+window.renderThumbnailSheet=async (items)=>{
+  ctx.clearRect(0,0,atlas.width,atlas.height);
+  ctx.fillStyle='#50636a';ctx.fillRect(0,0,atlas.width,atlas.height);
+  for(const [i,item] of items.entries()){
+    const {scene:model}=await loader.loadAsync('/'+item.path);
+    model.scale.set(...item.scale);scene.add(model);model.updateMatrixWorld(true);
+    // Show signage/front faces where known. Preserve the actual mesh/materials.
+    if(item.modelId==='procedural-airport-hangar')model.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())m.side=T.DoubleSide;});
+    const box=new T.Box3().setFromObject(model,true),center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());
+    if(box.isEmpty()||!Number.isFinite(size.length())||size.length()<1e-6)throw Error('Empty: '+item.id);
+    const side=item.frontYaw===0?1:-1;
+    const camera=new T.OrthographicCamera(-1,1,1,-1,.001,Math.max(10,size.length()*10));
+    camera.position.copy(center).add(new T.Vector3(.82,.55,side).normalize().multiplyScalar(size.length()*2+1));
+    camera.lookAt(center);camera.updateMatrixWorld(true);
+    let extentX=0,extentY=0;
+    for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){
+      const p=new T.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse);
+      extentX=Math.max(extentX,Math.abs(p.x));extentY=Math.max(extentY,Math.abs(p.y));
+    }
+    const half=Math.max(extentY,extentX*h/w)*1.12;
+    camera.left=-half*w/h;camera.right=half*w/h;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);ctx.drawImage(renderer.domElement,(i%n)*w,Math.floor(i/n)*h);
+    scene.remove(model);
+    const textures=new Set(),materials=new Set(),geometries=new Set();
+    model.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);for(const m of [o.material].flat()){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v);}}});
+    for(const g of geometries)g.dispose();for(const m of materials)m.dispose();for(const t of textures){t.dispose();t.source?.data?.close?.();}
+  }
+  return atlas.toDataURL('image/webp',.88).split(',')[1];
+};
+</script>

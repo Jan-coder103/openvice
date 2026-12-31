@@ -89,12 +89,16 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
     await page.waitForTimeout(800);
     await page.screenshot({ path: process.env.F147_SHOTS + '/custom-day.png' });
   }
-  // Minimap opens with M and closes again.
+  // Minimap opens with M; clicking it teleports under clouds to a far
+  // validated landing (60, -40 on the 512 m map).
   await page.keyboard.press('m');
   await expect(page.locator('#island-map')).toBeVisible();
   if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/minimap.png' });
-  await page.keyboard.press('m');
+  const mapBox = await page.locator('.game-map-dialog__image').boundingBox();
+  await page.mouse.click(mapBox.x + mapBox.width * (316 / 512),
+    mapBox.y + mapBox.height * (216 / 512));
   await expect(page.locator('#island-map')).toBeHidden();
+  await page.waitForTimeout(3000);
 
   // Pause menu: Esc opens it, Resume closes it, Esc + Exit returns to title.
   await page.keyboard.press('Escape');
@@ -117,8 +121,10 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   expect(progress).toBeTruthy();
   expect(progress.cityId).not.toBe('f147-menu-bay');
   expect(progress.place).toBeTruthy();
-  // Walked away from the spawn (0, 9) before exiting.
-  expect(Math.hypot(progress.place.x - 0, progress.place.z - 9)).toBeGreaterThan(1);
+  // Teleported far from the spawn (0, 9); the checkpoint is the
+  // validated landing near (60, -40), support height included.
+  expect(Math.hypot(progress.place.x - 60, progress.place.z + 40)).toBeLessThan(12);
+  expect(typeof progress.place.y).toBe('number');
 
   // Restarting the map resumes near the saved place, not the spawn.
   await B(page, 'Play').click();

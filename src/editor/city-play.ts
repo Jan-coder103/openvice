@@ -268,12 +268,15 @@ export async function playCity(options: Options) {
 
     const placementPose = (p: Placement) => cityPlacementPose(doc, catalog, p);
 
-    function refreshResidency(center: Point) {
-      const ctx = Math.floor((center.x + half) / tileSpan), ctz = Math.floor((center.z + half) / tileSpan);
+    function refreshResidency(center: Point, extra?: Point) {
+      const centers = extra ? [center, extra] : [center];
       const wanted = new Set<string>();
-      for (let tz = ctz - 2; tz <= ctz + 2; tz++) for (let tx = ctx - 2; tx <= ctx + 2; tx++) {
-        if (tx < 0 || tz < 0 || tx * tileSpan >= doc.extent || tz * tileSpan >= doc.extent) continue;
-        wanted.add(tileKey(tx, tz));
+      for (const at of centers) {
+        const ctx = Math.floor((at.x + half) / tileSpan), ctz = Math.floor((at.z + half) / tileSpan);
+        for (let tz = ctz - 2; tz <= ctz + 2; tz++) for (let tx = ctx - 2; tx <= ctx + 2; tx++) {
+          if (tx < 0 || tz < 0 || tx * tileSpan >= doc.extent || tz * tileSpan >= doc.extent) continue;
+          wanted.add(tileKey(tx, tz));
+        }
       }
       let changed = false;
       for (const [key, item] of detail) if (!wanted.has(key)) {
@@ -299,7 +302,7 @@ export async function playCity(options: Options) {
       // Roads whose corridor intersects the resident area (+ margin).
       const reach = tileSpan * 2.5 + 90;
       const edges = joined.roadEdges.filter(edge => edge.points.some(p =>
-        Math.abs(p.x - center.x) < reach && Math.abs(p.z - center.z) < reach));
+        centers.some(at => Math.abs(p.x - at.x) < reach && Math.abs(p.z - at.z) < reach)));
       const nextRoadKey = edges.map(e => e.id).join(',');
       if (nextRoadKey !== roadKey) {
         roadKey = nextRoadKey;
@@ -314,7 +317,11 @@ export async function playCity(options: Options) {
       }
       // Spatial residency rather than a global nearest-N/source quota. Every
       // eligible model in the playable neighborhood is admitted, including plants.
-      const near = cityPlayPlacements(doc, catalog, center);
+      const nearById = new Map<string, ReturnType<typeof cityPlayPlacements>[number]>();
+      for (const at of centers)
+        for (const item of cityPlayPlacements(doc, catalog, at))
+          if (!nearById.has(item.p.id)) nearById.set(item.p.id, item);
+      const near = [...nearById.values()];
       const drivable = near.filter(({ p }) => playPlacementKind(catalog, p) === 'drivable').slice(0, 16);
       const drivableIds = new Set(drivable.map(({ p }) => p.id));
       if (driving) drivableIds.add(driving.placement.id);
@@ -405,14 +412,35 @@ export async function playCity(options: Options) {
         undefined, false, supportY);
       return stand && physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS) ? stand : null;
     };
-    let startStand = capsuleStand(startPoint, startSupportY);
+    // The authored spawn keeps its small tolerance: a capsule a few
+    // centimetres into a parked car shifts to the nearest clear stand
+    // instead of refusing the session. A restored checkpoint is exact
+    // or falls back to the spawn, never to a guessed nearby pose.
+    const spawnStand = () => {
+      const exact = capsuleStand(spawnPoint, spawnSupportY);
+      if (exact) return exact;
+      for (const radius of [.3, .6, .9])
+        for (let i = 0; i < 8; i++) {
+          const at = {
+            x: spawnPoint.x + Math.cos(i / 8 * Math.PI * 2) * radius,
+            z: spawnPoint.z + Math.sin(i / 8 * Math.PI * 2) * radius,
+          };
+          const result = standing.validate(at, { preferredY: spawnSupportY, radius: .2 });
+          if (!result.ok) continue;
+          const stand = capsuleStand(at, result.y);
+          if (stand) return stand;
+        }
+      return null;
+    };
+    let startStand = restored?.ok
+      ? capsuleStand(startPoint, startSupportY) : spawnStand();
     if (!startStand && checkpointFellBack === false && restored?.ok) {
       checkpointFellBack = true;
       startPoint = spawnPoint;
       startSupportY = spawnSupportY;
       refreshResidency(startPoint);
       physics.refreshSceneQueries();
-      startStand = capsuleStand(startPoint, startSupportY);
+      startStand = spawnStand();
     }
     if (!startStand)
       throw Error('The start point is blocked by collision. Move it clear in the City editor.');
@@ -503,8 +531,9 @@ export async function playCity(options: Options) {
     });
 
     const waterLevel = doc.settings.waterLevel;
-    const newPlayer = (position: PhysicsPose['position']) =>
+    const newPlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
       createWalkingController(physics, scene.getGroundDirections(), dt, position, {
+        initialSwimming,
         // Swim only near the surface, not while falling over water.
         isWater: p => surfaceY(p) === null && p.y < waterLevel + 1.2,
         isShore: p => surfaceY(p) !== null,
@@ -610,98 +639,181 @@ export async function playCity(options: Options) {
     let externalPaused = false, pauseOpen = false, teleporting = false;
     const cloud = createCloudTransitionView(host);
     cleanups.push(cloud.dispose);
-    // Solid placement footprints in a coarse grid for teleport landing
-    // checks; penalty probes stay cheap on dense maps.
-    const solidGrid = new Map<string, { minX: number; maxX: number; minZ: number; maxZ: number }[]>();
-    for (const p of doc.placements) {
-      const kind = playPlacementKind(catalog, p);
-      if (kind !== 'solid' && kind !== 'drivable' && !p.authored?.facade) continue;
-      const corners = footprintCorners(catalog, p);
-      const box = {
-        minX: Math.min(...corners.map(c => c.x)), maxX: Math.max(...corners.map(c => c.x)),
-        minZ: Math.min(...corners.map(c => c.z)), maxZ: Math.max(...corners.map(c => c.z)),
-      };
-      const key = Math.floor(p.point.x / 16) + ':' + Math.floor(p.point.z / 16);
-      const list = solidGrid.get(key) ?? []; list.push(box); solidGrid.set(key, list);
-    }
-    const footprintBlocked = (point: Point, radius: number): boolean => {
-      const gx = Math.floor(point.x / 16), gz = Math.floor(point.z / 16);
-      for (let z = gz - 1; z <= gz + 1; z++) for (let x = gx - 1; x <= gx + 1; x++)
-        for (const box of solidGrid.get(x + ':' + z) ?? [])
-          if (point.x > box.minX - radius && point.x < box.maxX + radius
-            && point.z > box.minZ - radius && point.z < box.maxZ + radius) return true;
-      return false;
+    // Teleport landings share the checkpoint validator (support level,
+    // occupancy, grade) plus an installed-collider gate. The origin
+    // neighbourhood stays resident and the body unmoved until the
+    // destination is verified, so rollback is exact — including a
+    // swimming origin, which has no dry stand to search for.
+    const chassisLanding = (point: Point, yaw: number, car: Drive):
+        { supportY: number; poseY: number } | null => {
+      if (Math.abs(point.x) >= half - 1 || Math.abs(point.z) >= half - 1) return null;
+      const center = standing.supports(point)[0];
+      if (!center) return null;
+      const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({
+        x: point.x + sx! * car.width / 2 * Math.cos(yaw) + sz! * car.length / 2 * Math.sin(yaw),
+        z: point.z - sx! * car.width / 2 * Math.sin(yaw) + sz! * car.length / 2 * Math.cos(yaw),
+      }));
+      let highest = center.y, lowest = center.y;
+      for (const corner of corners) {
+        const support = standing.supports(corner)
+          .sort((a, b) => Math.abs(a.y - center.y) - Math.abs(b.y - center.y))[0];
+        if (!support || Math.abs(support.y - center.y) > .65) return null;
+        highest = Math.max(highest, support.y);
+        lowest = Math.min(lowest, support.y);
+      }
+      if (highest - lowest > 1.1) return null;
+      const top = highest + car.halfY * 2;
+      if ([point, ...corners].some(at =>
+        standing.footprintBlocked(at, .2, highest, top, car.placement.id))) return null;
+      return { supportY: center.y, poseY: highest + car.halfY + .04 };
     };
     const teleportHint = (): string | null => teleporting ? 'Teleporting…'
       : bench.active() ? 'Stand up from the bench to teleport' : null;
+    let teleportFrame = 0;
+    cleanups.push(() => cancelAnimationFrame(teleportFrame));
     function selectTeleport(click: Point): boolean {
       if (teleporting || teleportHint()) return false;
       const car = driving;
       const yaw = car ? yawOf(physics.getPose(car.body)) : heading;
-      const corners = (point: Point, halfX: number, halfZ: number) =>
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({
-          x: point.x + sx! * halfX * Math.cos(yaw) + sz! * halfZ * Math.sin(yaw),
-          z: point.z - sx! * halfX * Math.sin(yaw) + sz! * halfZ * Math.cos(yaw),
-        }));
       const destination = resolveTeleportPoint(click, point => {
-        if (Math.abs(point.x) >= half - 1 || Math.abs(point.z) >= half - 1) return null;
-        const support = surfaceY(point);
-        if (support === null) return null;
-        const ground = cityGround(doc, point);
-        const surface = support > ground.y + .05 ? 'asphalt' : ground.surface;
         if (car) {
-          if (corners(point, car.width / 2, car.length / 2)
-            .some(corner => surfaceY(corner) === null)) return null;
-          if (corners(point, car.width / 2, car.length / 2).some(corner => footprintBlocked(corner, .2))) return null;
+          if (!chassisLanding(point, yaw, car)) return null;
+          const ground = cityGround(doc, point);
+          const surface = standing.supports(point)[0]!.y > ground.y + .05
+            ? 'asphalt' : ground.surface;
           return { asphalt: 0, concrete: 1, dirt: 4, grass: 10, sand: 14, water: 99 }[surface];
         }
-        if (footprintBlocked(point, PLAYER_HALF_EXTENTS.x + .1)) return null;
+        const result = standing.validate(point);
+        if (!result.ok) return null;
+        const surface = result.kind === 'ground' ? cityGround(doc, point).surface : 'asphalt';
         return { asphalt: 0, concrete: 0, dirt: 1, sand: 2, grass: 3, water: 99 }[surface];
       });
       if (!destination) return false;
       teleporting = true;
       input.reset(); controls?.reset();
       // The map dialog closes first (modal top layer), then clouds run.
-      requestAnimationFrame(() => { void runTeleport(destination, car, yaw); });
+      // A disposed session never starts the delayed transition.
+      teleportFrame = requestAnimationFrame(() => {
+        if (!disposed) void runTeleport(destination, car, yaw);
+      });
       return true;
     }
     async function runTeleport(destination: Point, car: Drive | undefined, yaw: number): Promise<void> {
-      const origin = { ...focusPoint() };
-      const moveTo = (point: Point): boolean => {
-        const support = surfaceY(point);
-        if (support === null) return false;
-        residencyCenter = { x: point.x, z: point.z };
-        refreshResidency(residencyCenter);
+      const originResidency = { ...residencyCenter };
+      const originPose = car ? physics.getPose(car.body).position
+        : playerAlive ? player.getPose().position : focusPoint();
+      const originSwimming = !car && playerAlive
+        && player.getSnapshot().locomotion === 'swimming';
+      const originHeading = heading;
+      type Plan = { point: Point; supportY: number; stand?: PhysicsPose['position']; poseY?: number };
+      // Install destination residency next to the origin, refresh the
+      // query BVH under the clouds, then validate document + capsule /
+      // chassis against the real colliders. Nothing moves yet.
+      const attempt = (point: Point): Plan | null => {
+        refreshResidency(originResidency, point);
+        physics.refreshSceneQueries();
         if (car) {
-          const at = { x: point.x, y: support + car.halfY + .04, z: point.z };
-          if (!physics.isRoadSpawnClear(at, { x: car.width / 2, y: car.halfY, z: car.length / 2 }, yaw, car.body))
-            return false;
-          physics.teleportDriving(car.body, at, yaw);
-          car.motor = initialDrivingState(yaw);
-          return true;
+          const landing = chassisLanding(point, yaw, car);
+          if (!landing) return null;
+          const at = { x: point.x, y: landing.poseY, z: point.z };
+          if (!physics.isRoadSpawnClear(at,
+            { x: car.width / 2, y: car.halfY, z: car.length / 2 }, yaw, car.body))
+            return null;
+          return { point, supportY: landing.supportY, poseY: landing.poseY };
         }
+        const result = standing.validate(point);
+        if (!result.ok) return null;
+        const exclude = playerAlive ? player.physicsBody() : undefined;
         const stand = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS,
-          playerAlive ? player.physicsBody() : undefined, false, support);
-        if (!stand || !physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS)) return false;
-        if (playerAlive) player.dispose();
-        player = newPlayer(stand); playerAlive = true;
-        return true;
+          exclude, false, result.y);
+        if (!stand || !physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS, exclude))
+          return null;
+        return { point, supportY: result.y, stand };
       };
+      const rollback = () => {
+        residencyCenter = originResidency;
+        refreshResidency(originResidency);
+        physics.refreshSceneQueries();
+      };
+      let arrived = false;
+      let failure: unknown = null;
       try {
         await cloud.run(async () => {
-          let arrived = moveTo(destination);
-          if (!arrived) {
-            const nearby = resolveTeleportPoint(destination,
-              point => surfaceY(point) !== null && !footprintBlocked(point, .45) ? 0 : null, 36);
-            if (nearby) arrived = moveTo(nearby);
+          if (disposed) return;
+          const tried: Point[] = [];
+          let plan = attempt(destination);
+          tried.push(destination);
+          for (let retry = 0; !plan && retry < 4; retry++) {
+            const nearby = resolveTeleportPoint(destination, point =>
+              tried.some(at => Math.hypot(at.x - point.x, at.z - point.z) < 1) ? null
+                : car ? (chassisLanding(point, yaw, car) ? 0 : null)
+                : (standing.validate(point).ok ? 0 : null), 36);
+            if (!nearby) break;
+            tried.push(nearby);
+            plan = attempt(nearby);
           }
-          if (!arrived) moveTo(origin);
-          else { markDirty(); saveProgress(true); }
+          if (!plan) { rollback(); return; }
+          try {
+            if (car) {
+              physics.teleportDriving(car.body,
+                { x: plan.point.x, y: plan.poseY!, z: plan.point.z }, yaw);
+              car.motor = initialDrivingState(yaw);
+              // Checkpoint beside the arrived car, not its centre.
+              const offset = car.width / 2 + .63;
+              for (const sign of [-1, 1]) {
+                const beside = {
+                  x: plan.point.x + Math.cos(yaw) * offset * sign,
+                  z: plan.point.z - Math.sin(yaw) * offset * sign,
+                };
+                const result = standing.validate(beside, { preferredY: plan.supportY });
+                if (result.ok) {
+                  lastSafePlace = { ...result.point, y: result.y };
+                  break;
+                }
+              }
+            } else {
+              if (playerAlive) player.dispose();
+              playerAlive = false;
+              player = newPlayer(plan.stand!);
+              playerAlive = true;
+              heading = yaw;
+              gait = 'idle';
+              fallSpeed = 0;
+              previousY = plan.stand!.y;
+              lastSafePlace = { ...plan.point, y: plan.supportY };
+            }
+          } catch (error) {
+            // Restore the exact origin pose/mode; residency was never
+            // dropped, so the origin colliders are still installed.
+            if (!car && !playerAlive) {
+              player = newPlayer(originPose, originSwimming);
+              playerAlive = true;
+              heading = originHeading;
+            }
+            rollback();
+            throw error;
+          }
+          arrived = true;
+          residencyCenter = { ...plan.point };
+          refreshResidency(residencyCenter);
+          physics.refreshSceneQueries();
+          captureTimer = 0;
+          markDirty();
+          saveProgress(true);
           input.reset(); controls?.reset();
         });
+      } catch (error) {
+        failure = error;
+        if (!arrived && !disposed) {
+          try { rollback(); } catch { /* origin residency is best-effort here */ }
+        }
       } finally {
         teleporting = false;
         input.reset(); controls?.reset();
+        if (!disposed && failure)
+          showNotice('Teleport failed — you stayed where you were');
+        else if (!disposed && !arrived)
+          showNotice('No safe landing there — you stayed where you were');
       }
     }
     const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog),

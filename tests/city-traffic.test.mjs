@@ -243,3 +243,41 @@ test('F147 bridge deck and underpass checkpoints restore on their own level', ()
   // Legacy checkpoint without a level takes the visible deck.
   assert.equal(standing.validate(P(0, 0)).kind, 'bridge');
 });
+
+test('F147 solid bounds are indexed in every intersected cell, height-aware', () => {
+  const doc = flatCity('BigFootprint');
+  doc.spawn = P(-60, -60);
+  // 60 m wide facade centred at the origin: its far end sits several
+  // 16 m grid cells away from the placement centre.
+  doc.placements.push({
+    id: 'wide-1', assetId: 'legacy:house', point: P(0, 0), yaw: 0,
+    scale: 1, origin: 'manual', parcelId: null, role: 'static',
+    authored: {
+      sourceId: 'test', axisScale: [1, 1, 1], baseY: .25,
+      facade: { kind: 'supermarket', width: 60, depth: 20, style: 0 },
+    },
+  });
+  const standing = createCityStandingValidator(doc, catalog);
+  assert.equal(standing.footprintBlocked(P(28, 0), .35, .25, 2.09), true,
+    'far end of a large footprint blocks');
+  assert.equal(standing.footprintBlocked(P(-28, 9), .35, .25, 2.09), true);
+  assert.equal(standing.validate(P(28, 0), { preferredY: .25 }).ok, false);
+  // Above the roof span the same footprint no longer blocks.
+  assert.equal(standing.footprintBlocked(P(28, 0), .35, 20, 22), false);
+  assert.equal(standing.footprintBlocked(P(40, 0), .35, .25, 2.09), false,
+    'clear of the footprint');
+});
+
+test('F147 authored spawn tolerates a parked car, checkpoint does not', () => {
+  const doc = flatCity('SpawnTolerance');
+  doc.spawn = P(0, 9);
+  doc.placements.push({
+    id: 'parked-1', assetId: 'legacy:minivan', point: P(2.4, 9), yaw: Math.PI / 2,
+    scale: 1, origin: 'manual', parcelId: null, role: 'vehicle-spawn',
+  });
+  assert.equal(validateCitySpawn(doc, catalog).ok, true,
+    'existing maps with a close spawn stay playable');
+  assert.equal(createCityStandingValidator(doc, catalog)
+    .validate(P(0, 9), { preferredY: .25 }).ok, false,
+    'full capsule clearance for restored checkpoints');
+});

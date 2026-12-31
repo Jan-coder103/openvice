@@ -317,7 +317,15 @@ export function createCityStandingValidator(doc: CityDocument, catalog: EditorCa
   const joined = joinedRoadView(doc);
   const routes = joined.roadEdges.flatMap(edge => {
     const route = roadRoute(edge);
-    return route ? [route] : [];
+    if (!route) return [];
+    const reach = roadHalf(route.profile);
+    return [{
+      route,
+      minX: Math.min(...route.points.map(p => p.x)) - reach,
+      maxX: Math.max(...route.points.map(p => p.x)) + reach,
+      minZ: Math.min(...route.points.map(p => p.z)) - reach,
+      maxZ: Math.max(...route.points.map(p => p.z)) + reach,
+    }];
   });
   const half = doc.extent / 2;
   // Solid bounds indexed into every cell the footprint intersects, so a
@@ -369,7 +377,8 @@ export function createCityStandingValidator(doc: CityDocument, catalog: EditorCa
     const ground = cityGround(doc, point);
     const found: CitySupport[] = ground.surface === 'water'
       ? [] : [{ y: ground.y, kind: 'ground' }];
-    for (const route of routes) {
+    for (const { route, minX, maxX, minZ, maxZ } of routes) {
+      if (point.x < minX || point.x > maxX || point.z < minZ || point.z > maxZ) continue;
       const hit = project(route.points, point);
       if (!hit || hit.d > roadHalf(route.profile)) continue;
       found.push({
@@ -437,7 +446,7 @@ export function createCityStandingValidator(doc: CityDocument, catalog: EditorCa
           return true;
         continue;
       }
-      if (footprintDistance(point, solid.corners) < radius + .05) return true;
+      if (footprintDistance(point, solid.corners) < radius + .01) return true;
     }
     return false;
   }
@@ -491,8 +500,11 @@ export type CityStandingValidator = ReturnType<typeof createCityStandingValidato
 export function validateCitySpawn(doc: CityDocument, catalog: EditorCatalog):
   { ok: true; point: Point; y: number } | { ok: false; error: string } {
   if (!doc.spawn) return { ok: false, error: 'Set a start point first (Terrain → Start point).' };
+  // Authored spawn keeps a small tolerance (a capsule depenetrates a
+  // few centimetres from a parked car); checkpoints and teleport
+  // landings use the full capsule radius.
   const result = createCityStandingValidator(doc, catalog)
-    .validate(doc.spawn, { allowBridge: false });
+    .validate(doc.spawn, { allowBridge: false, radius: .2 });
   if (result.ok) return { ok: true, point: result.point, y: result.y };
   return { ok: false, error: result.reason === 'water' || result.reason === 'outside'
     ? 'The start point is in water. Move it onto dry land.'

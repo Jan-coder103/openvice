@@ -143,12 +143,30 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await page.keyboard.down('w');
   // Wait for actual simulated movement rather than assuming an arbitrary
   // wall-clock interval yields enough fixed steps under software rendering.
-  await expect.poll(async()=>{const p=(await diagnostics(page)).position;return p?Math.hypot(p.x-driveStart.x,p.z-driveStart.z):0;},{timeout:20000}).toBeGreaterThan(2.2);
+  await expect.poll(async()=>{const p=(await diagnostics(page)).position;return p?Math.hypot(p.x-driveStart.x,p.z-driveStart.z):0;},{timeout:60000}).toBeGreaterThan(2.2);
   await page.keyboard.up('w');
   state = await diagnostics(page);
   expect(Math.hypot(state.position.x - driveStart.x, state.position.z - driveStart.z)).toBeGreaterThan(2);
   expect(Math.hypot(state.drivingArt.x-driveArtStart.x,state.drivingArt.z-driveArtStart.z)).toBeGreaterThan(2);
   expect(Math.hypot(state.position.x-state.drivingArt.x,state.position.z-state.drivingArt.z)).toBeLessThan(1);
+  // F147 car teleport: map click moves the occupied chassis to a far
+  // validated landing, stationary, and the art follows the body.
+  const preTeleport = (await diagnostics(page)).position;
+  await page.keyboard.press('m');
+  await expect(page.locator('#island-map')).toBeVisible();
+  const mapBox = await page.locator('.game-map-dialog__image').boundingBox();
+  await page.mouse.click(mapBox.x + mapBox.width * (326 / 512),
+    mapBox.y + mapBox.height * (304 / 512));
+  await expect(page.locator('#island-map')).toBeHidden();
+  await expect.poll(async () => {
+    const p = (await diagnostics(page)).position;
+    return p ? Math.hypot(p.x - preTeleport.x, p.z - preTeleport.z) : 0;
+  }, { timeout: 30000 }).toBeGreaterThan(40);
+  state = await diagnostics(page);
+  expect(state.driving).toBe('parked-1');
+  expect(Math.hypot(state.position.x - 70, state.position.z - 48)).toBeLessThan(40);
+  expect(Math.hypot(state.position.x - state.drivingArt.x,
+    state.position.z - state.drivingArt.z)).toBeLessThan(1.5);
   // S becomes reverse when held after braking; avoid a wall-clock
   // assumption on slow software renderers. Brake against measured motion.
   await page.getByRole('region',{name:'Custom map play'}).getByRole('button',{name:'Traffic: on',exact:true}).click();

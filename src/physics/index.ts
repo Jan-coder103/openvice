@@ -553,7 +553,11 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       world.propagateModifiedBodyPositionsToColliders();
       const timestep = world.timestep;
       world.timestep = 0;
-      try { world.step(); } finally { world.timestep = timestep; }
+      // Two zero steps: with dynamic bodies present the first only
+      // propagates modified positions, the second rebuilds the BVH
+      // (verified against Rapier 0.21; bodies do not move at dt=0).
+      try { world.step(events); world.step(events); }
+      finally { world.timestep = timestep; }
     },
     getStepCount: () => steps,
     getSnapshot: () => ({ bodies: disposed ? 0 : world.bodies.len(), colliders: disposed ? 0 : world.colliders.len(), characters: disposed ? 0 : [...entries.values()].filter(entry => entry.character).length, steps, disposed }),

@@ -192,6 +192,34 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 - Damage/smoke/explosion/wreck despawn; fuel consumption (refuel/repair places F150); traffic cars can be taken over/stolen with driver/wanted consequences (F148).
 - Acceptance Pixel: drive car/motorcycle/boat/jet ski/helicopter, steal traffic car, damage + wreck, wet grip, original unchanged.
 
+### F150 POIs and generated content
+- Placeable POI roles in editor (document semantics, validation, markers): hospital (death/arrest respawn, treatment), shop/market, workshop, fuel station, marina, motel/safehouse, bus stop (routing itself issue #204), police/trespass zones where defined.
+- Generated missions/jobs from placements/roads/shores: deliveries, ambulance shift at hospital POI, jobs, fishing at suitable shore/jetty; definitions generated, logic shared; no original-coordinate mission lists.
+- Generated interiors for POI buildings + doors; refuel/repair/garage at POIs; functional markers/signs; generic cutaway (roof hiding by metadata, not original special cases); window light on catalog buildings.
+- Acceptance Pixel: enter shop and buy, refuel/repair, finish a generated mission on own map, death → hospital POI, original unchanged.
+
+### System checklist (nothing forgotten; owner of each system)
+| System | Where |
+|---|---|
+| Play menu list, summary store, spawn validation, boot/title, pause, touch, benches, occlusion bubble, wireframe | F147 |
+| Day/night, weather/rain/fog/lightning, wet ground/puddles/SSR, lamp + vehicle light, base sound | F147 |
+| Swimming/shore exit, health/death→spawn, wallet, save per map, minimap/large map/markers, map teleport parity | F147 |
+| Pedestrians, actor-marker figures/animals/wildlife seeding, NPC reactions (generic), ambience place sources | F148 |
+| Traffic expansion (near spawn, models, signals, honk/bypass/driver), police/wanted/arrest, weapons/combat | F148 |
+| Car wheel physics/profiles, motorcycle/bicycle, boat/jet ski, helicopter, damage/explosion/wreck, fuel use, traffic takeover, wet grip | F149 |
+| POI roles, hospital treatment/respawn, shops/market, workshop, fuel station, marina, motel, bus stop placement | F150 |
+| Missions/jobs/deliveries/ambulance/fishing (generated), interiors/doors, refuel/repair/garage, cutaway, window light, sign/marker logic | F150 |
+| NPC routines/casts/daily schedules, ambient scenes | Issue #203 only |
+| Bus lines, taxi routing/fares | Issue #204 only |
+| Fixed-wing aircraft, runway editor concept | Issue #205 only |
+| Footprint-box placement collision | Limit until F150 interiors/cutaway; doors/L-shapes blocked before |
+| Main-world regression, Pixel acceptance, performance/frame tail | Every feature F147–F150 |
+
+### Limits / non-goals
+- Place-bound original content (casts, market stalls, motel suite, story) exists on a custom map only via POI/marker placement or generation; an original-world copy becomes a living city with the same rules, not the original game with all authored content.
+- Buildings stay footprint solid boxes without entrances until F150; window light, high-terrain puddles, bus/taxi routing and runways each need their own concept, not mere wiring.
+- No multiplayer, remote publishing, city-service economy or direct shipping-world editing (unchanged D-175/D-192 contracts).
+
 ## Baked exterior lighting prototype (F129)
 
 - Matched Downtown dusk block/alley vs current High; static crisp lightmaps + indirect bounce, local live actor shadows and coherent actor lighting. Broad vertex colors alone cannot supply detailed edges. Movable/knockable objects must not leave stale shadows.

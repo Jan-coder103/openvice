@@ -170,6 +170,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/gameplay/teleport.ts | Resolves safe teleport landings |
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/gameplay/wallet.ts | Owns unique session rewards |
+| src/gameplay/session-atmosphere.ts | Owns shared session controllers |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
 | src/gameplay/workshop.ts | Owns service garage state |
 

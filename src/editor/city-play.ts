@@ -18,7 +18,7 @@ import type { LightPhase } from '../rendering/day-night.ts';
 import { createAudioSession } from '../audio/index.ts';
 import type { FootstepSurface } from '../audio/index.ts';
 import type { SavedAudio } from '../gameplay/local-save.ts';
-import { outdoorAtmosphere, outdoorSurfaceWater, outdoorWeather } from '../gameplay/weather.ts';
+import { createAtmosphereClock, createPauseGate } from '../gameplay/session-atmosphere.ts';
 import { createWallet } from '../gameplay/wallet.ts';
 import { resolveTeleportPoint } from '../gameplay/teleport.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from '../ui/touch-controls.ts';
@@ -463,9 +463,10 @@ export async function playCity(options: Options) {
     });
 
     // --- F147 session state: time, weather, health, wallet, audio. ---
-    let simSeconds = 0;
-    let weather = outdoorWeather(false, null, 0);
-    let atmosphere = outdoorAtmosphere(false, null, 0);
+    // Shared session controllers (same as original runtime): the
+    // atmosphere clock owns outdoor seconds/weather/thunder, the
+    // pause gate owns suspension sources.
+    const atmosphereClock = createAtmosphereClock();
     let phase: LightPhase | undefined;
     let dirty = checkpointFellBack || loadedProgress.respawned;
     const markDirty = () => { dirty = true; };
@@ -516,9 +517,8 @@ export async function playCity(options: Options) {
         (point, preferredY) => source.supportY(point, preferredY)) : []);
     // Pause state owns input suspension from creation: held or queued
     // inputs during pause/map/clouds never carry into the resume.
-    let externalPaused = false, pauseOpen = false, teleporting = false;
-    let minimapOpen = () => false;
-    const isPaused = () => externalPaused || pauseOpen || teleporting || minimapOpen();
+    const pauseGate = createPauseGate();
+    const isPaused = () => pauseGate.paused;
     const input = createKeyboardInput(window, document, undefined,
       () => disposed || isPaused());
     cleanups.push(input.dispose);
@@ -578,7 +578,7 @@ export async function playCity(options: Options) {
       const written = progressStore.write({
         version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
         place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
-        health: health.snapshot().current, dayOffset: dayOffsetBase + simSeconds,
+        health: health.snapshot().current, dayOffset: dayOffsetBase + atmosphereClock.seconds,
         updatedAt: Date.now(),
       });
       if (written) { dirty = false; lastSavedPlace = { ...lastSafePlace }; }
@@ -597,7 +597,7 @@ export async function playCity(options: Options) {
     notice.className = 'custom-map-notice'; notice.setAttribute('role', 'status'); notice.hidden = true;
     let noticeUntil = 0;
     const showNotice = (text: string) => {
-      notice.textContent = text; notice.hidden = false; noticeUntil = simSeconds + 4;
+      notice.textContent = text; notice.hidden = false; noticeUntil = atmosphereClock.seconds + 4;
     };
     if (loadedProgress.respawned)
       showNotice('You died — back at the start with full health');
@@ -649,12 +649,12 @@ export async function playCity(options: Options) {
         standing.footprintBlocked(at, .2, highest, top, car.placement.id))) return null;
       return { supportY: center.y, poseY: highest + car.halfY + .04 };
     };
-    const teleportHint = (): string | null => teleporting ? 'Teleporting…'
+    const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
       : bench.active() ? 'Stand up from the bench to teleport' : null;
     let teleportFrame = 0;
     cleanups.push(() => cancelAnimationFrame(teleportFrame));
     function selectTeleport(click: Point): boolean {
-      if (teleporting || teleportHint()) return false;
+      if (pauseGate.isActive('teleport') || teleportHint()) return false;
       const car = driving;
       const yaw = car ? yawOf(physics.getPose(car.body)) : heading;
       const destination = resolveTeleportPoint(click, point => {
@@ -672,7 +672,7 @@ export async function playCity(options: Options) {
           ?? 1;
       });
       if (!destination) return false;
-      teleporting = true;
+      pauseGate.set('teleport', true);
       input.reset(); controls?.reset();
       // The map dialog closes first (modal top layer), then clouds run.
       // A disposed session never starts the delayed transition.
@@ -791,7 +791,7 @@ export async function playCity(options: Options) {
           try { rollback(); } catch { /* origin residency is best-effort here */ }
         }
       } finally {
-        teleporting = false;
+        pauseGate.set('teleport', false);
         input.reset(); controls?.reset();
         if (!disposed && failure)
           showNotice('Teleport failed — you stayed where you were');
@@ -802,9 +802,10 @@ export async function playCity(options: Options) {
     const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog, source),
       startPoint, () => { input.reset(); controls?.reset(); },
       [{ x: spawnPoint.x, z: spawnPoint.z, label: 'S' as const }],
-      () => !pauseOpen && !teleporting && !externalPaused,
+      () => !pauseGate.isActive('pause') && !pauseGate.isActive('teleport')
+        && !pauseGate.isActive('external'),
       { select: selectTeleport, hint: teleportHint });
-    minimapOpen = () => minimap.isOpen();
+    pauseGate.set('minimap', () => minimap.isOpen());
     cleanups.push(minimap.dispose);
     const healthView = createHealthView(host);
     healthView.update(health.snapshot());
@@ -944,7 +945,7 @@ export async function playCity(options: Options) {
             wallet.spend(wallet.snapshot().balance);
             health.heal(100);
             healthView.update(health.snapshot()); walletView.update(wallet.snapshot());
-            dayOffsetBase = CITY_PROGRESS_FRESH_DAY_OFFSET - simSeconds;
+            dayOffsetBase = CITY_PROGRESS_FRESH_DAY_OFFSET - atmosphereClock.seconds;
             scene.setDayNightOffset(CITY_PROGRESS_FRESH_DAY_OFFSET);
             respawnAtSpawn();
             markDirty();
@@ -974,8 +975,8 @@ export async function playCity(options: Options) {
       muteToggle.checked = audioSettings.muted;
     }
     function setPauseOpen(open: boolean) {
-      if (pauseOpen === open || open && teleporting) return;
-      pauseOpen = open;
+      if (pauseGate.isActive('pause') === open || open && pauseGate.isActive('teleport')) return;
+      pauseGate.set('pause', open);
       pausePanel.hidden = !open;
       // Release on opening AND closing: nothing held or queued in the
       // modal (or before it) moves the player after resume.
@@ -993,9 +994,9 @@ export async function playCity(options: Options) {
       const target = event.target as HTMLElement | null;
       const inField = !!target?.closest?.('input, textarea, select, [contenteditable]');
       if (event.key === 'Escape') {
-        if (minimap.isOpen() || teleporting) return; // map closes itself; clouds own input
+        if (minimap.isOpen() || pauseGate.isActive('teleport')) return; // map closes itself; clouds own input
         event.preventDefault(); event.stopImmediatePropagation();
-        setPauseOpen(!pauseOpen);
+        setPauseOpen(!pauseGate.isActive('pause'));
       } else if (event.code === 'KeyV' && !inField && !isPaused()) {
         event.preventDefault();
         applyWireframe(!wireframe); settings?.onWireframe(wireframe);
@@ -1137,12 +1138,9 @@ export async function playCity(options: Options) {
     let saveTimer = 0, ambienceTimer = 0, trafficAudioTimer = 0;
     const clock = createFixedStepClock(() => {
       if (isPaused()) return false;
-      simSeconds += dt;
+      const thunder = atmosphereClock.advance(dt);
+      if (thunder) audio.playThunder(thunder);
       healthCooldown = Math.max(0, healthCooldown - dt);
-      weather = outdoorWeather(false, null, simSeconds);
-      const nextAtmosphere = outdoorAtmosphere(false, null, simSeconds);
-      if (nextAtmosphere.thunder && !atmosphere.thunder) audio.playThunder(nextAtmosphere.thunder);
-      atmosphere = nextAtmosphere;
       const snapshot = input.getSnapshot(), actions = controls?.movement(snapshot) ?? snapshot;
       const axes = movementAxes(actions);
       mergedAxes = axes;
@@ -1227,7 +1225,7 @@ export async function playCity(options: Options) {
         const surface = (swimming ? 'water'
           : source.surfaceAt(p, p.y - PLAYER_HALF_EXTENTS.y).kind) as FootstepSurface;
         audio.updateFootsteps({
-          motion: swimming ? 'idle' : gait, seconds: simSeconds, surface,
+          motion: swimming ? 'idle' : gait, seconds: atmosphereClock.seconds, surface,
         });
       }
       audio.updatePlayerFeedback({
@@ -1240,10 +1238,10 @@ export async function playCity(options: Options) {
       if (ambienceTimer <= 0) {
         ambienceTimer = .5;
         const at = focusPoint();
-        const covered = weather.precipitation > .015 && scene.rainShelterAt(at);
-        audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,
-          (covered ? .105 : .30) * weather.precipitation);
-        audio.setShelteredRain(covered ? weather.precipitation : 0);
+        const covered = atmosphereClock.weather.precipitation > .015 && scene.rainShelterAt(at);
+        audio.setLoop('ambience:rain', atmosphereClock.weather.precipitation > .015 ? 'rain' : null,
+          (covered ? .105 : .30) * atmosphereClock.weather.precipitation);
+        audio.setShelteredRain(covered ? atmosphereClock.weather.precipitation : 0);
         audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
       }
       trafficAudioTimer -= dt;
@@ -1257,7 +1255,7 @@ export async function playCity(options: Options) {
       }
       wallet.step(dt);
       walletView.update(wallet.snapshot());
-      if (noticeUntil && simSeconds > noticeUntil) { notice.hidden = true; noticeUntil = 0; }
+      if (noticeUntil && atmosphereClock.seconds > noticeUntil) { notice.hidden = true; noticeUntil = 0; }
       captureSafePlace(dt);
       if (Math.hypot(lastSafePlace.x - lastSavedPlace.x,
         lastSafePlace.z - lastSavedPlace.z) > 2) markDirty();
@@ -1323,11 +1321,11 @@ export async function playCity(options: Options) {
       controls?.update(driving ? 'drive' : 'walk',
         driving ? 'Exit vehicle' : nearby ? 'Enter vehicle' : seat || bench.active() ? 'Sit / stand' : 'Interact',
         !!driving);
-      phase = scene.updateDayNight(simSeconds * 1000) ?? phase;
+      phase = scene.updateDayNight(atmosphereClock.seconds * 1000) ?? phase;
       minimap.setPhase(phase);
       minimap.update(pose.position, cameraHeading.getYaw(alpha), !!driving);
-      scene.updateWeather(weather, atmosphere, pose.position, simSeconds,
-        outdoorSurfaceWater(false, null, simSeconds));
+      scene.updateWeather(atmosphereClock.weather, atmosphereClock.atmosphere,
+        pose.position, atmosphereClock.seconds, atmosphereClock.surfaceWater());
       scene.updateTracks({
         focus: pose.position,
         player: driving || bench.active() || swimming ? null : {
@@ -1360,7 +1358,7 @@ export async function playCity(options: Options) {
       scene.renderFrame(pose, !driving, {
         motion: bench.active() ? 'idle' : gait,
         yaw: benchPose?.yaw ?? heading,
-        seconds: simSeconds, swimming,
+        seconds: atmosphereClock.seconds, swimming,
         benchPose: benchPose?.amount ?? 0,
       });
       if (time !== undefined && debug.active()) debug.update(time, () => {
@@ -1373,10 +1371,10 @@ export async function playCity(options: Options) {
         position: pose.position, driving: driving?.placement.id ?? null,
         mode, health: health.snapshot().current, balance: wallet.snapshot().balance,
         phase: phase ?? null, paused,
-        weather: { phase: weather.phase, precipitation: weather.precipitation },
+        weather: { phase: atmosphereClock.weather.phase, precipitation: atmosphereClock.weather.precipitation },
         rainReflections: snapshot.rainReflections ?? 'off',
         rainPuddles: snapshot.rainPuddles ?? null, lampHeads: snapshot.lampHeads ?? [],
-        swimming, bench: bench.seatId(), dayOffset: dayOffsetBase + simSeconds,
+        swimming, bench: bench.seatId(), dayOffset: dayOffsetBase + atmosphereClock.seconds,
         camera: { yaw: snapshot.camera.yaw, zoom: snapshot.camera.zoomPercent }, 
         legacyPlants: legacyPlants.length, lotDressing: { dressed: lotDressing.dressedLots, patches: lotDressing.patches.length, plants: lotDressing.plants.length, parking: lotDressing.parkedBays, residentLots: [...detail.keys()].filter(k => lotDressing.tiles.has(k)).length }, trafficArrowTriangles: snapshot.trafficArrowTriangles,
         physics: { steps: physics.getStepCount(), seconds: physics.getStepCount() * dt,
@@ -1405,7 +1403,7 @@ export async function playCity(options: Options) {
       dispose, backend: scene.backend,
       setPaused(p: boolean) {
         if (disposed) return;
-        externalPaused = p;
+        pauseGate.set('external', p);
         audio.setPaused(isPaused());
         input.reset(); controls?.reset();
       },

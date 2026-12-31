@@ -62,7 +62,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalS
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
 import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
 import { createPauseMenu } from './ui/pause-menu.ts';
-import { CLEAR_ATMOSPHERE, DRY_WEATHER, outdoorAtmosphere, outdoorSurfaceWater, outdoorWeather } from './gameplay/weather.ts';
+import { createAtmosphereClock, createPauseGate } from './gameplay/session-atmosphere.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -643,7 +643,6 @@ async function start(): Promise<void> {
         ? createVehicleJobs(jobRoutes, wallet.credit, saved?.vehicleDeliveries) : null,
       stolen: new Set<string>(),
       daylight: 0,
-      outdoorSeconds: 0,
       retail: createRetailClock(),
     };
   };
@@ -1962,8 +1961,18 @@ async function start(): Promise<void> {
     let teleporting = false;
     let lastTeleport: { destination: { x: number; z: number }; arrived: boolean; stage: string } | null = null;
     const cloudTransition = overview ? null : createCloudTransitionView(host);
-    const suspended = () => paused || changingWorld || teleporting || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!fuelView?.isOpen() ||
-      (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
+    // Shared pause gate (same controller as city play): named
+    // suspension sources composed once for input handling.
+    const pauseGate = createPauseGate();
+    pauseGate.set('pause', () => paused);
+    pauseGate.set('changing-world', () => changingWorld);
+    pauseGate.set('teleport', () => teleporting);
+    pauseGate.set('views', () => !!workshopView?.isOpen() || !!dealerView?.isOpen()
+      || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen()
+      || !!marketView?.isOpen() || !!fuelView?.isOpen());
+    pauseGate.set('minimap', () => minimap?.isOpen() ?? false);
+    pauseGate.set('combat-wheel', () => combatInput?.wheelOpen() ?? false);
+    const suspended = () => pauseGate.paused;
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
@@ -3032,10 +3041,11 @@ async function start(): Promise<void> {
       }
     }
     let realLoadBenchmark: ReturnType<typeof createRealLoadBenchmark> | undefined;
-    const sampleOutdoorWeather = () => outdoorWeather(weatherInspection, weatherPreset, progress.outdoorSeconds);
-    let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
-    const sampleAtmosphere = () => outdoorAtmosphere(weatherInspection, weatherPreset, progress.outdoorSeconds);
-    let atmosphere = weatherEnabled ? sampleAtmosphere() : CLEAR_ATMOSPHERE;
+    // Shared session atmosphere clock (same controller as city play):
+    // outdoor seconds, weather/atmosphere sampling and thunder edge.
+    const atmosphereClock = createAtmosphereClock({
+      inspecting: weatherInspection, preset: weatherPreset, enabled: weatherEnabled,
+    });
     let marketCycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
@@ -3043,13 +3053,8 @@ async function start(): Promise<void> {
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
       for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap(shop));
-      if (weatherEnabled) {
-        progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
-        weather = sampleOutdoorWeather();
-        const next = sampleAtmosphere();
-        if (next.thunder && !atmosphere.thunder) audio?.playThunder(next.thunder);
-        atmosphere = next;
-      }
+      const thunder = atmosphereClock.advance(PHYSICS_STEP_SECONDS);
+      if (thunder) audio?.playThunder(thunder);
       const base = fixedDiagnostic ? routeMovement(BENCHMARK_ROUTE_STEPS) : realLoadBenchmark?.movement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
@@ -3157,7 +3162,7 @@ async function start(): Promise<void> {
           throttle, brake,
           steer: resolutionDrive ? pilot?.steer ?? 0 : locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, pose.position, (x, z) =>
-          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, weather.asphaltWetness),
+          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, atmosphereClock.weather.asphaltWetness),
         mounted!.vehicle.getDamage().accelerationScale
           * (fuelEnabled ? fuelPower(car.fuel, Math.hypot(actual.vx, actual.vz)) : 1));
         physics.setDrivingVelocity(car.body, motion);
@@ -3669,10 +3674,10 @@ async function start(): Promise<void> {
           audio.setQuarryRumble(Math.max(0, 1 - quarryDistance / 75)
             * (phase === 'night' ? 0 : 1));
           if (weatherEnabled) {
-            const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
-            audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,
-              (covered ? .105 : .30) * weather.precipitation);
-            audio.setShelteredRain(covered ? weather.precipitation : 0);
+            const covered = atmosphereClock.weather.precipitation > .015 && scene.rainShelterAt(position);
+            audio.setLoop('ambience:rain', atmosphereClock.weather.precipitation > .015 ? 'rain' : null,
+              (covered ? .105 : .30) * atmosphereClock.weather.precipitation);
+            audio.setShelteredRain(covered ? atmosphereClock.weather.precipitation : 0);
           }
         }
       }
@@ -3735,7 +3740,7 @@ async function start(): Promise<void> {
       ? createRainComparison(host, performanceTrace, host.querySelector('canvas')!, benchmarkTerrainReady,
         style=>scene.setRainStyle(style==='revised'), ()=>{
           const state=scene.getSnapshot();
-          return { camera:state.camera, precipitation:weather.precipitation, streaks:state.rainStreaks,
+          return { camera:state.camera, precipitation:atmosphereClock.weather.precipitation, streaks:state.rainStreaks,
             puddles:state.rainPuddles, reflections:state.rainReflections ?? 'off', sheltered:scene.rainShelterAt(getPlayerPose().position) };
         })
       : undefined;
@@ -3833,7 +3838,8 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
-        weather: { ...weather, ...atmosphere, outdoorSeconds: progress.outdoorSeconds,
+        weather: { ...atmosphereClock.weather, ...atmosphereClock.atmosphere,
+          outdoorSeconds: atmosphereClock.seconds,
           thunderPlayed: audio?.snapshot().thunder ?? 0 },
         ...(fuelView ? (() => {
           const current = mounted && driven.get(mounted.site.id);
@@ -4169,9 +4175,9 @@ async function start(): Promise<void> {
       const riding = mounted?.site.definition.id === 'sport-bike' || (aboard && boat?.site.kind === 'jet-ski');
       if (weatherEnabled) {
         const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
-        const rainSeconds = rainComparison?.seconds() ?? progress.outdoorSeconds;
-        scene.updateWeather(weather, atmosphere, pose.position, rainSeconds,
-          outdoorSurfaceWater(weatherInspection, weatherPreset, rainSeconds));
+        const rainSeconds = rainComparison?.seconds() ?? atmosphereClock.seconds;
+        scene.updateWeather(atmosphereClock.weather, atmosphereClock.atmosphere,
+          pose.position, rainSeconds, atmosphereClock.surfaceWater(rainSeconds));
         if (rainStart !== undefined) performanceTrace?.cpu('rain-effects',rainStart);
       }
       if (retailCast) {
@@ -4184,7 +4190,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
-      if (fixedAmbient) fixedAmbient.update(pose.position, finalBounds, seconds, ambientPhase, weather.precipitation);
+      if (fixedAmbient) fixedAmbient.update(pose.position, finalBounds, seconds, ambientPhase, atmosphereClock.weather.precipitation);
       scene.setPortsideSmoke(seconds, pose.position, ambientPhase);
       const lineFishing=playerFishing?.state();
       if(lineFishing) {
@@ -4323,7 +4329,7 @@ async function start(): Promise<void> {
       traceSpan('residents-police', () => {
         residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
         wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
-          { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
+          { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: atmosphereClock.weather.precipitation >= .15 });
       });
       traceSpan('traffic', () => traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase));
@@ -4337,7 +4343,7 @@ async function start(): Promise<void> {
         if (tileReady && (distance < 52 || cafeGuests)) {
           cafeGuests ??= mountCafeGuests(scene);
           cafeShelter ??= createCafeShelter();
-          cafeState = cafeShelter.step(eventSeconds, weather, !neighborhood?.interest() && !breakdown?.interest());
+          cafeState = cafeShelter.step(eventSeconds, atmosphereClock.weather, !neighborhood?.interest() && !breakdown?.interest());
           cafeGuests.draw(cafeState.poses);
         } else if (cafeGuests) leaveCafePatio();
       }
@@ -4433,7 +4439,7 @@ async function start(): Promise<void> {
           const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
           visibleTrace.frameState({ ...scene.traceFeatureState(),
-            weather: { precipitation: weather.precipitation, asphaltWetness: weather.asphaltWetness },
+            weather: { precipitation: atmosphereClock.weather.precipitation, asphaltWetness: atmosphereClock.weather.asphaltWetness },
             phase: ambientPhase ?? null, position: getPlayerPose(timing.alpha).position,
             seated: seated(), driving: Boolean(mounted || aboard) });
           if (time - lastCountsAt >= 1000) {

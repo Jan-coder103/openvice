@@ -102,6 +102,13 @@ test('F073 outdoor rain pauses in a real building and resumes at its exit', asyn
   await open('rain','door-marina');
   const first = await read();
   expect(first.rainStreaks).toBeGreaterThan(0);
+  // Advance outdoor weather time well past any fresh-clock reading,
+  // so a reset on exterior restart cannot pass the return assert.
+  for (let i=0; i<12 && (await read()).weather.outdoorSeconds < 3; i++)
+    await advance(8);
+  const preEntry = await read();
+  expect(preEntry.weather.outdoorSeconds).toBeGreaterThanOrEqual(3);
+  expect(preEntry.rainStreaks).toBeGreaterThan(0);
   await page.keyboard.press('e');
   await advance(2);
   await expect(page.locator('.interior-location')).toHaveText('Marina office',{timeout:15000});
@@ -114,7 +121,11 @@ test('F073 outdoor rain pauses in a real building and resumes at its exit', asyn
   await advance(5);
   const returned = await read();
   expect(returned.rainStreaks).toBeGreaterThan(0);
-  expect(returned.weather.outdoorSeconds).toBeLessThan(first.weather.outdoorSeconds + 1.5);
+  // Resumed, not reset, and paused while inside despite the 30 frames.
+  expect(returned.weather.outdoorSeconds)
+    .toBeGreaterThanOrEqual(preEntry.weather.outdoorSeconds);
+  expect(returned.weather.outdoorSeconds)
+    .toBeLessThan(preEntry.weather.outdoorSeconds + 1.5);
   expect(returned.world.playerTile.id).toBe(first.world.playerTile.id);
   expect(errors).toEqual([]);
 });

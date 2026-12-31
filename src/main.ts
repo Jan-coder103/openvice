@@ -645,6 +645,14 @@ async function start(): Promise<void> {
       stolen: new Set<string>(),
       daylight: 0,
       retail: createRetailClock(),
+      // Outdoor weather time belongs to the playthrough, not to one
+      // exterior session: entering an interior, dying or being
+      // arrested recreates the exterior runtime and must resume the
+      // same clock instead of restarting the weather schedule.
+      atmosphereClock: createAtmosphereClock({
+        inspecting: weatherInspection, preset: weatherPreset,
+        enabled: weatherEnabled,
+      }),
     };
   };
   let playthrough = createPlaythrough();
@@ -3047,11 +3055,10 @@ async function start(): Promise<void> {
       }
     }
     let realLoadBenchmark: ReturnType<typeof createRealLoadBenchmark> | undefined;
-    // Shared session atmosphere clock (same controller as city play):
-    // outdoor seconds, weather/atmosphere sampling and thunder edge.
-    const atmosphereClock = createAtmosphereClock({
-      inspecting: weatherInspection, preset: weatherPreset, enabled: weatherEnabled,
-    });
+    // Shared session atmosphere clock (same controller as city play),
+    // owned by the playthrough so interior/death/arrest exterior
+    // restarts resume outdoor weather time instead of resetting it.
+    const atmosphereClock = progress.atmosphereClock;
     let marketCycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;

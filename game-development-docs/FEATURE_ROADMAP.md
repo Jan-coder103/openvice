@@ -186,6 +186,12 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 - Ambience place sources derived from zones/placements (harbour, industry, nature), no hard-coded original centres.
 - Acceptance Pixel: lively street day/night/rain, pedestrians cross junctions, wanted stars + arrest, traffic density + frame tail, original unchanged.
 
+### F149 Complete vehicles
+- Player cars on wheel physics with per-model profiles (replace simplified stepDriving in custom play), surface/wet grip, curb behaviour parity; every drivable kind art follows physics body (enter, move, exit, re-enter test per kind).
+- Motorcycle + bicycle operable (no width exclusion); boat + jet ski operable with dock/board/exit and water rules; helicopter operable with terrain-relative altitude (city terrain up to 64 m), landing validation.
+- Damage/smoke/explosion/wreck despawn; fuel consumption (refuel/repair places F150); traffic cars can be taken over/stolen with driver/wanted consequences (F148).
+- Acceptance Pixel: drive car/motorcycle/boat/jet ski/helicopter, steal traffic car, damage + wreck, wet grip, original unchanged.
+
 ## Baked exterior lighting prototype (F129)
 
 - Matched Downtown dusk block/alley vs current High; static crisp lightmaps + indirect bounce, local live actor shadows and coherent actor lighting. Broad vertex colors alone cannot supply detailed edges. Movable/knockable objects must not leave stale shadows.

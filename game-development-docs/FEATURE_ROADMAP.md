@@ -183,10 +183,16 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 - Gameplay never modifies/autosaves the city document; editor Play never writes progress. F149/F150 extend the same schema (ownership, garage, rentals, completed jobs, rewards, world day) with explicit per-city reset.
 - Tests: rename/edit/delete/copy/import/corrupt cases, storage failure (quota/blocked) without corrupting city document or original save, original-save sentinel bytes unchanged.
 
+### Cross-feature dependencies (no promise before its owner lands)
+- Input/teleport capability table per mode: F147 walk + current road vehicle (touch + map teleport tested for exactly those; F064 transport touch still open, not silently claimed complete); F149 enables + tests bike/boat/jet ski/helicopter touch when operable, helicopter excluded from map teleport as in F146; fixed-wing stays #205.
+- Arrest ≠ death: F148 arrest → validated spawn (standalone, no POI needed), death → spawn; F150 adds explicit accessible police/respawn role and hospital role, keeping the two outcomes distinct (original: arrest Police HQ F126, death hospital F117).
+- Safe behaviour before POIs exist: fuel empty, death, wanted and job cancellation on maps without refuel/repair/hospital POIs must never soft-lock (F149 fuel use ships with stranded-vehicle recovery; refuel/repair places follow F150).
+- Wet ground: F147 guarantees support-relative wet darkening/puddles only where support height is valid; no floating puddles on high terrain/decks, explicit dry fallback elsewhere (resolves promise vs limit below).
+
 ### F147 Play menu, atmosphere, basis
 - Title screen first (boot change): Play → list original world + all saved maps (name/size/date, spawn status, invalid maps marked with reason); editor Save → main menu → play map without editor detour. Summary store for the list; do not load every city JSON (incl. backups) for the menu.
-- Pause menu in custom play (resume/settings/exit to title); complete touch controls; benches sittable; occlusion bubble + wireframe parity checked.
-- Day/night cycle running; weather rain/fog/lightning; wet darkening + puddles/SSR on city ground (no original height/boulevard assumptions); lamp glow + vehicle lights registered for resident art; base sound (engine, steps, rain, thunder, siren distance rules later with F148 police).
+- Pause menu in custom play (resume/settings/exit to title); touch + map teleport for walk/current road vehicle per capability table above; benches sittable; occlusion bubble + wireframe parity checked.
+- Day/night cycle running; weather rain/fog/lightning; support-relative wet darkening + puddles/SSR (no original height/boulevard assumptions, dry fallback); lamp glow + vehicle lights registered for resident art; base sound incl. F095/F096 spatial/category audio + settings (engine, steps, rain, thunder; siren distance rules later with F148 police); F130 footprints/tyre tracks shared.
 - Swimming with shore exit instead of water respawn; health/death → map spawn; wallet + own save per map (position + money separate, original save untouched); minimap + large map generated from document (land/water/roads/markers), map teleport parity checked.
 - Acceptance Pixel: save map in editor → menu list → play; night/rain/lamps visible; swim ashore; pause/exit; save survives restart; original world unchanged.
 
@@ -195,38 +201,38 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 - Ambient pedestrians on city foot lanes: junction turns/crossings, foot height on terrain/bridges, density by zone + day phase + rain, resident-mesh/detail-switch budget as main world; generic reactions (avoid, flee, witness) where system is already generic.
 - Actor markers become fixed figures/animals (standing/patrol/wildlife site), no longer inert decoration; wildlife only where marker/zone seeds it.
 - Traffic: player-near spawning/despawning, more models/variants incl. service types that need no route concept, animated signal heads, honking/bypass/driver presence where generic; caps measured on Pixel, no silent density cut.
-- Police/wanted/arrest on city lanes: offence triggers generic (theft, trespass only where POI/zone defines it, F150), pursuit routing, arrest → spawn (hospital POI from F150), fine from per-map wallet; weapons/combat with NPC targets, health already F147.
+- Police/wanted/arrest on city lanes: offence triggers generic (theft, trespass only where POI/zone defines it, F150), pursuit routing, arrest → validated spawn (police/respawn role F150, distinct from death/hospital), fine from per-map wallet; weapons/combat with NPC targets, health already F147.
 - Ambience place sources derived from zones/placements (harbour, industry, nature), no hard-coded original centres.
 - Acceptance Pixel: lively street day/night/rain, pedestrians cross junctions, wanted stars + arrest, traffic density + frame tail, original unchanged.
 
 ### F149 Complete vehicles
 - Player cars on wheel physics with per-model profiles (replace simplified stepDriving in custom play), surface/wet grip, curb behaviour parity; every drivable kind art follows physics body (enter, move, exit, re-enter test per kind).
 - Motorcycle + bicycle operable (no width exclusion); boat + jet ski operable with dock/board/exit and water rules; helicopter operable with terrain-relative altitude (city terrain up to 64 m), landing validation.
-- Damage/smoke/explosion/wreck despawn; fuel consumption (refuel/repair places F150); traffic cars can be taken over/stolen with driver/wanted consequences (F148).
+- Damage/smoke/explosion/wreck despawn; fuel consumption with stranded recovery (refuel/repair places F150); traffic cars can be taken over/stolen with driver/wanted consequences (F148); knockable props shared; vehicle ownership/purchase/rental/garage only with F150 POIs + progress schema, else explicitly unavailable.
 - Acceptance Pixel: drive car/motorcycle/boat/jet ski/helicopter, steal traffic car, damage + wreck, wet grip, original unchanged.
 
 ### F150 POIs and generated content
 - Placeable POI roles in editor (document semantics, validation, markers): hospital (death/arrest respawn, treatment), shop/market, workshop, fuel station, marina, motel/safehouse, bus stop (routing itself issue #204), police/trespass zones where defined.
-- Generated missions/jobs from placements/roads/shores: deliveries, ambulance shift at hospital POI, jobs, fishing at suitable shore/jetty; definitions generated, logic shared; no original-coordinate mission lists.
-- Generated interiors for POI buildings + doors; refuel/repair/garage at POIs; functional markers/signs; generic cutaway (roof hiding by metadata, not original special cases); window light on catalog buildings.
+- Generated missions/jobs from placements/roads/shores: deliveries, ambulance shift at hospital POI, jobs, fishing at suitable shore/jetty; stable POI/mission IDs, validated road/foot/shore access, collision-safe entrances, deterministic generation; no eligible destination = no offer (never road-less/impossible job); no duplicated rewards on reopen/edit; definitions generated, logic shared; no original-coordinate mission lists. Visual assets stay decorative unless independently validated as functional role.
+- Generated interiors for POI buildings + doors; refuel/repair/garage, vehicle ownership/purchase/rental and motel bed/checkpoint at POIs; functional markers/signs; generic cutaway (roof hiding by metadata, not original special cases); window light on catalog buildings.
 - Acceptance Pixel: enter shop and buy, refuel/repair, finish a generated mission on own map, death → hospital POI, original unchanged.
 
-### System checklist (nothing forgotten; owner of each system)
+### Parity / deferral matrix (nothing forgotten; shared, generated with role, or explicitly deferred)
 | System | Where |
 |---|---|
-| Play menu list, summary store, spawn validation, boot/title, pause, touch, benches, occlusion bubble, wireframe | F147 |
-| Day/night, weather/rain/fog/lightning, wet ground/puddles/SSR, lamp + vehicle light, base sound | F147 |
+| Play menu list, summary store, spawn validation, boot/title, pause, touch/teleport capability table, benches, occlusion bubble, wireframe | F147 (transport modes F149) |
+| Day/night, weather/rain/fog/lightning, support-relative wet ground/puddles/SSR, lamp + vehicle light, base sound, F095/F096 spatial/category audio + settings, F130 footprints/tyre tracks | F147 (tracks completed F149) |
 | Swimming/shore exit, health/death→spawn, wallet, save per map, minimap/large map/markers, map teleport parity | F147 |
 | Pedestrians, actor-marker figures/animals/wildlife seeding, NPC reactions (generic), ambience place sources | F148 |
-| Traffic expansion (near spawn, models, signals, honk/bypass/driver), police/wanted/arrest, weapons/combat | F148 |
+| Traffic expansion (near spawn, models, signals, honk/bypass/driver), police/wanted/arrest→spawn, weapons/combat, knockable props | F148/F149 |
 | Car wheel physics/profiles, motorcycle/bicycle, boat/jet ski, helicopter, damage/explosion/wreck, fuel use, traffic takeover, wet grip | F149 |
 | POI roles, hospital treatment/respawn, shops/market, workshop, fuel station, marina, motel, bus stop placement | F150 |
-| Missions/jobs/deliveries/ambulance/fishing (generated), interiors/doors, refuel/repair/garage, cutaway, window light, sign/marker logic | F150 |
-| NPC routines/casts/daily schedules, ambient scenes | Issue #203 only |
+| Missions/jobs/deliveries/ambulance/fishing (generated, stable IDs), interiors/doors, refuel/repair/garage, vehicle ownership/purchase/rental, motel bed/checkpoint, cutaway, window light, sign/marker logic | F150 (progress schema F147) |
+| NPC routines/casts/daily schedules, ambient scenes, F070 random events, F119 collectibles | Issue #203 / deferred: authored locations not ported; generated only with compatible role, else out of scope |
 | Bus lines, taxi routing/fares | Issue #204 only |
 | Fixed-wing aircraft, runway editor concept | Issue #205 only |
 | Footprint-box placement collision | Limit until F150 interiors/cutaway; doors/L-shapes blocked before |
-| Main-world regression, Pixel acceptance, performance/frame tail | Every feature F147–F150 |
+| Main-world regression, Pixel acceptance, reproducible measurement protocol | Every feature F147–F150 |
 
 ### Limits / non-goals
 - Place-bound original content (casts, market stalls, motel suite, story) exists on a custom map only via POI/marker placement or generation; an original-world copy becomes a living city with the same rules, not the original game with all authored content.

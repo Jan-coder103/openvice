@@ -1,5 +1,5 @@
 import { trimFaces } from '../rendering/scenery.ts';
-import { BoxHelper, Group, Mesh, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
+import { BoxHelper, Group, Mesh, EdgesGeometry, BufferAttribute, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
 import type { Object3D, Object3DEventMap } from 'three/webgpu';
 import { createMainScene } from '../rendering/index.ts';
 import { buildCityCoast } from './city-coast.ts';
@@ -15,6 +15,9 @@ import { cityChunkSurface, cityGround, createCityGroundSampler, cityOverview, ci
 import { PROP_SIZES } from './terrain.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh } from './city-lot-dressing.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
+import { cityPlacementCollider, cityPlayPlacements, combineCityColliders } from './city-placement-art.ts';
+import { playPlacementKind } from './city-traffic.ts';
+import { getPlantTrunks } from '../world/vegetation.ts';
 import { roadProfile, roadSupported, roadHalf, project } from './city-road-profiles.ts';
 import { LEGACY_OBJECT_ASSETS, footprintCorners, objectLabel, validatePlacement } from './city-objects.ts';
 import type { ObjectCandidate } from './city-objects.ts';
@@ -47,7 +50,7 @@ type Handle={dispose():void};
 /** F134 owns only editor geometry and borrowed actual GLB instances; the
  * renderer, surface materials and asset loader are the game implementations. */
 export async function createCityStage(host:HTMLElement,initial:CityDocument,options:{
-  assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;onError(error:unknown):void;onProgress():void;
+  assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;onError(error:unknown):void;onProgress():void;onFPS?(value:number|null):void;
 }){
   let doc=initial,dead=false,dirty=true,frame=0,generation=0;
   let terrainGeneration=0,terrainQueued=false,terrainBusy=false;
@@ -64,6 +67,18 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   lotStats();
   const compiler=createCityCompiler({maxChunks:256});
   const camera:CameraPose={x:doc.originalSource?doc.spawn?.x??0:0,z:doc.originalSource?doc.spawn?.z??0:0,yaw:.55,pitch:.94,distance:Math.min(doc.extent*.9,280)};
+  let fpsTimer=0,lastFPSUpdate=0,frameTimes:number[]=[];
+  function reportFPS(){
+    const now=performance.now();
+    if(frameTimes.length&&now-frameTimes.at(-1)!>500)frameTimes=[];
+    frameTimes.push(now);frameTimes=frameTimes.filter(t=>now-t<=750).slice(-121);
+    if(frameTimes.length>1&&now-lastFPSUpdate>=250){
+      const value=Math.round((frameTimes.length-1)*1000/Math.max(1,now-frameTimes[0]!));
+      canvas.dataset.fps=String(value);options.onFPS?.(value);lastFPSUpdate=now;
+    }
+    window.clearTimeout(fpsTimer);fpsTimer=window.setTimeout(()=>{if(!dead){frameTimes=[];canvas.dataset.fps='idle';options.onFPS?.(null);}},500);
+  }
+  canvas.dataset.fps='idle';options.onFPS?.(null);
   const request=()=>{dirty=true;if(!frame&&!dead)frame=requestAnimationFrame(render);};
   let trafficSim:CityTraffic|null=null,trafficLast=0,trafficTimer=0;
   const trafficVisuals=new Map<string,{root:Group;art?:Object3D;release():void;dispose():void}>();
@@ -80,7 +95,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     // Frozen editor daylight has no advancing simulation clock for timed
     // shadows; refresh once when growth settles at its permanent height.
     if(settled)viewport.invalidate();canvas.dataset.growing=String(growing.size);if(growing.size)request();
-    try{scene.renderFrame();if(!canvas.dataset.coastalOcean)canvas.dataset.coastalOcean=String(scene.getSnapshot().water?.revised??false);updateSpawn();updateRoadHandles();}catch(error){options.onError(error);}
+    try{scene.renderFrame();reportFPS();if(!canvas.dataset.coastalOcean)canvas.dataset.coastalOcean=String(scene.getSnapshot().water?.revised??false);updateSpawn();updateRoadHandles();}catch(error){options.onError(error);}
     if(trafficAnimating&&!trafficTimer)trafficTimer=window.setTimeout(()=>{trafficTimer=0;request();},100);
   }
   const resize=new ResizeObserver(request);resize.observe(host);
@@ -180,7 +195,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
         // Keep old detail while the matching revision is compiling.
         const needed=keys.filter(k=>!detail.has(k)||invalid.has(k));
         const chunks=needed.length?await compiler.compile(current,needed):[];
-        if(dead||token!==terrainGeneration||version!==geometryVersion||terrainQueued)continue;
+        if(dead||token!==terrainGeneration||version!==geometryVersion)continue;
         const installed=new Set(chunks);
         const nextCoast=new Map(current.tiles.map(t=>[t.tx+':'+t.tz,t.surfaces]));
         const coastChanged=nextCoast.size!==coastSurfaces.size||[...nextCoast].some(([k,v])=>{const before=coastSurfaces.get(k);return !before||before.length!==v.length||before.some((n,i)=>n!==v[i]);});
@@ -210,7 +225,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
           roadArtKey=nextRoadKey;roadMeshDirty=false;
         }
         refreshLegacyPlants();
-        terrainRevision=version;canvas.dataset.terrainReady='true';onProgress();
+        terrainRevision=version;canvas.dataset.terrainReady='true';refreshCollisionShapes();onProgress();
       }
     }catch(error){if(!dead)options.onError(error);}
     finally{terrainBusy=false;}
@@ -271,9 +286,8 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       if(definition.id==='procedural-airport-hangar')for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])if(material.side!==DoubleSide){material.side=DoubleSide;material.needsUpdate=true;}}});
     root.add(art);viewport.mount(root);
   }
-  let assetTimer=0;
+  let assetTimer=0,objectResidencyKey='',residentObjectIds:string[]=[];
   function refreshObjects(){
-    const current=++generation;
     const visibleSources=new Set<string>();
     const wide=!!doc.originalSource&&camera.distance>500;
     const sourceLimit=doc.originalSource?64:24,objectLimit=doc.originalSource?256:128;
@@ -290,6 +304,9 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       return {p,d};
     })
       .filter(({p})=>!!p.authored?.facade||!!p.authored?.detail||modelFor(p.assetId)!==null).sort((a,b)=>a.d-b.d||a.p.id.localeCompare(b.p.id)).filter(({p})=>{const id=p.authored?.detail?'authored-details':p.authored?.facade?'authored-facades':modelFor(p.assetId)!.id;if(!visibleSources.has(id)&&visibleSources.size>=sourceLimit)return false;visibleSources.add(id);return true;}).slice(0,objectLimit);
+    const key=doc.revision+':'+near.map(({p})=>p.id).sort().join(',');
+    if(key===objectResidencyKey)return;
+    objectResidencyKey=key;residentObjectIds=near.map(({p})=>p.id);const current=++generation;
     canvas.dataset.assetBudget=String(near.length);
     skipped=doc.placements.length-near.length;failed=0;
     const wanted=new Map(near.map(({p})=>[p.id,p]));
@@ -303,7 +320,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       if(!p||!sameSource){growing.delete(id);growthQueue.delete(id);item.dispose();objects.delete(id);if(hovered===id)setHover(null);}
       else {item.placement=p;pose(p,item.root);if(selection===id)box?.update();}
     }
-    viewport.invalidate();
+    viewport.invalidate();refreshCollisionShapes();
     const add=near.filter(({p})=>!objects.has(p.id));
     // At most four model parses in flight for this camera generation.
     void (async()=>{
@@ -385,8 +402,46 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     refreshObjects();refreshLegacyPlants();updateSpawn();refreshZoneOverlay();updateCamera();
     if(trafficSim){trafficSim.updateDocument(doc);syncTrafficVisuals();request();}
   }
+  let collisionEnabled=false,collisionLines:LineSegments|undefined,collisionKey='';
+  function clearCollisionShapes(){
+    collisionLines?.removeFromParent();collisionLines?.geometry.dispose();(collisionLines?.material as LineBasicMaterial|undefined)?.dispose();
+    collisionLines=undefined;collisionKey='';canvas.dataset.collisionShapes='0';
+  }
+  function refreshCollisionShapes(){
+    if(!collisionEnabled||dead)return;
+    const ids=[...residentObjectIds].sort(),key=doc.revision+':'+ids.join(',')+':'+[...detail.keys()].sort().join(',');
+    if(key===collisionKey)return;
+    clearCollisionShapes();collisionKey=key;
+    const visible=new Set(ids),cars=new Set(cityPlayPlacements(doc,catalog,camera).filter(({p})=>playPlacementKind(catalog,p)==='drivable').slice(0,16).map(({p})=>p.id));
+    const meshes=doc.placements.filter(p=>visible.has(p.id)).map(p=>cityPlacementCollider(doc,catalog,p,cars.has(p.id)));
+    const mesh=combineCityColliders(meshes),positions:number[]=[];
+    if(mesh){
+      const input=new BufferGeometry();input.setAttribute('position',new BufferAttribute(mesh.vertices,3));input.setIndex(new BufferAttribute(mesh.indices,1));
+      const edges=new EdgesGeometry(input,1),p=edges.getAttribute('position');
+      for(let i=0;i<p.count;i++)positions.push(p.getX(i),p.getY(i),p.getZ(i));edges.dispose();input.dispose();
+    }
+    const plants=[...cityLegacyPlants(doc,catalog),...[...detail.keys()].flatMap(k=>lotDressing.tiles.get(k)?.plants??[])];
+    const trunks=plants.flatMap(getPlantTrunks);
+    for(const {position:p,radius:r,halfHeight:h} of trunks){
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,b=(i+1)*Math.PI/6,x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r,X=p.x+Math.cos(b)*r,Z=p.z+Math.sin(b)*r;
+        positions.push(x,p.y-h,z,X,p.y-h,Z,x,p.y+h,z,X,p.y+h,Z,x,p.y-h,z,x,p.y+h,z);
+      }
+    }
+    if(positions.length){
+      collisionLines=new LineSegments(new BufferGeometry().setAttribute('position',new Float32BufferAttribute(positions,3)),new LineBasicMaterial({color:'#bdfd73',depthTest:false,depthWrite:false,transparent:true,opacity:.8}));
+      collisionLines.raycast=()=>{};collisionLines.renderOrder=8;viewport.mount(collisionLines);
+    }
+    canvas.dataset.collisionShapes=String(meshes.filter(Boolean).length+trunks.length);
+    request();
+  }
+  function setCollisionBoxes(enabled:boolean){
+    collisionEnabled=enabled;canvas.dataset.collisionBoxes=String(enabled);
+    scene.setDebugVisibility({collisions:enabled,hitboxes:false});
+    if(enabled)refreshCollisionShapes();else clearCollisionShapes();request();
+  }
   function scheduleDetail(){
-    window.clearTimeout(assetTimer);assetTimer=window.setTimeout(()=>{if(!dead){void refreshTerrain();refreshObjects();}},150);
+    if(!assetTimer)assetTimer=window.setTimeout(()=>{assetTimer=0;if(!dead){void refreshTerrain();refreshObjects();}},150);
   }
   function orbit(dx:number,dy:number){camera.yaw+=dx*.008;camera.pitch=clamp(camera.pitch+dy*.007,.23,Math.PI/2-.002);updateCamera();}
   function pan(dx:number,dy:number){
@@ -576,7 +631,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     ...catalog.entries.map(entry=>({id:entry.id,label:entry.label})),
   ];
   updateCamera();void refreshTerrain();refreshObjects();
-  return {canvas,backend:scene.backend,assets,catalog,label:(id:string)=>objectLabel(catalog,id),updateDocument,orbit,pan,zoom,
+  return {canvas,backend:scene.backend,assets,catalog,label:(id:string)=>objectLabel(catalog,id),updateDocument,orbit,pan,zoom,setCollisionBoxes,
     top(){camera.pitch=Math.PI/2-.002;camera.yaw=0;updateCamera();},
     overview(){camera.x=0;camera.z=0;
       const aspect=Math.max(.5,host.clientWidth/Math.max(1,host.clientHeight));
@@ -588,7 +643,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     ghostReady:()=>!!ghost?.art&&ghostId!==null,
     stats:()=>{updateLaneStats();const vegetation=scene.getSnapshot().vegetation;return {tiles:detail.size,overview:doc.tiles.length-readyKeys.size,models:[...objects.values()].filter(o=>o.art).length,skipped,failed:failed+Object.values(vegetation.models).filter(s=>s==='unavailable').length,deferredRoads:Math.max(0,doc.roadEdges.length-renderedRoads),trafficCars:trafficSim?.size??0,...laneStats,loading:objects.size-[...objects.values()].filter(o=>o.art).length+Object.values(vegetation.models).filter(s=>s==='loading').length,plants:Object.values(vegetation.instances).reduce((a,b)=>a+(b??0),0),compiled:compiler.stats(),counts:scene.getRenderCounts()};},
     async dispose(){
-      if(dead)return;dead=true;generation++;terrainGeneration++;compiler.invalidateAll();window.clearTimeout(assetTimer);resize.disconnect();if(frame)cancelAnimationFrame(frame);
+      if(dead)return;dead=true;generation++;terrainGeneration++;compiler.invalidateAll();window.clearTimeout(assetTimer);window.clearTimeout(fpsTimer);window.clearTimeout(trafficTimer);clearCollisionShapes();resize.disconnect();if(frame)cancelAnimationFrame(frame);
       setTraffic(false);clearGhost();setSelection(null);setHover(null);for(const item of objects.values())item.dispose();objects.clear();
       for(const src of sources.values())src.loader.dispose();sources.clear();
       for(const h of detail.values())h.dispose();detail.clear();overview?.dispose();roadArt?.dispose();legacyPlantArt?.dispose();water.dispose();

@@ -141,7 +141,9 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await expect.poll(async()=>(await diagnostics(page)).drivingArt,{timeout:60000}).not.toBeNull();
   const driveStart = (await diagnostics(page)).position, driveArtStart=(await diagnostics(page)).drivingArt;
   await page.keyboard.down('w');
-  await page.waitForTimeout(2500);
+  // Wait for actual simulated movement rather than assuming an arbitrary
+  // wall-clock interval yields enough fixed steps under software rendering.
+  await expect.poll(async()=>{const p=(await diagnostics(page)).position;return p?Math.hypot(p.x-driveStart.x,p.z-driveStart.z):0;},{timeout:20000}).toBeGreaterThan(2.2);
   await page.keyboard.up('w');
   state = await diagnostics(page);
   expect(Math.hypot(state.position.x - driveStart.x, state.position.z - driveStart.z)).toBeGreaterThan(2);

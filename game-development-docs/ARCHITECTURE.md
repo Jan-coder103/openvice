@@ -81,6 +81,8 @@ Current contracts, not feature history. See [requirements](REQUIREMENTS.md), [de
 
 - D-201: asset browser uses static source-hash-bound WebP sheets and one bounded card page, not model loaders or an extra render loop. Versioned favorites/recent preferences independent of city stores; pure eyedropper samples supported catalog pose only. Existing placement/ghost/compiler contract unchanged.
 
+- D-202: frame-time keyboard motion and rotation, on-demand FPS, independent object inspector, collision overlay from the shared city pose/collider contract. Play selects by resident 5×5 neighborhood instead of global object/source quotas; city-only catalog scenery admits all reviewed categories, source-group diff and static batching preserve references, trim variants isolated. Original scene policy unchanged.
+
 ## Diagnostics and verification (F012/F013)
 
 - F3 overlay or visible button, presentation-only, collider/hitbox/traffic arrows, read-only chunk map, opt-in zoom; no requests or physics mutation. Current recording schema 2, real frame intervals, fixed-step debt/cap, position/features/quality/backend context, model/tile/resource events and per-system CPU. Bounded capture, nested spans explicitly scoped; render submission ≠ GPU. Material-build renderer hook only while recording; synchronous builder duration, per-pass/cache/asset/mesh keys; repeat key ≠ proven compile/cache miss. `queueDoneMs` backlog vs callback gap. WebGL2 optional whole-render timer, discard disjoint, ≤1 pending; native WebGPU timestamp passes where supported, missing ≠ zero. Wireframe and SSR counted appropriately, draw groups sampled normal every eighth frame, 1 Hz workload counters. D-163 retired manual `profile=1`; F3 is sole recording.

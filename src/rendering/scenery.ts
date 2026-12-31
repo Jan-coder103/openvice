@@ -1,7 +1,7 @@
 import type { ModelTracer } from '../profiling/trace.ts';
 import { disposeMaterialTemplate, instancedMaterialTemplate, type PrepareMaterial } from './material-warmup.ts';
 import { paintVehicleGeometry } from './vehicle-paint.ts';
-import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color, DoubleSide } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
@@ -30,7 +30,7 @@ export function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim
   geometry.setIndex(keep);
 }
 
-function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (source: Material, chunks: readonly BufferGeometry[]) => Material): Part[] {
+function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (source: Material, chunks: readonly BufferGeometry[]) => Material, catalogArt=false): Part[] {
   source.updateMatrixWorld(true);
   const groups = new Map<Material, BufferGeometry[]>();
   const originals = new Set<BufferGeometry>();
@@ -39,7 +39,13 @@ function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (sour
     const mesh = object as Mesh;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     originals.add(mesh.geometry);
-    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const geometry = mesh.geometry.clone();
+    if(catalogArt&&((mesh as Mesh&{isSkinnedMesh?:boolean}).isSkinnedMesh||mesh.morphTargetInfluences?.some(v=>v!==0))){
+      const p=geometry.getAttribute('position'),v=new Vector3();
+      for(let i=0;i<p.count;i++){mesh.getVertexPosition(i,v);p.setXYZ(i,v.x,v.y,v.z);}
+      geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight');geometry.morphAttributes={};geometry.computeVertexNormals();
+    }
+    geometry.applyMatrix4(mesh.matrixWorld);
     trimFaces(geometry, trim);
     const pivot = mesh.parent;
     if (pivot && Object.hasOwn(spinAxes, pivot.name)) {
@@ -74,7 +80,7 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true, warmup?: PrepareMaterial) {
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true, warmup?: PrepareMaterial, cityCatalogArt = false) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[]; template?: Group };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number; pitch?: number };
   type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; batch?: Batch; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
@@ -84,7 +90,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
   const transformMatrix = (pose: Transform) => new Matrix4().compose(
     new Vector3(...pose.position), new Quaternion().setFromEuler(new Euler(-(pose.pitch ?? 0), pose.yaw, pose.lean ?? 0, 'YXZ')),
     new Vector3(1, 1, 1));
-  const assets = new Map<SceneryModel, Cache>();
+  const assets = new Map<string, Cache>();
+  const cacheKey=({model,trim}:SceneryPlacement)=>cityCatalogArt&&trim?model+':'+trim:model;
   const entries = new Map<string, Entry>();
   const fallbacks = new Map<string, Set<Mesh>>();
   const abort = new AbortController();
@@ -185,15 +192,16 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     delete entry.spinners;
     fallbacks.get(entry.placement.id)?.forEach(fallback => { fallback.visible = !entry.hidden; });
   }
-  function load({ model, trim }: SceneryPlacement) {
-    const existing = assets.get(model);
+  function load(placement: SceneryPlacement) {
+    const {model,trim}=placement,key=cacheKey(placement);
+    const existing = assets.get(key);
     if (existing) return existing;
     const result: Cache = { state: 'loading' };
-    assets.set(model, result);
+    assets.set(key, result);
     void (async () => {
       try {
         const modelRecord = registry.getModel(model);
-        if (modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land' && modelRecord.category !== 'vehicles/water' && modelRecord.category !== 'vehicles/air'
+        if (!cityCatalogArt && modelRecord.category !== 'buildings' && modelRecord.category !== 'vehicles/land' && modelRecord.category !== 'vehicles/water' && modelRecord.category !== 'vehicles/air'
           && !modelRecord.category.startsWith('props/')) throw new Error('Unapproved scenery category.');
         const report = modelRecord.category === 'buildings' ? trace?.() : undefined;
         const download = report?.span();
@@ -223,7 +231,8 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
             positions.getY(i)>2.17 && positions.getY(i)<3.05 && positions.getZ(i)>.138 && positions.getZ(i)<.153)
             colors.setXYZ(i,.008,.012,.014);
         });
-        const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material);
+        if(cityCatalogArt&&modelRecord.id==='procedural-airport-hangar')scene.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh)for(const m of [mesh.material].flat())m.side=DoubleSide;});
+        const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material, cityCatalogArt);
         if (prepareSpan) report?.event('building-prepare', model, prepareSpan);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');
@@ -235,12 +244,12 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         }
         const install = report?.span();
         result.parts = parts;
-        for (const entry of entries.values()) if (entry.placement.model === model) attach(entry, parts);
+        for (const entry of entries.values()) if (cacheKey(entry.placement) === key) attach(entry, parts);
         flushBatches();
         result.state = 'ready';
         if (install) report?.event('building-install', model, install);
       } catch {
-        for (const entry of entries.values()) if (entry.placement.model === model) detach(entry);
+        for (const entry of entries.values()) if (cacheKey(entry.placement) === key) detach(entry);
         flushBatches();
         if (result.template) { disposeMaterialTemplate(result.template); delete result.template; }
         if (result.parts) { release(result.parts); delete result.parts; }

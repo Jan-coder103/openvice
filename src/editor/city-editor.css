@@ -119,3 +119,18 @@
 .city-editor__asset-card .city-editor__object>span:not(.city-editor__thumb){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.7rem;line-height:1.15}
 .city-editor__asset-card .city-editor__object small{line-height:1.1;font-size:.59rem}
 .city-editor__object-grid>p{min-width:22rem;align-self:center}
+
+/* D-202: selection inspector floats over the canvas, never resizes it. */
+.city-editor__selection-inspector{position:absolute;z-index:3;top:.75rem;right:.75rem;max-width:min(26rem,43%);max-height:calc(100% - 4.5rem);overflow:auto;box-sizing:border-box;padding:.48rem .6rem;border:1px solid #6a9596;border-radius:.38rem;background:#102730ed;box-shadow:0 2px 8px #0005}
+.city-editor__selection-inspector .city-editor__selected{border:0;padding:0;gap:.3rem;justify-content:flex-end}
+.city-editor__selection-inspector strong{flex:1 0 100%;text-align:right;color:#e8c99a;overflow-wrap:anywhere}
+.city-editor__selection-inspector .city-editor__tool{display:flex;flex-direction:column;align-items:center;gap:.15rem;min-width:3.3rem;padding:.3rem .4rem;font-size:.67rem}
+.city-editor__selection-inspector svg{width:1.2rem;height:1.2rem}
+.city-editor--preview .city-editor__selection-inspector{display:none}
+.city-editor__fps{font-variant-numeric:tabular-nums;display:inline-block;min-width:8.5ch;white-space:nowrap;color:#8de2d2;font-size:.76rem}
+.city-editor__collision-toggle{display:flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.76rem}
+.city-editor__collision-toggle input{accent-color:var(--accent)}
+.city-editor__top{gap:.32rem;padding:.5rem .65rem}
+.city-editor__top>button{padding:.37rem .48rem}
+.city-editor__top input[aria-label="City name"]{width:8.5rem}
+.city-editor__save-label{display:inline-block;width:12ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}

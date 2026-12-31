@@ -166,6 +166,18 @@
 - D-203: after F146 and before F060, full-value custom-map play F147 → F148 → F149 → F150 (F129/F145 stay before per D-190); few large features, each one PR with many separate commits; routines/casts #203, bus/taxi #204, aircraft/runway #205 are issues only, not features.
 - Deferred checkpoint racing is not scheduled. Native acceptance distinct from merged implementation. Story scope requires separate approval; release includes license, setup, checks and benchmark evidence.
 
+## Full-value custom-map play (F147–F150, D-203)
+
+Owner rule: few large features, each implemented as ONE PR with many separate commits (one commit per system/topic, reviewable/revertable). No second drifting runtime: shared system wiring fed by a narrow WorldSource (spawn, bounds, surface, map layer, landmarks, lane graph, site lists); original adapter behaviour-identical. Every feature: main-world regression + Pixel acceptance + frame-tail check; merge is not acceptance. Editor Play stays as build test; menu Play is the full game.
+
+### F147 Play menu, atmosphere, basis
+- Title screen first (boot change): Play → list original world + all saved maps (name/size/date, spawn status, invalid maps marked with reason); editor Save → main menu → play map without editor detour. Summary store for the list; do not load every city JSON (incl. backups) for the menu.
+- Pause menu in custom play (resume/settings/exit to title); complete touch controls; benches sittable; occlusion bubble + wireframe parity checked.
+- Day/night cycle running; weather rain/fog/lightning; wet darkening + puddles/SSR on city ground (no original height/boulevard assumptions); lamp glow + vehicle lights registered for resident art; base sound (engine, steps, rain, thunder, siren distance rules later with F148 police).
+- Swimming with shore exit instead of water respawn; health/death → map spawn; wallet + own save per map (position + money separate, original save untouched); minimap + large map generated from document (land/water/roads/markers), map teleport parity checked.
+- Acceptance Pixel: save map in editor → menu list → play; night/rain/lamps visible; swim ashore; pause/exit; save survives restart; original world unchanged.
+
+
 ## Baked exterior lighting prototype (F129)
 
 - Matched Downtown dusk block/alley vs current High; static crisp lightmaps + indirect bounce, local live actor shadows and coherent actor lighting. Broad vertex colors alone cannot supply detailed edges. Movable/knockable objects must not leave stale shadows.

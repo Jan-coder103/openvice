@@ -29,7 +29,7 @@ test('F137 catalog search, place, select, duplicate, line and seeded scatter', a
   await button(page, '← Tools').click();
   await button(page, 'Objects').click();
   // Full catalog is searchable; no starter-only list any more.
-  await expect(root).toHaveAttribute('data-object-results', '243');
+  await expect(root).toHaveAttribute('data-object-results', '257');
   await page.getByLabel('Search assets').fill('palm');
   await page.locator('[data-asset="palm-tree-a307da"]').click();
   const placeBox = await canvas.boundingBox();

@@ -24,7 +24,7 @@ import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts
 import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guard.ts';
 import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
 import { COURTHOUSE, insideCourthouseSolid } from './courthouse.ts';
-import { emitPalmRidge, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
+import { emitPalmRidgeTerrain, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
 import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
@@ -1591,7 +1591,7 @@ emitVillage((a,b,c,hex,finish)=>{
 const palmRidgeDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const palmRidgeColors = new Map<string, number[]>();
 const palmRidgeCollision: (readonly Vertex[])[] = [];
-emitPalmRidge((a,b,c,hex,finish)=>{
+emitPalmRidgeTerrain((a,b,c,hex,finish)=>{
   let color=palmRidgeColors.get(hex);
   if (!color) { color=linearColor(hex); palmRidgeColors.set(hex,color); }
   const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));

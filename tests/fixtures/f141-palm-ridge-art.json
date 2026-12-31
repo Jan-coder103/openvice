@@ -1,0 +1,192 @@
+[
+  {
+    "id": "palm-ridge-deck",
+    "position": [
+      812,
+      18,
+      -368
+    ],
+    "faces": 672,
+    "hash": "c641af92359bc17c4a555abbd23dfb090ebc76874fb6d5ffcf4cb5b65d2d5ecf"
+  },
+  {
+    "id": "palm-ridge-telescope",
+    "position": [
+      805.6,
+      18.25,
+      -368.6
+    ],
+    "faces": 36,
+    "hash": "2953f737aed7530edfb80e79d2b89dff18d9daa22e80027f2ac3e23f6dfc962f"
+  },
+  {
+    "id": "palm-ridge-info-board",
+    "position": [
+      816.6,
+      18.25,
+      -363.6
+    ],
+    "faces": 36,
+    "hash": "75704122f7072dacd48f8d965690ad7d6540335fdd647fc402159c3a33a18318"
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "position": [
+      805.2,
+      18.25,
+      -372.6
+    ],
+    "faces": 24,
+    "hash": "3f79d716bac9be7452bde861407119ed61d42b5a4aa8d322c411135b1aa69966"
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "position": [
+      818.8,
+      18.25,
+      -364.6
+    ],
+    "faces": 24,
+    "hash": "3f79d716bac9be7452bde861407119ed61d42b5a4aa8d322c411135b1aa69966"
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "position": [
+      779.0468950531458,
+      1.1604022202352142,
+      -360.39046093905233
+    ],
+    "faces": 24,
+    "hash": "3f79d716bac9be7452bde861407119ed61d42b5a4aa8d322c411135b1aa69966"
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "position": [
+      812,
+      6.859059194788073,
+      -405.1679460428775
+    ],
+    "faces": 24,
+    "hash": "3f79d716bac9be7452bde861407119ed61d42b5a4aa8d322c411135b1aa69966"
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "position": [
+      833.6005217333443,
+      13.94364632807092,
+      -363.01200223372507
+    ],
+    "faces": 24,
+    "hash": "3f79d716bac9be7452bde861407119ed61d42b5a4aa8d322c411135b1aa69966"
+  },
+  {
+    "id": "palm-ridge-ground-lamp",
+    "position": [
+      828,
+      0,
+      -307
+    ],
+    "faces": 22,
+    "hash": "8fcde5e1c608442bd6002cbbcdbc5da8cbdde5ba2fd4989b723f1da337ada8dd"
+  },
+  {
+    "id": "palm-ridge-rock-1",
+    "position": [
+      790.2242586117828,
+      9.449228395061766,
+      -352.141848308768
+    ],
+    "faces": 56,
+    "hash": "7de76887b3f11dc002a097e12a7181dfad637a0f4885607373ceeea6b6c34161"
+  },
+  {
+    "id": "palm-ridge-rock-2",
+    "position": [
+      782.8793240341987,
+      3.3884817669087344,
+      -377.3175261534862
+    ],
+    "faces": 56,
+    "hash": "61642b0923c5180fb2015fe5732095167c728b0eafa61c854d2e3e3824e24bcb"
+  },
+  {
+    "id": "palm-ridge-rock-3",
+    "position": [
+      805.0356207501136,
+      10.84775921971387,
+      -394.1037568970734
+    ],
+    "faces": 56,
+    "hash": "b4c8039c94140f926e11bb42d604764da7514853493bb61837cf2251bea6e3bf"
+  },
+  {
+    "id": "palm-ridge-rock-4",
+    "position": [
+      830.7744436439688,
+      5.749382716049389,
+      -386.4984549003917
+    ],
+    "faces": 56,
+    "hash": "2b5914e1beed71f6c112ce837807b02a6040762051504ca621059180ed2f0d99"
+  },
+  {
+    "id": "palm-ridge-rock-5",
+    "position": [
+      836.4436576489754,
+      7.950771604938239,
+      -355.48967936903625
+    ],
+    "faces": 56,
+    "hash": "3db1cb895c32067c92c7822cf3d74123a4bd16dc122bb6dbcf6d9c6bbd4148fc"
+  },
+  {
+    "id": "palm-ridge-rock-6",
+    "position": [
+      826.8885914574953,
+      1.7182291666666785,
+      -332.58907428812086
+    ],
+    "faces": 56,
+    "hash": "c884e4985149b2766a2652d540695250402044c530c337f1c98dfa846da827ce"
+  },
+  {
+    "id": "palm-ridge-picnic-shelter",
+    "position": [
+      810,
+      0,
+      -311
+    ],
+    "faces": 48,
+    "hash": "b2374861a600f2afb6b9f8798b170889db4bc43568643267eddb718f8a95a66b"
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "position": [
+      806.5,
+      0,
+      -308.5
+    ],
+    "faces": 56,
+    "hash": "7e820a70c6cf252b70c8519cabfffd485da301d3bd59b13ef042577c4f9aee87"
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "position": [
+      813.5,
+      0,
+      -308.5
+    ],
+    "faces": 56,
+    "hash": "7e820a70c6cf252b70c8519cabfffd485da301d3bd59b13ef042577c4f9aee87"
+  },
+  {
+    "id": "palm-ridge-entrance-sign",
+    "position": [
+      845.5,
+      0,
+      -300
+    ],
+    "faces": 1100,
+    "hash": "2fc0a51d45a3d0b0942ba1b751231c9bdd4e7c917354d814d6ae8704c232d06a"
+  }
+]

@@ -2422,5 +2422,903 @@
         ]
       ]
     }
+  },
+  {
+    "id": "palm-ridge-deck",
+    "path": "models/props/street/palm-ridge-deck.glb",
+    "family": "palm-ridge",
+    "position": [
+      812,
+      18,
+      -368
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          2
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          22,
+          2
+        ],
+        [
+          58,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-telescope",
+    "path": "models/props/street/palm-ridge-telescope.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.6,
+      18.25,
+      -368.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          36,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-info-board",
+    "path": "models/props/street/palm-ridge-info-board.glb",
+    "family": "palm-ridge",
+    "position": [
+      816.6,
+      18.25,
+      -363.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          26,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.2,
+      18.25,
+      -372.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      818.8,
+      18.25,
+      -364.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      779.0468950531458,
+      1.1604022202352142,
+      -360.39046093905233
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      812,
+      6.859059194788073,
+      -405.1679460428775
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-lamp",
+    "path": "models/props/street/palm-ridge-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      833.6005217333443,
+      13.94364632807092,
+      -363.01200223372507
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          12,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-ground-lamp",
+    "path": "models/props/street/palm-ridge-ground-lamp.glb",
+    "family": "palm-ridge",
+    "position": [
+      828,
+      0,
+      -307
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-1",
+    "path": "models/props/street/palm-ridge-rock-1.glb",
+    "family": "palm-ridge",
+    "position": [
+      790.2242586117828,
+      9.449228395061766,
+      -352.141848308768
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-2",
+    "path": "models/props/street/palm-ridge-rock-2.glb",
+    "family": "palm-ridge",
+    "position": [
+      782.8793240341987,
+      3.3884817669087344,
+      -377.3175261534862
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-3",
+    "path": "models/props/street/palm-ridge-rock-3.glb",
+    "family": "palm-ridge",
+    "position": [
+      805.0356207501136,
+      10.84775921971387,
+      -394.1037568970734
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-4",
+    "path": "models/props/street/palm-ridge-rock-4.glb",
+    "family": "palm-ridge",
+    "position": [
+      830.7744436439688,
+      5.749382716049389,
+      -386.4984549003917
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-5",
+    "path": "models/props/street/palm-ridge-rock-5.glb",
+    "family": "palm-ridge",
+    "position": [
+      836.4436576489754,
+      7.950771604938239,
+      -355.48967936903625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-rock-6",
+    "path": "models/props/street/palm-ridge-rock-6.glb",
+    "family": "palm-ridge",
+    "position": [
+      826.8885914574953,
+      1.7182291666666785,
+      -332.58907428812086
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          22,
+          10
+        ],
+        [
+          6,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-shelter",
+    "path": "models/props/street/palm-ridge-picnic-shelter.glb",
+    "family": "palm-ridge",
+    "position": [
+      810,
+      0,
+      -311
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          40,
+          0
+        ],
+        [
+          8,
+          2
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "path": "models/props/street/palm-ridge-picnic-table.glb",
+    "family": "palm-ridge",
+    "position": [
+      806.5,
+      0,
+      -308.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          22,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-picnic-table",
+    "path": "models/props/street/palm-ridge-picnic-table.glb",
+    "family": "palm-ridge",
+    "position": [
+      813.5,
+      0,
+      -308.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          22,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "palm-ridge-entrance-sign",
+    "path": "models/props/street/palm-ridge-entrance-sign.glb",
+    "family": "palm-ridge",
+    "position": [
+      845.5,
+      0,
+      -300
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          1100,
+          0
+        ]
+      ]
+    }
   }
 ]

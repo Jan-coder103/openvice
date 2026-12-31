@@ -26,7 +26,7 @@ test('registered model bytes and shipping credits survive the production build',
   const response = await request.get('/models/manifest.json');
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
-  expect(manifest.models).toHaveLength(240);
+  expect(manifest.models).toHaveLength(254);
   const credits = await request.get('/models/ATTRIBUTION.txt');
   expect(credits.ok()).toBe(true);
   const attribution = await credits.text();
@@ -141,7 +141,7 @@ for (const mode of ['auto', 'webgl2']) {
     expect(result.backend).toBe(mode === 'webgl2' || !capabilities.webgpuAdapter ? 'webgl2' : 'webgpu');
     expect(result.drawCalls).toBeGreaterThan(0);
     expect(result.pixel).toHaveLength(4);
-    expect(result.pixel[0]).toBeGreaterThan(240);
+    expect(result.pixel[0]).toBeGreaterThan(254);
     expect(result.pixel[1]).toBeLessThan(10);
     expect(result.pixel[2]).toBeLessThan(10);
     expect(result.pixel[3]).toBe(255);
@@ -162,7 +162,7 @@ test('main application reloads, resizes and cleans up scene resources', async ({
     if (attempt === 1) await page.reload();
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'ready');
     await expect(page.locator('#status')).toContainText('Three.js r188 · Rapier 0.21.0');
-    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 240 reviewed models');
+    await expect(page.locator('#asset-status')).toHaveText('Asset registry ready · 254 reviewed models');
     await expect(page.locator('#backend-smoke')).toHaveCount(0);
     await requireMainScene(page, testInfo);
     await expect(page.locator('#world-view canvas')).toHaveCount(1);
@@ -439,7 +439,7 @@ test('main-world tile identity agrees across crossings, frame rates and restart'
       }
       return samples;
     }, fps);
-    expect(samples.at(-1).steps).toBe(240);
+    expect(samples.at(-1).steps).toBe(254);
     expect(samples.at(-1).position.x).toBeCloseTo(-4, 2);
     expect(samples.at(-1).position.z).toBeCloseTo(5, 2);
     expect(samples[4].position.x).toBeCloseTo(4, 2);

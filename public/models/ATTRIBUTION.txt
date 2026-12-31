@@ -956,3 +956,46 @@ https://creativecommons.org/licenses/by/4.0/
 models/props/street/procedural-civic-accessible-pictogram.glb
 Civic Accessible Pictogram by OpenVice contributors, CC BY 4.0
 https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/palm-ridge-deck.glb
+palm ridge deck by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-telescope.glb
+palm ridge telescope by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-info-board.glb
+palm ridge info board by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-lamp.glb
+palm ridge lamp by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-ground-lamp.glb
+palm ridge ground lamp by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-1.glb
+palm ridge rock 1 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-2.glb
+palm ridge rock 2 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-3.glb
+palm ridge rock 3 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-4.glb
+palm ridge rock 4 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-5.glb
+palm ridge rock 5 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-rock-6.glb
+palm ridge rock 6 by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-picnic-shelter.glb
+palm ridge picnic shelter by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-picnic-table.glb
+palm ridge picnic table by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/props/street/palm-ridge-entrance-sign.glb
+palm ridge entrance sign by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+

@@ -5122,5 +5122,425 @@
     ],
     "bytes": 4644,
     "sha256": "87bbe47bd37da300b9c247b1257c269bd751b61fa62cd8bff77a3ae2d089c7bb"
+  },
+  "palm-ridge-deck": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -7.446036338806152,
+      0,
+      -7.446036338806152
+    ],
+    "max": [
+      7.446036338806152,
+      1.3200000524520874,
+      7.391036033630371
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 73756,
+    "sha256": "87b326a053f1cb62c0c44898904573284f426fccf3ba6b3c019e18dfc243fd36"
+  },
+  "palm-ridge-telescope": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.8500000238418579,
+      0,
+      -0.2199999988079071
+    ],
+    "max": [
+      0.25,
+      1.3700000047683716,
+      0.2199999988079071
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5060,
+    "sha256": "d33debbaace782ead1a199a083c5b985d90857ff2fa6a280317c1b4ca0482540"
+  },
+  "palm-ridge-info-board": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.949999988079071,
+      0.550000011920929,
+      -0.09000000357627869
+    ],
+    "max": [
+      0.949999988079071,
+      1.5,
+      0.17000000178813934
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 5072,
+    "sha256": "8ffb29caedfa5957319e8177c0cb12e383c27ab85552f5e3d56a176c393445a8"
+  },
+  "palm-ridge-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.41999998688697815,
+      0,
+      -0.12999999523162842
+    ],
+    "max": [
+      0.41999998688697815,
+      4.480000019073486,
+      0.12999999523162842
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 3764,
+    "sha256": "b4f3b422b5ee51ebc0b198170470c7d1abbbbdf7eefc322bc9bbc2f6da15d965"
+  },
+  "palm-ridge-ground-lamp": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -0.41999998688697815,
+      0,
+      -0.12999999523162842
+    ],
+    "max": [
+      0.41999998688697815,
+      4.480000019073486,
+      0.12999999523162842
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 3556,
+    "sha256": "f9b38777bcbe751dc6bbba71bf33072370c4f6e54b3b7eb4152822745d06b920"
+  },
+  "palm-ridge-rock-1": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.4782072305679321,
+      0,
+      -1.4782072305679321
+    ],
+    "max": [
+      1.4782072305679321,
+      1.100000023841858,
+      1.4782072305679321
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7228,
+    "sha256": "c7beb63784ea5d65da5601d1e113ca3f2d7a6ecb35089d7b2d47314b207a8e80"
+  },
+  "palm-ridge-rock-2": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.940147042274475,
+      0,
+      -1.940147042274475
+    ],
+    "max": [
+      1.940147042274475,
+      1.399999976158142,
+      1.940147042274475
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7224,
+    "sha256": "144d6822f1ea470ef88460d7d32c9b8cbe26680776ce7ee8e476973c7be89f5a"
+  },
+  "palm-ridge-rock-3": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.2934314012527466,
+      0,
+      -1.2934314012527466
+    ],
+    "max": [
+      1.2934314012527466,
+      0.8999999761581421,
+      1.2934314012527466
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7228,
+    "sha256": "6f6531ee18b2905e84ad3fd2d5bc355f586463c4b008f62d02a653350aafaaad"
+  },
+  "palm-ridge-rock-4": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.75537109375,
+      0,
+      -1.75537109375
+    ],
+    "max": [
+      1.75537109375,
+      1.2000000476837158,
+      1.75537109375
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7208,
+    "sha256": "9b36be8cf3356395352e5301a6bbd6e08ee51798b8fe82208e2643f4fd717904"
+  },
+  "palm-ridge-rock-5": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1.3858193159103394,
+      0,
+      -1.3858193159103394
+    ],
+    "max": [
+      1.3858193159103394,
+      1,
+      1.3858193159103394
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7212,
+    "sha256": "b584c95d47b13e971853a407f3d01c25c0139ab8bb0eef3ba187848d9edc9c4c"
+  },
+  "palm-ridge-rock-6": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.12492299079895,
+      0,
+      -2.12492299079895
+    ],
+    "max": [
+      2.12492299079895,
+      1.5,
+      2.12492299079895
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7204,
+    "sha256": "d768318ad5d6741d07aa8ebd09d56e2a9187ee9237d9a312f63150e361af9559"
+  },
+  "palm-ridge-picnic-shelter": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -3.299999952316284,
+      0,
+      -2.5
+    ],
+    "max": [
+      3.299999952316284,
+      3.450000047683716,
+      2.5
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 6360,
+    "sha256": "09fc1d08e0c6a2cb0d9c173a24faccf2ca20d3f0a62687b5d86de08364e51c8b"
+  },
+  "palm-ridge-picnic-table": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -1,
+      0,
+      -1.0099999904632568
+    ],
+    "max": [
+      1,
+      0.7799999713897705,
+      1.0099999904632568
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 7204,
+    "sha256": "01c532b09025ff4d446efac977abb5cc9943f2825ed081feb9efa7fc740e79ad"
+  },
+  "palm-ridge-entrance-sign": {
+    "category": "props/street",
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "frontYaw": null,
+    "min": [
+      -2.200000047683716,
+      0,
+      -0.10000000149011612
+    ],
+    "max": [
+      2.200000047683716,
+      2.75,
+      0.17000000178813934
+    ],
+    "access": [],
+    "collision": [],
+    "collisionMode": "mesh",
+    "surface": "land",
+    "interior": null,
+    "parameters": null,
+    "slots": [
+      "body"
+    ],
+    "bytes": 119980,
+    "sha256": "c601889ebb3a9ca46f2b6275f908ffed3479c33296c5a0cd7fa5109bc83b5645"
   }
 }

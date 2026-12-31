@@ -57,3 +57,47 @@ test('F053 Rapier reports an approaching road body, not the player jogging again
   assert.ok(hit.speed>3);
   assert.ok(hit.away.z>.9,'knocked away from the approaching car');
 });
+
+test('F147 kinematic traffic body reports road impact, aircraft and teleport do not',async()=>{
+  const {initializePhysicsDependency,createPhysicsSimulation}=await import('../src/physics/index.ts');
+  await initializePhysicsDependency();
+  const dt=1/60, half={x:.85,y:.7,z:1.75};
+  const run=(mode)=>{
+    const sim=createPhysicsSimulation(dt);
+    sim.createCuboid({kind:'fixed',position:{x:0,y:-.5,z:0},halfExtents:{x:30,y:.5,z:30}});
+    const actor=sim.createCharacter({x:0,y:.935,z:2},{x:.35,y:.9,z:.35});
+    const start={x:0,y:.72,z:mode==='teleport'?-25:-3};
+    const body=mode==='aircraft'
+      ? sim.createAircraftBody(start,half,0)
+      : sim.createKinematicBody(start,half,0,{roadImpact:true});
+    let measured={speed:0,away:{x:0,z:0}}, z=start.z;
+    for(let i=0;i<80;i++){
+      if(mode==='standing'){
+        sim.moveKinematicBody(body,{x:0,y:.72,z:-3},0);
+        sim.setCharacterVelocity(actor,{x:0,z:-6});
+      }else if(mode==='teleport'){
+        // One implausible jump onto the walker: respawn, not impact.
+        if(i===0)sim.moveKinematicBody(body,{x:0,y:.72,z:0},0);
+        sim.setCharacterVelocity(actor,{x:0,z:0});
+      }else{
+        z+=7*dt;
+        if(mode==='aircraft')sim.moveAircraft(body,{x:0,y:.72,z},0);
+        else sim.moveKinematicBody(body,{x:0,y:.72,z},0);
+        sim.setCharacterVelocity(actor,{x:0,z:0});
+      }
+      sim.step();
+      const impact=sim.getWalkerRoadImpact(actor);
+      if(impact.speed>measured.speed)measured=impact;
+    }
+    sim.dispose();return measured;
+  };
+  const hit=run('traffic');
+  assert.ok(hit.speed>3,'kinematic 7 m/s impact '+JSON.stringify(hit));
+  assert.ok(hit.away.z>.9,'knocked away from the traffic car');
+  assert.deepEqual(run('standing'),{speed:0,away:{x:0,z:0}},
+    'jogging into a standing traffic car costs nothing');
+  assert.deepEqual(run('teleport'),{speed:0,away:{x:0,z:0}},
+    'teleport/respawn displacement is not an impact');
+  assert.deepEqual(run('aircraft'),{speed:0,away:{x:0,z:0}},
+    'aircraft body never road-knocks the walker');
+});

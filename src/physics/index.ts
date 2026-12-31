@@ -28,6 +28,14 @@ export interface PhysicsSimulation {
   createImpactProp(definition: PropDefinition, position: PhysicsPose['position'], yaw: number): PhysicsBody;
   isPropActive(body: PhysicsBody): boolean;
   createCuboid(options: CuboidBodyOptions): PhysicsBody;
+  /**
+   * Explicit kinematic body. Only `roadImpact` bodies (traffic cars)
+   * count as approaching road bodies for walker impacts; aircraft
+   * wrappers pass false, so a helicopter never road-knocks the player.
+   */
+  createKinematicBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number,
+    options?: { readonly groups?: number; readonly roadImpact?: boolean }): PhysicsBody;
+  moveKinematicBody(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): PhysicsBody;
   moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): boolean;
@@ -83,6 +91,7 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
   type Entry = { body: RAPIER.RigidBody; previous: PhysicsPose; permanentlyFixed?: boolean;
     character?: { radius: number; halfHeight: number; prone: boolean }; driving?: boolean;
     resident?: { radius: number; halfHeight: number; prone: boolean };
+    kinematic?: { roadImpact: boolean; next: PhysicsPose['position'] | null };
     beforeVelocity?: { x: number; z: number }; impactSpeed?: number; impactBodies?: PhysicsBody[] };
   const events = new RAPIER.EventQueue(true);
   const props = new Map<PhysicsBody, { definition: PropDefinition; active: boolean }>();
@@ -139,6 +148,36 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       }
     }
     return null;
+  };
+  const createKinematicBody = (position: PhysicsPose['position'],
+      half: PhysicsPose['position'], yaw: number,
+      options?: { readonly groups?: number; readonly roadImpact?: boolean }): PhysicsBody => {
+    assertActive();
+    if (![position.x, position.y, position.z, half.x, half.y, half.z, yaw]
+      .every(Number.isFinite)
+      || ![half.x, half.y, half.z].every(value => value > 0))
+      throw new Error('Invalid kinematic body.');
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(position.x, position.y, position.z).setRotation(yawRotation(yaw)));
+    try {
+      const collider = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z);
+      if (options?.groups !== undefined) collider.setCollisionGroups(options.groups);
+      world.createCollider(collider, body);
+      const id = Object.freeze({ id: ++nextId });
+      entries.set(id, { body, previous: readPose(body),
+        kinematic: { roadImpact: options?.roadImpact === true, next: null } });
+      return id;
+    } catch (error) { world.removeRigidBody(body); throw error; }
+  };
+  const moveKinematicBody = (id: PhysicsBody,
+      position: PhysicsPose['position'], yaw: number): void => {
+    const entry = entryFor(id);
+    if (!entry.kinematic) throw new Error('Body is not kinematic.');
+    if (![position.x, position.y, position.z, yaw].every(Number.isFinite))
+      throw new Error('Invalid kinematic move.');
+    entry.kinematic.next = { ...position };
+    entry.body.setNextKinematicTranslation(position);
+    entry.body.setNextKinematicRotation(yawRotation(yaw));
   };
   return {
     groundHeightAt,
@@ -226,23 +265,14 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         return id;
       } catch (error: unknown) { world.removeRigidBody(body); throw error; }
     },
+    createKinematicBody,
+    moveKinematicBody,
     createAircraftBody(position, half, yaw, groups) {
-      assertActive();
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(position.x, position.y, position.z).setRotation(yawRotation(yaw)));
-      try {
-        const collider = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z);
-        if (groups !== undefined) collider.setCollisionGroups(groups);
-        world.createCollider(collider, body);
-        const id = Object.freeze({ id: ++nextId });
-        entries.set(id, { body, previous: readPose(body) });
-        return id;
-      } catch (error) { world.removeRigidBody(body); throw error; }
+      return createKinematicBody(position, half, yaw,
+        { ...(groups !== undefined ? { groups } : {}), roadImpact: false });
     },
     moveAircraft(id, position, yaw) {
-      const body = entryFor(id).body;
-      body.setNextKinematicTranslation(position);
-      body.setNextKinematicRotation(yawRotation(yaw));
+      moveKinematicBody(id, position, yaw);
     },
     isAircraftClear(id, position, half, yaw, groups) {
       return !world.intersectionWithShape(position, yawRotation(yaw), new RAPIER.Cuboid(half.x, half.y, half.z),
@@ -424,8 +454,9 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       let speed=0,away={x:0,z:0};
       world.contactPairsWith(walker.body.collider(0),other=>{
         const handle=other.parent()?.handle;
-        const driver=[...entries.values()].find(e=>e.driving&&e.body.handle===handle);
-        if(!driver?.beforeVelocity||!driver.body.isDynamic())return;
+        const driver=[...entries.values()].find(e=>e.body.handle===handle
+          && ((e.driving&&e.body.isDynamic())||e.kinematic?.roadImpact));
+        if(!driver?.beforeVelocity)return;
         let touching=false;
         world.contactPair(walker.body.collider(0),other,manifold=>{touching ||= manifold.numSolverContacts()>0;});
         if(!touching)return;
@@ -490,6 +521,19 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
         if (entry.permanentlyFixed) continue;
         entry.previous = readPose(entry.body);
         if (entry.driving) entry.beforeVelocity = entry.body.linvel();
+        else if (entry.kinematic?.roadImpact) {
+          // Kinematic traffic has no linvel: derive the approach
+          // velocity from the commanded next position. A displacement
+          // beyond plausible cruise speed (city traffic caps at
+          // 9 m/s) is a respawn/teleport, never an impact.
+          const current = entry.body.translation();
+          const next = entry.kinematic.next ?? current;
+          const dx = next.x - current.x, dz = next.z - current.z;
+          const speed = Math.hypot(dx, dz) / stepSeconds;
+          entry.beforeVelocity = speed <= 10
+            ? { x: dx / stepSeconds, z: dz / stepSeconds } : { x: 0, z: 0 };
+          entry.kinematic.next = null;
+        }
       }
       world.step(events);
       events.drainContactForceEvents(event => {

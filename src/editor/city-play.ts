@@ -433,8 +433,9 @@ export async function playCity(options: Options) {
           const definition = TRAFFIC_MODELS[index % TRAFFIC_MODELS.length]!;
           const [width, height, length] = definition.size;
           const halfExtents = { x: width / 2 * .84, y: height / 2 * .84, z: length / 2 * .84 };
-          const body = physics.createAircraftBody(
-            { x: car.x, y: car.y + halfExtents.y + .02, z: car.z }, halfExtents, car.yaw, CUSTOM_CAR_GROUPS);
+          const body = physics.createKinematicBody(
+            { x: car.x, y: car.y + halfExtents.y + .02, z: car.z }, halfExtents, car.yaw,
+            { groups: CUSTOM_CAR_GROUPS, roadImpact: true });
           try {
             const art = scene.addVehicle({
               id: 'traffic:city-play:' + car.id, model: definition.model as never,
@@ -445,7 +446,7 @@ export async function playCity(options: Options) {
             trafficArt.set(car.id, item);
           } catch (error) { physics.removeBody(body); throw error; }
         }
-        physics.moveAircraft(item.body, { x: car.x, y: car.y + item.halfY + .02, z: car.z }, car.yaw);
+        physics.moveKinematicBody(item.body, { x: car.x, y: car.y + item.halfY + .02, z: car.z }, car.yaw);
         scene.moveVehicle('traffic:city-play:' + car.id, [car.x, car.y + .02, car.z], car.yaw);
       }
     }

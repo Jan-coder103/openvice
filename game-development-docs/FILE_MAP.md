@@ -120,6 +120,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
+| src/editor/city-world-source.ts | Adapts cities to runtime |
 | src/editor/city-lot-dressing.ts | Plans resident lot dressing |
 | src/editor/city-zoning.ts | Plans deterministic frontage growth |
 | src/editor/city.ts | Validates versioned city documents |
@@ -432,6 +433,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/market.ts | Authors weekly market layout |
 | src/world/motel.ts | Authors Palms Motel site |
 | src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
+| src/world/world-source.ts | Defines shared world contract |
 | src/world/palm-ridge.ts | Defines ridge terrain layout |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/point-index.ts | Indexes ordered ground candidates |

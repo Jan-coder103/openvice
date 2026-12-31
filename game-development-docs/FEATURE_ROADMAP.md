@@ -234,9 +234,15 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 | Footprint-box placement collision | Limit until F150 interiors/cutaway; doors/L-shapes blocked before |
 | Main-world regression, Pixel acceptance, reproducible measurement protocol | Every feature F147–F150 |
 
+### Acceptance protocol (every feature, reproducible)
+- Fixtures: tiny sparse map (incl. no roads/POIs), sloped/coastal map, dense 2 km original-world copy; repeated menu → Play → return → reload and original → custom → editor → original transitions, original-save sentinel checked.
+- Matched comparison original before/after: same route, time/weather, quality/backend, traffic caps; record p50/p95/p99/max frame intervals, counts of >50/100 ms stalls, fixed-step debt, resident tiles/models/actors, memory/GC, cold/warm map load. Baseline before F147, regression tolerance agreed before each implementation; stable 30 FPS on Pixel preferred over stutters.
+- Pixel and laptop Firefox measured separately; software browser tests prove function only. Keep WebGL2 fallback, user graphics presets, material preparation, bounded residency; no silent reduction of collision, density or physics.
+- Per feature checks: typecheck, Node suite, asset gate, root/Pages build, targeted real-browser tests; counts and unrun checks reported honestly.
+
 ### Limits / non-goals
 - Place-bound original content (casts, market stalls, motel suite, story) exists on a custom map only via POI/marker placement or generation; an original-world copy becomes a living city with the same rules, not the original game with all authored content.
-- Buildings stay footprint solid boxes without entrances until F150; window light, high-terrain puddles, bus/taxi routing and runways each need their own concept, not mere wiring.
+- Buildings stay footprint solid boxes without entrances until F150; window light, bus/taxi routing and runways each need their own concept, not mere wiring; puddles only support-relative (dry fallback, see dependencies).
 - No multiplayer, remote publishing, city-service economy or direct shipping-world editing (unchanged D-175/D-192 contracts).
 
 ## Baked exterior lighting prototype (F129)

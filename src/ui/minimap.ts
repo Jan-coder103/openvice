@@ -1,6 +1,6 @@
 import type { LightPhase } from '../rendering/day-night.ts';
 
-export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' | 'WF' | 'QY' | 'CG' | 'HV' | 'CH' | 'PR' | 'RS' };
+export type MapLandmark = { readonly x: number; readonly z: number; readonly label: 'H' | 'RWY' | 'A' | 'IN' | 'W' | 'F' | 'C' | 'G' | 'D' | 'M' | 'L' | 'FSH' | 'P' | 'SQ' | 'PK' | 'WP' | 'FM' | 'LG' | 'CS' | 'BS' | 'JS' | 'MT' | 'HS' | 'PW' | 'WF' | 'QY' | 'CG' | 'HV' | 'CH' | 'PR' | 'RS' | 'S' };
 
 type Point = { readonly x: number; readonly z: number };
 type Bounds = { readonly min: Point; readonly max: Point };
@@ -56,9 +56,10 @@ export function buildMinimapImage(bounds: Bounds, layers: readonly MapLayer[], b
   for (const { min, max } of buildings) {
     shapes.push(`<rect x="${coord(min.x)}" y="${coord(min.z)}" width="${coord(max.x - min.x)}" height="${coord(max.z - min.z)}" fill="${colors.building}"/>`);
   }
+  const markerR = Math.max(6, width * .005);
   for (const { x, z, label } of landmarks) {
-    shapes.push(`<circle cx="${coord(x)}" cy="${coord(z)}" r="13" fill="${label === 'W' ? '#754328' : '#233a51'}" stroke="#f8eaca" stroke-width="2"/>`,
-      `<text x="${coord(x)}" y="${coord(z + 4)}" text-anchor="middle" fill="#fff3d4" font-family="sans-serif" font-weight="bold" font-size="${label === 'H' ? 14 : 9}">${label}</text>`);
+    shapes.push(`<circle cx="${coord(x)}" cy="${coord(z)}" r="${coord(markerR)}" fill="${label === 'W' ? '#754328' : label === 'S' ? '#2e6b34' : '#233a51'}" stroke="#f8eaca" stroke-width="${coord(markerR * .15)}"/>`,
+      `<text x="${coord(x)}" y="${coord(z + markerR * .32)}" text-anchor="middle" fill="#fff3d4" font-family="sans-serif" font-weight="bold" font-size="${coord(markerR * (label === 'H' || label === 'S' ? 1.05 : .7))}">${label}</text>`);
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${bounds.min.x} ${bounds.min.z} ${width} ${height}"><rect x="${bounds.min.x}" y="${bounds.min.z}" width="${width}" height="${height}" fill="${colors.water}"/>${shapes.join('')}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -160,7 +161,8 @@ export function createMinimap(host: HTMLElement, bounds: Bounds, image: string, 
     + (landmarks.some(p => p.label === 'HV') ? ' · HV: Heron Village' : '')
     + (landmarks.some(p => p.label === 'CH') ? ' · CH: Courthouse and Police HQ' : '')
     + (landmarks.some(p => p.label === 'PR') ? ' · PR: Palm Ridge viewpoint' : '')
-    + (landmarks.some(p => p.label === 'RS') ? ' · RS: Heron Reservoir' : '');
+    + (landmarks.some(p => p.label === 'RS') ? ' · RS: Heron Reservoir' : '')
+    + (landmarks.some(p => p.label === 'S') ? ' · S: start' : '');
   const largeMap = document.createElement('div');
   largeMap.className = 'game-map-dialog__image';
   largeMap.style.setProperty('--island-ratio', String((bounds.max.x - bounds.min.x) / (bounds.max.z - bounds.min.z)));

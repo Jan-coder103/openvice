@@ -170,3 +170,45 @@ export function cityBenchLineOfSight(
   }
   return true;
 }
+
+/** Swimming environment from the support index. A bridge deck over
+ * water never makes the water dry; a low causeway does. Outside the
+ * playable bounds the water ends, so the swimmer stops at the ocean
+ * boundary instead of leaving the map. Shore exit needs a dry support
+ * low enough to climb and a validated stand (residency/collision are
+ * the caller's gate through `readyAt`). */
+export function citySwimEnvironment(
+    support: { supports(point: { x: number; z: number }):
+      readonly { y: number; kind: string }[] },
+    waterLevel: number, halfExtent: number,
+    readyAt: (point: { x: number; z: number }, supportY: number) => boolean) {
+  const drySupport = (point: { x: number; z: number }) => {
+    let best: number | null = null;
+    for (const hit of support.supports(point)) {
+      const dry = hit.kind === 'ground'
+        ? hit.y > waterLevel + .05
+        : hit.kind === 'road' && hit.y > waterLevel + .05
+          && hit.y < waterLevel + 1.6;
+      if (dry && (best === null || hit.y < best)) best = hit.y;
+    }
+    return best;
+  };
+  const inside = (point: { x: number; z: number }) =>
+    Math.abs(point.x) < halfExtent - 2 && Math.abs(point.z) < halfExtent - 2;
+  return {
+    isWater: (point: { x: number; y: number; z: number }) =>
+      inside(point) && point.y < waterLevel + 1.2 && drySupport(point) === null,
+    isShore: (point: { x: number; z: number }) => {
+      const y = drySupport(point);
+      return y !== null && y <= waterLevel + 2.2;
+    },
+    shoreSupportAt: (point: { x: number; z: number }) =>
+      drySupport(point) ?? undefined,
+    isReady: (point: { x: number; z: number }) => {
+      if (!inside(point)) return false;
+      const y = drySupport(point);
+      return y !== null && y <= waterLevel + 2.2 && readyAt(point, y);
+    },
+    swimCenterY: waterLevel + .35,
+  };
+}

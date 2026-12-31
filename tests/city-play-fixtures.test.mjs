@@ -74,3 +74,24 @@ test('F147 bench fixtures: exact variants, yaw offset, elevated support, LOS', a
   assert.equal(cityBenchLineOfSight(solids, { x: 0, y: 10.9, z: -2 }, byId.park), true);
   assert.equal(cityBenchLineOfSight({ near: () => [] }, { x: 0, y: 10.9, z: 4 }, byId.park), true);
 });
+
+test('F147 swim environment: bridge, causeway, raised shore, ocean boundary', async () => {
+  const { citySwimEnvironment } = await import('../src/editor/city-play-fixtures.ts');
+  const water = 2;
+  const support = { supports: point => {
+    if (point.x < -50) return [{ y: -3, kind: 'ground' }, { y: 8, kind: 'bridge' }];
+    if (point.x < 0) return [{ y: -3, kind: 'ground' }, { y: 2.1, kind: 'road' }];
+    if (point.x < 50) return [{ y: 3.4, kind: 'ground' }];
+    return [{ y: 9, kind: 'ground' }];
+  } };
+  const swim = citySwimEnvironment(support, water, 256, () => true);
+  assert.equal(swim.isWater({ x: -60, y: 2.35, z: 0 }), true, 'under bridge is water');
+  assert.equal(swim.isWater({ x: -10, y: 2.35, z: 0 }), false, 'causeway is dry');
+  assert.equal(swim.isShore({ x: 10, z: 0 }), true, 'raised shore climbs out');
+  assert.equal(swim.shoreSupportAt({ x: 10, z: 0 }), 3.4);
+  assert.equal(swim.isShore({ x: 60, z: 0 }), false, 'cliff is no shore exit');
+  assert.equal(swim.isWater({ x: 300, y: 2.35, z: 0 }), false,
+    'ocean boundary ends the water');
+  assert.equal(swim.isReady({ x: 300, z: 0 }), false);
+  assert.equal(swim.swimCenterY, 2.35);
+});

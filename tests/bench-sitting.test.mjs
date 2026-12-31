@@ -158,3 +158,15 @@ test('movement stands only after a neutral input, and retries while held', () =>
   for (let i = 0; i < 60 && !event; i++) event = bench.step(1 / 60, .8);
   assert.equal(event, 'stood');
 });
+
+test('F147 reset drops a sit transition without an exit event', () => {
+  const bench = createBenchSitting([{ id: 'b', x: 0, y: 0, z: 0, yaw: 0,
+    halfLength: .9, seatHeight: .45 }]);
+  bench.sit(bench.nearby({ x: .4, y: .9, z: .8 }));
+  assert.equal(bench.phase(), 'sitting');
+  bench.reset();
+  assert.equal(bench.phase(), 'idle');
+  assert.equal(bench.active(), false);
+  assert.equal(bench.seatId(), null);
+  assert.equal(bench.step(1), null);
+});

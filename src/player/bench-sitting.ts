@@ -186,6 +186,15 @@ export function createBenchSitting(seats: readonly BenchSeat[]) {
       seat = null;
       return 'stood';
     },
+    /** Death/respawn: drop any sit/stand transition without an exit
+     * event, so no stale phase recreates a walker afterwards. */
+    reset(): void {
+      phase = 'idle';
+      seat = null;
+      exit = null;
+      progress = 0;
+      moveArmed = false;
+    },
     active: () => phase !== 'idle',
     phase: () => phase,
     seatId: () => seat?.id ?? null,

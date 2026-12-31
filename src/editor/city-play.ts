@@ -52,7 +52,7 @@ import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
-import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite } from './city-play-fixtures.ts';
+import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, cityModelId, citySwimEnvironment } from './city-play-fixtures.ts';
 import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
@@ -145,7 +145,8 @@ function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog): string {
     return [{ min, max, area: (max.x - min.x) * (max.z - min.z) }];
   }).sort((a, b) => b.area - a.area).slice(0, 1500)
     .map(({ min, max }) => ({ min, max }));
-  return buildMinimapImage(bounds, layers, buildings);
+  return buildMinimapImage(bounds, layers, buildings,
+    doc.spawn ? [{ x: doc.spawn.x, z: doc.spawn.z, label: 'S' as const }] : []);
 }
 
 export type CityPlaySettings = {
@@ -529,21 +530,24 @@ export async function playCity(options: Options) {
     });
 
     const waterLevel = doc.settings.waterLevel;
+    const swim = citySwimEnvironment(supportIndex, waterLevel, doc.extent / 2,
+      (point, supportY) =>
+        Math.abs(point.x - residencyCenter.x) < tileSpan * 2
+        && Math.abs(point.z - residencyCenter.z) < tileSpan * 2
+        && standing.validate(point, { preferredY: supportY }).ok);
     const newPlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
       createWalkingController(physics, scene.getGroundDirections(), dt, position, {
         initialSwimming,
-        // Swim only near the surface, not while falling over water.
-        isWater: p => surfaceY(p) === null && p.y < waterLevel + 1.2,
-        isShore: p => surfaceY(p) !== null,
-        isReady: () => true,
-        swimCenterYAt: () => waterLevel + .35,
-        // findCharacterStand expects the support surface height here
-        // (it rays down from support+.25), not the capsule centre.
-        shoreSupportAt: p => surfaceY(p) ?? undefined,
+        isWater: swim.isWater,
+        isShore: swim.isShore,
+        isReady: swim.isReady,
+        swimCenterYAt: () => swim.swimCenterY,
+        shoreSupportAt: swim.shoreSupportAt,
       });
     let player = newPlayer(start), heading = 0, gait: 'idle' | 'walk' | 'run' = 'idle';
     let playerAlive = true;
     cleanups.push(() => { if (playerAlive) player.dispose(); });
+    let residencyCenter = { ...startPoint };
     const bench = createBenchSitting(cityBenchSeats(doc, catalog,
       (point, preferredY) => supportIndex.supportY(point, preferredY)));
     // Pause state owns input suspension from creation: held or queued
@@ -831,7 +835,8 @@ export async function playCity(options: Options) {
       }
     }
     const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog),
-      startPoint, () => { input.reset(); controls?.reset(); }, [],
+      startPoint, () => { input.reset(); controls?.reset(); },
+      [{ x: spawnPoint.x, z: spawnPoint.z, label: 'S' as const }],
       () => !pauseOpen && !teleporting && !externalPaused,
       { select: selectTeleport, hint: teleportHint });
     minimapOpen = () => minimap.isOpen();
@@ -1087,15 +1092,9 @@ export async function playCity(options: Options) {
     function respawnAtSpawn(): void {
       lastSafePlace = { ...spawnPoint, y: spawnSupportY };
       leaveVehicle();
-      if (bench.phase() === 'seated') {
-        // No bench reset API: stand toward the spawn, the stood event
-        // recreates the walker there.
-        bench.stand(spawn);
-        residencyCenter = { ...spawnPoint };
-        refreshResidency(residencyCenter);
-        input.reset(); controls?.reset();
-        return;
-      }
+      // Standing, driving, seated or mid-transition: no stale bench
+      // phase or walker body survives the respawn.
+      bench.reset();
       if (playerAlive) player.dispose();
       player = newPlayer(spawn); playerAlive = true;
       heading = 0; gait = 'idle';
@@ -1161,14 +1160,14 @@ export async function playCity(options: Options) {
           physics.setDrivingActive(near.drive.body, true);
           driving = near.drive; gait = 'idle'; input.reset(); controls?.reset();
           audio.play('carDoorClosing', .4);
-          const model = modelIdOf(catalog, near.drive.placement);
+          const model = cityModelId(catalog, near.drive.placement);
           audio.startPlayerEngine(/pickup|truck/.test(model) ? 'pickup'
             : /van|ambulance/.test(model) ? 'delivery-van'
             : /taxi/.test(model) ? 'taxi' : 'minivan');
         }
       }
     };
-    let residencyCenter = { ...startPoint };
+    residencyCenter = { ...startPoint };
     let previousY = start.y, fallSpeed = 0;
     let saveTimer = 0, ambienceTimer = 0, trafficAudioTimer = 0;
     const clock = createFixedStepClock(() => {
@@ -1252,6 +1251,12 @@ export async function playCity(options: Options) {
             heading = Math.atan2(dx, dz);
             gait = actions.sprint ? 'run' : 'walk';
           }
+        }
+        // On-foot road-body impacts (traffic cars) cost health like
+        // the original walker impact; knockdown animation is F148 life.
+        if (!swimming) {
+          const roadImpact = physics.getWalkerRoadImpact(player.physicsBody());
+          if (roadImpact) applyDamage(impactHealthCost(roadImpact.speed, false));
         }
         const ground = cityGround(doc, p);
         const surface: FootstepSurface = swimming ? 'water'

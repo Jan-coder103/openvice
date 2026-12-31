@@ -1,4 +1,4 @@
-import { facadeMesh, originalDetailMesh, authoredBoxMesh } from './city-authored-art.ts';
+import { facadeMesh, originalDetailMesh } from './city-authored-art.ts';
 import './editor.css';
 import type { AssetRegistry } from '../assets/index.ts';
 import { createEditorCatalog } from '../assets/catalog.ts';
@@ -21,7 +21,8 @@ import { cityChunkSurface, cityGround, cityOverview, cityWater } from './city-vi
 import { buildCityRoadMesh } from './city-road-mesh.ts';
 import { cityLaneGraph, joinedRoadView, roadDeckY, roadRoute } from './city-road-network.ts';
 import { project, roadHalf } from './city-road-profiles.ts';
-import { footprintCorners, objectEntry, objectSourceScale } from './city-objects.ts';
+import { objectEntry } from './city-objects.ts';
+import { cityPlacementPose, cityPlayPlacements, cityPlacementCollider, combineCityColliders } from './city-placement-art.ts';
 import { createCityTraffic, playPlacementKind, validateCitySpawn } from './city-traffic.ts';
 import type { CityTraffic } from './city-traffic.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
@@ -40,8 +41,7 @@ import type { ArrowPath } from '../debug/traffic-arrows.ts';
  * economy, quests and the authored save are never touched. Test-player
  * state lives only in this session and is discarded on return, so the
  * editor document and its exact undo history survive the round trip.
- * Residency is bounded: 5x5 detail tiles, nearest 128 placements (24
- * distinct sources), at most 16 drivable bodies and 8 traffic cars.
+ * Residency is bounded: 5x5 detail tiles, all placements overlapping the resident neighborhood, at most 16 drivable bodies and 8 traffic cars.
  */
 const dt = PHYSICS_STEP_SECONDS;
 const yawOf = (pose: PhysicsPose) => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
@@ -83,7 +83,7 @@ export async function playCity(options: Options) {
 
   const scene = await createMainScene(host, {
     forceWebGL, onError, rasterCoast:buildCityCoast(doc), player: { position: spawn, halfExtents: PLAYER_HALF_EXTENTS },
-    vegetationAssets: assets, staticScenery: true, dayNight: { offset: 180, running: false },
+    vegetationAssets: assets, staticScenery: true, cityCatalogScenery: true, dayNight: { offset: 180, running: false },
   });
   const physics = createPhysicsSimulation(dt);
   const cleanups: (() => void)[] = [];
@@ -108,7 +108,8 @@ export async function playCity(options: Options) {
     let overview: { dispose(): void } | undefined;
     let roadArt: { dispose(): void } | undefined, roadBody: PhysicsBody | null = null, roadKey = '';
     const siteArts=new Map<string,{art:{dispose():void};mesh:ReturnType<typeof facadeMesh>|ReturnType<typeof originalDetailMesh>}>();
-    let objectArt: { dispose(): void } | undefined, objectBody: PhysicsBody | null = null, objectKey = '';
+    const modelArts=new Map<string,{signature:string;handle:{dispose():void}}>();
+    let objectBody: PhysicsBody | null = null, objectKey = '',residentPlacementCount=0;
     type Drive = {
       id: string; placement: Placement; body: PhysicsBody; art: { dispose(): void };
       halfY: number; width: number; length: number;
@@ -117,20 +118,7 @@ export async function playCity(options: Options) {
     const drives = new Map<string, Drive>();
     let driving: Drive | undefined;
 
-    const placementPose = (p: Placement) => {
-      const entry = objectEntry(catalog, p.assetId)!;
-      const ground = cityGround(doc, p.point);
-      const draft = ground.surface === 'water' ? Math.min(.4, entry.dimensions[1] * .16) : 0;
-      const y = p.authored?.baseY ?? (ground.y - draft + (p.role === 'road-fixture' ? .195 : .025));
-      const [sx, sy, sz] = p.authored?.axisScale ?? objectSourceScale(p.assetId);
-      const scale: [number, number, number] = [sx * p.scale, sy * p.scale, sz * p.scale];
-      const ox = -entry.origin[0] * scale[0], oy = -entry.origin[1] * scale[1], oz = -entry.origin[2] * scale[2];
-      const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-      return {
-        entry, y, scale,
-        position: [p.point.x + ox * c + oz * s, y + oy, p.point.z - ox * s + oz * c] as [number, number, number],
-      };
-    };
+    const placementPose=(p:Placement)=>cityPlacementPose(doc,catalog,p);
 
     function refreshResidency(center: Point) {
       const ctx = Math.floor((center.x + half) / tileSpan), ctz = Math.floor((center.z + half) / tileSpan);
@@ -176,28 +164,15 @@ export async function playCity(options: Options) {
             roadBody = physics.createStaticTriangleMesh(mesh.collider, false, [], CUSTOM_GROUND_GROUPS);
         }
       }
-      // Nearest placements, same caps as the editor preview.
-      const sources = new Set<string>();
-      const near = doc.placements
-        .map(p => {
-          const b=p.authored?.detail?.bounds;
-          const dx=b?Math.max(0,p.point.x+b[0]-center.x,center.x-p.point.x-b[1]):p.point.x-center.x;
-          const dz=b?Math.max(0,p.point.z+b[2]-center.z,center.z-p.point.z-b[3]):p.point.z-center.z;
-          return {p,d:Math.hypot(dx,dz)};
-        })
-        .filter(({ p }) => p.authored?.facade || p.authored?.detail || objectEntry(catalog, p.assetId)?.source.kind === 'model')
-        .sort((a, b) => a.d - b.d || a.p.id.localeCompare(b.p.id))
-        .filter(({ p }) => {
-          const modelId = p.authored?.detail?'authored-details':p.authored?.facade?'authored-facades':(objectEntry(catalog, p.assetId)!.source as { modelId: string }).modelId;
-          if (!sources.has(modelId) && sources.size >= 24) return false;
-          sources.add(modelId);
-          return true;
-        }).slice(0, 128);
-      const nextObjectKey = near.map(({ p }) => p.id).join(',');
-      if (nextObjectKey === objectKey) return;
-      objectKey = nextObjectKey;
-      const drivable = near.filter(({ p }) => playPlacementKind(catalog, p) === 'drivable').slice(0, 16);
-      const drivableIds = new Set(drivable.map(({ p }) => p.id));
+      // Spatial residency rather than a global nearest-N/source quota. Every
+      // eligible model in the playable neighborhood is admitted, including plants.
+      const near=cityPlayPlacements(doc,catalog,center);
+      const drivable=near.filter(({p})=>playPlacementKind(catalog,p)==='drivable').slice(0,16);
+      const drivableIds=new Set(drivable.map(({p})=>p.id));
+      if(driving)drivableIds.add(driving.placement.id);
+      const nextObjectKey=near.map(({p})=>p.id).sort().join(',')+'|'+[...drivableIds].sort().join(',');
+      if(nextObjectKey===objectKey)return;
+      objectKey=nextObjectKey;residentPlacementCount=near.length;
       for (const [id, drive] of drives) if (!drivableIds.has(id) && drive !== driving) {
         drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);
       }
@@ -223,23 +198,29 @@ export async function playCity(options: Options) {
           halfY: halfExtents.y, width, length, motor: initialDrivingState(p.yaw),
         });
       }
-      objectArt?.dispose(); objectArt = undefined;
       if (objectBody) { physics.removeBody(objectBody); objectBody = null; }
       const statics = near.filter(({ p }) => !drivableIds.has(p.id));
       const facades=statics.filter(({p})=>p.authored?.facade||p.authored?.detail);
       const models=statics.filter(({p})=>!p.authored?.facade&&!p.authored?.detail);
-      const artHandles:{dispose():void}[]=[];
-      if (models.length) {
-        artHandles.push(scene.addDecorations(models.map(({ p }) => {
-          const { entry, scale, position } = placementPose(p);
-          const r = Math.hypot(entry.dimensions[0], entry.dimensions[2]) / 2 * p.scale + 1;
-          return {
-            id: 'city-play:' + p.id,
-            model: (entry.source as { modelId: string }).modelId as never,
-            position, yaw: p.yaw, scale,...(p.authored?.trim?{trim:p.authored.trim}:{}),
-            bounds: { min: { x: p.point.x - r, z: p.point.z - r }, max: { x: p.point.x + r, z: p.point.z + r } },
-          };
-        })));
+      // Change only groups whose membership changed. Add new references before
+      // retiring old ones so overlapping resident art never flashes on a tile hop.
+      const wantedModels=new Map<string,typeof models>();
+      for(const item of models){
+        const entry=objectEntry(catalog,item.p.assetId)!,group=entry.id+':'+(item.p.authored?.trim??'');
+        const list=wantedModels.get(group)??[];list.push(item);wantedModels.set(group,list);
+      }
+      for(const [group,old] of modelArts)if(!wantedModels.has(group)){old.handle.dispose();modelArts.delete(group);}
+      for(const [group,members] of wantedModels){
+        const signature=members.map(({p})=>p.id).sort().join(','),old=modelArts.get(group);
+        if(signature===old?.signature)continue;
+        const handle=scene.addDecorations(members.map(({p})=>{
+          const {entry,scale,position}=placementPose(p);
+          const r=Math.hypot(entry.dimensions[0]*scale[0],entry.dimensions[2]*scale[2])/2+1;
+          return {id:'city-play:'+p.id,staticBatch:'city-play:'+group,model:(entry.source as {modelId:string}).modelId as never,
+            position,yaw:p.yaw,scale,...(p.authored?.trim?{trim:p.authored.trim}:{}),
+            bounds:{min:{x:p.point.x-r,z:p.point.z-r},max:{x:p.point.x+r,z:p.point.z+r}}};
+        }));
+        old?.handle.dispose();modelArts.set(group,{signature,handle});
       }
       const wantedSites=new Set(facades.map(({p})=>p.id));
       for(const [id,site] of siteArts)if(!wantedSites.has(id)){site.art.dispose();siteArts.delete(id);}
@@ -247,37 +228,14 @@ export async function playCity(options: Options) {
         const mesh=p.authored?.detail?originalDetailMesh(p):facadeMesh(p);
         siteArts.set(p.id,{mesh,art:scene.addIslandTile('city-facade:'+p.id,mesh)});
       }
-      objectArt={dispose(){for(const handle of artHandles)handle.dispose();}};
-      // Footprint-box collision for solid families; vegetation gets a trunk.
-      const vertices: number[] = [], indices: number[] = [];
-      for (const { p } of statics) {
-        if(p.authored?.detail||p.authored?.facade){const mesh=siteArts.get(p.id)!.mesh;if(!mesh.collider)continue;const base=vertices.length/3;for(const x of mesh.collider.vertices)vertices.push(x);for(const index of mesh.collider.indices)indices.push(base+index);continue;}
-        if(p.authored?.collisionBoxes){const mesh=authoredBoxMesh(p),base=vertices.length/3;for(const x of mesh.vertices)vertices.push(x);for(const index of mesh.indices)indices.push(base+index);continue;}
-        const kind = playPlacementKind(catalog, p);
-        const entry = objectEntry(catalog, p.assetId)!;
-        if (kind !== 'solid' && entry.category !== 'vegetation') continue;
-        const { y } = placementPose(p);
-        const corners = entry.category === 'vegetation' && kind !== 'solid'
-          ? footprintCorners(catalog, { ...p, scale: p.scale * .12 })
-          : footprintCorners(catalog, p);
-        const height = Math.max(.4, entry.dimensions[1] * (p.authored?.axisScale??objectSourceScale(p.assetId))[1] * p.scale);
-        const base = vertices.length / 3;
-        for (const corner of corners) vertices.push(corner.x, y - .1, corner.z);
-        for (const corner of corners) vertices.push(corner.x, y + height, corner.z);
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4;
-          indices.push(base + i, base + j, base + 4 + j, base + i, base + 4 + j, base + 4 + i);
-        }
-        indices.push(base + 4, base + 5, base + 6, base + 4, base + 6, base + 7);
-      }
-      if (indices.length)
-        objectBody = physics.createStaticTriangleMesh(
-          { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) },
-          false, [], CUSTOM_GROUND_GROUPS);
+      // Shared collision construction: the editor shows these exact shapes.
+      const collision=combineCityColliders(statics.map(({p})=>{const site=siteArts.get(p.id);return site?site.mesh.collider:cityPlacementCollider(doc,catalog,p);}));
+      if(collision)objectBody=physics.createStaticTriangleMesh(collision,false,[],CUSTOM_GROUND_GROUPS);
+
     }
     refreshResidency(spawnCheck.point);
     cleanups.push(() => {
-      overview?.dispose(); roadArt?.dispose(); objectArt?.dispose();
+      overview?.dispose(); roadArt?.dispose();for(const {handle} of modelArts.values())handle.dispose();modelArts.clear();
       for (const item of detail.values()) item.dispose();
       for (const drive of drives.values()) drive.art.dispose();
       for(const site of siteArts.values())site.art.dispose();siteArts.clear();
@@ -501,7 +459,7 @@ export async function playCity(options: Options) {
         drivingArt:driving?scene.getVehicleArtPose(driving.id):null,
         drivingMotion:driving?(()=>{const v=physics.getDrivingVelocity(driving.body),yaw=yawOf(pose);return {yaw,speed:Math.hypot(v.vx,v.vz),forward:v.vx*Math.sin(yaw)+v.vz*Math.cos(yaw)};})():null,
         traffic: traffic?.snapshot() ?? [], trafficOn: !!traffic,
-        tiles: detail.size, objects: objectKey ? objectKey.split(',').length : 0,
+        tiles: detail.size, objects: residentPlacementCount, scenery: snapshot.scenery, vegetation: snapshot.vegetation,
         drivable: drives.size, revision: doc.revision, spawn: doc.spawn,
         bodies: physics.getSnapshot().bodies,
       });}

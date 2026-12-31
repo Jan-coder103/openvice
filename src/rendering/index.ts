@@ -377,7 +377,7 @@ export async function createMainScene(
     /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
     readonly occlusionBubble?: boolean;
     readonly overview?: IslandSurface;
-    readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
+    readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly cityCatalogScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
@@ -525,7 +525,7 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource, options.cityCatalogScenery === true) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets, undefined, undefined, true, prepareSource) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -752,7 +752,7 @@ export async function createMainScene(
       const group = new Group();
       group.renderOrder = 1;
       const geometry = new EdgesGeometry(obstacleGeometry);
-      const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false });
+      const material = new LineBasicMaterial({ color: '#bdfd73', depthTest: false, depthWrite: false, ...(options.editorExtent?{transparent:true,opacity:.32}:{}) });
       const tiles = new Map<Mesh, LineSegments>();
       for (const box of options.obstacles ?? []) group.add(boxOutline(box, geometry, material));
       for (const box of [...(options.roomBoxes ?? []), ...(landmarkBoxes ?? [])]) if (box.solid) group.add(boxOutline(box, geometry, material));

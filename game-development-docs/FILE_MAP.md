@@ -107,6 +107,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-editor.ts | Controls city editor interactions |
 | src/editor/city-objects.ts | Plans catalog object placement |
 | src/editor/city-original.ts | Snapshots authored world copies |
+| src/editor/city-motion.ts | Integrates continuous editor input |
+| src/editor/city-placement-art.ts | Shares placement collision geometry |
 | src/editor/city-play.ts | Runs integrated city play |
 | src/editor/city-road-edit.ts | Coordinates atomic frontage edits |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |
@@ -476,6 +478,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/civic-catalog-parity.test.mjs | Checks civic export parity |
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/city-document.test.mjs | Verifies city document contracts |
+| tests/city-editor-polish.test.mjs | Verifies motion collision contracts |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |
 | tests/city-objects.test.mjs | Verifies object placement contracts |
 | tests/city-original.test.mjs | Verifies independent original forks |
@@ -652,6 +655,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/breakdown.spec.mjs | Exercises roadside event lifecycle |
 | tests/browser/bus-service.spec.mjs | Exercises real bus stops |
 | tests/browser/city-coast.spec.mjs | Exercises shared coastal visuals |
+| tests/browser/city-editor-polish.spec.mjs | Exercises editor polish parity |
 | tests/browser/city-editor.spec.mjs | Exercises real city editor |
 | tests/browser/city-notice.spec.mjs | Verifies stable nonblocking notices |
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |

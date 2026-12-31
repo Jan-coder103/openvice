@@ -33,3 +33,44 @@ test('F147 city lamp fixtures are exact models with yawed/scaled sockets', () =>
   assert.equal(cityLampSite(doc, catalog, place('park-bench-dc8b62')), null);
   assert.ok(Object.keys(CITY_LAMP_HEADS).length >= 8);
 });
+
+test('F147 bench fixtures: exact variants, yaw offset, elevated support, LOS', async () => {
+  const { cityBenchSeats, cityBenchLineOfSight } = await import('../src/editor/city-play-fixtures.ts');
+  const doc = createCity(512, 'Benches', 3, 'benches');
+  for (let tz = 0; tz < cityTilesPerSide(doc); tz++)
+    for (let tx = 0; tx < cityTilesPerSide(doc); tx++)
+      doc.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(10) });
+  const place = (id, assetId, x, z, extra = {}) => ({
+    id, assetId, point: { x, z }, yaw: 0, scale: 1,
+    origin: 'manual', parcelId: null, role: 'static', ...extra,
+  });
+  doc.placements.push(
+    place('park', 'park-bench-dc8b62', 0, 0),
+    place('wood', 'wooden-bench-661da4', 10, 0, { scale: 2 }),
+    place('village', 'procedural-village-bench', 20, 0),
+    place('civic-n', 'procedural-civic-bench-north', 30, 0),
+    place('deck', 'park-bench-dc8b62', 40, 0,
+      { authored: { sourceId: 'test', axisScale: [1, 1, 1], baseY: 18 } }),
+    place('lamp', 'cobra-head-street-light-3e25b8', 50, 0),
+  );
+  const seats = cityBenchSeats(doc, catalog,
+    (point, preferredY) => preferredY > 15 ? 18 : 10);
+  const byId = Object.fromEntries(seats.map(s => [s.id, s]));
+  assert.equal(seats.length, 5, 'lamp is not a seat');
+  assert.deepEqual([byId.park.y, byId.park.halfLength], [10, .9]);
+  assert.ok(Math.abs(byId.park.seatHeight - .475) < 1e-9);
+  assert.equal(byId.wood.halfLength, 1.6);
+  assert.ok(Math.abs(byId.wood.seatHeight - .925) < 1e-9, 'scaled seat top');
+  assert.ok(Math.abs(byId.village.seatHeight - .155) < 1e-9, 'slab at grade');
+  assert.equal(byId['civic-n'].yaw, Math.PI, 'north bench faces -Z');
+  assert.deepEqual([byId.deck.y, byId.deck.seatHeight], [18, .45],
+    'elevated bench seats on its deck support');
+  // LOS: wall footprint between player and seat blocks the prompt.
+  const wall = { building: true, blocks: true, bottom: 10, top: 14,
+    placement: { id: 'wall' },
+    corners: [{ x: -1, z: 1 }, { x: 1, z: 1 }, { x: 1, z: 2 }, { x: -1, z: 2 }] };
+  const solids = { near: () => [wall] };
+  assert.equal(cityBenchLineOfSight(solids, { x: 0, y: 10.9, z: 4 }, byId.park), false);
+  assert.equal(cityBenchLineOfSight(solids, { x: 0, y: 10.9, z: -2 }, byId.park), true);
+  assert.equal(cityBenchLineOfSight({ near: () => [] }, { x: 0, y: 10.9, z: 4 }, byId.park), true);
+});

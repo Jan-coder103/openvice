@@ -91,3 +91,82 @@ export function cityBuildingInside(
     return false;
   };
 }
+
+/** Measured bench seat per model: half length, seat-top height in
+ * model space, and facing offset from the placement yaw (the civic
+ * north bench is authored facing -Z). Unlisted models are not seats. */
+export const CITY_BENCH_SEATS: Readonly<Record<string, {
+  halfLength: number; seatTop: number; yawOffset: number;
+}>> = {
+  'park-bench-dc8b62': { halfLength: .9, seatTop: .45, yawOffset: 0 },
+  'wooden-bench-661da4': { halfLength: .8, seatTop: .45, yawOffset: 0 },
+  // Backless slab: authored base sits .42 over grade in the original
+  // village (seat top .55); a manual placement at grade seats at .13.
+  'procedural-village-bench': { halfLength: 1, seatTop: .13, yawOffset: 0 },
+  'procedural-civic-bench-south': { halfLength: 1.1, seatTop: .45, yawOffset: 0 },
+  'procedural-civic-bench-north': { halfLength: 1.1, seatTop: .45, yawOffset: Math.PI },
+};
+
+export type CityBenchSeat = {
+  id: string; x: number; y: number; z: number; yaw: number;
+  halfLength: number; seatHeight: number;
+};
+
+/** Sittable benches from the same placements that render and collide.
+ * `supportYAt` resolves the support under the bench (terrain or deck)
+ * so an elevated bench seats at its own level. */
+export function cityBenchSeats(doc: CityDocument, catalog: EditorCatalog,
+    supportYAt: (point: { x: number; z: number }, preferredY: number) => number | null):
+    CityBenchSeat[] {
+  const seats: CityBenchSeat[] = [];
+  for (const placement of doc.placements) {
+    const fixture = CITY_BENCH_SEATS[cityModelId(catalog, placement)];
+    if (!fixture) continue;
+    const entry = objectEntry(catalog, placement.assetId)!;
+    const ground = cityGround(doc, placement.point);
+    const draft = ground.surface === 'water' ? Math.min(.4, entry.dimensions[1] * .16) : 0;
+    const baseY = placement.authored?.baseY
+      ?? (ground.y - draft + (placement.role === 'road-fixture' ? .195 : .025));
+    const supportY = supportYAt(placement.point, baseY) ?? ground.y;
+    const source = objectSourceScale(placement.assetId);
+    const axis = placement.authored?.axisScale ?? [1, 1, 1];
+    seats.push({
+      id: placement.id,
+      x: placement.point.x, y: supportY, z: placement.point.z,
+      yaw: placement.yaw + fixture.yawOffset,
+      halfLength: fixture.halfLength * source[0] * axis[0]! * placement.scale,
+      seatHeight: (baseY - supportY)
+        + fixture.seatTop * source[1] * axis[1]! * placement.scale,
+    });
+  }
+  return seats;
+}
+
+/** Seat prompt needs line of sight: a solid footprint (not the bench
+ * itself) crossing the player-to-seat segment at capsule height
+ * blocks the prompt, so benches behind walls do not offer sitting. */
+export function cityBenchLineOfSight(
+    solids: { near(point: { x: number; z: number }): readonly {
+      building: boolean; blocks: boolean; bottom: number; top: number;
+      corners: readonly { x: number; z: number }[];
+      placement: { id: string };
+    }[] },
+    from: { x: number; y: number; z: number },
+    seat: CityBenchSeat): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(seat.x - from.x, seat.z - from.z) / .25));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const point = { x: from.x + (seat.x - from.x) * t, z: from.z + (seat.z - from.z) * t };
+    for (const solid of solids.near(point)) {
+      if (!solid.blocks || solid.placement.id === seat.id) continue;
+      if (solid.top <= from.y - .6 || solid.bottom >= from.y + .6) continue;
+      const inside = [1, -1].some(sign => solid.corners.every((corner, j) => {
+        const next = solid.corners[(j + 1) % solid.corners.length]!;
+        return sign * ((next.x - corner.x) * (point.z - corner.z)
+          - (next.z - corner.z) * (point.x - corner.x)) >= 0;
+      }));
+      if (inside) return false;
+    }
+  }
+  return true;
+}

@@ -13,7 +13,6 @@ import type { PhysicsBody } from '../physics/index.ts';
 import { PLAYER_HALF_EXTENTS, createWalkingController } from '../player/index.ts';
 import { createPlayerHealth, impactHealthCost } from '../player/health.ts';
 import { createBenchSitting } from '../player/bench-sitting.ts';
-import type { BenchSeat } from '../player/bench-sitting.ts';
 import { createMainScene } from '../rendering/index.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { createAudioSession } from '../audio/index.ts';
@@ -53,7 +52,7 @@ import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
-import { cityBuildingInside, cityLampSite } from './city-play-fixtures.ts';
+import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite } from './city-play-fixtures.ts';
 import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
@@ -79,27 +78,6 @@ const TRAFFIC_MODELS = [
   { model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6] },
   { model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6] },
 ] as const;
-const BENCH_MODELS = ['park-bench', 'wooden-bench', 'village-bench', 'civic-bench'];
-const modelIdOf = (catalog: EditorCatalog, p: Placement): string => {
-  const entry = objectEntry(catalog, p.assetId);
-  return entry?.source.kind === 'model' ? entry.source.modelId : p.assetId;
-};
-
-/** Sittable benches from the same placements that render and collide. */
-function cityBenchSeats(doc: CityDocument, catalog: EditorCatalog): BenchSeat[] {
-  const seats: BenchSeat[] = [];
-  for (const p of doc.placements) {
-    if (!BENCH_MODELS.some(name => modelIdOf(catalog, p).includes(name))) continue;
-    const { entry, y, scale } = cityPlacementPose(doc, catalog, p);
-    seats.push({
-      id: p.id, x: p.point.x, y, z: p.point.z, yaw: p.yaw,
-      halfLength: Math.max(.3, entry.dimensions[0] * scale[0] / 2),
-      seatHeight: .45 * scale[1],
-    });
-  }
-  return seats;
-}
-
 type MapLayerKind = 'water' | 'shallows' | 'grass' | 'asphalt' | 'concrete' | 'dirt' | 'sand' | 'wood';
 /**
  * Minimap art from the document alone: terrain cells aggregated into
@@ -566,7 +544,8 @@ export async function playCity(options: Options) {
     let player = newPlayer(start), heading = 0, gait: 'idle' | 'walk' | 'run' = 'idle';
     let playerAlive = true;
     cleanups.push(() => { if (playerAlive) player.dispose(); });
-    const bench = createBenchSitting(cityBenchSeats(doc, catalog));
+    const bench = createBenchSitting(cityBenchSeats(doc, catalog,
+      (point, preferredY) => supportIndex.supportY(point, preferredY)));
     // Pause state owns input suspension from creation: held or queued
     // inputs during pause/map/clouds never carry into the resume.
     let externalPaused = false, pauseOpen = false, teleporting = false;
@@ -1080,9 +1059,14 @@ export async function playCity(options: Options) {
       }
       return best ? { drive: best, distance: closest } : undefined;
     };
-    const benchCandidate = () => driving || bench.active() || !playerAlive
-      || player.getSnapshot().locomotion === 'swimming'
-      ? null : bench.nearby(player.getPose().position);
+    const benchCandidate = () => {
+      if (driving || bench.active() || !playerAlive
+        || player.getSnapshot().locomotion === 'swimming') return null;
+      const at = player.getPose().position;
+      const candidate = bench.nearby(at);
+      return candidate && cityBenchLineOfSight(solidIndex, at, candidate.seat)
+        ? candidate : null;
+    };
     function tryStandFromBench(): boolean {
       for (const at of bench.exitCandidates()) {
         const stand = physics.findCharacterStand(at, PLAYER_HALF_EXTENTS, undefined, true,

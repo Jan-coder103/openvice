@@ -1,0 +1,58 @@
+import type { EditorCatalog } from '../assets/catalog.ts';
+import type { CityDocument, Placement } from './city.ts';
+import { objectEntry } from './city-objects.ts';
+import { cityPlacementPose } from './city-placement-art.ts';
+
+/**
+ * F147 exact play fixtures for catalog placements. Lamp head sockets
+ * and bench seats are measured per model (catalog bounds / original
+ * seat tables), never inferred from a name substring: an unlisted
+ * model gets no night-light site and no seat instead of a wrong pose.
+ * Local coordinates are model space (origin at the placement point,
+ * +Z the authored front), scaled and yawed with the placement.
+ */
+
+export function cityModelId(catalog: EditorCatalog, placement: Placement): string {
+  const entry = objectEntry(catalog, placement.assetId);
+  return entry?.source.kind === 'model' ? entry.source.modelId : placement.assetId;
+}
+
+/** Head socket (lamp glass centre) in model space per lamp model. */
+export const CITY_LAMP_HEADS: Readonly<Record<string,
+  readonly [number, number, number]>> = {
+  // 8.01 m cobra head, arm along +Z, tip 1.56 m from the pole.
+  'cobra-head-street-light-3e25b8': [0, 7.7, 1.35],
+  'procedural-village-lamp': [0, 4.75, 0],
+  'procedural-civic-plaza-lamp': [0, 5.3, 0],
+  // Short path light: head under 3 m, glow pool stays small.
+  'procedural-waterfront-path-light': [0, 2.95, 0],
+  'palm-ridge-lamp': [0, 4.3, 0],
+  'palm-ridge-ground-lamp': [0, 4.3, 0],
+  'procedural-reservoir-lamp': [0, 4.3, 0],
+  'procedural-reservoir-lamp-elevated': [0, 4.3, 0],
+};
+
+export type CityLampSite = {
+  readonly id: string;
+  /** Placement base on its support (disc/pool anchor). */
+  readonly base: readonly [number, number, number];
+  /** World offset from base to the head socket. */
+  readonly headOffset: readonly [number, number, number];
+};
+
+/** Lamp site for a placement, or null for non-lamp models. */
+export function cityLampSite(doc: CityDocument, catalog: EditorCatalog,
+    placement: Placement): CityLampSite | null {
+  const socket = CITY_LAMP_HEADS[cityModelId(catalog, placement)];
+  if (!socket) return null;
+  const { y, scale } = cityPlacementPose(doc, catalog, placement);
+  const local: [number, number, number] = [
+    socket[0] * scale[0], socket[1] * scale[1], socket[2] * scale[2],
+  ];
+  const c = Math.cos(placement.yaw), s = Math.sin(placement.yaw);
+  return {
+    id: 'city-play:' + placement.id,
+    base: [placement.point.x, y, placement.point.z],
+    headOffset: [local[0] * c + local[2] * s, local[1], -local[0] * s + local[2] * c],
+  };
+}

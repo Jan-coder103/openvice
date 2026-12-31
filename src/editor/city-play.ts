@@ -52,6 +52,7 @@ import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySupportIndex } from './city-support.ts';
+import { cityLampSite } from './city-play-fixtures.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
 import { buildArrowGeometry } from '../debug/traffic-arrows.ts';
@@ -77,9 +78,6 @@ const TRAFFIC_MODELS = [
   { model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6] },
 ] as const;
 const BENCH_MODELS = ['park-bench', 'wooden-bench', 'village-bench', 'civic-bench'];
-const isLampModel = (modelId: string) =>
-  /(street-light|-lamp|path-light)/.test(modelId)
-  && !/(traffic-light|lighthouse|floodlight)/.test(modelId);
 const modelIdOf = (catalog: EditorCatalog, p: Placement): string => {
   const entry = objectEntry(catalog, p.assetId);
   return entry?.source.kind === 'model' ? entry.source.modelId : p.assetId;
@@ -270,7 +268,7 @@ export async function playCity(options: Options) {
     let roadArt: { dispose(): void } | undefined, roadBody: PhysicsBody | null = null, roadKey = '';
     const siteArts = new Map<string, { art: { dispose(): void }; mesh: ReturnType<typeof facadeMesh> | ReturnType<typeof originalDetailMesh> }>();
     const modelArts = new Map<string, { signature: string; handle: { dispose(): void } }>();
-    const lampSites = new Map<string, readonly [number, number, number]>();
+    const lampSites = new Map<string, string>();
     let objectBody: PhysicsBody | null = null, objectKey = '', residentPlacementCount = 0;
     type Drive = {
       id: string; placement: Placement; body: PhysicsBody; art: { dispose(): void };
@@ -344,18 +342,20 @@ export async function playCity(options: Options) {
       objectKey = nextObjectKey; residentPlacementCount = near.length;
       // Resident street lamps feed the night-light layer; stale sites
       // are removed so glow never outlives its placement.
-      const wantedLamps = new Map<string, readonly [number, number, number]>();
+      const wantedLamps = new Map<string, ReturnType<typeof cityLampSite>>();
       for (const { p } of near) {
-        if (!isLampModel(modelIdOf(catalog, p))) continue;
-        const { entry, y, scale } = placementPose(p);
-        wantedLamps.set('city-play:' + p.id,
-          [p.point.x, y + entry.dimensions[1] * scale[1] * .92, p.point.z]);
+        const site = cityLampSite(doc, catalog, p);
+        if (site) wantedLamps.set(site.id, site);
       }
       for (const id of lampSites.keys()) if (!wantedLamps.has(id)) {
         scene.removeStreetLight(id); lampSites.delete(id);
       }
-      for (const [id, position] of wantedLamps) if (!lampSites.has(id)) {
-        scene.updateStreetLight(id, position, true); lampSites.set(id, position);
+      for (const [id, site] of wantedLamps) {
+        if (!site) continue;
+        const signature = [...site.base, ...site.headOffset].join(',');
+        if (lampSites.get(id) === signature) continue;
+        scene.updateStreetLight(id, site.base, true, site.headOffset);
+        lampSites.set(id, signature);
       }
       for (const [id, drive] of drives) if (!drivableIds.has(id) && drive !== driving) {
         drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);

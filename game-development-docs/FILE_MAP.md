@@ -119,6 +119,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-store.ts | Stores named cities safely |
 | src/editor/city-terrain-brush.ts | Authors atomic terrain strokes |
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
+| src/editor/city-play-fixtures.ts | Defines exact play fixtures |
 | src/editor/city-support.ts | Indexes spatial support queries |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |

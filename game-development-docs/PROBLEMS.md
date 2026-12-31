@@ -4,6 +4,10 @@
 - Previous detailed problem and timing history: [2026-12-29 snapshot](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/PROBLEMS.md), [earlier snapshot](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROBLEMS.md). Current feature status in [roadmap](FEATURE_ROADMAP.md).
 - Device rule (D-118): Pixel 10a/modern hardware gates; laptop best effort. Software rendering/device emulation and synthetic CPU work are not hardware FPS evidence.
 
+## F147 architecture gate remaining boundary
+
+- Layer-relative WorldSource + shared atmosphere/pause controllers landed (review point 6); composition/session lifecycles, teleport orchestration (city pre-validate vs original move-then-validate), progress schemas, residency/streaming and occlusion/LOS solid detail remain runtime-specific. Expected: F148/F149 consume sites/lanes/capabilities from the contract without original-coordinate paths. Next action: only on assignment, unify composition or extend contract per system; verify with contract fixtures + both-runtime consumers. Pixel acceptance open; browser spec not run in VM (no Chrome/Firefox installed).
+
 ## Performance backlog (paused; owner assignment required)
 
 | Issue | Implemented | Remaining investigation |

@@ -14,7 +14,10 @@ export type CityProgress = Readonly<{
   cityId: string;
   /** City document revision the checkpoint was written against. */
   revision: number;
-  place: Readonly<{ x: number; z: number }> | null;
+  /** Last-known-safe standing place; `y` is its support height, so a
+   * deck/underpass level survives and re-terraformed ground is caught.
+   * Absent in checkpoints written before the height was recorded. */
+  place: Readonly<{ x: number; z: number; y?: number }> | null;
   balance: number;
   health: number;
   /** Day/night cycle offset seconds, so time of day survives restart. */
@@ -37,7 +40,8 @@ export function decodeCityProgress(raw: string, cityId: string): CityProgress {
     !finite(value.dayOffset) || value.dayOffset < 0 || !finite(value.updatedAt))
     throw Error('Unsupported or invalid city progress.');
   const place = isRecord(value.place) && finite(value.place.x) && finite(value.place.z)
-    ? { x: value.place.x, z: value.place.z } : null;
+    ? { x: value.place.x, z: value.place.z,
+        ...(finite(value.place.y) ? { y: value.place.y } : {}) } : null;
   return {
     version: CITY_PROGRESS_VERSION, cityId, revision: value.revision, place,
     balance: value.balance, health: value.health,

@@ -39,7 +39,7 @@ import { cityLaneGraph, joinedRoadView, roadRoute } from './city-road-network.ts
 import { roadHalf } from './city-road-profiles.ts';
 import { footprintCorners, objectEntry } from './city-objects.ts';
 import { cityPlacementPose, cityPlayPlacements, cityPlacementCollider, combineCityColliders } from './city-placement-art.ts';
-import { createCityTraffic, playPlacementKind, validateCitySpawn } from './city-traffic.ts';
+import { createCityStandingValidator, createCityTraffic, playPlacementKind, validateCitySpawn } from './city-traffic.ts';
 import type { CityTraffic } from './city-traffic.ts';
 import { cityWorldSource } from './city-world-source.ts';
 import {
@@ -200,19 +200,22 @@ export async function playCity(options: Options) {
   const spawnCheck = validateCitySpawn(doc, catalog);
   if (!spawnCheck.ok) throw Error(spawnCheck.error);
   const spawnPoint = spawnCheck.point;
-  const spawn = { ...spawnPoint, y: spawnCheck.y + PLAYER_HALF_EXTENTS.y + .04 };
+  const spawnSupportY = spawnCheck.y;
+  const spawn = { ...spawnPoint, y: spawnSupportY + PLAYER_HALF_EXTENTS.y + .04 };
   const joined = joinedRoadView(doc);
-  // Menu progress: place is revalidated against the current document
-  // (also after a revision change); balance/health/day survive a
-  // fallback to the authored spawn.
+  // Menu progress: the checkpoint is revalidated against the current
+  // document on every load (same revision included — an edited map can
+  // bury it under a house or re-terraform its support). Balance,
+  // health and day survive a fallback to the validated authored spawn.
+  const standing = createCityStandingValidator(doc, catalog);
   const loadedProgress = normalizeLoadedCityProgress(progressStore?.load() ?? null);
   const progress: CityProgress | null = loadedProgress.progress;
-  const savedPlace = progress?.place && Math.abs(progress.place.x) < doc.extent / 2 - 1
-    && Math.abs(progress.place.z) < doc.extent / 2 - 1
-    && surfaceY(progress.place) !== null ? progress.place : null;
-  const startPoint = savedPlace ?? spawnPoint;
-  const start = savedPlace
-    ? { ...savedPlace, y: surfaceY(savedPlace)! + PLAYER_HALF_EXTENTS.y + .04 } : spawn;
+  const restored = progress?.place
+    ? standing.validate(progress.place, { preferredY: progress.place.y }) : null;
+  let checkpointFellBack = !!progress?.place && !restored?.ok;
+  let startPoint = restored?.ok ? restored.point : spawnPoint;
+  let startSupportY = restored?.ok ? restored.y : spawnSupportY;
+  let start = { ...startPoint, y: startSupportY + PLAYER_HALF_EXTENTS.y + .04 };
   let dayOffsetBase = progress?.dayOffset ?? CITY_PROGRESS_FRESH_DAY_OFFSET;
 
   const scene = await createMainScene(host, {
@@ -228,6 +231,9 @@ export async function playCity(options: Options) {
   // Session state shared by the save/pause/settings closures below;
   // assigned inside the try block before any of them can fire.
   let saveProgress: (force?: boolean) => void = () => {};
+  // No progress write before the session is actually playable: a failed
+  // or aborted initialization must leave the stored checkpoint intact.
+  let playable = false;
   async function dispose() {
     if (disposed) return;
     disposed = true;
@@ -390,6 +396,27 @@ export async function playCity(options: Options) {
       if (collision) objectBody = physics.createStaticTriangleMesh(collision, false, [], CUSTOM_GROUND_GROUPS);
     }
     refreshResidency(startPoint);
+    // Installed-collider gate: the document validator mirrors the
+    // colliders, but only Rapier knows the real capsule clearance.
+    // Query BVH is refreshed explicitly — no physics step has run yet.
+    physics.refreshSceneQueries();
+    const capsuleStand = (point: Point, supportY: number) => {
+      const stand = physics.findCharacterStand(point, PLAYER_HALF_EXTENTS,
+        undefined, false, supportY);
+      return stand && physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS) ? stand : null;
+    };
+    let startStand = capsuleStand(startPoint, startSupportY);
+    if (!startStand && checkpointFellBack === false && restored?.ok) {
+      checkpointFellBack = true;
+      startPoint = spawnPoint;
+      startSupportY = spawnSupportY;
+      refreshResidency(startPoint);
+      physics.refreshSceneQueries();
+      startStand = capsuleStand(startPoint, startSupportY);
+    }
+    if (!startStand)
+      throw Error('The start point is blocked by collision. Move it clear in the City editor.');
+    start = startStand;
     cleanups.push(() => {
       overview?.dispose(); roadArt?.dispose();
       for (const { handle } of modelArts.values()) handle.dispose(); modelArts.clear();
@@ -447,7 +474,7 @@ export async function playCity(options: Options) {
     let weather = outdoorWeather(false, null, 0);
     let atmosphere = outdoorAtmosphere(false, null, 0);
     let phase: LightPhase | undefined;
-    let dirty = false;
+    let dirty = checkpointFellBack || loadedProgress.respawned;
     const markDirty = () => { dirty = true; };
     const health = createPlayerHealth();
     if (progress && progress.health < 100) health.damage(100 - progress.health);
@@ -499,20 +526,50 @@ export async function playCity(options: Options) {
     const focusPoint = (): PhysicsPose['position'] => driving
       ? physics.getPose(driving.body).position
       : bench.pose()?.position ?? player.getPose().position;
-    let lastSavedPlace: Point = { ...startPoint };
+    let lastSavedPlace: { x: number; z: number; y?: number } =
+      { ...startPoint, y: startSupportY };
+    // Only a validated standing pose is ever checkpointed — never the
+    // car centre, bench centre, swim or fall coordinate.
+    let lastSafePlace = { ...lastSavedPlace };
+    let captureTimer = 0;
+    const captureSafePlace = (stepSeconds: number) => {
+      captureTimer -= stepSeconds;
+      if (captureTimer > 0) return;
+      captureTimer = .25;
+      const accept = (point: Point, preferredY: number) => {
+        const result = standing.validate(point, { preferredY });
+        if (!result.ok || Math.abs(result.y - preferredY) > .6) return false;
+        lastSafePlace = { ...result.point, y: result.y };
+        return true;
+      };
+      if (driving) {
+        const pose = physics.getPose(driving.body), yaw = yawOf(pose);
+        const offset = driving.width / 2 + .63;
+        for (const sign of [-1, 1])
+          if (accept({
+            x: pose.position.x + Math.cos(yaw) * offset * sign,
+            z: pose.position.z - Math.sin(yaw) * offset * sign,
+          }, pose.position.y - driving.halfY - .04)) return;
+      } else if (bench.active()) {
+        for (const candidate of bench.exitCandidates())
+          if (accept(candidate, candidate.y - PLAYER_HALF_EXTENTS.y)) return;
+      } else if (playerAlive && player.getSnapshot().locomotion !== 'swimming') {
+        const pose = player.getPose().position;
+        accept(pose, pose.y - PLAYER_HALF_EXTENTS.y);
+      }
+    };
     let updateProgressWarning: () => void = () => {};
     let disarmReset: () => void = () => {};
     saveProgress = (force = false) => {
-      if (!progressStore || disposed && !force) return;
+      if (!progressStore || !playable || disposed && !force) return;
       if (!force && !dirty) return;
-      const at = focusPoint();
       const written = progressStore.write({
         version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
-        place: { x: at.x, z: at.z }, balance: wallet.snapshot().balance,
+        place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
         health: health.snapshot().current, dayOffset: dayOffsetBase + simSeconds,
         updatedAt: Date.now(),
       });
-      if (written) { dirty = false; lastSavedPlace = { x: at.x, z: at.z }; }
+      if (written) { dirty = false; lastSavedPlace = { ...lastSafePlace }; }
       updateProgressWarning();
     };
     const onVisibility = () => { if (document.hidden) saveProgress(true); };
@@ -532,6 +589,8 @@ export async function playCity(options: Options) {
     };
     if (loadedProgress.respawned)
       showNotice('You died — back at the start with full health');
+    else if (checkpointFellBack)
+      showNotice('Your saved place is no longer safe — back at the start');
     const trafficButton = document.createElement('button');
     trafficButton.type = 'button';
     trafficButton.addEventListener('click', () => setTraffic(!traffic));
@@ -872,6 +931,7 @@ export async function playCity(options: Options) {
       driving = undefined;
     }
     function respawnAtSpawn(): void {
+      lastSafePlace = { ...spawnPoint, y: spawnSupportY };
       leaveVehicle();
       if (bench.phase() === 'seated') {
         // No bench reset API: stand toward the spawn, the stood event
@@ -1060,8 +1120,9 @@ export async function playCity(options: Options) {
       wallet.step(dt);
       walletView.update(wallet.snapshot());
       if (noticeUntil && simSeconds > noticeUntil) { notice.hidden = true; noticeUntil = 0; }
-      const at = focusPoint();
-      if (Math.hypot(at.x - lastSavedPlace.x, at.z - lastSavedPlace.z) > 2) markDirty();
+      captureSafePlace(dt);
+      if (Math.hypot(lastSafePlace.x - lastSavedPlace.x,
+        lastSafePlace.z - lastSavedPlace.z) > 2) markDirty();
       saveTimer += dt;
       if (saveTimer >= 5) { saveTimer = 0; saveProgress(); }
       if (Math.hypot(focus.x - residencyCenter.x, focus.z - residencyCenter.z) > 32) {
@@ -1193,6 +1254,7 @@ export async function playCity(options: Options) {
       cancelFrame: id => window.cancelAnimationFrame(id), render, onError,
     });
     cleanups.push(loop.stop);
+    playable = true;
     return {
       dispose, backend: scene.backend,
       setPaused(p: boolean) {

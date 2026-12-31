@@ -6,7 +6,7 @@ import { createEditorCatalog } from '../src/assets/catalog.ts';
 import { createCity, createCityHistory, cityJSON, cityTilesPerSide } from '../src/editor/city.ts';
 import { planRoads, cityLaneGraph } from '../src/editor/city-road-network.ts';
 import {
-  createCityTraffic, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS,
+  createCityTraffic, createCityStandingValidator, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS,
 } from '../src/editor/city-traffic.ts';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
@@ -188,4 +188,58 @@ test('F139 play snapshot is separate: draft and undo history survive untouched',
   const restored = JSON.parse(cityJSON(doc)), original = JSON.parse(before);
   restored.revision = original.revision;
   assert.deepEqual(restored, original, 'exact redo after the play round trip');
+});
+
+test('F147 checkpoint validator rejects edited-over, re-terraformed and wet places', () => {
+  const doc = flatCity('Checkpoint');
+  for (const tile of doc.tiles) tile.heights = Array(289).fill(10);
+  doc.spawn = P(4, 4);
+  assert.equal(validateCitySpawn(doc, catalog).ok, true);
+  const standing = () => createCityStandingValidator(doc, catalog);
+  // Captured on open grass at support 10: restores at that level.
+  const open = standing().validate(P(20, 20), { preferredY: 10 });
+  assert.equal(open.ok, true);
+  assert.equal(open.y, 10);
+  // A ranch house built over the checkpoint (same revision) blocks it,
+  // even though the terrain support still exists under the house.
+  doc.placements.push({
+    id: 'ranch-1', assetId: 'legacy:house', point: P(20, 20), yaw: 0,
+    scale: 1, origin: 'manual', parcelId: null, role: 'static',
+  });
+  assert.deepEqual(standing().validate(P(20, 20), { preferredY: 10 }),
+    { ok: false, reason: 'occupied' });
+  doc.placements.length = 0;
+  // Re-terraformed: support moved 5 m away from the captured level.
+  for (const tile of doc.tiles) tile.heights = Array(289).fill(15);
+  assert.deepEqual(standing().validate(P(20, 20), { preferredY: 10 }),
+    { ok: false, reason: 'support-moved' });
+  // Water and outside never validate, with or without a captured level.
+  assert.equal(standing().validate(P(300, 300), { preferredY: 10 }).ok, false);
+  const wet = flatCity('WetCheckpoint');
+  for (const tile of wet.tiles) tile.surfaces = [0, 256];
+  assert.deepEqual(createCityStandingValidator(wet, catalog)
+    .validate(P(0, 0), { preferredY: .25 }), { ok: false, reason: 'water' });
+  // Invalid spawn stays invalid through the shared validator.
+  wet.spawn = P(0, 0);
+  assert.match(validateCitySpawn(wet, catalog).error, /water/);
+});
+
+test('F147 bridge deck and underpass checkpoints restore on their own level', () => {
+  const doc = flatCity('Levels'), history = createCityHistory();
+  addRoad(doc, history, [P(0, -80), P(0, 80)], 'local');
+  addRoad(doc, history, [P(-70, 0), P(70, 0)], 'bridge');
+  const standing = createCityStandingValidator(doc, catalog);
+  const supports = standing.supports(P(0, 0));
+  assert.ok(supports.some(s => s.kind === 'bridge' && s.y > 4), JSON.stringify(supports));
+  assert.ok(supports.some(s => s.kind !== 'bridge' && s.y < 1), JSON.stringify(supports));
+  const deckY = supports.find(s => s.kind === 'bridge').y;
+  const underY = supports.find(s => s.kind !== 'bridge').y;
+  const deck = standing.validate(P(0, 0), { preferredY: deckY });
+  assert.equal(deck.ok, true, JSON.stringify(deck));
+  assert.equal(deck.kind, 'bridge');
+  const under = standing.validate(P(0, 0), { preferredY: underY });
+  assert.equal(under.ok, true, JSON.stringify(under));
+  assert.ok(under.y < 1, 'underpass stays under the deck');
+  // Legacy checkpoint without a level takes the visible deck.
+  assert.equal(standing.validate(P(0, 0)).kind, 'bridge');
 });

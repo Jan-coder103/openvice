@@ -59,6 +59,11 @@ export interface PhysicsSimulation {
   /** F146 map teleport: relocate a chassis, stationary, no interpolation streak. */
   teleportDriving(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   step(): void;
+  /** Make newly installed/moved colliders visible to scene queries
+   * (ray/shape casts) without advancing simulation time or bodies:
+   * Rapier only rebuilds its query BVH inside a step, so a zero-length
+   * step refreshes it. Step count and gameplay clock are untouched. */
+  refreshSceneQueries(): void;
   getStepCount(): number;
   getPose(body: PhysicsBody, alpha?: number): PhysicsPose;
   getWalkerRoadImpact(body: PhysicsBody): { readonly speed: number;
@@ -542,6 +547,13 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       return { position: { x: blend(previous.position.x, current.position.x),
         y: blend(previous.position.y, current.position.y), z: blend(previous.position.z, current.position.z) },
       rotation: { x: rotation.x / norm, y: rotation.y / norm, z: rotation.z / norm, w: rotation.w / norm } };
+    },
+    refreshSceneQueries() {
+      assertActive();
+      world.propagateModifiedBodyPositionsToColliders();
+      const timestep = world.timestep;
+      world.timestep = 0;
+      try { world.step(); } finally { world.timestep = timestep; }
     },
     getStepCount: () => steps,
     getSnapshot: () => ({ bodies: disposed ? 0 : world.bodies.len(), colliders: disposed ? 0 : world.colliders.len(), characters: disposed ? 0 : [...entries.values()].filter(entry => entry.character).length, steps, disposed }),

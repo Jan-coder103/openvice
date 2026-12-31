@@ -130,3 +130,17 @@ test('F147 inspect and editor play never get a production progress store', async
   store.load();
   assert.equal(store.write(progress('c')), true);
 });
+
+test('F147 checkpoint support height round-trips, legacy places stay readable', () => {
+  const storage = memoryStorage();
+  const store = createCityProgressStore(() => storage, 'city-a');
+  store.load();
+  const withHeight = { ...progress('city-a'), place: { x: 20, z: 20, y: 10.25 } };
+  assert.equal(store.write(withHeight), true);
+  assert.deepEqual(createCityProgressStore(() => storage, 'city-a').load().place,
+    { x: 20, z: 20, y: 10.25 });
+  // Pre-height checkpoints decode without a level and revalidate by support.
+  storage.setItem(cityProgressKey('city-a'), JSON.stringify(progress('city-a')));
+  assert.deepEqual(createCityProgressStore(() => storage, 'city-a').load().place,
+    { x: 4, z: -8 });
+});

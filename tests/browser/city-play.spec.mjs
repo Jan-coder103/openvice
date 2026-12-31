@@ -162,7 +162,17 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   }
   expect((await diagnostics(page)).drivingMotion.speed).toBeLessThan(.85);
   await page.keyboard.press('e');await expect.poll(async()=>(await diagnostics(page)).driving,{timeout:15000}).toBeNull();
+  // F147: editor Play runs the full basis (day/night, health, wallet,
+  // minimap) but Esc opens the pause dialog instead of exiting.
+  state = await diagnostics(page);
+  expect(state.mode).toBe('editor');
+  expect(state.health).toBe(100);
+  expect(state.balance).toBe(0);
+  expect(state.phase).not.toBeNull();
+  await expect(page.locator('.game-minimap')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Back to editor', exact: true }).click();
   await expect(c).toBeVisible({ timeout: 60000 });
   await expect(root).toHaveAttribute('data-placements', placementsBeforePlay);
   await B(page, 'Save').click();

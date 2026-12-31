@@ -1,13 +1,51 @@
-import { ISLAND_BOUNDS, ISLAND_SPAWN, surfaceInfoAt } from './island.ts';
-import type { Point } from './island.ts';
+import {
+  DISTRICT_BUILDINGS, ISLAND_BOUNDS, ISLAND_SPAWN, getIslandMapLayers,
+  getTrafficLanePaths, samplePedestrianWalks, surfaceLayersAt,
+} from './island.ts';
+import type { Bounds, Point } from './island.ts';
+import { HOSPITAL } from './hospital.ts';
+import { MOTEL } from './motel.ts';
+import { WIND_FARM } from './wind-farm.ts';
+import { VILLAGE } from './village.ts';
+import { COAST_GUARD } from './coast-guard.ts';
+import { COURTHOUSE } from './courthouse.ts';
+import { PORTSIDE } from './portside.ts';
+import { PALM_RIDGE } from './palm-ridge.ts';
+import { RESERVOIR } from './reservoir.ts';
+import { QUARRY } from './quarry.ts';
+import { MARKET } from './market.ts';
+import { LIGHTHOUSE } from './lighthouse.ts';
+import { LIFEGUARD } from './lifeguard.ts';
 
 /**
  * F147 shared runtime boundary (D-203). One world source feeds the shared
  * session/system wiring; the original world and a saved city are two
- * adapters of this contract, never two games. Systems consume identity,
- * bounds, spawn, exact surface/support/water queries and explicit
- * capabilities only. A missing capability is an explicit `false`, never a
- * silent fallback to original-world sites or coordinates.
+ * adapters of this contract, never two games.
+ *
+ * Contract rules (review gate, PR #207 point 6):
+ * - Support is layer-relative. `layersAt` returns every level an actor
+ *   could occupy (bridge deck, underpass ground, local water, bed),
+ *   highest first. `surfaceAt(point, actorY)` resolves the level nearest
+ *   the actor's contact height (foot/wheel), so driving on a deck,
+ *   walking under it and swimming under it are three answers, and
+ *   asphalt painted under a grass median is asphalt for the driver on
+ *   it. Without `actorY` the top layer answers, exactly the authored
+ *   surface query the original world always used.
+ * - Water is local. `waterLevelAt` is the level at the point (sea,
+ *   reservoir, quarry lake, city setting), never a global constant a
+ *   consumer may assume.
+ * - Readiness is explicit. Exact document/authored queries never depend
+ *   on streaming, but systems that need resident tiles/collision ask
+ *   `readinessAt`; the runtime binds its residency provider, and an
+ *   unbound source answers not-ready instead of pretending.
+ * - Sites, lanes, map projection and solid bounds are indexed data on
+ *   the contract, so F148-F150 consume roles/lanes from either adapter
+ *   instead of original coordinates. A missing capability is an
+ *   explicit `false`, enforced through `requireCapability` at system
+ *   start, never a silent fallback to original-world sites.
+ * - F129 bake keying: baked data must key to `id` + `revision` (city
+ *   identity + validated revision/content); an edited or unbaked map
+ *   falls back to the live lighting path, never a stale bake.
  */
 export type WorldKind = 'original' | 'city';
 
@@ -36,29 +74,99 @@ export interface WorldCapabilities {
   readonly pois: boolean;
 }
 
-export interface WorldSurface {
+export type WorldLayerRole = 'ground' | 'road' | 'bridge' | 'deck' | 'site' | 'water';
+
+export interface WorldLayer {
   readonly kind: string;
-  /** Exact support height of the top authored layer at the point. */
+  /** Contact height of this level. */
   readonly y: number;
   readonly water: boolean;
+  readonly role: WorldLayerRole;
+}
+
+/** The layer an actor at the point occupies; same shape as a layer. */
+export type WorldSurface = WorldLayer;
+
+export interface WorldSite {
+  readonly id: string;
+  /** Semantic role (`hospital`, `spawn`, `vehicle-spawn`, ...). */
+  readonly role: string;
+  readonly point: Point;
+  readonly bounds: Bounds;
+}
+
+export interface WorldLane {
+  readonly id: string;
+  readonly kind: 'vehicle' | 'foot';
+  readonly points: readonly Point[];
+}
+
+export interface WorldSolid {
+  readonly id: string;
+  readonly bounds: Bounds;
+  readonly bottom: number;
+  readonly top: number;
+  readonly building: boolean;
+}
+
+export interface WorldReadiness {
+  /** Detail tiles around the point are resident. */
+  readonly tiles: boolean;
+  /** Collision for the point is installed. */
+  readonly collision: boolean;
+  readonly ready: boolean;
+}
+
+export type WorldReadinessProvider = (point: Point, radius: number) => WorldReadiness;
+
+export interface WorldMapLayer {
+  readonly kind: string;
+  readonly polygon: readonly Point[];
+}
+
+export interface WorldLandmark {
+  readonly x: number;
+  readonly z: number;
+  readonly label: string;
 }
 
 export interface WorldSource {
   readonly kind: WorldKind;
-  /** Immutable identity; progress keys derive from this, never the name. */
+  /** Immutable identity; progress and F129 bake keys derive from this. */
   readonly id: string;
   readonly name: string;
   /** Validated document/world revision the session was started from. */
   readonly revision: number;
-  readonly bounds: { readonly min: Point; readonly max: Point };
+  readonly bounds: Bounds;
   readonly spawn: Point | null;
+  /** Default water datum; consumers must prefer `waterLevelAt`. */
   readonly waterLevel: number;
   readonly capabilities: WorldCapabilities;
-  /** Exact surface/support query, independent of tile residency. */
-  surfaceAt(point: Point): WorldSurface;
-  /** Highest walkable/drivable support, or null over water. */
-  supportY(point: Point): number | null;
-  isWater(point: Point): boolean;
+  /** Every support/water level at the point, highest first. */
+  layersAt(point: Point): WorldLayer[];
+  /**
+   * Surface at the actor's level: nearest layer to `actorY` (contact
+   * height), or the top layer without one.
+   */
+  surfaceAt(point: Point, actorY?: number): WorldSurface;
+  /** Support height at the actor's level, or null in/on water. */
+  supportY(point: Point, actorY?: number): number | null;
+  isWater(point: Point, actorY?: number): boolean;
+  /** Local water level at the point (sea/reservoir/quarry/city). */
+  waterLevelAt(point: Point, actorY?: number): number;
+  /** Tile/collision residency around the point, runtime-bound. */
+  readinessAt(point: Point, radius?: number): WorldReadiness;
+  bindReadiness(provider: WorldReadinessProvider | null): void;
+  /** Semantic sites (authored places or document roles). */
+  sites(): readonly WorldSite[];
+  sitesByRole(role: string): readonly WorldSite[];
+  lanes(): { readonly vehicle: readonly WorldLane[]; readonly foot: readonly WorldLane[] };
+  /** Indexed solid bounds intersecting the disc around the point. */
+  solidsNear(point: Point, radius: number): WorldSolid[];
+  /** Normalized map projection: u east, v south, both 0..1 in bounds. */
+  project(point: Point): { u: number; v: number };
+  mapLayers(): readonly WorldMapLayer[];
+  landmarks(): readonly WorldLandmark[];
 }
 
 export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
@@ -77,15 +185,141 @@ export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
 });
 
 /**
- * Original-world adapter. Behaviour-identical by construction: bounds,
- * spawn and surface answers delegate to the same authored queries the
- * main game already used before F147 (characterization-tested).
+ * System-start gate: a system that needs a capability asks here and
+ * stays off (explicitly) when the world does not provide it, instead of
+ * starting on original coordinates.
+ */
+export function requireCapability(source: WorldSource,
+    capability: keyof WorldCapabilities): boolean {
+  return source.capabilities[capability];
+}
+
+/**
+ * Shared layer selection. Without a contact height the top layer wins
+ * (authored-surface parity). With one, the nearest level wins and ties
+ * go to the higher level: a driver on asphalt under a grass median, a
+ * walker under a bridge and a swimmer under the same bridge each get
+ * their own level, and a falling actor still lands on the deck.
+ */
+export function pickLayer(layers: readonly WorldLayer[], actorY?: number): WorldLayer {
+  let chosen = layers[0]!;
+  if (actorY !== undefined && Number.isFinite(actorY))
+    for (const layer of layers) {
+      const distance = Math.abs(layer.y - actorY);
+      const chosenDistance = Math.abs(chosen.y - actorY);
+      // A submerged actor (contact below the water surface) is in the
+      // water even where a deck slab shares the water level exactly;
+      // standing at/above it keeps the support layer.
+      if (distance < chosenDistance
+        || (distance === chosenDistance && layer.water && actorY < layer.y))
+        chosen = layer;
+    }
+  return chosen;
+}
+
+/** Shared surface/support/water answers over an adapter's layers. */
+export function layerQueries(layersAt: (point: Point) => WorldLayer[]) {
+  const surfaceAt = (point: Point, actorY?: number): WorldSurface =>
+    pickLayer(layersAt(point), actorY);
+  return {
+    layersAt,
+    surfaceAt,
+    supportY: (point: Point, actorY?: number): number | null => {
+      const surface = surfaceAt(point, actorY);
+      return surface.water ? null : surface.y;
+    },
+    isWater: (point: Point, actorY?: number): boolean =>
+      surfaceAt(point, actorY).water,
+    waterLevelAt: (point: Point, actorY?: number): number => {
+      const layers = layersAt(point);
+      const water = layers.filter(layer => layer.water);
+      if (!water.length) return layers.at(-1)!.y;
+      return pickLayer(water, actorY).y;
+    },
+  };
+}
+
+/** Runtime-bound readiness with an honest unbound default. */
+export function readinessBinding() {
+  let provider: WorldReadinessProvider | null = null;
+  return {
+    bindReadiness(next: WorldReadinessProvider | null) { provider = next; },
+    readinessAt(point: Point, radius = 6): WorldReadiness {
+      if (!provider) return { tiles: false, collision: false, ready: false };
+      const result = provider(point, radius);
+      return { ...result, ready: result.tiles && result.collision };
+    },
+  };
+}
+
+export function projectToBounds(bounds: Bounds, point: Point): { u: number; v: number } {
+  return {
+    u: (point.x - bounds.min.x) / (bounds.max.x - bounds.min.x),
+    v: (point.z - bounds.min.z) / (bounds.max.z - bounds.min.z),
+  };
+}
+
+const pointBounds = (point: Point, half = 1): Bounds => ({
+  min: { x: point.x - half, z: point.z - half },
+  max: { x: point.x + half, z: point.z + half },
+});
+
+/** Authored original sites as semantic roles for shared systems. */
+const ORIGINAL_SITES: readonly WorldSite[] = [
+  { id: 'hospital', role: 'hospital', point: HOSPITAL.center, bounds: HOSPITAL.bounds },
+  { id: 'motel', role: 'motel', point: MOTEL.center, bounds: MOTEL.bounds },
+  { id: 'wind-farm', role: 'wind-farm', point: WIND_FARM.center, bounds: pointBounds(WIND_FARM.center, 40) },
+  { id: 'village', role: 'village', point: VILLAGE.center, bounds: pointBounds(VILLAGE.center, 50) },
+  { id: 'coast-guard', role: 'coast-guard', point: COAST_GUARD.center, bounds: pointBounds(COAST_GUARD.center, 40) },
+  { id: 'courthouse', role: 'police-hq', point: COURTHOUSE.center, bounds: pointBounds(COURTHOUSE.center, 30) },
+  { id: 'portside', role: 'portside', point: PORTSIDE.center, bounds: PORTSIDE.bounds },
+  { id: 'palm-ridge', role: 'palm-ridge', point: PALM_RIDGE.center, bounds: PALM_RIDGE.bounds },
+  { id: 'reservoir', role: 'reservoir', point: RESERVOIR.center, bounds: RESERVOIR.bounds },
+  { id: 'quarry', role: 'quarry', point: QUARRY.center, bounds: QUARRY.bounds },
+  { id: 'market', role: 'market', point: MARKET.center, bounds: MARKET.bounds },
+  { id: 'lighthouse', role: 'lighthouse', point: LIGHTHOUSE.center, bounds: pointBounds(LIGHTHOUSE.center, 8) },
+  { id: 'lifeguard', role: 'lifeguard', point: LIFEGUARD.center, bounds: LIFEGUARD.bounds },
+  { id: 'spawn', role: 'spawn', point: ISLAND_SPAWN, bounds: pointBounds(ISLAND_SPAWN) },
+];
+
+/** Grid-indexed district building bounds for solid queries. */
+const SOLID_CELL = 40;
+const originalSolidGrid = (() => {
+  const grid = new Map<string, WorldSolid[]>();
+  for (const plot of DISTRICT_BUILDINGS) {
+    const solid: WorldSolid = {
+      id: plot.id, bounds: plot.bounds, bottom: 0, top: 12, building: true,
+    };
+    for (let gz = Math.floor(plot.bounds.min.z / SOLID_CELL);
+      gz <= Math.floor(plot.bounds.max.z / SOLID_CELL); gz++)
+      for (let gx = Math.floor(plot.bounds.min.x / SOLID_CELL);
+        gx <= Math.floor(plot.bounds.max.x / SOLID_CELL); gx++) {
+        const key = gx + ':' + gz;
+        const list = grid.get(key) ?? [];
+        list.push(solid);
+        grid.set(key, list);
+      }
+  }
+  return grid;
+})();
+
+let originalLanes: ReturnType<WorldSource['lanes']> | null = null;
+
+/**
+ * Original-world adapter. Top-layer answers are behaviour-identical to
+ * the authored queries the main game used before F147 (grid parity
+ * against `surfaceInfoAt` in tests); lower layers, local water, sites,
+ * lanes, map and solids are the same authored data, indexed.
  */
 export function originalWorldSource(revision: number): WorldSource {
-  const surfaceAt = (point: Point): WorldSurface => {
-    const info = surfaceInfoAt(point);
-    return { kind: info.kind, y: info.y, water: info.kind === 'water' };
-  };
+  const queries = layerQueries(point => surfaceLayersAt(point).map(layer => ({
+    kind: layer.kind,
+    y: layer.y,
+    water: layer.kind === 'water',
+    role: layer.role === 'water' ? 'water' as const
+      : layer.role === 'site' ? 'site' as const : 'ground' as const,
+  })));
+  const readiness = readinessBinding();
   return {
     kind: 'original',
     id: 'original',
@@ -95,11 +329,36 @@ export function originalWorldSource(revision: number): WorldSource {
     spawn: { x: ISLAND_SPAWN.x, z: ISLAND_SPAWN.z },
     waterLevel: 0,
     capabilities: ORIGINAL_CAPABILITIES,
-    surfaceAt,
-    supportY: point => {
-      const surface = surfaceAt(point);
-      return surface.water ? null : surface.y;
+    ...queries,
+    ...readiness,
+    sites: () => ORIGINAL_SITES,
+    sitesByRole: role => ORIGINAL_SITES.filter(site => site.role === role),
+    lanes: () => originalLanes ??= {
+      vehicle: getTrafficLanePaths().map(path => ({
+        id: path.id, kind: 'vehicle' as const, points: path.points,
+      })),
+      foot: samplePedestrianWalks().map((points, index) => ({
+        id: 'foot:' + index, kind: 'foot' as const, points,
+      })),
     },
-    isWater: point => surfaceAt(point).water,
+    solidsNear: (point, radius) => {
+      const found = new Map<string, WorldSolid>();
+      for (let gz = Math.floor((point.z - radius) / SOLID_CELL);
+        gz <= Math.floor((point.z + radius) / SOLID_CELL); gz++)
+        for (let gx = Math.floor((point.x - radius) / SOLID_CELL);
+          gx <= Math.floor((point.x + radius) / SOLID_CELL); gx++)
+          for (const solid of originalSolidGrid.get(gx + ':' + gz) ?? [])
+            if (solid.bounds.max.x >= point.x - radius
+              && solid.bounds.min.x <= point.x + radius
+              && solid.bounds.max.z >= point.z - radius
+              && solid.bounds.min.z <= point.z + radius)
+              found.set(solid.id, solid);
+      return [...found.values()];
+    },
+    project: point => projectToBounds(ISLAND_BOUNDS, point),
+    mapLayers: () => getIslandMapLayers(),
+    landmarks: () => ORIGINAL_SITES
+      .filter(site => site.role !== 'spawn')
+      .map(site => ({ x: site.point.x, z: site.point.z, label: site.id })),
   };
 }

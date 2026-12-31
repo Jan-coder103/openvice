@@ -25,7 +25,7 @@ import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guar
 import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
 import { COURTHOUSE, insideCourthouseSolid } from './courthouse.ts';
 import { emitPalmRidgeTerrain, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
-import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
+import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirHeightAt, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -1353,6 +1353,87 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
     top = feature.y;
   }
   return { kind: result, y: top === -Infinity ? 0 : top };
+}
+
+export interface IslandSurfaceLayer {
+  readonly kind: IslandSurface;
+  readonly y: number;
+  /** Authored role: analytic site shell, painted feature, implicit sea. */
+  readonly role: 'site' | 'feature' | 'water';
+}
+
+/**
+ * F147 layer stack at a point, highest first: every authored surface an
+ * actor could stand on, swim in or drive over, not only the top one.
+ * The first entry always equals `surfaceInfoAt` (parity-tested on a
+ * grid); lower entries distinguish e.g. asphalt painted under a grass
+ * median, the sea under a pier/bridge deck, and the local reservoir /
+ * quarry water over its bed. Analytic site shells (quarry, reservoir,
+ * Palm Ridge) replace the painted features they cut, so no phantom
+ * grade-level grass appears inside the pit or basin.
+ */
+export function surfaceLayersAt(point: Point): IslandSurfaceLayer[] {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z))
+    return [{ kind: 'water', y: 0, role: 'water' }];
+  if (contains(QUARRY.lake, point))
+    return [{ kind: 'water', y: QUARRY.lakeY, role: 'water' },
+      { kind: 'sand', y: quarryHeightAt(point), role: 'site' }];
+  const reservoir = reservoirSurfaceAt(point);
+  if (reservoir) {
+    if (reservoir.kind === 'water')
+      return [{ kind: 'water', y: reservoir.y, role: 'water' },
+        { kind: 'sand', y: reservoirHeightAt(point), role: 'site' }];
+    if (reservoir.kind === 'wood')
+      return [{ kind: 'wood', y: reservoir.y, role: 'site' },
+        { kind: 'water', y: RESERVOIR.waterY, role: 'water' },
+        { kind: 'sand', y: reservoirHeightAt(point), role: 'site' }];
+    return [{ kind: reservoir.kind, y: reservoir.y, role: 'site' }];
+  }
+  if (insidePalmRidge(point) && palmRidgeHeightAt(point) > .05) {
+    const height = palmRidgeHeightAt(point);
+    if (onPalmRidgeTrack(point)) return [{ kind: 'dirt', y: height, role: 'site' }];
+    const deck = PALM_RIDGE.deck;
+    if (Math.hypot(point.x - deck.x, point.z - deck.z) < deck.r)
+      return [{ kind: 'wood', y: deck.y, role: 'site' },
+        { kind: 'grass', y: height, role: 'site' }];
+    return [{ kind: 'grass', y: height, role: 'site' }];
+  }
+  if (insideQuarryPit(point)) {
+    let sand = false;
+    for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND)
+      if (feature.shade === 'beach' && typeof feature.y === 'number'
+        && feature.y < -1 && contains(feature.polygon, point)) sand = true;
+    return [{ kind: sand ? 'sand' : 'dirt', y: quarryHeightAt(point), role: 'site' }];
+  }
+  const found: (IslandSurfaceLayer & { order: number })[] = [];
+  const cell = groundPointIndex ? pointIndexCell(groundPointIndex, point) : -1;
+  const indexed = cell >= 0 ? groundPointIndex : null;
+  const band = indexed ? EMPTY_FEATURE_BAND : featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND;
+  const first = indexed ? indexed.offsets[cell]! : 0;
+  const end = indexed ? indexed.offsets[cell + 1]! : band.length;
+  for (let i = first; i < end; i++) {
+    const feature = indexed ? media[indexed.indices[i]!]! : band[i]!;
+    const kind = surfaceKind(feature.shade);
+    if (!kind || typeof feature.y !== 'number'
+      || !boundsContainPoint(feature.range, point) || !contains(feature.polygon, point)) continue;
+    found.push({ kind, y: feature.y, role: 'feature', order: feature.order });
+  }
+  // Highest first; at equal height the earliest authored feature wins,
+  // exactly the tie-break `surfaceInfoAt` has always used.
+  found.sort((a, b) => b.y - a.y || a.order - b.order);
+  const layers: IslandSurfaceLayer[] = [];
+  for (const layer of found) {
+    const previous = layers.at(-1);
+    if (previous && previous.kind === layer.kind && Math.abs(previous.y - layer.y) <= .005) continue;
+    layers.push({ kind: layer.kind, y: layer.y, role: layer.role });
+  }
+  // The sea is a real layer under decks and shore paint, not a fallback
+  // that only exists where nothing else was authored: an actor whose
+  // contact height is below every painted layer (swimming under a
+  // bridge) resolves to water, never to the deck overhead.
+  if (!layers.some(layer => layer.y < 0))
+    layers.push({ kind: 'water', y: 0, role: 'water' });
+  return layers;
 }
 
 /** F093: raised-sidewalk height at a point, 0 on carriageway, crossings,

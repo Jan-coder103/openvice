@@ -149,6 +149,8 @@ export function createCitySupportIndex(doc: CityDocument, options: {
     groundAt,
     supports,
     surfaceAt,
+    /** Lot-dressing finish over ground, for layer-stack consumers. */
+    lotPatchAt: options.lotPatchAt ?? null,
     supportY(point: Point, preferredY?: number): number | null {
       return surfaceAt(point, preferredY)?.y ?? null;
     },

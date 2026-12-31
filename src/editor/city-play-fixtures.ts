@@ -171,44 +171,50 @@ export function cityBenchLineOfSight(
   return true;
 }
 
-/** Swimming environment from the support index. A bridge deck over
- * water never makes the water dry; a low causeway does. Outside the
- * playable bounds the water ends, so the swimmer stops at the ocean
- * boundary instead of leaving the map. Shore exit needs a dry support
- * low enough to climb and a validated stand (residency/collision are
- * the caller's gate through `readyAt`). */
+/** Swimming environment from the shared WorldSource layer contract.
+ * A bridge deck over water never makes the water dry; a low causeway
+ * does. Outside the playable bounds the water ends, so the swimmer
+ * stops at the ocean boundary instead of leaving the map. Shore exit
+ * needs a dry support low enough to climb and a validated stand
+ * (residency/collision are the caller's gate through `readyAt`). */
 export function citySwimEnvironment(
-    support: { supports(point: { x: number; z: number }):
-      readonly { y: number; kind: string }[] },
-    waterLevel: number, halfExtent: number,
+    source: {
+      layersAt(point: { x: number; z: number }):
+        readonly { y: number; role: string; water: boolean }[];
+      waterLevelAt(point: { x: number; z: number }): number;
+      readonly bounds: { min: { x: number; z: number }; max: { x: number; z: number } };
+    },
     readyAt: (point: { x: number; z: number }, supportY: number) => boolean) {
   const drySupport = (point: { x: number; z: number }) => {
+    const waterLevel = source.waterLevelAt(point);
     let best: number | null = null;
-    for (const hit of support.supports(point)) {
-      const dry = hit.kind === 'ground'
+    for (const hit of source.layersAt(point)) {
+      const dry = hit.role === 'ground'
         ? hit.y > waterLevel + .05
-        : hit.kind === 'road' && hit.y > waterLevel + .05
+        : hit.role === 'road' && hit.y > waterLevel + .05
           && hit.y < waterLevel + 1.6;
       if (dry && (best === null || hit.y < best)) best = hit.y;
     }
     return best;
   };
   const inside = (point: { x: number; z: number }) =>
-    Math.abs(point.x) < halfExtent - 2 && Math.abs(point.z) < halfExtent - 2;
+    point.x > source.bounds.min.x + 2 && point.x < source.bounds.max.x - 2
+    && point.z > source.bounds.min.z + 2 && point.z < source.bounds.max.z - 2;
   return {
     isWater: (point: { x: number; y: number; z: number }) =>
-      inside(point) && point.y < waterLevel + 1.2 && drySupport(point) === null,
+      inside(point) && point.y < source.waterLevelAt(point) + 1.2
+      && drySupport(point) === null,
     isShore: (point: { x: number; z: number }) => {
       const y = drySupport(point);
-      return y !== null && y <= waterLevel + 2.2;
+      return y !== null && y <= source.waterLevelAt(point) + 2.2;
     },
     shoreSupportAt: (point: { x: number; z: number }) =>
       drySupport(point) ?? undefined,
     isReady: (point: { x: number; z: number }) => {
       if (!inside(point)) return false;
       const y = drySupport(point);
-      return y !== null && y <= waterLevel + 2.2 && readyAt(point, y);
+      return y !== null && y <= source.waterLevelAt(point) + 2.2 && readyAt(point, y);
     },
-    swimCenterY: waterLevel + .35,
+    swimCenterY: source.waterLevelAt({ x: 0, z: 0 }) + .35,
   };
 }

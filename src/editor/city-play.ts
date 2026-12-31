@@ -29,19 +29,18 @@ import { createWalletView } from '../ui/wallet.ts';
 import { createCloudTransitionView } from '../ui/cloud-transition.ts';
 import { initialDrivingState, stepDriving } from '../vehicles/driving.ts';
 import type { CityDocument, Placement } from './city.ts';
-import { CITY_TILE_CELLS, expandRle, tileKey } from './city.ts';
-import { SURFACES } from './map.ts';
+import { CITY_TILE_CELLS, tileKey } from './city.ts';
 import { compileChunk } from './city-compiler.ts';
 import { buildCityCoast } from './city-coast.ts';
-import { cityChunkSurface, cityGround, cityOverview, cityWater } from './city-view-data.ts';
+import { cityChunkSurface, cityOverview, cityWater } from './city-view-data.ts';
 import { buildCityRoadMesh } from './city-road-mesh.ts';
-import { cityLaneGraph, joinedRoadView, roadRoute } from './city-road-network.ts';
-import { roadHalf } from './city-road-profiles.ts';
+import { cityLaneGraph, joinedRoadView } from './city-road-network.ts';
 import { footprintCorners, objectEntry } from './city-objects.ts';
 import { cityPlacementPose, cityPlayPlacements, cityPlacementCollider, combineCityColliders } from './city-placement-art.ts';
 import { createCityStandingValidator, createCityTraffic, playPlacementKind, validateCitySpawn } from './city-traffic.ts';
 import type { CityTraffic } from './city-traffic.ts';
 import { cityWorldSource } from './city-world-source.ts';
+import { requireCapability } from '../world/world-source.ts';
 import {
   CITY_PROGRESS_FRESH_DAY_OFFSET, CITY_PROGRESS_VERSION, cityProgressWarning,
   normalizeLoadedCityProgress, resetCityProgress,
@@ -50,7 +49,7 @@ import type { CityProgress, CityProgressStore } from './city-progress.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
-import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
+import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
 import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, cityModelId, citySwimEnvironment } from './city-play-fixtures.ts';
 import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
@@ -85,57 +84,10 @@ type MapLayerKind = 'water' | 'shallows' | 'grass' | 'asphalt' | 'concrete' | 'd
  * roads as asphalt ribbons along their routes, building footprints as
  * bounded rects. No per-cell polygons.
  */
-function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog): string {
+function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog,
+    source: ReturnType<typeof cityWorldSource>): string {
   const half = doc.extent / 2;
   const bounds = { min: { x: -half, z: -half }, max: { x: half, z: half } };
-  const cells = Math.round(doc.extent / doc.cellSize);
-  const block = doc.extent >= 2048 ? 8 : doc.extent >= 1024 ? 4 : 2;
-  const grid = new Map<string, number[]>();
-  for (const tile of doc.tiles)
-    grid.set(tileKey(tile.tx, tile.tz), expandRle(tile.surfaces, CITY_TILE_CELLS ** 2));
-  const surfaceAtCell = (cx: number, cz: number): number => {
-    const tile = grid.get(tileKey(Math.floor(cx / CITY_TILE_CELLS), Math.floor(cz / CITY_TILE_CELLS)));
-    return tile ? tile[(cz % CITY_TILE_CELLS) * CITY_TILE_CELLS + cx % CITY_TILE_CELLS]! : 0;
-  };
-  const layers: { kind: MapLayerKind; polygon: Point[] }[] = [];
-  for (let bz = 0; bz < cells; bz += block) {
-    let runKind: MapLayerKind | null = null, runStart = 0;
-    const flush = (endX: number) => {
-      if (!runKind) return;
-      const x0 = -half + runStart * doc.cellSize, x1 = -half + endX * doc.cellSize;
-      const z0 = -half + bz * doc.cellSize, z1 = -half + Math.min(cells, bz + block) * doc.cellSize;
-      layers.push({ kind: runKind, polygon: [
-        { x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }] });
-      runKind = null;
-    };
-    for (let bx = 0; bx < cells; bx += block) {
-      const counts = new Array<number>(SURFACES.length).fill(0);
-      for (let dz = 0; dz < block && bz + dz < cells; dz++)
-        for (let dx = 0; dx < block && bx + dx < cells; dx++)
-          counts[surfaceAtCell(bx + dx, bz + dz)]!++;
-      let best = 0;
-      for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[best]!) best = i;
-      const kind = best === 0 ? null : SURFACES[best] as MapLayerKind;
-      if (kind !== runKind) { flush(bx); runKind = kind; runStart = bx; }
-    }
-    flush(cells);
-  }
-  // Roads over terrain: one asphalt ribbon quad per route segment.
-  let roadQuads = 0;
-  for (const edge of joinedRoadView(doc).roadEdges) {
-    const route = roadRoute(edge);
-    if (!route) continue;
-    const halfWidth = roadHalf(route.profile);
-    for (let i = 1; i < route.points.length && roadQuads < 6000; i++, roadQuads++) {
-      const a = route.points[i - 1]!, b = route.points[i]!;
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
-      if (length < .5) continue;
-      const nx = -(b.z - a.z) / length * halfWidth, nz = (b.x - a.x) / length * halfWidth;
-      layers.push({ kind: 'asphalt', polygon: [
-        { x: a.x + nx, z: a.z + nz }, { x: b.x + nx, z: b.z + nz },
-        { x: b.x - nx, z: b.z - nz }, { x: a.x - nx, z: a.z - nz }] });
-    }
-  }
   const buildings = doc.placements.flatMap(p => {
     const entry = objectEntry(catalog, p.assetId);
     if (!entry || (!entry.category.startsWith('buildings') && !p.authored?.facade)) return [];
@@ -145,8 +97,9 @@ function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog): string {
     return [{ min, max, area: (max.x - min.x) * (max.z - min.z) }];
   }).sort((a, b) => b.area - a.area).slice(0, 1500)
     .map(({ min, max }) => ({ min, max }));
-  return buildMinimapImage(bounds, layers, buildings,
-    doc.spawn ? [{ x: doc.spawn.x, z: doc.spawn.z, label: 'S' as const }] : []);
+  return buildMinimapImage(bounds,
+    source.mapLayers() as { kind: MapLayerKind; polygon: Point[] }[], buildings,
+    source.landmarks() as { x: number; z: number; label: 'S' }[]);
 }
 
 export type CityPlaySettings = {
@@ -182,7 +135,7 @@ export async function playCity(options: Options) {
   });
   const solidIndex = createCitySolidIndex(doc, catalog,
     p => playPlacementKind(catalog, p), supportIndex.groundAt);
-  const source = cityWorldSource(doc, supportIndex);
+  const source = cityWorldSource(doc, supportIndex, solidIndex);
   const surfaceY = source.supportY;
   const spawnCheck = validateCitySpawn(doc, catalog);
   if (!spawnCheck.ok) throw Error(spawnCheck.error);
@@ -216,9 +169,12 @@ export async function playCity(options: Options) {
     fastRainReflections: true,
     occlusionOccluder: (eye, player) =>
       buildingOccludesPlayer(eye, player, cityBuildingInside(solidIndex), null),
+    // Tracks consume the shared layer contract, capability-gated:
+    // footprints/tyres follow the actor's level (deck vs underpass).
     trackSurface: (point, preferredY) => {
-      const hit = supportIndex.surfaceAt(point, preferredY);
-      return hit ? { kind: hit.surface, y: hit.y } : null;
+      if (!requireCapability(source, 'tracks')) return null;
+      const hit = source.surfaceAt(point, preferredY);
+      return hit.water ? null : { kind: hit.kind, y: hit.y };
     },
     dayNight: { offset: dayOffsetBase, running: true },
   });
@@ -249,6 +205,15 @@ export async function playCity(options: Options) {
     cleanups.push(water.dispose);
     const tileSpan = CITY_TILE_CELLS * doc.cellSize, half = doc.extent / 2;
     const detail = new Map<string, { dispose(): void; body: PhysicsBody | null }>();
+    // Readiness is session residency, bound onto the contract: exact
+    // layer queries stay streaming-independent, systems that need
+    // installed collision (swim shore exit) ask the source.
+    source.bindReadiness(point => {
+      const key = tileKey(Math.floor((point.x + half) / tileSpan),
+        Math.floor((point.z + half) / tileSpan));
+      const resident = detail.has(key);
+      return { tiles: resident, collision: resident, ready: resident };
+    });
     let overview: { dispose(): void } | undefined;
     let roadArt: { dispose(): void } | undefined, roadBody: PhysicsBody | null = null, roadKey = '';
     const siteArts = new Map<string, { art: { dispose(): void }; mesh: ReturnType<typeof facadeMesh> | ReturnType<typeof originalDetailMesh> }>();
@@ -485,6 +450,7 @@ export async function playCity(options: Options) {
       }
     }
     function setTraffic(enabled: boolean) {
+      if (enabled && !requireCapability(source, 'traffic')) enabled = false;
       if (enabled && !traffic) traffic = createCityTraffic(doc);
       else if (!enabled && traffic) { traffic.dispose(); traffic = null; }
       syncTraffic();
@@ -529,11 +495,8 @@ export async function playCity(options: Options) {
       window.removeEventListener('keydown', unlockAudio);
     });
 
-    const waterLevel = doc.settings.waterLevel;
-    const swim = citySwimEnvironment(supportIndex, waterLevel, doc.extent / 2,
-      (point, supportY) =>
-        Math.abs(point.x - residencyCenter.x) < tileSpan * 2
-        && Math.abs(point.z - residencyCenter.z) < tileSpan * 2
+    const swim = citySwimEnvironment(source,
+      (point, supportY) => source.readinessAt(point).ready
         && standing.validate(point, { preferredY: supportY }).ok);
     const newPlayer = (position: PhysicsPose['position'], initialSwimming = false) =>
       createWalkingController(physics, scene.getGroundDirections(), dt, position, {
@@ -548,8 +511,9 @@ export async function playCity(options: Options) {
     let playerAlive = true;
     cleanups.push(() => { if (playerAlive) player.dispose(); });
     let residencyCenter = { ...startPoint };
-    const bench = createBenchSitting(cityBenchSeats(doc, catalog,
-      (point, preferredY) => supportIndex.supportY(point, preferredY)));
+    const bench = createBenchSitting(requireCapability(source, 'benches')
+      ? cityBenchSeats(doc, catalog,
+        (point, preferredY) => source.supportY(point, preferredY)) : []);
     // Pause state owns input suspension from creation: held or queued
     // inputs during pause/map/clouds never carry into the resume.
     let externalPaused = false, pauseOpen = false, teleporting = false;
@@ -695,16 +659,17 @@ export async function playCity(options: Options) {
       const yaw = car ? yawOf(physics.getPose(car.body)) : heading;
       const destination = resolveTeleportPoint(click, point => {
         if (car) {
-          if (!chassisLanding(point, yaw, car)) return null;
-          const ground = cityGround(doc, point);
-          const surface = standing.supports(point)[0]!.y > ground.y + .05
-            ? 'asphalt' : ground.surface;
-          return { asphalt: 0, concrete: 1, dirt: 4, grass: 10, sand: 14, water: 99 }[surface];
+          const landing = chassisLanding(point, yaw, car);
+          if (!landing) return null;
+          const surface = source.surfaceAt(point, landing.supportY).kind;
+          return { asphalt: 0, concrete: 1, dirt: 4, grass: 10, sand: 14, water: 99 }[surface]
+            ?? 4;
         }
         const result = standing.validate(point);
         if (!result.ok) return null;
-        const surface = result.kind === 'ground' ? cityGround(doc, point).surface : 'asphalt';
-        return { asphalt: 0, concrete: 0, dirt: 1, sand: 2, grass: 3, water: 99 }[surface];
+        const surface = source.surfaceAt(point, result.y).kind;
+        return { asphalt: 0, concrete: 0, dirt: 1, sand: 2, grass: 3, water: 99 }[surface]
+          ?? 1;
       });
       if (!destination) return false;
       teleporting = true;
@@ -834,7 +799,7 @@ export async function playCity(options: Options) {
           showNotice('No safe landing there — you stayed where you were');
       }
     }
-    const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog),
+    const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog, source),
       startPoint, () => { input.reset(); controls?.reset(); },
       [{ x: spawnPoint.x, z: spawnPoint.z, label: 'S' as const }],
       () => !pauseOpen && !teleporting && !externalPaused,
@@ -1075,7 +1040,7 @@ export async function playCity(options: Options) {
     function tryStandFromBench(): boolean {
       for (const at of bench.exitCandidates()) {
         const stand = physics.findCharacterStand(at, PLAYER_HALF_EXTENTS, undefined, true,
-          surfaceY(at) ?? undefined);
+          surfaceY(at, at.y - PLAYER_HALF_EXTENTS.y) ?? undefined);
         if (stand && physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS)) {
           bench.stand(stand);
           return true;
@@ -1135,7 +1100,7 @@ export async function playCity(options: Options) {
             x: pose.position.x + Math.cos(yaw) * offset * sign,
             z: pose.position.z - Math.sin(yaw) * offset * sign,
           };
-          const y = surfaceY(p);
+          const y = surfaceY(p, pose.position.y - driving.halfY - .04);
           if (y === null) continue;
           // Use the actually installed Rapier support surface near this
           // expected road/terrain height. Raised sidewalks may stand
@@ -1202,7 +1167,7 @@ export async function playCity(options: Options) {
       } else if (driving) {
         const p = physics.getPose(driving.body).position;
         const velocity = physics.getDrivingVelocity(driving.body);
-        const ground = cityLotSurfaceAt(doc, lotDressing, p) ?? cityGround(doc, p).surface;
+        const ground = source.surfaceAt(p, p.y - driving.halfY - .04).kind;
         const moving = stepDriving(
           { ...driving.motor, ...velocity, yaw: yawOf(physics.getPose(driving.body)) },
           { throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward), steer: -axes.horizontal },
@@ -1223,7 +1188,8 @@ export async function playCity(options: Options) {
       syncTraffic();
       physics.step();
       if (driving) {
-        const pose = physics.getPose(driving.body), y = surfaceY(pose.position);
+        const pose = physics.getPose(driving.body),
+          y = surfaceY(pose.position, pose.position.y - driving.halfY - .04);
         if (y !== null) physics.setDrivingHeight(driving.body, y + driving.halfY + .04);
         const velocity = physics.getDrivingVelocity(driving.body), yaw = yawOf(pose);
         audio.updatePlayerEngine({
@@ -1258,10 +1224,8 @@ export async function playCity(options: Options) {
           const roadImpact = physics.getWalkerRoadImpact(player.physicsBody());
           if (roadImpact) applyDamage(impactHealthCost(roadImpact.speed, false));
         }
-        const ground = cityGround(doc, p);
-        const surface: FootstepSurface = swimming ? 'water'
-          : (surfaceY(p) ?? ground.y) > ground.y + .05 ? 'asphalt'
-          : cityLotSurfaceAt(doc, lotDressing, p) ?? ground.surface;
+        const surface = (swimming ? 'water'
+          : source.surfaceAt(p, p.y - PLAYER_HALF_EXTENTS.y).kind) as FootstepSurface;
         audio.updateFootsteps({
           motion: swimming ? 'idle' : gait, seconds: simSeconds, surface,
         });

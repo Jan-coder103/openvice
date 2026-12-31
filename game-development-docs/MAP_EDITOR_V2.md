@@ -91,6 +91,12 @@ Owner-selected order: **F142 → F143 → F144 → F145**, directly after F140 a
 - Store named templates separately from city/source data with versioned validated model references and bounded counts/size; no engine handles or executable data. Opening a template never mutates a city; persist and reuse across independent custom/original-copy cities without changing the shipping world.
 - Acceptance: select and copy/rotate a whole park/parking/residential layout, reject one invalid member with no partial mutation, bulk delete/undo/redo, template save/reopen and reuse in another city, protect pinned/manual ownership and fixed groups, verify same art/collision in Play/Return and measure representative group edit latency.
 
+## Full-value custom-map play (F147–F150; D-203, planned)
+
+- Owner decision 2026-12-31: a saved map must play as the full game from the main menu (Play list: original world + all saved maps), not only as reduced editor Play. Few large features, each ONE PR with many separate commits; queue F129 → F145 → F147 → F148 → F149 → F150 → F060 → F063.
+- F147 menu/atmosphere/basis, F148 life, F149 complete vehicles, F150 POIs/generated content; shared WorldSource wiring, original behaviour-identical, own save per map, title screen first. Full brief + system checklist: [roadmap](FEATURE_ROADMAP.md).
+- Issues only, not features: routines/casts #203, bus/taxi routing #204, aircraft/runway #205. Editor Play remains the build test with exact history return; menu Play is the game session with its own save.
+
 ## Acceptance and future work
 
 - Actual laptop Firefox editor + native WebGPU where available: harbor copy, terrain/road/zone/object edit conflicts, undo/redo, save/reopen and Play/Return preserving history. Full 2 km camera sweep and drive for dense streaming; original/v1 untouched. Pixel touch play walk/board/drive/brake/exit, traffic toggle/return, fresh copy sufficient (export/import JSON for identical edits across devices).

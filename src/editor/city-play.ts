@@ -229,6 +229,10 @@ export async function playCity(options: Options) {
     player: { position: start, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: assets, staticScenery: true, cityCatalogScenery: true,
     outdoorWeather: true, originalSites: false,
+    // Same SSR gate as the original world: resources only exist for
+    // WebGPU, activation needs High + wet + enabled; WebGL2 and lower
+    // tiers keep the rain-sky fallback in the terrain shader.
+    fastRainReflections: true,
     trackSurface: (point, preferredY) => {
       const hit = supportIndex.surfaceAt(point, preferredY);
       return hit ? { kind: hit.surface, y: hit.y } : null;
@@ -1365,6 +1369,8 @@ export async function playCity(options: Options) {
         mode, health: health.snapshot().current, balance: wallet.snapshot().balance,
         phase: phase ?? null, paused,
         weather: { phase: weather.phase, precipitation: weather.precipitation },
+        rainReflections: snapshot.rainReflections ?? 'off',
+        rainPuddles: snapshot.rainPuddles ?? null,
         swimming, bench: bench.seatId(), dayOffset: dayOffsetBase + simSeconds,
         legacyPlants: legacyPlants.length, lotDressing: { dressed: lotDressing.dressedLots, patches: lotDressing.patches.length, plants: lotDressing.plants.length, parking: lotDressing.parkedBays, residentLots: [...detail.keys()].filter(k => lotDressing.tiles.has(k)).length }, trafficArrowTriangles: snapshot.trafficArrowTriangles,
         physics: { steps: physics.getStepCount(), seconds: physics.getStepCount() * dt,

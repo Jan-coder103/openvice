@@ -178,6 +178,14 @@ Owner rule: few large features, each implemented as ONE PR with many separate co
 - Acceptance Pixel: save map in editor → menu list → play; night/rain/lamps visible; swim ashore; pause/exit; save survives restart; original world unchanged.
 
 
+### F148 Life: pedestrians, traffic, police
+- Ambient pedestrians on city foot lanes: junction turns/crossings, foot height on terrain/bridges, density by zone + day phase + rain, resident-mesh/detail-switch budget as main world; generic reactions (avoid, flee, witness) where system is already generic.
+- Actor markers become fixed figures/animals (standing/patrol/wildlife site), no longer inert decoration; wildlife only where marker/zone seeds it.
+- Traffic: player-near spawning/despawning, more models/variants incl. service types that need no route concept, animated signal heads, honking/bypass/driver presence where generic; caps measured on Pixel, no silent density cut.
+- Police/wanted/arrest on city lanes: offence triggers generic (theft, trespass only where POI/zone defines it, F150), pursuit routing, arrest → spawn (hospital POI from F150), fine from per-map wallet; weapons/combat with NPC targets, health already F147.
+- Ambience place sources derived from zones/placements (harbour, industry, nature), no hard-coded original centres.
+- Acceptance Pixel: lively street day/night/rain, pedestrians cross junctions, wanted stars + arrest, traffic density + frame tail, original unchanged.
+
 ## Baked exterior lighting prototype (F129)
 
 - Matched Downtown dusk block/alley vs current High; static crisp lightmaps + indirect bounce, local live actor shadows and coherent actor lighting. Broad vertex colors alone cannot supply detailed edges. Movable/knockable objects must not leave stale shadows.

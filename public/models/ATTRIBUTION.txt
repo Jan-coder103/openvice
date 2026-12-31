@@ -999,3 +999,71 @@ palm ridge picnic table by OpenVice contributors, CC BY 4.0 (https://creativecom
 models/props/street/palm-ridge-entrance-sign.glb
 palm ridge entrance sign by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 
+
+models/props/marina/procedural-reservoir-spillway.glb
+Reservoir Spillway by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/marina/procedural-reservoir-jetty.glb
+Reservoir Jetty by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-info-board.glb
+Reservoir Info Board by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/marina/procedural-reservoir-footbridge.glb
+Reservoir Footbridge by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-lamp.glb
+Reservoir Lamp by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-lamp-elevated.glb
+Reservoir Lamp Elevated by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-1.glb
+Reservoir Rock 1 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-2.glb
+Reservoir Rock 2 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-3.glb
+Reservoir Rock 3 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-4.glb
+Reservoir Rock 4 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-5.glb
+Reservoir Rock 5 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-6.glb
+Reservoir Rock 6 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-7.glb
+Reservoir Rock 7 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-rock-8.glb
+Reservoir Rock 8 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-picnic-shelter.glb
+Reservoir Picnic Shelter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-picnic-table.glb
+Reservoir Picnic Table by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-reservoir-entrance-sign.glb
+Reservoir Entrance Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/

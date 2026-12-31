@@ -3320,5 +3320,235 @@
         ]
       ]
     }
+  },
+  {
+    "id": "procedural-reservoir-spillway",
+    "path": "models/props/marina/procedural-reservoir-spillway.glb",
+    "family": "reservoir",
+    "position": [
+      1011.9394079036799,
+      0,
+      -8.206096723045071
+    ]
+  },
+  {
+    "id": "procedural-reservoir-jetty",
+    "path": "models/props/marina/procedural-reservoir-jetty.glb",
+    "family": "reservoir",
+    "position": [
+      1000,
+      0.6,
+      -66.75
+    ]
+  },
+  {
+    "id": "procedural-reservoir-info-board",
+    "path": "models/props/street/procedural-reservoir-info-board.glb",
+    "family": "reservoir",
+    "position": [
+      996.6,
+      3.35,
+      -75.4
+    ]
+  },
+  {
+    "id": "procedural-reservoir-footbridge",
+    "path": "models/props/marina/procedural-reservoir-footbridge.glb",
+    "family": "reservoir",
+    "position": [
+      1033.5,
+      -0.1,
+      24
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp",
+    "path": "models/props/street/procedural-reservoir-lamp.glb",
+    "family": "reservoir",
+    "position": [
+      994,
+      0,
+      -96
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      998.9,
+      3.05,
+      -75.8
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      1001.1,
+      3.05,
+      -61.6
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      1024.1214310177693,
+      4.114449345245116,
+      -16.569488705858987
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      996.0356403666891,
+      4.264409701527347,
+      2.493475094114345
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp-elevated",
+    "path": "models/props/street/procedural-reservoir-lamp-elevated.glb",
+    "family": "reservoir",
+    "position": [
+      964.2316666639967,
+      4.097920146042142,
+      -14.20048652508017
+    ]
+  },
+  {
+    "id": "procedural-reservoir-lamp",
+    "path": "models/props/street/procedural-reservoir-lamp.glb",
+    "family": "reservoir",
+    "position": [
+      1012.2320073232568,
+      0,
+      4.359811545688451
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-1",
+    "path": "models/props/street/procedural-reservoir-rock-1.glb",
+    "family": "reservoir",
+    "position": [
+      1032.1708169176534,
+      -0.2,
+      -14.63663011719202
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-2",
+    "path": "models/props/street/procedural-reservoir-rock-2.glb",
+    "family": "reservoir",
+    "position": [
+      1022.8893575135822,
+      -0.2,
+      -10.30611092320446
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-3",
+    "path": "models/props/street/procedural-reservoir-rock-3.glb",
+    "family": "reservoir",
+    "position": [
+      1003.7702700920399,
+      -0.2,
+      8.266877998550356
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-4",
+    "path": "models/props/street/procedural-reservoir-rock-4.glb",
+    "family": "reservoir",
+    "position": [
+      986.7766892796986,
+      -0.2,
+      8.06701938423425
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-5",
+    "path": "models/props/street/procedural-reservoir-rock-5.glb",
+    "family": "reservoir",
+    "position": [
+      970.443617194031,
+      -0.2,
+      1.5358268099369283
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-6",
+    "path": "models/props/street/procedural-reservoir-rock-6.glb",
+    "family": "reservoir",
+    "position": [
+      957.7379737004553,
+      -0.2,
+      -12.13956433892638
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-7",
+    "path": "models/props/street/procedural-reservoir-rock-7.glb",
+    "family": "reservoir",
+    "position": [
+      1030,
+      -0.2,
+      38
+    ]
+  },
+  {
+    "id": "procedural-reservoir-rock-8",
+    "path": "models/props/street/procedural-reservoir-rock-8.glb",
+    "family": "reservoir",
+    "position": [
+      1034,
+      -0.2,
+      58
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-shelter",
+    "path": "models/props/street/procedural-reservoir-picnic-shelter.glb",
+    "family": "reservoir",
+    "position": [
+      958.5,
+      0,
+      -98
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-table",
+    "path": "models/props/street/procedural-reservoir-picnic-table.glb",
+    "family": "reservoir",
+    "position": [
+      955,
+      0,
+      -95.5
+    ]
+  },
+  {
+    "id": "procedural-reservoir-picnic-table",
+    "path": "models/props/street/procedural-reservoir-picnic-table.glb",
+    "family": "reservoir",
+    "position": [
+      962,
+      0,
+      -95.5
+    ]
+  },
+  {
+    "id": "procedural-reservoir-entrance-sign",
+    "path": "models/props/street/procedural-reservoir-entrance-sign.glb",
+    "family": "reservoir",
+    "position": [
+      996.5,
+      0,
+      -159.85938124282293
+    ]
   }
 ]

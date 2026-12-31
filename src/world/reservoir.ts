@@ -482,25 +482,14 @@ export function reservoirSurfaceAt(p: Point):
 type Face = (a: Vertex, b: Vertex, c: Vertex, color: string, finish?: number) => void;
 type Collide = (a: Vertex, b: Vertex, c: Vertex) => void;
 
-// 3x5 pixel glyphs for the entrance sign.
-const GLYPHS: Record<string, readonly string[]> = {
-  H: ['101', '101', '111', '101', '101'], E: ['111', '100', '110', '100', '111'],
-  R: ['110', '101', '110', '101', '101'], O: ['111', '101', '101', '101', '111'],
-  N: ['101', '111', '111', '101', '101'], S: ['111', '100', '111', '001', '111'],
-  V: ['101', '101', '101', '101', '010'], I: ['111', '010', '010', '010', '111'],
-  A: ['111', '101', '111', '101', '101'],
-};
-
-/** Basin shell, dam, jetty, spillway and site detail baked into
- * the tile mesh; the shell also emits collision. */
+/** Terrain, dam road/guardrail and ripple art; authored spillway support.
+ * Fixed scenery is loaded from the reviewed catalog GLBs. */
 export function emitReservoir(emitFace: Face, collide?: Collide): void {
   const emit: Face = emitFace;
   const grass = '#86aa68', grassDark = '#73965a', grassPale = '#93b177',
     sand = '#e8d29a', bedSand = '#c9b183', riprap = '#8d8a80',
     riprapDark = '#716e63', gravel = '#b8ab90', dirt = '#b99568',
-    concrete = '#c8cbc2', concreteDark = '#a9aca2', timber = '#b98653',
-    timberDark = '#8a6238', steel = '#6d7a80', steelDark = '#4c565a',
-    rockGrey = '#9a958a', rockDark = '#7c766b', foam = '#dff3ee';
+    steel = '#6d7a80', steelDark = '#4c565a', foam = '#dff3ee';
   const quad = (a: Vertex, b: Vertex, c: Vertex, d: Vertex,
     color: string, finish?: number, solid = false) => {
     emit(a, b, c, color, finish); emit(a, c, d, color, finish);
@@ -600,8 +589,7 @@ export function emitReservoir(emitFace: Face, collide?: Collide): void {
         run.base + lift + .07, steel, '#93a5ab');
   }
 
-  // Spillway: segmented concrete chute from the crest notch down
-  // the dam face, side walls, and a wet strip down its centre.
+  // Spillway support remains authored independently of the catalog art.
   const chuteAt = (t: number, side: number): Point => {
     const p = reservoirPolar(SPILLWAY_THETA, .90 + .34 * t);
     const dx = -(spillwayFoot.z - spillwayTop.z);
@@ -612,142 +600,10 @@ export function emitReservoir(emitFace: Face, collide?: Collide): void {
   for (let i = 0; i < 6; i++) {
     const t0 = i / 6, t1 = (i + 1) / 6;
     const y0 = 3.9 + (.3 - 3.9) * t0, y1 = 3.9 + (.3 - 3.9) * t1;
-    quad([chuteAt(t0, -2.5).x, y0, chuteAt(t0, -2.5).z],
-      [chuteAt(t0, 2.5).x, y0, chuteAt(t0, 2.5).z],
-      [chuteAt(t1, 2.5).x, y1, chuteAt(t1, 2.5).z],
-      [chuteAt(t1, -2.5).x, y1, chuteAt(t1, -2.5).z],
-      i % 2 ? concrete : concreteDark, FINISH.concrete, true);
-    quad([chuteAt(t0, -1.1).x, y0 + .04, chuteAt(t0, -1.1).z],
-      [chuteAt(t0, 1.1).x, y0 + .04, chuteAt(t0, 1.1).z],
-      [chuteAt(t1, 1.1).x, y1 + .04, chuteAt(t1, 1.1).z],
-      [chuteAt(t1, -1.1).x, y1 + .04, chuteAt(t1, -1.1).z],
-      '#68cfc0');
-    for (const side of [-2.6, 2.6])
-      slab(footprint(chuteAt(t0, side), chuteAt(t1, side), .22),
-        y1, Math.max(y0, y1) + .95, concreteDark, concrete, FINISH.concrete);
-  }
-
-  // Fishing jetty: deck planks, posts into the water, rails with
-  // an east boarding gap, mooring bollards by the boat.
-  slab(jettyPolygon, jetty.y - .28, jetty.y, timberDark, timber, FINISH.timber);
-  for (let z = jetty.n + 1.1; z < jetty.s - .5; z += 1.1)
-    box(jetty.l + .08, jetty.r - .08, z - .035, z + .035,
-      jetty.y, jetty.y + .012, timberDark, timberDark, FINISH.timber);
-  for (const x of [jetty.l + .25, jetty.r - .25])
-    for (const z of [-74, -70, -66, -62])
-      box(x - .11, x + .11, z - .11, z + .11, .6, jetty.y - .2,
-        timberDark, timber, FINISH.timber);
-  const rail = (a: Point, b: Point) => {
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    const count = Math.max(1, Math.round(length / 1.6));
-    for (let i = 0; i <= count; i++) {
-      const x = a.x + (b.x - a.x) * i / count, z = a.z + (b.z - a.z) * i / count;
-      box(x - .055, x + .055, z - .055, z + .055,
-        jetty.y, jetty.y + .95, timberDark, timber, FINISH.timber);
-    }
-    for (const lift of [.5, .9])
-      slab(footprint(a, b, .045), jetty.y + lift, jetty.y + lift + .07,
-        timber, timberDark, FINISH.timber);
-  };
-  rail(pt(jetty.l + .1, jetty.n), pt(jetty.l + .1, jetty.s));
-  rail(pt(jetty.r - .1, jetty.n), pt(jetty.r - .1, -64));
-  rail(pt(jetty.r - .1, -57.5), pt(jetty.r - .1, jetty.s));
-  for (const z of [-64, -57.5])
-    box(jetty.r - .32, jetty.r - .08, z - .12, z + .12,
-      jetty.y, jetty.y + .42, steelDark, steel);
-  // Info board at the jetty root with a pale map panel.
-  box(infoBoard.x - .95, infoBoard.x + .95, infoBoard.z - .09, infoBoard.z + .09,
-    RESERVOIR_CREST_Y + .55, RESERVOIR_CREST_Y + 1.5, timberDark, timber,
-    FINISH.timber);
-  box(infoBoard.x - .8, infoBoard.x + .8, infoBoard.z + .09, infoBoard.z + .14,
-    RESERVOIR_CREST_Y + .68, RESERVOIR_CREST_Y + 1.38, '#e8dfc8', '#f4ecd8');
-  box(infoBoard.x - .6, infoBoard.x + .1, infoBoard.z + .14, infoBoard.z + .17,
-    RESERVOIR_CREST_Y + .95, RESERVOIR_CREST_Y + 1.2, '#3b98a0', '#68cfc0');
-
-  // Footbridge over the outflow channel.
-  slab(rect(bridge.x - 3.4, bridge.x + 3.4, bridge.z - 1.1, bridge.z + 1.1),
-    bridge.y - .24, bridge.y, timberDark, timber, FINISH.timber);
-  for (const x of [bridge.x - 3, bridge.x + 3])
-    for (const z of [bridge.z - .85, bridge.z + .85])
-      box(x - .11, x + .11, z - .11, z + .11, -.1, bridge.y - .2,
-        timberDark, timber, FINISH.timber);
-  for (const side of [-1, 1]) {
-    railBridge(side);
-  }
-  function railBridge(side: number) {
-    const a = pt(bridge.x - 3.4, bridge.z + side * 1.0);
-    const b = pt(bridge.x + 3.4, bridge.z + side * 1.0);
-    for (let i = 0; i <= 4; i++) {
-      const x = a.x + (b.x - a.x) * i / 4;
-      box(x - .055, x + .055, a.z - .055, a.z + .055,
-        bridge.y, bridge.y + .9, timberDark, timber, FINISH.timber);
-    }
-    for (const lift of [.45, .84])
-      slab(footprint(a, b, .045), bridge.y + lift, bridge.y + lift + .07,
-        timber, timberDark, FINISH.timber);
-  }
-
-  // Lamp posts with lit heads (parking, jetty, dam, pool).
-  for (const lamp of lamps) {
-    box(lamp.at.x - .07, lamp.at.x + .07, lamp.at.z - .07, lamp.at.z + .07,
-      lamp.base, lamp.base + 4.2, steelDark, steel);
-    box(lamp.at.x - .42, lamp.at.x + .42, lamp.at.z - .13, lamp.at.z + .13,
-      lamp.base + 4.2, lamp.base + 4.48, '#f2e3b3', '#f7ecc4',
-      FINISH.windowLit);
-  }
-  // Rocks at the dam foot and along the channel.
-  for (const rock of rocks) {
-    slab(octagon(rock.at.x, rock.at.z, rock.r), rock.base - .2,
-      rock.base + rock.h * .6, rockDark, rockGrey, FINISH.dirt);
-    slab(octagon(rock.at.x, rock.at.z, rock.r * .62),
-      rock.base + rock.h * .6, rock.base + rock.h, rockGrey, '#aaa498',
-      FINISH.dirt);
-  }
-  // Picnic shelter: posts, pitched roof, tables with benches.
-  for (const dx of [-2.6, 2.6]) for (const dz of [-1.8, 1.8])
-    box(shelter.x + dx - .09, shelter.x + dx + .09,
-      shelter.z + dz - .09, shelter.z + dz + .09, 0, 2.6, timberDark, timber);
-  for (const side of [-1, 1]) {
-    const eave: Vertex[] = [
-      [shelter.x - 3.3, 2.6, shelter.z + side * 2.5],
-      [shelter.x + 3.3, 2.6, shelter.z + side * 2.5]];
-    const ridge: Vertex[] = [
-      [shelter.x - 3.3, 3.45, shelter.z], [shelter.x + 3.3, 3.45, shelter.z]];
-    quad(eave[0]!, eave[1]!, ridge[1]!, ridge[0]!, '#7a5a44', FINISH.timber);
-    quad(eave[1]!, eave[0]!, ridge[0]!, ridge[1]!, '#8a6a48', FINISH.timber);
-  }
-  for (const table of picnicTables) {
-    box(table.x - 1, table.x + 1, table.z - .5, table.z + .5,
-      .68, .78, timber, timber, FINISH.timber);
-    for (const dz of [-.85, .85])
-      box(table.x - 1, table.x + 1, table.z + dz - .16, table.z + dz + .16,
-        .4, .48, timberDark, timber, FINISH.timber);
-    for (const dx of [-.8, .8])
-      box(table.x + dx - .08, table.x + dx + .08, table.z - .45, table.z + .45,
-        0, .68, timberDark, timber);
-  }
-  // Entrance sign beside the access track at the rural road, with
-  // HERON RESERVOIR pixel letters on both faces.
-  for (const dx of [-2.6, 2.6])
-    box(sign.x + dx - .09, sign.x + dx + .09, sign.z - .09, sign.z + .09,
-      0, 2.6, timberDark, timber);
-  box(sign.x - 3.2, sign.x + 3.2, sign.z - .1, sign.z + .1,
-    1.55, 2.75, '#1f4d5a', '#2a6373');
-  const text = 'HERON RESERVOIR', cell = .1;
-  const width = text.length * 4 * cell - cell;
-  for (const face of [1, -1] as const) {
-    [...text].forEach((ch, i) => {
-      const glyph = GLYPHS[ch]; if (!glyph) return;
-      glyph.forEach((row, ry) => [...row].forEach((bit, rx) => {
-        if (bit !== '1') return;
-        const along = (i * 4 + rx) * cell;
-        const x = face > 0 ? sign.x - width / 2 + along
-          : sign.x + width / 2 - along - cell;
-        box(x, x + cell * .92,
-          face > 0 ? sign.z + .1 : sign.z - .17,
-          face > 0 ? sign.z + .17 : sign.z - .1,
-          2.62 - (ry + 1) * cell, 2.62 - ry * cell, '#f4ecd8', '#f4ecd8');
-      }));
-    });
+    const a: Vertex = [chuteAt(t0, -2.5).x, y0, chuteAt(t0, -2.5).z];
+    const b: Vertex = [chuteAt(t0, 2.5).x, y0, chuteAt(t0, 2.5).z];
+    const c: Vertex = [chuteAt(t1, 2.5).x, y1, chuteAt(t1, 2.5).z];
+    const d: Vertex = [chuteAt(t1, -2.5).x, y1, chuteAt(t1, -2.5).z];
+    collide?.(a,b,c); collide?.(a,c,d);
   }
 }

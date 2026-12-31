@@ -13,7 +13,7 @@ F132 and F141 followed by F133–F140, all implemented. F142 and F143 are implem
 
 - [EDITOR_ASSET_INVENTORY.md](EDITOR_ASSET_INVENTORY.md): registry-layer catalog of 221 approved GLBs incl. 100 extracted fixed art samples and 12 D-198 zoning models; IDs, dimensions, pivot, footprint, role, support/grade/surface, collision/access, material/variant/LOD and zoning metadata independent of engine handles. Hash-bound approvals/credits; deterministic source recipes. No external/unreviewed assets.
 - 94 exports are directly used by original-world main game. 72 exterior IDs (126 placements), 14 box fixture sets and eight market/beach/wind parts. Remove replaced code art. Keep shape-dependent terrain/roads/shore/arbitrary rail runs, dynamic parts/behavior/lighting/collision, variable house/shop/fuel/supermarket/marina facade dimensions and embedded warehouse bollard. No stretched substitute for variable architecture or duplicate render mesh.
-- Prepare only touched static sources, clipped tile/finish/shadow/collision ownership intact; all assets selectable individually, not a whole-world GLB. Exact 55 affected tile collider/vehicle-barrier hashes; native day/night/rain and performance acceptance still open (F133 separately assigned, not waiver).
+- Prepare only touched static sources, clipped tile/finish/shadow/collision ownership intact; all assets selectable individually, not a whole-world GLB. Exact 55 affected tile collider/vehicle-barrier hashes; D-200 adds 50 reusable F126–F128 fixed exterior/prop GLBs at 75 authored placements and 86 additional exact 40 m comparisons; native day/night/rain and performance acceptance still open (F133 separately assigned, not waiver).
 
 ## Data, storage and compiler (F133; D-180)
 

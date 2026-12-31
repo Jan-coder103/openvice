@@ -1,7 +1,7 @@
 # F132 editor asset inventory
 
-- R002, R020, R065, R079, R084; D-175/D-176/D-177/D-198.
-- 109 existing approved model IDs, 100 owner-approved original procedural GLBs, 12 original F143 zoning models; 221 direct catalog entries.
+- R002, R020, R065, R079, R084; D-175/D-176/D-177/D-198/D-200.
+- 109 existing approved model IDs, 150 owner-requested original prefab GLBs, 12 original F143 zoning models; 271 direct catalog entries.
 - Hash-bound measurements, native metre geometry, local pivot and footprint, source-preview references, named material slots and source animation clips.
 - Explicit ground/waterline support, surface and material filters, slope limits, roles, collision source, frontage access and applicable zoning/density. Generated facade dimensions/style count retained.
 - Source mesh collision for structural GLBs, authored boxes for fixture sets, engine profiles for supported spawns. Decorative items and actor markers use explicit collision policy. Mesh profiles require static collision. Default grade/material values are editor policy.
@@ -31,12 +31,17 @@
 - Static GLB bytes now canonical for 81 reviewed IDs (72 exterior, 8 renderer, embedded bollard); exporter verifies/copies those bytes and still reproducibly emits the 19 remaining placement/parametric recipes. Fixture box recipes are placement/collision input, not a second render path. Catalog rejects missing canonical models rather than advertising unavailable source recipes. No new dependencies/credits/assets.
 - Verification: 55 affected streaming cells exactly match prior collider and vehicle-barrier hashes; 137,202 → 137,214 visual triangles, minor GLB Float32 seam rounding. Owner real-device day/night/rain and frame-tail acceptance open; do not mark F141 complete before it. Owner separately assigned F133–F140 before this acceptance; it remains open.
 
+## F141 landmark follow-up (D-200)
+
+- 50 fixed-art GLBs at 75 exact authored placements: courthouse / police HQ and fixtures (19 IDs, 33 placements), Palm Ridge deck and props (14/19), Heron Reservoir jetty, spillway, bridge and props (17/23). Repeated placements share reviewed model files. All 12,918 original face colors, winding and finish tags retained; maximum local Float32 reconstruction error below 0.000001 m. Original exterior emitter bodies removed; only hill/basin/dam/terrain-linked road, guardrail and water-ripple art, layout, collision, room structure/fixtures and gameplay remain in code. Existing independent city saves untouched; new original copies use the same catalog IDs.
+- Original source at [59707162](https://github.com/Jan-coder103/openvice/tree/59707162d77a9286b143c3a2f4dbce5e36567ae0); reviewed exact bytes and credits: [civic](../asset-licenses/2026-12-31-civic-prefabs.md), [ridge](../asset-licenses/2026-12-31-palm-ridge.md), [reservoir](../asset-licenses/2026-12-31-reservoir-prefabs.md). No source duplicate meshes or additional dependencies; fixed assets are canonical, not regeneratable runtime art.
+
 ## Regeneration and release review
 
 - `node --experimental-strip-types scripts/models/measure-catalog-models.mjs --check`
 - `node --experimental-strip-types scripts/models/export-prefab-samples.mjs /tmp/openvice-f132-review`
 - Append `--check` to verify metadata and byte-identical GLBs. Pinned Three.js r188. Round-trip positions, colors and normals; source-specific terrain finish shader and actors remain outside GLB.
-- D-177 owner approval covers all 100 exact GLBs. [Approval evidence and hashes](../asset-licenses/2026-12-27-editor-prefabs.md). Shipping manifest and attribution include all 209 files.
+- D-177 owner approval covers all 100 exact GLBs. [Approval evidence and hashes](../asset-licenses/2026-12-27-editor-prefabs.md). Current shipping manifest and attribution include all 271 files.
 - Build validates each new GLB against its byte count, SHA-256, evidence row and exact shipping credit.
 - F134/F137 preview and placement implemented; native editor acceptance open. F141 canonical main-world GLB paths implemented; owner visual/native acceptance open.
 

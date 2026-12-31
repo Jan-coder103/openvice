@@ -153,3 +153,4 @@ test('F147 solid index separates buildings from vegetation and vehicles', () => 
   if (byId.p1) assert.equal(byId.p1.building, false);
   if (byId.car1) assert.equal(byId.car1.building, false);
 });
+

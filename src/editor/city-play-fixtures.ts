@@ -1,7 +1,7 @@
 import type { EditorCatalog } from '../assets/catalog.ts';
 import type { CityDocument, Placement } from './city.ts';
-import { objectEntry } from './city-objects.ts';
-import { cityPlacementPose } from './city-placement-art.ts';
+import { objectEntry, objectSourceScale } from './city-objects.ts';
+import { cityGround } from './city-view-data.ts';
 
 /**
  * F147 exact play fixtures for catalog placements. Lamp head sockets
@@ -45,7 +45,20 @@ export function cityLampSite(doc: CityDocument, catalog: EditorCatalog,
     placement: Placement): CityLampSite | null {
   const socket = CITY_LAMP_HEADS[cityModelId(catalog, placement)];
   if (!socket) return null;
-  const { y, scale } = cityPlacementPose(doc, catalog, placement);
+  // Same base/scale as cityPlacementPose, without importing the art
+  // chain into this fixture table.
+  const entry = objectEntry(catalog, placement.assetId)!;
+  const ground = cityGround(doc, placement.point);
+  const draft = ground.surface === 'water' ? Math.min(.4, entry.dimensions[1] * .16) : 0;
+  const y = placement.authored?.baseY
+    ?? (ground.y - draft + (placement.role === 'road-fixture' ? .195 : .025));
+  const source = objectSourceScale(placement.assetId);
+  const axis = placement.authored?.axisScale ?? [1, 1, 1];
+  const scale: [number, number, number] = [
+    source[0] * axis[0]! * placement.scale,
+    source[1] * axis[1]! * placement.scale,
+    source[2] * axis[2]! * placement.scale,
+  ];
   const local: [number, number, number] = [
     socket[0] * scale[0], socket[1] * scale[1], socket[2] * scale[2],
   ];

@@ -491,6 +491,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-road-edit.test.mjs | Verifies editable road transactions |
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
+| tests/city-play-fixtures.test.mjs | Verifies exact play fixtures |
 | tests/city-support.test.mjs | Verifies indexed support parity |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
 | tests/city-asset-browser.test.mjs | Verifies browser preference contracts |

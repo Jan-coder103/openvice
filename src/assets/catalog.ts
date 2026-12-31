@@ -80,7 +80,7 @@ const positiveBuildingFronts = new Set([
 ]);
 
 function zoningFor(id: string, category: string, height: number): CatalogEntry['zoning'] {
-  if (category !== 'buildings') return null;
+  if (category !== 'buildings' || id === 'procedural-courthouse' || id === 'procedural-police-hq') return null;
   const assigned=/^zoning-(residential|commercial|industrial|office)-(low|medium|high)-/.exec(id);
   if(assigned)return Object.freeze({kind:assigned[1] as NonNullable<CatalogEntry['zoning']>['kind'],density:assigned[2] as NonNullable<CatalogEntry['zoning']>['density']});
   const density = height > 22 ? 'high' : height > 9 ? 'medium' : 'low';

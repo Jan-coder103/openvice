@@ -23,7 +23,7 @@ import { emitWindFarm, WIND_FARM } from './wind-farm.ts';
 import { emitQuarry, insideQuarryPit, QUARRY, quarryHeightAt } from './quarry.ts';
 import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guard.ts';
 import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
-import { COURTHOUSE, emitCourthouse, insideCourthouseSolid } from './courthouse.ts';
+import { COURTHOUSE, insideCourthouseSolid } from './courthouse.ts';
 import { emitPalmRidge, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
 import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
@@ -1588,18 +1588,6 @@ emitVillage((a,b,c,hex,finish)=>{
     if(list) list.push(face); else villageDetails.set(band,[face]);
   }
 });
-const courthouseDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
-const courthouseColors = new Map<string, number[]>();
-emitCourthouse((a,b,c,hex,finish)=>{
-  let color=courthouseColors.get(hex);
-  if (!color) { color=linearColor(hex); courthouseColors.set(hex,color); }
-  const range=rangeOf([a,b,c].map(([x,,z])=>p(x,z)));
-  const face={verts:[a,b,c] as const,color,range,...(finish===undefined?{}:{finish})};
-  for(let band=bandAt(range.min.x);band<=bandAt(range.max.x);band++){
-    const list=courthouseDetails.get(band);
-    if(list) list.push(face); else courthouseDetails.set(band,[face]);
-  }
-});
 const palmRidgeDetails = new Map<number, (BuildingTriangle & { range: Bounds })[]>();
 const palmRidgeColors = new Map<string, number[]>();
 const palmRidgeCollision: (readonly Vertex[])[] = [];
@@ -2095,11 +2083,6 @@ export function buildIslandMesh(bounds: Bounds, mode: 'tile' | 'overview' | 'ove
     if(physics) for(const {corners,height} of VILLAGE.solids) appendSolid(corners,height);
   }
   if (intersects(bounds,COURTHOUSE.bounds)) {
-    const faces = new Set<BuildingTriangle>();
-    for(let i=bandAt(bounds.min.x);i<=bandAt(bounds.max.x);i++)
-      for(const face of courthouseDetails.get(i) ?? [])
-        if(intersects(bounds,face.range)) faces.add(face);
-    appendDetails([...faces],true);
     if(physics) for(const {corners,height,base} of COURTHOUSE.solids) appendSolid(corners,height,base);
   }
   if (intersects(bounds,PALM_RIDGE.bounds)) {
@@ -2331,7 +2314,6 @@ export function originalCityDetailGroups() {
     {id:'wind-farm-detail',faces:unique(windFarmDetails)},
     {id:'coast-guard-detail',faces:unique(coastGuardDetails)},
     {id:'village-detail',faces:unique(villageDetails)},
-    {id:'courthouse-detail',faces:unique(courthouseDetails)},
     {id:'construction-detail',faces:unique(constructionDetails)},
     {id:'prison-detail',faces:unique(prisonDetails)},
     {id:'civic-detail',faces:unique(civicDetails)},

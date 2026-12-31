@@ -1348,5 +1348,1079 @@
       -143.9
     ],
     "path": "models/props/industrial/procedural-portside-barrel.glb"
+  },
+  {
+    "id": "procedural-courthouse",
+    "path": "models/buildings/procedural-courthouse.glb",
+    "family": "courthouse",
+    "position": [
+      1096,
+      0,
+      -170
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          340,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          14,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          1706,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-hq",
+    "path": "models/buildings/procedural-police-hq.glb",
+    "family": "courthouse",
+    "position": [
+      1096,
+      0,
+      -143.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          716,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          32,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          60,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-colonnade",
+    "path": "models/props/street/procedural-civic-colonnade.glb",
+    "family": "courthouse",
+    "position": [
+      1085,
+      0,
+      -156
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          52,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-striped-flag",
+    "path": "models/props/street/procedural-civic-striped-flag.glb",
+    "family": "courthouse",
+    "position": [
+      1092.5,
+      0,
+      -156.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          82,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-county-flag",
+    "path": "models/props/street/procedural-civic-county-flag.glb",
+    "family": "courthouse",
+    "position": [
+      1099.5,
+      0,
+      -156.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          34,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1084.6,
+      0,
+      -158.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1107.4,
+      0,
+      -158.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1084.6,
+      0,
+      -150
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1107.4,
+      0,
+      -150
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1088,
+      0,
+      -177.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-tree-planter",
+    "path": "models/props/street/procedural-civic-tree-planter.glb",
+    "family": "courthouse",
+    "position": [
+      1104,
+      0,
+      -177.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          90,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-south",
+    "path": "models/props/street/procedural-civic-bench-south.glb",
+    "family": "courthouse",
+    "position": [
+      1090,
+      0,
+      -152
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-south",
+    "path": "models/props/street/procedural-civic-bench-south.glb",
+    "family": "courthouse",
+    "position": [
+      1102,
+      0,
+      -152
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-north",
+    "path": "models/props/street/procedural-civic-bench-north.glb",
+    "family": "courthouse",
+    "position": [
+      1090,
+      0,
+      -158.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-bench-north",
+    "path": "models/props/street/procedural-civic-bench-north.glb",
+    "family": "courthouse",
+    "position": [
+      1102,
+      0,
+      -158.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          44,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1085,
+      0,
+      -154.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1107,
+      0,
+      -154.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1091,
+      0,
+      -128.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-plaza-lamp",
+    "path": "models/props/street/procedural-civic-plaza-lamp.glb",
+    "family": "courthouse",
+    "position": [
+      1106.5,
+      0,
+      -128.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          6
+        ],
+        [
+          2,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-monument-sign",
+    "path": "models/props/street/procedural-civic-monument-sign.glb",
+    "family": "courthouse",
+    "position": [
+      1086,
+      0,
+      -149.4
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          34,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-1",
+    "path": "models/props/street/procedural-police-yard-fence-1.glb",
+    "family": "courthouse",
+    "position": [
+      1100.65,
+      0,
+      -137.5
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          96,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-2",
+    "path": "models/props/street/procedural-police-yard-fence-2.glb",
+    "family": "courthouse",
+    "position": [
+      1107.8,
+      0,
+      -132.15
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          86,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-3",
+    "path": "models/props/street/procedural-police-yard-fence-3.glb",
+    "family": "courthouse",
+    "position": [
+      1106.4,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          56,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-4",
+    "path": "models/props/street/procedural-police-yard-fence-4.glb",
+    "family": "courthouse",
+    "position": [
+      1096.25,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          66,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-fence-5",
+    "path": "models/props/street/procedural-police-yard-fence-5.glb",
+    "family": "courthouse",
+    "position": [
+      1093.5,
+      0,
+      -132.15
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          86,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-police-yard-gate-leaf",
+    "path": "models/props/street/procedural-police-yard-gate-leaf.glb",
+    "family": "courthouse",
+    "position": [
+      1105,
+      0,
+      -126.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          36,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1096.2,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1099.8,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-east-west",
+    "path": "models/props/street/procedural-civic-wheel-stop-east-west.glb",
+    "family": "courthouse",
+    "position": [
+      1103.4,
+      0.02,
+      -137.625
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -134.6
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -131.2
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-wheel-stop-north-south",
+    "path": "models/props/street/procedural-civic-wheel-stop-north-south.glb",
+    "family": "courthouse",
+    "position": [
+      1083.9750000000001,
+      0.02,
+      -127.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          10,
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "id": "procedural-civic-accessible-pictogram",
+    "path": "models/props/street/procedural-civic-accessible-pictogram.glb",
+    "family": "courthouse",
+    "position": [
+      1086.5,
+      0.03,
+      -127.8
+    ],
+    "finishRuns": {
+      "body": [
+        [
+          32,
+          0
+        ]
+      ]
+    }
   }
 ]

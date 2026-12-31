@@ -16,9 +16,9 @@ const single = () => ({ ...manifest, models: [structuredClone(sample)] });
 
 test('registry resolves all stable model IDs and preserves immutable license evidence', () => {
   const registry = createAssetRegistry(manifest);
-  assert.equal(registry.models.length, 221);
+  assert.equal(registry.models.length, 240);
   assert.equal(registry.models.filter(model => model.licenseEvidence === 'original-codex-authored-owner-approved').length, 11);
-  assert.equal(registry.models.filter(model => model.licenseEvidence === 'original-openvice-prefab-owner-approved').length, 100);
+  assert.equal(registry.models.filter(model => model.licenseEvidence === 'original-openvice-prefab-owner-approved').length, 119);
   assert.equal(registry.models.filter(model => model.licenseEvidence === 'original-openvice-zoning-authored').length,12);
   assert.equal(registry.models.filter(model => model.licenseEvidence.startsWith('embedded')).length, 74);
   assert.equal(registry.models.filter(model => model.licenseEvidence.startsWith('owner-provided')).length, 24);
@@ -127,14 +127,14 @@ async function audioFixture(t) {
   return options;
 }
 
-test('repository packaging inventory validates all 221 approved hashes and credits', async () => {
-  assert.equal(await checkAssets(), 221);
+test('repository packaging inventory validates all 240 approved hashes and credits', async () => {
+  assert.equal(await checkAssets(), 240);
 });
 
 test('repository audio catalog validates all 28 reviewed sound hashes', async () => {
   const audio = JSON.parse(await readFile(join(root, 'public/audio/manifest.json'), 'utf8'));
   assert.equal(audio.assets.length, 28);
-  assert.equal(await checkAssets(), 221);
+  assert.equal(await checkAssets(), 240);
 });
 
 test('packaging accepts a reviewed file with matching bytes and credit', async t => {

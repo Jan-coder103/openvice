@@ -19,7 +19,7 @@ import { addBeachFixtures } from '../src/rendering/beach-fixtures.ts';
 
 const models=new Map(manifest.models.map(m=>[m.id,m]));
 test('F141 every authored exterior placement reads a reviewed GLB, with retained finish and cutaway slots',()=>{
-  assert.equal(placements.length,126);assert.equal(new Set(placements.map(p=>p.id)).size,72);
+  assert.equal(placements.length,159);assert.equal(new Set(placements.map(p=>p.id)).size,91);
   for(const p of placements){assert.equal(p.path,models.get(p.id).path);assert(p.position.every(Number.isFinite));}
   for(const id of new Set(placements.map(p=>p.id))){const model=models.get(id);const bytes=readFileSync(new URL('../public/'+model.path,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),model.sha256);assert.ok(decodeCatalogTriangles(Uint8Array.from(bytes).buffer).length);}
   const tower=catalogTileArtForTests({min:{x:1120,z:-250},max:{x:1240,z:-170}},'skyline');assert(tower.some(f=>f.slot==='skyline-upper:marlin-tower'));assert(tower.some(f=>f.finish===FINISH.windowLit));assert(tower.some(f=>f.finish===FINISH.windowDark));

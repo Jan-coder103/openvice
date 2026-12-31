@@ -31,7 +31,7 @@ const candidate = (assetId, x = 0, z = 0, extra = {}) =>
   ({ assetId, point: P(x, z), yaw: 0, scale: 1, role: 'static', ...extra });
 
 test('F137 every catalog entry is individually placeable, full family coverage', () => {
-  assert.equal(catalog.entries.length, 221);
+  assert.equal(catalog.entries.length, 240);
   const categories = objectCategories(catalog);
   assert.ok(categories.length >= 14, categories.join(','));
   for (const category of categories)

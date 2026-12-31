@@ -880,3 +880,79 @@ Residential Medium Palm Terraces by OpenVice contributors, CC BY 4.0 (https://cr
 
 models/buildings/zoning-residential-high-oceanview-tower.glb
 Residential High Oceanview Tower by OpenVice contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+models/buildings/procedural-courthouse.glb
+Courthouse by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/buildings/procedural-police-hq.glb
+Police Hq by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-colonnade.glb
+Civic Colonnade by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-striped-flag.glb
+Civic Striped Flag by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-county-flag.glb
+Civic County Flag by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-tree-planter.glb
+Civic Tree Planter by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-bench-south.glb
+Civic Bench South by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-bench-north.glb
+Civic Bench North by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-plaza-lamp.glb
+Civic Plaza Lamp by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-monument-sign.glb
+Civic Monument Sign by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-1.glb
+Police Yard Fence 1 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-2.glb
+Police Yard Fence 2 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-3.glb
+Police Yard Fence 3 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-4.glb
+Police Yard Fence 4 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-fence-5.glb
+Police Yard Fence 5 by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-police-yard-gate-leaf.glb
+Police Yard Gate Leaf by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-wheel-stop-east-west.glb
+Civic Wheel Stop East West by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-wheel-stop-north-south.glb
+Civic Wheel Stop North South by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+models/props/street/procedural-civic-accessible-pictogram.glb
+Civic Accessible Pictogram by OpenVice contributors, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/

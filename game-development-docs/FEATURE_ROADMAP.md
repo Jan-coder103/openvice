@@ -2,7 +2,7 @@
 
 - Authoritative execution queue: table order, not ID magnitude. IDs and completed rows permanent. `[ ]` not built, `[~]` work started/built awaiting acceptance, `[!]` blocked, `[x]` verified complete. See [progress](PROGRESS.md) and [problems](PROBLEMS.md).
 - Before each feature: explain scope/paths/dependencies/tests, get explicit owner assignment (D-012); no automatic next task or silent reorder. F101 is a parent brief, not an executable task.
-- Next unimplemented: F129 → F145 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
+- Next unimplemented: F129 → F145 → F147 → F148 → F149 → F150 → F060 → F063 (release last). F064 still lacks transport touch controls. F114 implemented, acceptance open. F132/F141/F133–F140 were separately assigned before F126–F129; native editor acceptance remains open.
 - Full prior descriptions and measured history: [pre-cleanup roadmap](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/FEATURE_ROADMAP.md).
 
 | Status | ID | Phase | Feature | Requirements | Scope / acceptance / open |
@@ -150,8 +150,12 @@
 | [~] | F144 | 17 | Visual asset browser and quick reuse | R002,R020,R079,R085 | D-201 built: 274 real hash-bound offline previews in 18 WebP atlases, complete 16-entry pages, search/category/role filters, persistent favorites/recent and read-only eyedropper with supported pose. No catalog GLB preload or live preview render; native laptop acceptance open. |
 | [ ] | F145 | 17 | Multi-selection and reusable build templates | R065,R079,R080,R082,R086 | D-190: rectangle selection, group move/rotate/copy/delete, reusable object layouts (parks, blocks, parking); validated atomic previews, one undo per operation, independent saved templates. Depends F137/F140/F144; no source-map mutation. |
 | [~] | F146 | 9 | Map-click cloud teleport | R006,R035,R044 | D-193 built: M map click teleports on foot, seated road vehicle or boat (stationary, heading kept) under white SVG clouds from both sides; safe authored landing nudged off water/buildings, destination collision resident + landing validated while covered, origin rollback on failure; taxi picker keeps map clicks, flight/bench/knockdown excluded with hint; wanted/jobs/save untouched. Pixel acceptance open. |
-| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142) and editor extensions F142–F145 (D-190); story scope separate owner approval; free roam independent. |
-| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142) after world filling + story: license clearance, setup docs, tests, benchmark evidence complete. |
+| [ ] | F147 | 17 | Play menu, atmosphere and basis for custom maps | R087 | D-203: title screen first, Play list original world + all saved maps, shared WorldSource wiring, day/night + weather + wet ground, lamp/vehicle light, base sound, swimming, health/death, wallet + save per map, minimap/large map, pause, complete touch, benches. One PR, many commits. Brief below. |
+| [ ] | F148 | 17 | Life on custom maps: pedestrians, traffic, police | R088 | D-203: ambient pedestrians on foot lanes + actor-marker figures/animals, player-near traffic, more models, animated signals, police/wanted/arrest, weapons, ambience sources, generic reactions. One PR, many commits. Brief below. |
+| [ ] | F149 | 17 | Complete vehicles on custom maps | R089 | D-203: wheel physics + profiles, motorcycle/bicycle, boat/jet ski, helicopter (terrain-relative), damage/explosion/wreck, fuel use, traffic takeover, wet grip. One PR, many commits. Brief below. |
+| [ ] | F150 | 17 | POIs and generated content on custom maps | R090 | D-203: placeable POI roles (hospital/shop/workshop/fuel/marina/motel/bus stop), generated missions/jobs/fishing, generated interiors, refuel/repair, generic cutaway, window light, functional markers/signs. One PR, many commits. Brief below. |
+| [ ] | F060 | 9 | Optional limited story | R031 | Deferred behind world-filling passes (D-122,D-131,D-141,D-142), editor extensions F142–F145 (D-190) and full-value custom-map play F147–F150 (D-203); story scope separate owner approval; free roam independent. |
+| [ ] | F063 | 10 | Desktop release and contributor readiness | R028,R032,R060 | Last (D-098,D-122,D-131,D-141,D-142,D-203) after world filling + F147–F150 + story: license clearance, setup docs, tests, benchmark evidence complete. |
 
 ## Ordering decisions
 
@@ -159,7 +163,87 @@
 - D-175/D-176/D-178/D-180: creative [Map Editor 2.0](MAP_EDITOR_V2.md) asset catalog → main-world reusable GLBs → shared map format → editor tools → play → original fork. F075 legacy data/migration retained; 2D UI/standalone sandbox retired by D-192. Owner separately assigned F133 before F141 visual acceptance; the latter remains open.
 - D-190: after F140 and before F060, advanced road editing → zoning variety → visual asset browser → group tools/templates (F142–F145). Existing F126–F129 order and prior acceptance gates unchanged; separate assignment for each. The proposed overview/minimap/LOD feature is excluded.
 - Remainder of D-138 asset reserve: use approved assets eventually; no deleting unused models (D-145 two impact-audio exceptions). Remaining unplaced buildings/vehicles/vegetation/props and rabbit wait owner placement. Exact asset rights and intake in [asset evidence](../asset-licenses/README.md).
+- D-203: after F146 and before F060, full-value custom-map play F147 → F148 → F149 → F150 (F129/F145 stay before per D-190); few large features, each one PR with many separate commits; routines/casts #203, bus/taxi #204, aircraft/runway #205 are issues only, not features.
 - Deferred checkpoint racing is not scheduled. Native acceptance distinct from merged implementation. Story scope requires separate approval; release includes license, setup, checks and benchmark evidence.
+
+## Full-value custom-map play (F147–F150, D-203)
+
+Owner rule: few large features, each implemented as ONE PR with many separate commits (one commit per system/topic, reviewable/revertable). No second drifting runtime: shared system wiring fed by one world source; original adapter behaviour-identical. Every feature: main-world regression + Pixel acceptance + reproducible measurement (protocol below); merge is not acceptance. Editor Play stays as build test; menu Play is the full game. This brief is the canonical contract; other docs link here instead of duplicating it.
+
+### Shared runtime boundary (F147 gate, first milestone in its PR)
+- World source = second world, not second game: world-scoped identity + validated revision, tile preparation/residency + collision readiness, exact surface/support/water queries (elevated decks, local water levels), map projections, indexed sites/semantic roles, explicit capability availability per system. Spawn/bounds/lane lists alone are not parity.
+- Three/Rapier handles stay inside adapters; systems consume the contract only. No original-coordinate system starts on a city without matching data; missing capability = explicit unavailable, never silent fallback to original sites.
+- Order inside F147: original-world adapter + characterization tests first (behaviour-identical), then city adapter over existing compiler. Same session/system lifecycle for menu Play and editor Play; only persistence/return policy differs (menu Play writes progress, editor Play disposable/non-writing, exact history return).
+- Repeated original → custom → editor → original transitions: cancellation, disposal, failed-load rollback to previous world/menu; no leaked residents, listeners, audio or physics bodies.
+- F129 baked data keyed to city identity + revision/content; edited/unbaked maps fall back to current lighting path, never stale bake.
+
+### Per-city progress contract (F147, extensible F149/F150)
+- Key = immutable city ID (never name) + validated world revision, separate versioned progress namespace; original save key/bytes and legacy v1 migration untouched. Copies/imports are new cities: never inherit another city's wallet, garage, ownership, rentals or rewards.
+- Rename keeps progress; edit under existing checkpoint revalidates support + referenced IDs, falls back to valid spawn, preserves unaffected progress; delete removes or explicitly orphans progress (no silent reuse by a later city); corrupt/unplayable map rejected with reason, progress not overwritten.
+- Gameplay never modifies/autosaves the city document; editor Play never writes progress. F149/F150 extend the same schema (ownership, garage, rentals, completed jobs, rewards, world day) with explicit per-city reset.
+- Tests: rename/edit/delete/copy/import/corrupt cases, storage failure (quota/blocked) without corrupting city document or original save, original-save sentinel bytes unchanged.
+
+### Cross-feature dependencies (no promise before its owner lands)
+- Input/teleport capability table per mode: F147 walk + current road vehicle (touch + map teleport tested for exactly those; F064 transport touch still open, not silently claimed complete); F149 enables + tests bike/boat/jet ski/helicopter touch when operable, helicopter excluded from map teleport as in F146; fixed-wing stays #205.
+- Arrest ≠ death: F148 arrest → validated spawn (standalone, no POI needed), death → spawn; F150 adds explicit accessible police/respawn role and hospital role, keeping the two outcomes distinct (original: arrest Police HQ F126, death hospital F117).
+- Safe behaviour before POIs exist: fuel empty, death, wanted and job cancellation on maps without refuel/repair/hospital POIs must never soft-lock (F149 fuel use ships with stranded-vehicle recovery; refuel/repair places follow F150).
+- Wet ground: F147 guarantees support-relative wet darkening/puddles only where support height is valid; no floating puddles on high terrain/decks, explicit dry fallback elsewhere (resolves promise vs limit below).
+
+### F147 Play menu, atmosphere, basis
+- Title screen first (boot change): Play → list original world + all saved maps (name/size/date, spawn status, invalid maps marked with reason); editor Save → main menu → play map without editor detour. Summary store for the list; do not load every city JSON (incl. backups) for the menu.
+- Pause menu in custom play (resume/settings/exit to title); touch + map teleport for walk/current road vehicle per capability table above; benches sittable; occlusion bubble + wireframe parity checked.
+- Day/night cycle running; weather rain/fog/lightning; support-relative wet darkening + puddles/SSR (no original height/boulevard assumptions, dry fallback); lamp glow + vehicle lights registered for resident art; base sound incl. F095/F096 spatial/category audio + settings (engine, steps, rain, thunder; siren distance rules later with F148 police); F130 footprints/tyre tracks shared.
+- Swimming with shore exit instead of water respawn; health/death → map spawn; wallet + own save per map (position + money separate, original save untouched); minimap + large map generated from document (land/water/roads/markers), map teleport parity checked.
+- Acceptance Pixel: save map in editor → menu list → play; night/rain/lamps visible; swim ashore; pause/exit; save survives restart; original world unchanged.
+
+
+### F148 Life: pedestrians, traffic, police
+- Ambient pedestrians on city foot lanes: junction turns/crossings, foot height on terrain/bridges, density by zone + day phase + rain, resident-mesh/detail-switch budget as main world; generic reactions (avoid, flee, witness) where system is already generic.
+- Actor markers become fixed figures/animals (standing/patrol/wildlife site), no longer inert decoration; wildlife only where marker/zone seeds it.
+- Traffic: player-near spawning/despawning, more models/variants incl. service types that need no route concept, animated signal heads, honking/bypass/driver presence where generic; caps measured on Pixel, no silent density cut.
+- Police/wanted/arrest on city lanes: offence triggers generic (theft, trespass only where POI/zone defines it, F150), pursuit routing, arrest → validated spawn (police/respawn role F150, distinct from death/hospital), fine from per-map wallet; weapons/combat with NPC targets, health already F147.
+- Ambience place sources derived from zones/placements (harbour, industry, nature), no hard-coded original centres.
+- Acceptance Pixel: lively street day/night/rain, pedestrians cross junctions, wanted stars + arrest, traffic density + frame tail, original unchanged.
+
+### F149 Complete vehicles
+- Player cars on wheel physics with per-model profiles (replace simplified stepDriving in custom play), surface/wet grip, curb behaviour parity; every drivable kind art follows physics body (enter, move, exit, re-enter test per kind).
+- Motorcycle + bicycle operable (no width exclusion); boat + jet ski operable with dock/board/exit and water rules; helicopter operable with terrain-relative altitude (city terrain up to 64 m), landing validation.
+- Damage/smoke/explosion/wreck despawn; fuel consumption with stranded recovery (refuel/repair places F150); traffic cars can be taken over/stolen with driver/wanted consequences (F148); knockable props shared; vehicle ownership/purchase/rental/garage only with F150 POIs + progress schema, else explicitly unavailable.
+- Acceptance Pixel: drive car/motorcycle/boat/jet ski/helicopter, steal traffic car, damage + wreck, wet grip, original unchanged.
+
+### F150 POIs and generated content
+- Placeable POI roles in editor (document semantics, validation, markers): hospital (death/arrest respawn, treatment), shop/market, workshop, fuel station, marina, motel/safehouse, bus stop (routing itself issue #204), police/trespass zones where defined.
+- Generated missions/jobs from placements/roads/shores: deliveries, ambulance shift at hospital POI, jobs, fishing at suitable shore/jetty; stable POI/mission IDs, validated road/foot/shore access, collision-safe entrances, deterministic generation; no eligible destination = no offer (never road-less/impossible job); no duplicated rewards on reopen/edit; definitions generated, logic shared; no original-coordinate mission lists. Visual assets stay decorative unless independently validated as functional role.
+- Generated interiors for POI buildings + doors; refuel/repair/garage, vehicle ownership/purchase/rental and motel bed/checkpoint at POIs; functional markers/signs; generic cutaway (roof hiding by metadata, not original special cases); window light on catalog buildings.
+- Acceptance Pixel: enter shop and buy, refuel/repair, finish a generated mission on own map, death → hospital POI, original unchanged.
+
+### Parity / deferral matrix (nothing forgotten; shared, generated with role, or explicitly deferred)
+| System | Where |
+|---|---|
+| Play menu list, summary store, spawn validation, boot/title, pause, touch/teleport capability table, benches, occlusion bubble, wireframe | F147 (transport modes F149) |
+| Day/night, weather/rain/fog/lightning, support-relative wet ground/puddles/SSR, lamp + vehicle light, base sound, F095/F096 spatial/category audio + settings, F130 footprints/tyre tracks | F147 (tracks completed F149) |
+| Swimming/shore exit, health/death→spawn, wallet, save per map, minimap/large map/markers, map teleport parity | F147 |
+| Pedestrians, actor-marker figures/animals/wildlife seeding, NPC reactions (generic), ambience place sources | F148 |
+| Traffic expansion (near spawn, models, signals, honk/bypass/driver), police/wanted/arrest→spawn, weapons/combat, knockable props | F148/F149 |
+| Car wheel physics/profiles, motorcycle/bicycle, boat/jet ski, helicopter, damage/explosion/wreck, fuel use, traffic takeover, wet grip | F149 |
+| POI roles, hospital treatment/respawn, shops/market, workshop, fuel station, marina, motel, bus stop placement | F150 |
+| Missions/jobs/deliveries/ambulance/fishing (generated, stable IDs), interiors/doors, refuel/repair/garage, vehicle ownership/purchase/rental, motel bed/checkpoint, cutaway, window light, sign/marker logic | F150 (progress schema F147) |
+| NPC routines/casts/daily schedules, ambient scenes, F070 random events, F119 collectibles | Issue #203 / deferred: authored locations not ported; generated only with compatible role, else out of scope |
+| Bus lines, taxi routing/fares | Issue #204 only |
+| Fixed-wing aircraft, runway editor concept | Issue #205 only |
+| Footprint-box placement collision | Limit until F150 interiors/cutaway; doors/L-shapes blocked before |
+| Main-world regression, Pixel acceptance, reproducible measurement protocol | Every feature F147–F150 |
+
+### Acceptance protocol (every feature, reproducible)
+- Fixtures: tiny sparse map (incl. no roads/POIs), sloped/coastal map, dense 2 km original-world copy; repeated menu → Play → return → reload and original → custom → editor → original transitions, original-save sentinel checked.
+- Matched comparison original before/after: same route, time/weather, quality/backend, traffic caps; record p50/p95/p99/max frame intervals, counts of >50/100 ms stalls, fixed-step debt, resident tiles/models/actors, memory/GC, cold/warm map load. Baseline before F147, regression tolerance agreed before each implementation; stable 30 FPS on Pixel preferred over stutters.
+- Pixel and laptop Firefox measured separately; software browser tests prove function only. Keep WebGL2 fallback, user graphics presets, material preparation, bounded residency; no silent reduction of collision, density or physics.
+- Per feature checks: typecheck, Node suite, asset gate, root/Pages build, targeted real-browser tests; counts and unrun checks reported honestly.
+
+### Limits / non-goals
+- Place-bound original content (casts, market stalls, motel suite, story) exists on a custom map only via POI/marker placement or generation; an original-world copy becomes a living city with the same rules, not the original game with all authored content.
+- Buildings stay footprint solid boxes without entrances until F150; window light, bus/taxi routing and runways each need their own concept, not mere wiring; puddles only support-relative (dry fallback, see dependencies).
+- No multiplayer, remote publishing, city-service economy or direct shipping-world editing (unchanged D-175/D-192 contracts).
 
 ## Baked exterior lighting prototype (F129)
 

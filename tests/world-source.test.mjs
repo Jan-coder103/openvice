@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { createAssetRegistry } from '../src/assets/index.ts';
 import { createEditorCatalog } from '../src/assets/catalog.ts';
 import {
-  originalWorldSource, requireCapability, CITY_CAPABILITIES,
+  originalWorldSource, requireCapability, CITY_CAPABILITIES, isSwimmableAt,
 } from '../src/world/world-source.ts';
 import { ISLAND_BOUNDS, ISLAND_SPAWN, surfaceInfoAt } from '../src/world/island.ts';
-import { RESERVOIR } from '../src/world/reservoir.ts';
+import { RESERVOIR, reservoirPolar } from '../src/world/reservoir.ts';
 import { QUARRY } from '../src/world/quarry.ts';
 import { cityWorldSource } from '../src/editor/city-world-source.ts';
 import { createCity, cityTilesPerSide } from '../src/editor/city.ts';
@@ -32,6 +32,11 @@ test('F147 original top layer is behaviour-identical on a world grid', () => {
       assert.equal(top.y, expected.y, JSON.stringify(point));
       assert.equal(world.isWater(point), expected.kind === 'water');
       assert.equal(world.supportY(point), expected.kind === 'water' ? null : expected.y);
+      // Dry top without a deck underneath: no invented water volume.
+      if (expected.kind !== 'water'
+        && !world.layersAt(point).some(layer => layer.role === 'deck'))
+        assert.equal(world.waterAt(point), null,
+          'dry volume invented at ' + JSON.stringify(point));
       checked++;
     }
   assert.ok(checked > 5000, 'grid coverage ' + checked);
@@ -53,13 +58,21 @@ test('F147 original layers separate asphalt under grass and sea under deck', () 
   const bridge = P(-427, 113);
   assert.equal(world.surfaceAt(bridge).kind, 'asphalt');
   assert.ok(Math.abs(world.supportY(bridge, .038) - .038) < 1e-9);
-  assert.equal(world.isWater(bridge, -.4), true, 'swimmer under the deck is in water');
+  assert.deepEqual(world.waterAt(bridge), { level: 0, bedY: null });
+  assert.equal(isSwimmableAt(world, bridge, .938, .038), false,
+    'standing on the bridge road is walking');
+  assert.equal(isSwimmableAt(world, bridge, .35, -.55), true,
+    'swimmer under the deck is in water');
+  assert.equal(isSwimmableAt(world, bridge, .9, 0), false,
+    'falling onto the deck lands instead of swimming');
   assert.equal(world.supportY(bridge, -.4), null);
-  assert.equal(world.waterLevelAt(bridge, -.4), 0);
-  // Pier timber over water.
+  assert.equal(world.waterLevelAt(bridge), 0);
+  // Pier timber over water: stand on it, swim under it.
   const pier = P(313.5, -230);
   assert.equal(world.surfaceAt(pier, .058).kind, 'wood');
-  assert.equal(world.isWater(pier, -.2), true);
+  assert.deepEqual(world.waterAt(pier), { level: 0, bedY: null });
+  assert.equal(isSwimmableAt(world, pier, .958, .058), false);
+  assert.equal(isSwimmableAt(world, pier, .35, -.55), true);
 });
 
 test('F147 original local water: reservoir and quarry levels, not sea datum', () => {
@@ -69,17 +82,25 @@ test('F147 original local water: reservoir and quarry levels, not sea datum', ()
   assert.equal(world.supportY(reservoir), null);
   assert.equal(world.waterLevelAt(reservoir), RESERVOIR.waterY);
   const bed = world.layersAt(reservoir).at(-1);
+  assert.equal(bed.role, 'bed');
   assert.ok(bed.y < RESERVOIR.waterY, 'lake bed below local water: ' + JSON.stringify(bed));
+  assert.equal(world.waterAt(reservoir).level, RESERVOIR.waterY);
+  assert.ok(world.waterAt(reservoir).bedY < RESERVOIR.waterY);
   // Jetty timber over the reservoir: stand on it, swim beside/under it.
   const jetty = RESERVOIR.jetty;
-  const jettyPoint = P((jetty.l + jetty.r) / 2, (jetty.n + jetty.s) / 2);
+  const jettyPoint = P((jetty.l + jetty.r) / 2, -60);
   assert.equal(world.surfaceAt(jettyPoint, jetty.y).kind, 'wood');
   assert.equal(world.surfaceAt(jettyPoint, RESERVOIR.waterY).kind, 'water');
-  assert.equal(world.waterLevelAt(jettyPoint, RESERVOIR.waterY), RESERVOIR.waterY);
+  assert.equal(world.waterLevelAt(jettyPoint), RESERVOIR.waterY);
+  // The jetty midpoint still crosses the crest: no volume at its root.
+  assert.equal(world.waterAt(P((jetty.l + jetty.r) / 2,
+    (jetty.n + jetty.s) / 2)), null);
   const quarry = P(QUARRY.center.x, QUARRY.center.z);
   assert.equal(world.isWater(quarry), true);
   assert.equal(world.supportY(quarry), null);
   assert.equal(world.waterLevelAt(quarry), QUARRY.lakeY);
+  assert.deepEqual(world.waterAt(quarry),
+    { level: QUARRY.lakeY, bedY: world.layersAt(quarry).at(-1).y });
   assert.ok(QUARRY.lakeY < -6, 'quarry lake is far below sea datum');
 });
 
@@ -127,17 +148,20 @@ test('F147 city bridge fixture: deck, underpass water and support agree', () => 
   const world = cityWorldSource(bridgeCity());
   const point = P(0, 0);
   const layers = world.layersAt(point);
-  assert.ok(layers.some(layer => layer.role === 'bridge' && Math.abs(layer.y - 4.6) < 1e-9),
+  assert.ok(layers.some(layer => layer.role === 'deck' && Math.abs(layer.y - 4.6) < 1e-9),
     JSON.stringify(layers));
   assert.ok(layers.some(layer => layer.water && layer.y === 0), JSON.stringify(layers));
   // One point, three actors: driver on deck, swimmer under it, top query.
-  assert.equal(world.surfaceAt(point).role, 'bridge');
+  assert.equal(world.surfaceAt(point).role, 'deck');
   assert.equal(world.supportY(point, 4.6), 4.6);
-  assert.equal(world.isWater(point, 4.6), false);
+  assert.deepEqual(world.waterAt(point), { level: 0, bedY: null });
+  assert.equal(isSwimmableAt(world, point, 5.5, 4.6), false,
+    'standing on the city bridge deck is walking');
   assert.equal(world.surfaceAt(point, 0).kind, 'water');
-  assert.equal(world.isWater(point, 0), true);
+  assert.equal(isSwimmableAt(world, point, .35, -.55), true,
+    'swimming under the city bridge deck');
   assert.equal(world.supportY(point, 0), null);
-  assert.equal(world.waterLevelAt(point, 0), 0);
+  assert.equal(world.waterLevelAt(point), 0);
   // Open water away from the deck.
   assert.equal(world.isWater(P(0, 60)), true);
   assert.equal(world.supportY(P(0, 60)), null);
@@ -200,4 +224,74 @@ test('F147 city sites, lanes, map, solids and capability gate', () => {
   assert.equal(requireCapability(world, 'pois'), false);
   assert.equal(requireCapability(world, 'originalSites'), false);
   assert.equal(world.readinessAt(P(0, 0)).ready, false, 'unbound until session binds');
+});
+
+test('F147 dry land invents no water volume (marina, median, pool, footbridge)', () => {
+  const world = originalWorldSource(6);
+  // Marina office concrete over grass: the reported swim-on-concrete point.
+  const marina = P(314, -204);
+  assert.equal(world.surfaceAt(marina).kind, 'concrete');
+  assert.equal(world.waterAt(marina), null);
+  assert.equal(isSwimmableAt(world, marina, .899, -.001), false);
+  for (const [name, point] of [
+    ['median', P(-387, 111.6)], ['spawn', P(ISLAND_SPAWN.x, ISLAND_SPAWN.z)],
+    ['beach', P(-200, 158)], ['quay', P(300, -217)],
+    ['stilling pool', RESERVOIR.poolCenter],
+    ['footbridge', RESERVOIR.bridge],
+    ['jetty root', P(1000, -70)],
+  ]) {
+    assert.equal(world.waterAt(point), null, name + ' has no volume');
+    assert.equal(isSwimmableAt(world, point, .35, -.55), false, name);
+    assert.ok(!world.layersAt(point).some(layer => layer.water),
+      name + ' has no water layer: ' + JSON.stringify(world.layersAt(point)));
+  }
+  // Footbridge/pool report the sea datum, never the reservoir level.
+  assert.equal(world.waterLevelAt(RESERVOIR.bridge), 0);
+  assert.equal(world.waterLevelAt(RESERVOIR.poolCenter), 0);
+  // Jetty over the lake keeps its volume; standing on it is walking.
+  const jetty = P(1000, -60);
+  assert.equal(world.waterAt(jetty).level, RESERVOIR.waterY);
+  assert.equal(isSwimmableAt(world, jetty, RESERVOIR.jetty.y + .9, RESERVOIR.jetty.y), false);
+  assert.equal(isSwimmableAt(world, jetty, RESERVOIR.waterY + .48,
+    RESERVOIR.waterY - .42), true, 'swimming under the jetty');
+  // Flat reservoir shore ring: top classification water, volume absent.
+  const ring = reservoirPolar(-2, .82);
+  assert.equal(world.surfaceAt(ring).kind, 'water');
+  assert.equal(world.waterAt(ring), null, 'bed above lake level is dry');
+});
+
+test('F147 city causeway is a dam, submerged terrain is bed, dry terrain is dry', () => {
+  const doc = createCity(512, 'Causeway', 7, 'city-causeway-1');
+  doc.spawn = { x: -60, z: 30 };
+  doc.roadEdges.push({ id: 'causeway-1', from: 'cw-a', to: 'cw-b',
+    profile: 'local', points: [P(-40, 0), P(40, 0)], grade: 0, geometry: 'polyline' });
+  doc.roadNodes.push({ id: 'cw-a', point: P(-40, 0), grade: 0 },
+    { id: 'cw-b', point: P(40, 0), grade: 0 });
+  const causeway = cityWorldSource(doc);
+  assert.equal(causeway.waterAt(P(0, 0)), null, 'road over water is a solid dam');
+  assert.ok(!causeway.layersAt(P(0, 0)).some(layer => layer.water));
+  assert.equal(isSwimmableAt(causeway, P(0, 0), .35, -.55), false);
+  assert.deepEqual(causeway.waterAt(P(0, 60)), { level: 0, bedY: null },
+    'open water beside the causeway');
+  // Painted terrain below the level is bed; above it, dry ground.
+  const bedDoc = createCity(512, 'Bed', 7, 'city-bed-1');
+  bedDoc.spawn = { x: 0, z: 20 };
+  for (let tz = 0; tz < cityTilesPerSide(bedDoc); tz++)
+    for (let tx = 0; tx < cityTilesPerSide(bedDoc); tx++)
+      bedDoc.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(-1) });
+  const bed = cityWorldSource(bedDoc);
+  assert.deepEqual(bed.waterAt(P(0, 0)), { level: 0, bedY: -1 });
+  assert.equal(bed.layersAt(P(0, 0)).at(-1).role, 'bed');
+  assert.equal(isSwimmableAt(bed, P(0, 0), -.1, -1), true,
+    'standing on the bed wades into swimming, no depth threshold');
+  const dryDoc = createCity(512, 'Dry', 7, 'city-dry-1');
+  dryDoc.settings.waterLevel = 1.25;
+  dryDoc.spawn = { x: 0, z: 20 };
+  for (let tz = 0; tz < cityTilesPerSide(dryDoc); tz++)
+    for (let tx = 0; tx < cityTilesPerSide(dryDoc); tx++)
+      dryDoc.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(2) });
+  const dry = cityWorldSource(dryDoc);
+  assert.equal(dry.waterAt(P(0, 0)), null, 'terrain above the level is dry');
+  assert.equal(dry.waterLevelAt(P(0, 0)), 1.25, 'datum fallback');
+  assert.ok(!dry.layersAt(P(0, 0)).some(layer => layer.water));
 });

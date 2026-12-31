@@ -2,6 +2,8 @@ import type { EditorCatalog } from '../assets/catalog.ts';
 import type { CityDocument, Placement } from './city.ts';
 import { objectEntry, objectSourceScale } from './city-objects.ts';
 import { cityGround } from './city-view-data.ts';
+import { isSwimmableAt } from '../world/world-source.ts';
+import type { WaterVolume, WorldLayer } from '../world/world-source.ts';
 
 /**
  * F147 exact play fixtures for catalog placements. Lamp head sockets
@@ -171,17 +173,24 @@ export function cityBenchLineOfSight(
   return true;
 }
 
-/** Swimming environment from the shared WorldSource layer contract.
- * A bridge deck over water never makes the water dry; a low causeway
- * does. Outside the playable bounds the water ends, so the swimmer
- * stops at the ocean boundary instead of leaving the map. Shore exit
- * needs a dry support low enough to climb and a validated stand
- * (residency/collision are the caller's gate through `readyAt`). */
+/** Swimming environment from the shared WorldSource water-volume
+ * contract: the common `isSwimmableAt` predicate decides (authored
+ * volume plus standing exclusion), so a bridge deck over water never
+ * makes the water dry, a low causeway dam does, and standing on a
+ * placed deck/pier solid (its `solidsNear` top) is walking, not
+ * swimming. Outside the playable bounds the water ends, so the
+ * swimmer stops at the ocean boundary instead of leaving the map.
+ * Shore exit needs a dry support low enough to climb and a validated
+ * stand (residency/collision are the caller's gate through `readyAt`). */
 export function citySwimEnvironment(
     source: {
-      layersAt(point: { x: number; z: number }):
-        readonly { y: number; role: string; water: boolean }[];
+      layersAt(point: { x: number; z: number }): WorldLayer[];
+      waterAt(point: { x: number; z: number }): WaterVolume | null;
       waterLevelAt(point: { x: number; z: number }): number;
+      solidsNear?(point: { x: number; z: number }, radius: number):
+        readonly { top: number;
+          bounds: { min: { x: number; z: number };
+            max: { x: number; z: number } } }[];
       readonly bounds: { min: { x: number; z: number }; max: { x: number; z: number } };
     },
     readyAt: (point: { x: number; z: number }, supportY: number) => boolean) {
@@ -200,10 +209,19 @@ export function citySwimEnvironment(
   const inside = (point: { x: number; z: number }) =>
     point.x > source.bounds.min.x + 2 && point.x < source.bounds.max.x - 2
     && point.z > source.bounds.min.z + 2 && point.z < source.bounds.max.z - 2;
+  // Placed deck/pier tops under the point join the standing exclusion.
+  const placedTops = (point: { x: number; z: number }) =>
+    (source.solidsNear?.(point, 0) ?? [])
+      .filter(solid => point.x >= solid.bounds.min.x
+        && point.x <= solid.bounds.max.x
+        && point.z >= solid.bounds.min.z
+        && point.z <= solid.bounds.max.z)
+      .map(solid => solid.top);
   return {
+    // Standing capsule: centre is the pose, bottom 0.9 below it.
     isWater: (point: { x: number; y: number; z: number }) =>
-      inside(point) && point.y < source.waterLevelAt(point) + 1.2
-      && drySupport(point) === null,
+      inside(point) && isSwimmableAt(source, point,
+        point.y, point.y - .9, placedTops(point)),
     isShore: (point: { x: number; z: number }) => {
       const y = drySupport(point);
       return y !== null && y <= source.waterLevelAt(point) + 2.2;

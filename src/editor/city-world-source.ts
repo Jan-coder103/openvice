@@ -2,7 +2,7 @@ import {
   CITY_CAPABILITIES, layerQueries, projectToBounds, readinessBinding,
 } from '../world/world-source.ts';
 import type {
-  WorldLayer, WorldMapLayer, WorldSite, WorldSource,
+  WaterVolume, WorldLayer, WorldMapLayer, WorldSite, WorldSource,
 } from '../world/world-source.ts';
 import type { Point } from '../world/island.ts';
 import { CITY_TILE_CELLS, expandRle, tileKey } from './city.ts';
@@ -32,30 +32,54 @@ export function cityWorldSource(doc: CityDocument,
     solids?: CitySolidIndex): WorldSource {
   const half = doc.extent / 2;
   const bounds = { min: { x: -half, z: -half }, max: { x: half, z: half } };
-  const layersAt = (point: Point): WorldLayer[] => {
+  const level = doc.settings.waterLevel;
+  /**
+   * Layer stack plus authored water volume from one support query.
+   * Terrain below the document level is lake bed, terrain above it is
+   * dry ground that displaces the volume; a bridge profile is a deck
+   * over the volume, a road profile is a solid causeway dam (no
+   * volume where the road layer lies, even over a submerged bed).
+   * The volume is present at a bridge, or over a submerged bed /
+   * water cell without a road; dry land never gets invented water.
+   */
+  const analyze = (point: Point):
+      { layers: WorldLayer[]; volume: WaterVolume | null } => {
+    const ground = index.groundAt(point);
+    const waterCell = ground.surface === 'water';
     const layers: WorldLayer[] = index.supports(point).map(hit => {
       if (hit.kind === 'ground' && index.lotPatchAt) {
         const patch = index.lotPatchAt(point);
-        if (patch) return {
-          kind: patch.surface, y: hit.y + patch.lift, water: false,
-          role: 'ground' as const,
-        };
+        if (patch) {
+          const y = hit.y + patch.lift;
+          return {
+            kind: patch.surface, y, water: false,
+            role: y < level ? 'bed' as const : 'ground' as const,
+          };
+        }
       }
       return {
         kind: hit.surface, y: hit.y, water: false,
-        role: hit.kind === 'bridge' ? 'bridge' as const
-          : hit.kind === 'road' ? 'road' as const : 'ground' as const,
+        role: hit.kind === 'bridge' ? 'deck' as const
+          : hit.kind === 'road' ? 'road' as const
+          : hit.y < level ? 'bed' as const : 'ground' as const,
       };
     });
-    // Local water is a layer of its own under decks and over submerged
-    // terrain, at the document level — never the original sea datum.
-    layers.push({
-      kind: 'water', y: doc.settings.waterLevel, water: true, role: 'water',
+    const hasRoad = layers.some(layer => layer.role === 'road');
+    const hasDeck = layers.some(layer => layer.role === 'deck');
+    const bedY = waterCell ? null : ground.y;
+    const volume: WaterVolume | null = hasRoad ? null
+      : hasDeck || waterCell || ground.y < level
+        ? { level, bedY } : null;
+    if (volume) layers.push({
+      kind: 'water', y: level, water: true, role: 'water',
     });
     layers.sort((a, b) => b.y - a.y);
-    return layers;
+    return { layers, volume };
   };
-  const queries = layerQueries(layersAt);
+  const queries = layerQueries(
+    point => analyze(point).layers,
+    point => analyze(point).volume,
+    level);
   const readiness = readinessBinding();
   let lanes: ReturnType<WorldSource['lanes']> | null = null;
   let mapLayers: readonly WorldMapLayer[] | null = null;

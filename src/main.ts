@@ -146,7 +146,7 @@ import { createBenchSitting } from './player/bench-sitting.ts';
 import { createBenchSeats } from './world/bench-seats.ts';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
 import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
-import { originalWorldSource, pickLayer, requireCapability } from './world/world-source.ts';
+import { isSwimmableAt, originalWorldSource, pickLayer, requireCapability } from './world/world-source.ts';
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -270,9 +270,10 @@ async function start(): Promise<void> {
       : insideReservoir(point) && !insideReservoirWater(point)
         ? reservoirHeightAt(point) : undefined;
   const swimCenterYAt = (point: { x: number; z: number }): number => {
-    const level = worldSource.waterLevelAt(point);
+    const volume = worldSource.waterAt(point);
     // Sea centre .35, local reservoir/quarry water .48 (authored values).
-    return level === 0 ? SWIM_CENTER_Y : level + (RESERVOIR_SWIM_CENTER_Y - RESERVOIR.waterY);
+    return !volume || volume.level === 0 ? SWIM_CENTER_Y
+      : volume.level + (RESERVOIR_SWIM_CENTER_Y - RESERVOIR.waterY);
   };
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
@@ -1014,21 +1015,25 @@ async function start(): Promise<void> {
       playerKnockdown.reset();
       return createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
         curbHeightAt,
-        // Swim only near the local surface, not while falling over
-        // water; layer-relative, so under a bridge/pier is water even
-        // though the deck is the top layer.
+        // Swim only inside an authored volume near its surface and
+        // not while standing on dry support: under a bridge/pier is
+        // water, on the deck (or marina concrete) is walking.
         isWater: p => requireCapability(worldSource, 'swimming')
-          && worldSource.isWater(p, p.y - PLAYER_HALF_EXTENTS.y)
-          && p.y < worldSource.waterLevelAt(p) + 1.2,
+          && isSwimmableAt(worldSource, p, p.y, p.y - PLAYER_HALF_EXTENTS.y),
         isShore: isSwimmingShore,
         // F123 pit lake / F128 reservoir: swim and exit at the
         // local water level, not sea level.
         swimCenterYAt,
         shoreSupportAt: p => {
-          const level = worldSource.waterLevelAt(p);
-          if (level === 0) return undefined;
-          const dry = worldSource.layersAt(p).filter(layer => !layer.water);
-          return dry.length ? pickLayer(dry, level).y : undefined;
+          const volume = worldSource.waterAt(p);
+          if (volume && volume.level === 0) return undefined;
+          const dry = worldSource.layersAt(p)
+            .filter(layer => !layer.water && layer.role !== 'bed');
+          if (!dry.length) return undefined;
+          // Local-water shore (pit floor, reservoir slope); a dry
+          // point next to local water reports its own support.
+          const support = pickLayer(dry, volume?.level ?? dry[0]!.y).y;
+          return support === 0 && !volume ? undefined : support;
         },
         isReady: p => worldSource.readinessAt(p, .5).ready, initialSwimming,
       });
@@ -2867,8 +2872,9 @@ async function start(): Promise<void> {
           // F128: a boat floats at its own water level, so the
           // reservoir boat stays off-sea and sea boats stay out.
           const level = boat!.site.berth.y + .32;
-          return surface === 'water'
-            && Math.abs(worldSource.waterLevelAt(point) - level) < .1
+          const volume = worldSource.waterAt(point);
+          return surface === 'water' && volume !== null
+            && Math.abs(volume.level - level) < .1
             && corners(point, half.x, half.z)
               .every(corner => worldSource.isWater(corner)) ? 0 : null;
         }
@@ -3201,8 +3207,13 @@ async function start(): Promise<void> {
         }
       } else if (!mounted && !taxiPose() && !benchSitting.active()) {
         for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
-        if (playerKnockdown.active() && worldSource.isWater(player.getPose().position,
-            player.getPose().position.y - PLAYER_HALF_EXTENTS.y)) {
+        if (playerKnockdown.active() && (() => {
+          const centre = player.getPose().position;
+          // Prone capsule half height is radius + .08 = .43.
+          const half = playerKnockdown.snapshot().prone
+            ? .43 : PLAYER_HALF_EXTENTS.y;
+          return isSwimmableAt(worldSource, centre, centre.y, centre.y - half);
+        })()) {
           // Knocked into water: hand control back to the swimming controller.
           playerKnockdown.reset();
           physics.setCharacterProne(player.physicsBody(), false);

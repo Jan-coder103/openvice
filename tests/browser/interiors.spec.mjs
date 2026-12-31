@@ -47,6 +47,8 @@ for (const [id, name, feature] of rooms) {
     await expect(hint).toHaveText('E · Enter ' + name);
     const exterior = await read();
     expect(exterior.world.worldId).toBe('main-exterior');
+    // Dry concrete at the marina door is walking, never swimming.
+    if (id === 'marina') expect(exterior.player.locomotion).toBe('walking');
     expect(exterior.streaming.active).toBeGreaterThan(0);
     let firstRoom;
     for (let trip = 0; trip < 2; trip++) {

@@ -13,6 +13,7 @@ import { isSwimmingWater, isSwimmingShore } from '../src/world/swimming.ts';
 import { quarryState, createQuarryArt } from '../src/rendering/quarry-art.ts';
 import { createVegetationPlanner } from '../src/world/vegetation.ts';
 import { createWalkingController, SWIM_CENTER_Y } from '../src/player/index.ts';
+import { originalWorldSource, isSwimmableAt } from '../src/world/world-source.ts';
 import { createPhysicsSimulation, initializePhysicsDependency }
   from '../src/physics/index.ts';
 import { Group } from 'three/webgpu';
@@ -164,10 +165,19 @@ function quarryWorld(start) {
       if (mesh.collider) sim.createStaticTriangleMesh(mesh.collider);
       if (mesh.vehicleBarrier) sim.createStaticTriangleMesh(mesh.vehicleBarrier, true);
     }
+  const world = originalWorldSource(6);
   const player = createWalkingController(sim, basis, dt, start,
-    { isWater: p => surfaceAt(p) === 'water', isShore: isSwimmingShore,
-      swimCenterYAt: p => insideQuarryPit(p) ? QUARRY_SWIM_CENTER_Y : .35,
-      shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p) : undefined,
+    { isWater: p => isSwimmableAt(world, p, p.y, p.y - .9),
+      isShore: isSwimmingShore,
+      swimCenterYAt: p => {
+        const volume = world.waterAt(p);
+        return volume && volume.level !== 0 ? volume.level + .48 : .35;
+      },
+      shoreSupportAt: p => {
+        const dry = world.layersAt(p)
+          .filter(layer => !layer.water && layer.role !== 'bed');
+        return dry.length && dry[0].y !== 0 ? dry[0].y : undefined;
+      },
       isReady: () => true });
   return { sim, player,
     step(actions = idle) { player.step({ ...idle, ...actions }); sim.step(); },
@@ -242,4 +252,27 @@ test('conveyor belt, rails and stockpile cones face outward so they are not cull
     assert.ok(n[0] * (cen[0] - mid.x) + n[2] * (cen[2] - mid.z) > 0,
       'rail faces outward');
   }
+});
+
+test('F147 every quarry lake point is swimmable at swim height', () => {
+  const world = originalWorldSource(6);
+  let checked = 0;
+  const xs = QUARRY.lake.map(point => point.x), zs = QUARRY.lake.map(point => point.z);
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += .65)
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z += .65) {
+      const point = { x, z };
+      if (surfaceAt(point) !== 'water') continue;
+      checked++;
+      assert.deepEqual(world.waterAt(point),
+        { level: QUARRY.lakeY, bedY: quarryHeightAt(point) },
+        'volume at ' + x + ',' + z);
+      assert.equal(isSwimmableAt(world, point,
+        QUARRY_SWIM_CENTER_Y, QUARRY_SWIM_CENTER_Y - .9), true,
+        'swimmable at ' + x + ',' + z);
+      // Standing on the bed at the shallow edge also swims (no depth gate).
+      const bedY = quarryHeightAt(point);
+      assert.equal(isSwimmableAt(world, point, bedY + .9, bedY), true,
+        'bed contact at ' + x + ',' + z);
+    }
+  assert.ok(checked > 500, 'lake grid coverage ' + checked);
 });

@@ -1,6 +1,6 @@
 import {
   DISTRICT_BUILDINGS, ISLAND_BOUNDS, ISLAND_SPAWN, getIslandMapLayers,
-  getTrafficLanePaths, samplePedestrianWalks, surfaceLayersAt,
+  getTrafficLanePaths, samplePedestrianWalks, surfaceLayersAt, waterVolumeAt,
 } from './island.ts';
 import type { Bounds, Point } from './island.ts';
 import { HOSPITAL } from './hospital.ts';
@@ -31,9 +31,14 @@ import { LIFEGUARD } from './lifeguard.ts';
  *   asphalt painted under a grass median is asphalt for the driver on
  *   it. Without `actorY` the top layer answers, exactly the authored
  *   surface query the original world always used.
- * - Water is local. `waterLevelAt` is the level at the point (sea,
- *   reservoir, quarry lake, city setting), never a global constant a
- *   consumer may assume.
+ * - Water is a volume, separate from standing support. `waterAt`
+ *   answers authored presence (level + bed) or null on dry land: no
+ *   sea is invented under concrete, a median, a causeway or a pool.
+ *   `waterLevelAt` is that volume's level, falling back to the
+ *   source datum where no volume exists; `isWater` stays the
+ *   top-layer classification for save/teleport/boat checks. Whether
+ *   an actor swims is `isSwimmableAt` (volume + standing exclusion),
+ *   never nearest-layer guessing.
  * - Readiness is explicit. Exact document/authored queries never depend
  *   on streaming, but systems that need resident tiles/collision ask
  *   `readinessAt`; the runtime binds its residency provider, and an
@@ -74,7 +79,7 @@ export interface WorldCapabilities {
   readonly pois: boolean;
 }
 
-export type WorldLayerRole = 'ground' | 'road' | 'bridge' | 'deck' | 'site' | 'water';
+export type WorldLayerRole = 'ground' | 'road' | 'bridge' | 'deck' | 'site' | 'bed' | 'water';
 
 export interface WorldLayer {
   readonly kind: string;
@@ -86,6 +91,12 @@ export interface WorldLayer {
 
 /** The layer an actor at the point occupies; same shape as a layer. */
 export type WorldSurface = WorldLayer;
+
+/** Authored water volume: surface level plus bed height (null = open). */
+export interface WaterVolume {
+  readonly level: number;
+  readonly bedY: number | null;
+}
 
 export interface WorldSite {
   readonly id: string;
@@ -151,9 +162,12 @@ export interface WorldSource {
   surfaceAt(point: Point, actorY?: number): WorldSurface;
   /** Support height at the actor's level, or null in/on water. */
   supportY(point: Point, actorY?: number): number | null;
-  isWater(point: Point, actorY?: number): boolean;
-  /** Local water level at the point (sea/reservoir/quarry/city). */
-  waterLevelAt(point: Point, actorY?: number): number;
+  /** Top-layer water classification (save/teleport/boat), not swimming. */
+  isWater(point: Point): boolean;
+  /** Authored water volume at the point, or null where dry. */
+  waterAt(point: Point): WaterVolume | null;
+  /** Volume level at the point, else the source water datum. */
+  waterLevelAt(point: Point): number;
   /** Tile/collision residency around the point, runtime-bound. */
   readinessAt(point: Point, radius?: number): WorldReadiness;
   bindReadiness(provider: WorldReadinessProvider | null): void;
@@ -218,7 +232,10 @@ export function pickLayer(layers: readonly WorldLayer[], actorY?: number): World
 }
 
 /** Shared surface/support/water answers over an adapter's layers. */
-export function layerQueries(layersAt: (point: Point) => WorldLayer[]) {
+export function layerQueries(
+    layersAt: (point: Point) => WorldLayer[],
+    waterAt: (point: Point) => WaterVolume | null,
+    fallbackWaterLevel: number) {
   const surfaceAt = (point: Point, actorY?: number): WorldSurface =>
     pickLayer(layersAt(point), actorY);
   return {
@@ -228,15 +245,47 @@ export function layerQueries(layersAt: (point: Point) => WorldLayer[]) {
       const surface = surfaceAt(point, actorY);
       return surface.water ? null : surface.y;
     },
-    isWater: (point: Point, actorY?: number): boolean =>
-      surfaceAt(point, actorY).water,
-    waterLevelAt: (point: Point, actorY?: number): number => {
-      const layers = layersAt(point);
-      const water = layers.filter(layer => layer.water);
-      if (!water.length) return layers.at(-1)!.y;
-      return pickLayer(water, actorY).y;
-    },
+    isWater: (point: Point): boolean => surfaceAt(point).water,
+    waterAt,
+    waterLevelAt: (point: Point): number =>
+      waterAt(point)?.level ?? fallbackWaterLevel,
   };
+}
+
+/**
+ * Shared swimming predicate for both runtimes. The actor swims only
+ * inside an authored volume near its surface, and never while standing
+ * on dry support (deck, road, ground, placed pier top — but not the
+ * lake bed, so wading into a lake starts swimming with no depth
+ * threshold) or falling onto such a support just above the water.
+ * Centre and bottom are explicit so a prone knockdown capsule
+ * (half height 0.43) and the standing capsule (0.9) share the rule.
+ */
+export function isSwimmableAt(
+    source: Pick<WorldSource, 'waterAt' | 'layersAt'>,
+    point: Point, centreY: number, bottomY: number,
+    extraDrySupports: readonly number[] = []): boolean {
+  const volume = source.waterAt(point);
+  if (!volume || !Number.isFinite(centreY) || !Number.isFinite(bottomY))
+    return false;
+  if (centreY >= volume.level + 1.2) return false;
+  const halfHeight = centreY - bottomY;
+  const supports = [
+    ...source.layersAt(point)
+      .filter(layer => !layer.water && layer.role !== 'bed')
+      .map(layer => layer.y),
+    ...extraDrySupports,
+  ];
+  for (const supportY of supports) {
+    // Standing on dry support inside/above the volume: walking.
+    if (Math.abs(bottomY - supportY) <= .06) return false;
+    // Falling/jumping onto a deck/pier at the waterline: land, don't
+    // swim. The centre bound is the standing centre over the support
+    // plus the jump/fall window inside the volume threshold.
+    if (supportY >= volume.level - .1 && bottomY > supportY + .06
+      && centreY < supportY + halfHeight + .55) return false;
+  }
+  return true;
 }
 
 /** Runtime-bound readiness with an honest unbound default. */
@@ -312,13 +361,15 @@ let originalLanes: ReturnType<WorldSource['lanes']> | null = null;
  * lanes, map and solids are the same authored data, indexed.
  */
 export function originalWorldSource(revision: number): WorldSource {
-  const queries = layerQueries(point => surfaceLayersAt(point).map(layer => ({
-    kind: layer.kind,
-    y: layer.y,
-    water: layer.kind === 'water',
-    role: layer.role === 'water' ? 'water' as const
-      : layer.role === 'site' ? 'site' as const : 'ground' as const,
-  })));
+  const queries = layerQueries(
+    point => surfaceLayersAt(point).map(layer => ({
+      kind: layer.kind,
+      y: layer.y,
+      water: layer.kind === 'water',
+      role: layer.role,
+    })),
+    point => waterVolumeAt(point),
+    0);
   const readiness = readinessBinding();
   return {
     kind: 'original',

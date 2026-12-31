@@ -78,22 +78,35 @@ test('F147 bench fixtures: exact variants, yaw offset, elevated support, LOS', a
 test('F147 swim environment: bridge, causeway, raised shore, ocean boundary', async () => {
   const { citySwimEnvironment } = await import('../src/editor/city-play-fixtures.ts');
   const water = 2;
-  const layer = (y, role) => ({ y, role, water: role === 'water' });
+  const layer = (y, role) => ({ kind: role, y, role, water: role === 'water' });
   const source = {
     layersAt: point => {
-      if (point.x < -50) return [layer(8, 'bridge'), layer(water, 'water'), layer(-3, 'ground')];
-      if (point.x < 0) return [layer(2.1, 'road'), layer(water, 'water'), layer(-3, 'ground')];
-      if (point.x < 50) return [layer(3.4, 'ground'), layer(water, 'water')];
-      return [layer(9, 'ground'), layer(water, 'water')];
+      if (point.x < -50) return [layer(8, 'deck'), layer(water, 'water'), layer(-3, 'bed')];
+      if (point.x < 0) return [layer(2.1, 'road')];
+      if (point.x < 20) return [layer(3.4, 'ground')];
+      if (point.x < 50) return [layer(water, 'water'), layer(-3, 'bed')];
+      return [layer(9, 'ground')];
     },
+    waterAt: point => point.x < -50 || (point.x >= 20 && point.x < 50)
+      ? { level: water, bedY: -3 } : null,
     waterLevelAt: () => water,
+    solidsNear: point => point.x >= 20 && point.x < 50
+      ? [{ top: 2.2, bounds: { min: { x: 30, z: -2 }, max: { x: 34, z: 2 } } }]
+      : [],
     bounds: { min: { x: -256, z: -256 }, max: { x: 256, z: 256 } },
   };
   const swim = citySwimEnvironment(source, () => true);
   assert.equal(swim.isWater({ x: -60, y: 2.35, z: 0 }), true, 'under bridge is water');
-  assert.equal(swim.isWater({ x: -10, y: 2.35, z: 0 }), false, 'causeway is dry');
+  assert.equal(swim.isWater({ x: -60, y: 8.9, z: 0 }), false, 'standing on bridge deck');
+  assert.equal(swim.isWater({ x: -10, y: 2.35, z: 0 }), false, 'causeway dam is dry');
+  assert.equal(swim.isWater({ x: -10, y: 3, z: 0 }), false, 'standing on causeway');
   assert.equal(swim.isShore({ x: 10, z: 0 }), true, 'raised shore climbs out');
   assert.equal(swim.shoreSupportAt({ x: 10, z: 0 }), 3.4);
+  assert.equal(swim.isWater({ x: 40, y: 2.35, z: 0 }), true, 'open water');
+  assert.equal(swim.isWater({ x: 32, y: 3.1, z: 0 }), false,
+    'standing on a placed pier top is walking');
+  assert.equal(swim.isWater({ x: 32, y: 2.35, z: 0 }), true,
+    'swimming beside/under the placed pier');
   assert.equal(swim.isShore({ x: 60, z: 0 }), false, 'cliff is no shore exit');
   assert.equal(swim.isWater({ x: 300, y: 2.35, z: 0 }), false,
     'ocean boundary ends the water');

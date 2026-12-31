@@ -219,7 +219,7 @@ export interface MainSceneSnapshot {
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
   readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
-    readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number };
+    readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number; readonly zoomPercent: number };
 }
 
 interface SurfaceVisual {

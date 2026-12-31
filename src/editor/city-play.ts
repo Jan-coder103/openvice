@@ -22,7 +22,8 @@ import type { SavedAudio } from '../gameplay/local-save.ts';
 import { outdoorAtmosphere, outdoorSurfaceWater, outdoorWeather } from '../gameplay/weather.ts';
 import { createWallet } from '../gameplay/wallet.ts';
 import { resolveTeleportPoint } from '../gameplay/teleport.ts';
-import { createTouchControls, createTouchPause } from '../ui/touch-controls.ts';
+import { createTouchControls, createTouchFullscreen, createTouchPause } from '../ui/touch-controls.ts';
+import { combineCameraOrbit, createCameraHeading, createCameraLens } from '../rendering/camera.ts';
 import { buildMinimapImage, createMinimap } from '../ui/minimap.ts';
 import { createHealthView } from '../ui/health.ts';
 import { createWalletView } from '../ui/wallet.ts';
@@ -575,8 +576,17 @@ export async function playCity(options: Options) {
       () => disposed || isPaused());
     cleanups.push(input.dispose);
     const controls = touch
-      ? createTouchControls(host, () => disposed || isPaused()) : null;
+      ? createTouchControls(host, () => disposed || isPaused(), undefined, true) : null;
     if (controls) cleanups.push(controls.dispose);
+    const touchFullscreen = touch ? createTouchFullscreen(host) : null;
+    touchFullscreen?.show(true);
+    if (touchFullscreen) cleanups.push(touchFullscreen.dispose);
+    // Same camera configuration as the original world: heading orbit
+    // (keyboard arrows + touch camera buttons), calibrated lens with
+    // close-zoom hold, vehicle-facing while driving/seated.
+    const cameraHeading = createCameraHeading();
+    const cameraLens = createCameraLens(touch, true);
+    let mergedAxes = { horizontal: 0, forward: 0 };
 
     const focusPoint = (): PhysicsPose['position'] => driving
       ? physics.getPose(driving.body).position
@@ -919,11 +929,28 @@ export async function playCity(options: Options) {
       const next = { ...audioSettings, muted: muteToggle.checked };
       applyAudio(next); settings?.onSettings(next);
     });
+    const categorySliders = new Map<string, HTMLInputElement>();
+    const categoryFields = ([
+      ['footsteps', 'Footsteps'], ['engines', 'Engines'],
+      ['siren', 'Siren'], ['shots', 'Gunshots'],
+    ] as const).map(([channel, label]) => {
+      const slider = document.createElement('input');
+      slider.type = 'range'; slider.min = '0'; slider.max = '100';
+      slider.setAttribute('aria-label', label);
+      slider.addEventListener('input', () => {
+        const next = { ...audioSettings, channels: {
+          ...audioSettings.channels, [channel]: Number(slider.value) / 100 } };
+        applyAudio(next); settings?.onSettings(next);
+      });
+      categorySliders.set(channel, slider);
+      return field(label, slider);
+    });
     settingsPanel.append(
       field('Quality', qualitySelect),
       field('Puddle reflections', puddleToggle),
       field('Wireframe (V)', wireframeToggle),
       field('Volume', volumeSlider),
+      ...categoryFields,
       field('Mute', muteToggle),
     );
     if (mode === 'menu') {
@@ -992,6 +1019,9 @@ export async function playCity(options: Options) {
       puddleToggle.checked = puddleReflections;
       wireframeToggle.checked = wireframe;
       volumeSlider.value = String(Math.round(audioSettings.volume * 100));
+      for (const [channel, slider] of categorySliders)
+        slider.value = String(Math.round(
+          audioSettings.channels[channel as keyof SavedAudio['channels']] * 100));
       muteToggle.checked = audioSettings.muted;
     }
     function setPauseOpen(open: boolean) {
@@ -1167,6 +1197,16 @@ export async function playCity(options: Options) {
       atmosphere = nextAtmosphere;
       const snapshot = input.getSnapshot(), actions = controls?.movement(snapshot) ?? snapshot;
       const axes = movementAxes(actions);
+      mergedAxes = axes;
+      cameraHeading.step(
+        driving ? yawOf(physics.getPose(driving.body))
+          : bench.active() ? bench.pose()?.yaw ?? null : null,
+        dt, combineCameraOrbit(input.cameraOrbit(), controls?.cameraOrbit() ?? 0));
+      const carSpeed = driving
+        ? Math.hypot(physics.getDrivingVelocity(driving.body).vx,
+            physics.getDrivingVelocity(driving.body).vz) : null;
+      cameraLens.step(carSpeed, bench.active(),
+        input.cameraCloseHeld() || controls?.zoomHeld() === true, dt);
       const walkingFrom = driving || bench.active() ? null : player.getPose().position;
       if (bench.active()) {
         const benchEvent = bench.step(dt, Math.hypot(axes.horizontal, axes.forward));
@@ -1188,7 +1228,12 @@ export async function playCity(options: Options) {
         driving.motor = moving;
         physics.setDrivingVelocity(driving.body, moving);
       } else {
-        player.step(actions);
+        // Walking axes are camera-relative, as in the original world.
+        const yaw = cameraHeading.getYaw();
+        player.step({ ...actions, axes: {
+          horizontal: axes.horizontal * Math.cos(yaw) - axes.forward * Math.sin(yaw),
+          forward: axes.horizontal * Math.sin(yaw) + axes.forward * Math.cos(yaw),
+        } });
       }
       const focus = focusPoint();
       traffic?.step(dt, [{ x: focus.x, z: focus.z, radius: driving ? 2.4 : .5 }]);
@@ -1297,7 +1342,7 @@ export async function playCity(options: Options) {
           [x + dx * c + dz * s, y - drive.halfY, z - dx * s + dz * c], yaw);
         scene.setVehicleNightState(drive.id, {
           on: driving === drive, player: driving === drive,
-          braking: driving === drive && movementAxes(input.getSnapshot()).forward < 0,
+          braking: driving === drive && mergedAxes.forward < 0,
         });
       }
       const trafficSnapshot = traffic?.snapshot() ?? [];
@@ -1327,7 +1372,7 @@ export async function playCity(options: Options) {
         !!driving);
       phase = scene.updateDayNight(simSeconds * 1000) ?? phase;
       minimap.setPhase(phase);
-      minimap.update(pose.position, driving ? yawOf(pose) : benchPose?.yaw ?? heading, !!driving);
+      minimap.update(pose.position, cameraHeading.getYaw(alpha), !!driving);
       scene.updateWeather(weather, atmosphere, pose.position, simSeconds,
         outdoorSurfaceWater(false, null, simSeconds));
       scene.updateTracks({
@@ -1344,7 +1389,7 @@ export async function playCity(options: Options) {
             speed: (() => { const v = physics.getDrivingVelocity(driving.body);
               return v.vx * Math.sin(yawOf(pose)) + v.vz * Math.cos(yawOf(pose)); })(),
             halfWidth: driving.width / 2, halfLength: driving.length / 2,
-            brake: Math.max(0, -movementAxes(input.getSnapshot()).forward),
+            brake: Math.max(0, -mergedAxes.forward),
           }] : []),
           ...trafficSnapshot.flatMap(car => {
             const item = trafficArt.get(car.id);
@@ -1357,6 +1402,8 @@ export async function playCity(options: Options) {
       // Real accepted simulation delta: zero while paused, and at
       // 120 Hz the alternating 0/1 steps sum to true track time.
       }, timing.steps * dt);
+      scene.setCameraTarget(pose.position, cameraHeading.getYaw(alpha));
+      scene.setCameraZoom(cameraLens.getZoom(alpha));
       scene.renderFrame(pose, !driving, {
         motion: bench.active() ? 'idle' : gait,
         yaw: benchPose?.yaw ?? heading,
@@ -1377,6 +1424,7 @@ export async function playCity(options: Options) {
         rainReflections: snapshot.rainReflections ?? 'off',
         rainPuddles: snapshot.rainPuddles ?? null,
         swimming, bench: bench.seatId(), dayOffset: dayOffsetBase + simSeconds,
+        camera: { yaw: snapshot.camera.yaw, zoom: snapshot.camera.zoomPercent }, 
         legacyPlants: legacyPlants.length, lotDressing: { dressed: lotDressing.dressedLots, patches: lotDressing.patches.length, plants: lotDressing.plants.length, parking: lotDressing.parkedBays, residentLots: [...detail.keys()].filter(k => lotDressing.tiles.has(k)).length }, trafficArrowTriangles: snapshot.trafficArrowTriangles,
         physics: { steps: physics.getStepCount(), seconds: physics.getStepCount() * dt,
           frameSteps: timing.steps, backlogSeconds: timing.backlogSeconds },

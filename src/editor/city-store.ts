@@ -155,9 +155,19 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
     const db = await open();
     try {
       return await new Promise<T>((resolve, reject) => {
-        const request = action(db.transaction(stores, mode));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('City storage failed.'));
+        // Resolve on transaction completion, not request success: a
+        // later abort (quota, constraint) must not report saved/deleted
+        // for a write that was rolled back.
+        const tx = db.transaction(stores, mode);
+        let result: T;
+        let requestError: unknown = null;
+        const request = action(tx);
+        request.onsuccess = () => { result = request.result; };
+        request.onerror = () => { requestError = request.error; };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error ?? requestError
+          ?? new Error('City storage transaction aborted.'));
+        tx.onerror = () => { requestError ??= tx.error; };
       });
     } finally { db.close(); }
   };
@@ -270,11 +280,15 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
       // F147: progress dies with the city; no silent reuse by a later id.
       if (typeof localStorage !== 'undefined') removeCityProgress(() => localStorage, id);
     },
-    /** Import is validated before it can replace or join the library. */
+    /**
+     * Import always creates a new identity, like copy (D-203): the
+     * file's id may belong to a deleted city whose orphan progress must
+     * never be inherited. Rename is the only operation keeping the id.
+     */
     async importJSON(text: string): Promise<CityDocument> {
       const doc = readCityJSON(text);
-      if (await backend.read(doc.id)) doc.id = newCityId(doc.seed);
-      doc.revision = Math.max(1, doc.revision);
+      doc.id = newCityId(doc.seed);
+      doc.revision = 1;
       return this.create(doc);
     },
     async exportJSON(id: string): Promise<string> {

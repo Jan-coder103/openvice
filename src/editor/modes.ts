@@ -49,7 +49,7 @@ export function createMapModes(options: Options) {
     } catch (error) { if (token === version) { await close(); options.title(String(error)); } }
   }
   /** F147: play a saved map from the main menu, progress persisted. */
-  async function play(doc: CityDocument, progressStore: CityProgressStore, settings: CityPlaySettings) {
+  async function play(doc: CityDocument, progressStore: CityProgressStore | null, settings: CityPlaySettings) {
     const pending = close(), token = ++version; active = true; mark(true);
     try {
       await pending;

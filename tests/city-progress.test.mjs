@@ -80,3 +80,53 @@ test('F147 summary list carries spawn status without loading documents', async (
   const copy = await repo.copy('city-ready');
   assert.notEqual(copy.id, 'city-ready');
 });
+
+test('F147 reset applies fresh state only after successful deletion', async () => {
+  const { resetCityProgress, cityProgressWarning, normalizeLoadedCityProgress,
+    progressStoreForPlay } = await import('../src/editor/city-progress.ts');
+  const storage = memoryStorage();
+  storage.setItem(cityProgressKey('city-a'), JSON.stringify(progress('city-a', 777)));
+  const failing = { ...storage, removeItem() { throw Error('denied'); } };
+  let applied = 0;
+  const blocked = createCityProgressStore(() => failing, 'city-a');
+  blocked.load();
+  assert.equal(resetCityProgress(blocked, () => applied++), false);
+  assert.equal(applied, 0, 'no wallet/health/state mutation on storage failure');
+  assert.ok(storage.getItem(cityProgressKey('city-a')), 'stored progress kept');
+  assert.match(cityProgressWarning(blocked.status()), /cannot be saved/);
+
+  const store = createCityProgressStore(() => storage, 'city-a');
+  store.load();
+  assert.equal(resetCityProgress(store, () => applied++), true);
+  assert.equal(applied, 1);
+  assert.equal(storage.getItem(cityProgressKey('city-a')), null);
+  assert.equal(cityProgressWarning('ready'), null);
+  assert.match(cityProgressWarning('unreadable'), /unreadable.*Reset progress/);
+});
+
+test('F147 zero-health checkpoint respawns healed at the authored spawn', async () => {
+  const { normalizeLoadedCityProgress } = await import('../src/editor/city-progress.ts');
+  const dead = { ...progress('city-a', 321), health: 0 };
+  const { progress: loaded, respawned } = normalizeLoadedCityProgress(dead);
+  assert.equal(respawned, true);
+  assert.equal(loaded.health, 100);
+  assert.equal(loaded.place, null);
+  assert.equal(loaded.balance, 321, 'balance survives');
+  assert.equal(normalizeLoadedCityProgress(progress('city-a')).respawned, false);
+  assert.deepEqual(normalizeLoadedCityProgress(null), { progress: null, respawned: false });
+});
+
+test('F147 inspect and editor play never get a production progress store', async () => {
+  const { progressStoreForPlay } = await import('../src/editor/city-progress.ts');
+  const storage = memoryStorage();
+  assert.equal(progressStoreForPlay(
+    { mode: 'menu', savesEnabled: false, storage: () => storage, cityId: 'c' }), null,
+    '?inspect=1 without save opt-in writes nothing');
+  assert.equal(progressStoreForPlay(
+    { mode: 'editor', savesEnabled: true, storage: () => storage, cityId: 'c' }), null,
+    'editor test Play stays non-writing');
+  const store = progressStoreForPlay(
+    { mode: 'menu', savesEnabled: true, storage: () => storage, cityId: 'c' });
+  store.load();
+  assert.equal(store.write(progress('c')), true);
+});

@@ -353,6 +353,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/ui/motel.ts | Presents motel purchase choices |
 | src/ui/pause-menu.css | Styles pause title screens |
 | src/ui/pause-menu.ts | Presents pause and settings |
+| src/ui/play-list.ts | Loads saved map entries |
 | src/ui/touch-controls.css | Places responsive touch overlays |
 | src/ui/touch-controls.ts | Captures simultaneous touch controls |
 | src/ui/wallet.css | Styles compact cash footer |

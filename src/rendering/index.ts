@@ -267,6 +267,8 @@ export interface MainScene {
   benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
+  /** Jump the day/night cycle to a new offset (progress reset). */
+  setDayNightOffset(offsetSeconds: number): void;
   updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number, surfaceWater: SurfaceWaterSample): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   setCameraZoom(percent: number): void;
@@ -383,7 +385,7 @@ export async function createMainScene(
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
-  const cycle = warm && !options.overview ? options.dayNight : undefined;
+  let cycle = warm && !options.overview ? options.dayNight : undefined;
   let sample: DayNightSample | undefined;
   let cycleStart: number | undefined, cycleMilliseconds = 0;
   const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
@@ -1208,6 +1210,12 @@ export async function createMainScene(
         cycleStart ??= milliseconds;
         if (cycle.running) applyDayNight(sampleDayNight(cycle.offset + (milliseconds - cycleStart) / 1000));
         return sample?.phase;
+      },
+      setDayNightOffset(offsetSeconds) {
+        if (!cycle || disposed) return;
+        cycle = { ...cycle, offset: offsetSeconds };
+        cycleStart = cycleMilliseconds;
+        if (cycle.running) applyDayNight(sampleDayNight(offsetSeconds));
       },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setCameraZoom(percent) {

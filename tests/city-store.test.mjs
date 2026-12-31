@@ -114,3 +114,63 @@ test('F147 save-time summary is exact with a validator, unknown without one', as
   assert.equal(summary.spawnStatus, 'invalid');
   assert.match(summary.spawnReason, /inside a placed object/);
 });
+
+test('F147 import always creates a new identity and never inherits orphan progress', async () => {
+  const { createCityProgressStore, cityProgressKey } =
+    await import('../src/editor/city-progress.ts');
+  const storage = new Map();
+  const port = {
+    getItem: k => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: k => storage.delete(k),
+  };
+  // Orphan progress of a deleted city with the file's id: $1,234.
+  const orphan = createCityProgressStore(() => port, 'deleted-city');
+  orphan.load();
+  assert.equal(orphan.write({
+    version: 1, cityId: 'deleted-city', revision: 9, place: { x: 1, z: 1 },
+    balance: 1234, health: 90, dayOffset: 300, updatedAt: 1,
+  }), true);
+  const repo = createCityRepository(createMemoryCityBackend(), () => 5);
+  const file = landCity('deleted-city');
+  file.revision = 9;
+  const imported = await repo.importJSON(cityJSON(file));
+  assert.notEqual(imported.id, 'deleted-city');
+  assert.equal(imported.revision, 1);
+  assert.equal(createCityProgressStore(() => port, imported.id).load(), null,
+    'imported city starts without progress');
+  assert.ok(storage.has(cityProgressKey('deleted-city')), 'orphan untouched');
+  // Rename keeps the identity (and therefore the progress).
+  const renamed = await repo.rename(imported.id, 'Renamed');
+  assert.equal(renamed.id, imported.id);
+});
+
+test('F147 IndexedDB writes resolve on transaction completion, not request success', async () => {
+  const factory = createFakeIndexedDb();
+  const backend = createIndexedDbCityBackend(factory);
+  const repo = createCityRepository(backend, () => 1000);
+  const doc = landCity('tx-city');
+  await repo.create(doc);
+  const before = await backend.read('tx-city');
+
+  // Quota abort after the put requests succeeded: save must reject and
+  // primary + backup + summary must stay exactly as before.
+  const quota = Error('quota exceeded'); quota.name = 'QuotaExceededError';
+  factory.abortNextTransaction(quota);
+  doc.name = 'Should not persist'; doc.revision++;
+  await assert.rejects(repo.save(doc), /quota exceeded/);
+  assert.deepEqual(await backend.read('tx-city'), before);
+  assert.equal((await repo.list())[0].name, 'tx-city');
+
+  factory.abortNextTransaction(Error('AbortError: injected'));
+  await assert.rejects(repo.remove('tx-city'), /AbortError/);
+  assert.deepEqual(await backend.read('tx-city'), before, 'delete rolled back');
+  assert.equal((await repo.list()).length, 1);
+
+  // Without injection the same operations commit.
+  await repo.save(doc);
+  assert.equal((await repo.list())[0].name, 'Should not persist');
+  await repo.remove('tx-city');
+  assert.equal(await backend.read('tx-city'), null);
+  assert.equal((await repo.list()).length, 0);
+});

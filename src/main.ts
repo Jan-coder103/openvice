@@ -774,7 +774,7 @@ async function start(): Promise<void> {
     titleShown = true;
     pauseMenu?.showTitleNotice();
     try {
-      const [{ browserCityRepository }, { createCityProgressStore }] = await Promise.all([
+      const [{ browserCityRepository }, { progressStoreForPlay }] = await Promise.all([
         import('./editor/city-store.ts'), import('./editor/city-progress.ts'),
       ]);
       const loaded = await browserCityRepository().load(id);
@@ -783,7 +783,9 @@ async function start(): Promise<void> {
       if (hidden || destroyed) return;
       pauseMenu?.hideTitle();
       saveFeedback.hidden = true;
-      await mapModes.play(loaded.doc, createCityProgressStore(storage, loaded.doc.id), {
+      await mapModes.play(loaded.doc, progressStoreForPlay({
+        mode: 'menu', savesEnabled: saveEnabled, storage, cityId: loaded.doc.id,
+      }), {
         audio: audioSettings, quality: qualityTier, puddleReflections, wireframe: wireframeView,
         onSettings: setAudioSettings, onQuality: applyQuality,
         onPuddleReflections: applyPuddleReflections, onWireframe: setWireframeView,

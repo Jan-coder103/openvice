@@ -31,7 +31,13 @@ function fixture() {
 }
 
 async function cityProgress(page) {
-  const raw = await page.evaluate(() => localStorage.getItem('openvice.city-progress.f147-menu-bay'));
+  // Import always creates a new city identity (D-203), so the progress
+  // key is discovered, never the fixture's hardcoded id.
+  const raw = await page.evaluate(() => {
+    const key = Object.keys(localStorage)
+      .find(k => k.startsWith('openvice.city-progress.'));
+    return key ? localStorage.getItem(key) : null;
+  });
   return raw ? JSON.parse(raw) : null;
 }
 
@@ -103,12 +109,13 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   // Per-city progress was written; the original save sentinel is untouched.
   const stored = await page.evaluate(() => ({
     original: localStorage.getItem('openvice.progress'),
-    city: localStorage.getItem('openvice.city-progress.f147-menu-bay'),
+    orphan: localStorage.getItem('openvice.city-progress.f147-menu-bay'),
   }));
   expect(stored.original).toBe('sentinel-original');
-  expect(stored.city).toBeTruthy();
-  const progress = JSON.parse(stored.city);
-  expect(progress.cityId).toBe('f147-menu-bay');
+  expect(stored.orphan).toBeNull();
+  const progress = await cityProgress(page);
+  expect(progress).toBeTruthy();
+  expect(progress.cityId).not.toBe('f147-menu-bay');
   expect(progress.place).toBeTruthy();
   // Walked away from the spawn (0, 9) before exiting.
   expect(Math.hypot(progress.place.x - 0, progress.place.z - 9)).toBeGreaterThan(1);

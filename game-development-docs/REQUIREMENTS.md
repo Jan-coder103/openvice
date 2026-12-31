@@ -95,6 +95,11 @@
 | R085 | D190 | Recognizable generated asset thumbnails, full searchable catalog, persistent favorites/recents and placed-model eyedropper; bounded loading without live catalog rendering | F144 |
 | R086 | D190 | Object rectangle/multi-selection, atomic group transform/copy/delete and reusable validated named object templates across independent cities | F145 |
 
+| R087 | D-203 | Main-menu Play list: original world + all saved maps (name/size/date/spawn status, invalid marked), title screen first, editor Save → menu → play without editor detour; shared WorldSource wiring (original behaviour-identical), day/night, weather/rain/fog, wet ground/puddles, lamp/vehicle light, base sound, swimming, health/death→spawn, wallet + own save per map, minimap/large map from document, pause, complete touch, benches | F147 |
+| R088 | D-203 | Custom-map life: ambient pedestrians on foot lanes (density by zone/day phase/rain, junction turns), actor markers as fixed figures/animals, player-near traffic with more models/variants and animated signals, police/wanted/arrest on city lanes, weapons/combat, ambience sources from zones/placements, generic NPC reactions | F148 |
+| R089 | D-203 | Complete custom-map vehicles: wheel physics with profiles, motorcycle/bicycle, operable boat/jet ski, helicopter with terrain-relative altitude, damage/explosion/wreck, fuel use, traffic-car takeover, wet grip | F149 |
+| R090 | D-203 | Placeable POI roles in editor (hospital/shop/workshop/fuel station/marina/motel/bus stop), generated missions/jobs/deliveries/ambulance/fishing, generated interiors, refuel/repair, generic cutaway, window light on catalog buildings, functional markers/signs | F150 |
+
 ## Verification index
 
 - Evidence: feature IDs above + [PROGRESS.md](PROGRESS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [historical requirement evidence](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/REQUIREMENTS.md) individual build/browser runs.

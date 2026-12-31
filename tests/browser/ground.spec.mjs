@@ -54,6 +54,11 @@ test('ordinary gameplay uses packed maps even with an inspection-only override',
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 480, height: 320 });
   await page.goto('/?backend=webgl2&quality=high&ground=original&trace=1');
+  const playButton = page.getByRole('button', { name: 'Play', exact: true });
+  if (await playButton.isVisible().catch(() => false)) {
+    await playButton.click();
+    await page.getByRole('button', { name: /Original island/ }).click();
+  }
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/, { timeout: 30000 });
   if (await status.getAttribute('data-state') === 'failed')

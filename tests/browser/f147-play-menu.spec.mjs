@@ -1,0 +1,126 @@
+import { test, expect } from '@playwright/test';
+import { createCity, cityJSON, cityTilesPerSide, createCityHistory } from '../../src/editor/city.ts';
+import { planRoads } from '../../src/editor/city-road-network.ts';
+
+const B = (page, name) => page.getByRole('button', { name, exact: true });
+const P = (x, z) => ({ x, z });
+
+function fixture() {
+  const doc = createCity(512, 'Menu Bay', 147, 'f147-menu-bay');
+  for (let tz = 0; tz < cityTilesPerSide(doc); tz++) for (let tx = 0; tx < cityTilesPerSide(doc); tx++) {
+    const surfaces = [];
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const wx = (tx * 16 + x + .5) * 4 - 256, wz = (tz * 16 + z + .5) * 4 - 256;
+      const v = Math.abs(wx) < 150 && Math.abs(wz) < 130 ? 2 : 0;
+      if (surfaces.at(-2) === v) surfaces[surfaces.length - 1]++; else surfaces.push(v, 1);
+    }
+    if (surfaces.some((n, i) => i % 2 === 0 && n !== 0))
+      doc.tiles.push({ tx, tz, surfaces, heights: Array(289).fill(.25) });
+  }
+  const plan = planRoads(doc, [[P(-110, 0), P(110, 0)]], 'local');
+  if (plan.error) throw Error(plan.error);
+  doc.nextId = Math.max(doc.nextId, plan.nextId);
+  createCityHistory().commit(doc, plan.ops);
+  doc.spawn = P(0, 9);
+  doc.placements.push(
+    { id: 'parked-1', assetId: 'legacy:minivan', point: P(2.4, 9), yaw: Math.PI / 2, scale: 1, origin: 'manual', parcelId: null, role: 'vehicle-spawn' },
+    { id: 'bench-1', assetId: 'park-bench-dc8b62', point: P(-6, 12), yaw: 0, scale: 1, origin: 'manual', parcelId: null, role: 'static' },
+    { id: 'lamp-1', assetId: 'cobra-head-street-light-3e25b8', point: P(8, 6), yaw: 0, scale: 1, origin: 'manual', parcelId: null, role: 'static' },
+  );
+  return doc;
+}
+
+async function cityProgress(page) {
+  const raw = await page.evaluate(() => localStorage.getItem('openvice.city-progress.f147-menu-bay'));
+  return raw ? JSON.parse(raw) : null;
+}
+
+test('F147 title Play list starts saved map, pause/exit keeps per-city progress', async ({ page }) => {
+  test.setTimeout(420000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('openvice.progress'))
+      localStorage.setItem('openvice.progress', 'sentinel-original');
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?backend=webgl2&quality=low');
+  // Title first: Play list shows the original world and no saved maps yet.
+  await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
+  await B(page, 'Play').click();
+  await expect(page.getByRole('button', { name: /Original island/ })).toBeVisible();
+  await expect(page.getByText('No saved maps yet')).toBeVisible();
+  if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/play-list-empty.png' });
+  await B(page, 'Back').click();
+
+  // Build/save a map in the editor, then return to the title.
+  await B(page, 'City editor (3D)').click();
+  await page.getByLabel('City JSON file').setInputFiles({
+    name: 'menu-bay.city.json', mimeType: 'application/json',
+    buffer: Buffer.from(cityJSON(fixture())),
+  });
+  const canvas = page.getByLabel('City 3D viewport');
+  await expect(canvas).toHaveAttribute('data-terrain-ready', 'true', { timeout: 60000 });
+  await B(page, 'Save').click();
+  await expect(page.locator('.city-editor__status')).toContainText('City saved');
+  await B(page, 'Main menu').click();
+  await expect(canvas).toHaveCount(0);
+
+  // Play list now offers the saved map next to the original world.
+  await B(page, 'Play').click();
+  const entry = page.getByRole('button', { name: /Menu Bay/ });
+  await expect(entry).toBeVisible();
+  await expect(entry).toBeEnabled();
+  if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/play-list.png' });
+  await entry.click();
+  await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.game-health__number')).toHaveText('100', { timeout: 30000 });
+  await expect(page.locator('.game-wallet')).toBeVisible();
+  await page.keyboard.down('w');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('w');
+  if (process.env.F147_SHOTS) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: process.env.F147_SHOTS + '/custom-day.png' });
+  }
+  // Minimap opens with M and closes again.
+  await page.keyboard.press('m');
+  await expect(page.locator('#island-map')).toBeVisible();
+  if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/minimap.png' });
+  await page.keyboard.press('m');
+  await expect(page.locator('#island-map')).toBeHidden();
+
+  // Pause menu: Esc opens it, Resume closes it, Esc + Exit returns to title.
+  await page.keyboard.press('Escape');
+  await expect(B(page, 'Resume')).toBeVisible();
+  if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/pause.png' });
+  await B(page, 'Resume').click();
+  await expect(B(page, 'Resume')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Exit/ }).click();
+  await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
+
+  // Per-city progress was written; the original save sentinel is untouched.
+  const stored = await page.evaluate(() => ({
+    original: localStorage.getItem('openvice.progress'),
+    city: localStorage.getItem('openvice.city-progress.f147-menu-bay'),
+  }));
+  expect(stored.original).toBe('sentinel-original');
+  expect(stored.city).toBeTruthy();
+  const progress = JSON.parse(stored.city);
+  expect(progress.cityId).toBe('f147-menu-bay');
+  expect(progress.place).toBeTruthy();
+  // Walked away from the spawn (0, 9) before exiting.
+  expect(Math.hypot(progress.place.x - 0, progress.place.z - 9)).toBeGreaterThan(1);
+
+  // Restarting the map resumes near the saved place, not the spawn.
+  await B(page, 'Play').click();
+  await page.getByRole('button', { name: /Menu Bay/ }).click();
+  await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.game-health__number')).toHaveText('100', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Exit/ }).click();
+  await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
+  expect(errors).toEqual([]);
+});

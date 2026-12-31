@@ -59,3 +59,9 @@
 .pause-menu__title button { min-width: 13.5rem; }
 .pause-menu__title button small { display:block; font-size:.72rem; color:#b5d5cd; }
 .pause-menu__title > p { max-width:32rem; margin:.4rem 0 0; color:#ffd0a6; }
+
+.pause-menu__play-list { display: grid; gap: .45rem; max-height: 55dvh; overflow: auto; padding: .2rem; }
+.pause-menu__play-list[hidden] { display: none; }
+.pause-menu__play-list button { min-width: min(22rem, 86vw); text-align: left; }
+.pause-menu__play-list button:disabled { opacity: .55; cursor: not-allowed; }
+.pause-menu__play-list p { margin: .2rem 0; color: #b5d5cd; }

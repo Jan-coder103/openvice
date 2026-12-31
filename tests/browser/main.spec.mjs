@@ -2,6 +2,11 @@ import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 
 async function requireMainScene(page, testInfo) {
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  if (await play.isVisible().catch(() => false)) {
+    await play.click();
+    await page.getByRole('button', { name: /Original island/ }).click();
+  }
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
   if (await status.getAttribute('data-state') === 'failed') {

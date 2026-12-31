@@ -213,6 +213,11 @@ for (const legacy of [false, true]) test(`ordinary exterior startup material pre
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 480, height: 320 });
   await page.goto('/?backend=webgl2&quality=high&trace=1' + (legacy ? '&material-preparation=legacy' : ''));
+  const playButton = page.getByRole('button', { name: 'Play', exact: true });
+  if (await playButton.isVisible().catch(() => false)) {
+    await playButton.click();
+    await page.getByRole('button', { name: /Original island/ }).click();
+  }
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state', 'running', { timeout: 80_000 });
   await page.evaluate(() => new Promise(resolve => {
     let frames = 0;

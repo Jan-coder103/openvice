@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 const menu = page => page.getByRole('dialog',{name:'Test modes'});
-const ready = page => expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:30_000});
+const ready = async page => {
+  const play = page.getByRole('button',{name:'Play',exact:true});
+  if (await play.isVisible().catch(() => false)) { await play.click(); await page.getByRole('button',{name:/Original island/}).click(); }
+  await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:30_000});
+};
 
 test('F013 desktop launcher preserves current link, combines options and launches a real inspection', async ({page})=>{
   test.setTimeout(75_000);

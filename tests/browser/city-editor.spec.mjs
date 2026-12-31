@@ -66,7 +66,7 @@ test('Migrated v1 island keeps roads, vehicles and lasso plants in integrated Pl
   await expect.poll(async()=>(await state()).trafficArrowTriangles).toBe(0);
   await button(page,'Back to editor').click();await expect(c).toHaveAttribute('data-assets','2',{timeout:60000});
   await button(page,'Main menu').click();await expect(c).toHaveCount(0);
-  await button(page,'Start game').click();await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:60000});
+  await button(page,'Play').click();await button(page,/Original island/).click();await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:60000});
   expect(await page.evaluate(()=>localStorage.getItem('openvice.custom-map.v1'))).toBe(JSON.stringify(map));
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel');expect(errors).toEqual([]);
 });

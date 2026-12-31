@@ -105,7 +105,7 @@ test('F140 original neighborhood and full-world copy through editor, save, local
   await B(page,'Cities').click();await B(page,'Both islands proof · 2048 m').click();await ready(c);await expect(root).toHaveAttribute('data-placements',String(original.placements.length));
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel-original');
   expect(await page.evaluate(()=>localStorage.getItem('openvice.custom-map.v1'))).toBe('sentinel-v1');
-  await B(page,'Main menu').click();await expect(c).toHaveCount(0);await B(page,'Start game').click();
+  await B(page,'Main menu').click();await expect(c).toHaveCount(0);await B(page,'Play').click();await B(page,/Original island/).click();
   await expect(page.locator('#scene-status')).toHaveAttribute('data-state','running',{timeout:90000});
   expect(await page.evaluate(()=>localStorage.getItem('openvice.progress'))).toBe('sentinel-original');
   expect(errors).toEqual([]);

@@ -742,20 +742,61 @@ async function start(): Promise<void> {
     setWireframeView(!wireframeView);
   };
   window.addEventListener('keydown', wireframeKeydown);
+  const applyPuddleReflections = (enabled: boolean) => {
+    puddleReflections = enabled;
+    if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
+    runtime?.setPuddleReflections?.(enabled);
+  };
+  const applyQuality = (next: QualityTier) => {
+    if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
+    if (next === qualityTier) return;
+    qualityTier = next;
+    runtime?.setQuality?.(next);
+  };
+  // F147: Play list + saved-map start from the title screen.
+  async function playEntries() {
+    const { browserCityRepository } = await import('./editor/city-store.ts');
+    const summaries = await browserCityRepository().list();
+    return [
+      { id: null, name: 'Original island', detail: 'The authored world' },
+      ...summaries.map(summary => ({
+        id: summary.id, name: summary.name,
+        detail: summary.extent + ' m · ' + new Date(summary.updatedAt).toLocaleDateString(),
+        disabled: summary.spawnStatus !== 'ready',
+        ...(summary.spawnReason ? { reason: summary.spawnReason } : {}),
+      })),
+    ];
+  }
+  async function openCityPlay(id: string) {
+    if (!ready || hidden || destroyed || !mapModes || mapModes.active() || restarting) return;
+    restarting = true;
+    titleShown = true;
+    pauseMenu?.showTitleNotice();
+    try {
+      const [{ browserCityRepository }, { createCityProgressStore }] = await Promise.all([
+        import('./editor/city-store.ts'), import('./editor/city-progress.ts'),
+      ]);
+      const loaded = await browserCityRepository().load(id);
+      if (!loaded) { pauseMenu?.showTitleNotice('This saved map no longer exists.'); return; }
+      await stopScene();
+      if (hidden || destroyed) return;
+      pauseMenu?.hideTitle();
+      await mapModes.play(loaded.doc, createCityProgressStore(storage, loaded.doc.id), {
+        audio: audioSettings, quality: qualityTier, puddleReflections, wireframe: wireframeView,
+        onSettings: setAudioSettings, onQuality: applyQuality,
+        onPuddleReflections: applyPuddleReflections, onWireframe: setWireframeView,
+      });
+    } catch (error) {
+      titleShown = true;
+      pauseMenu?.showTitle();
+      pauseMenu?.showTitleNotice('This map could not be played: ' + String(error));
+    } finally { restarting = false; }
+  }
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
     version: gameVersion, settings: audioSettings, quality: qualityTier, puddleReflections, wireframeView, resetEnabled: saveEnabled,
-    onPuddleReflections(enabled) {
-      puddleReflections = enabled;
-      if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
-      runtime?.setPuddleReflections?.(enabled);
-    },
+    onPuddleReflections: applyPuddleReflections,
     onWireframeView: setWireframeView,
-    onQuality(next) {
-      if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
-      if (next === qualityTier) return;
-      qualityTier = next;
-      runtime?.setQuality?.(next);
-    },
+    onQuality: applyQuality,
     blocked: () => !running || changingWorld || restarting || !!runtime?.blocked?.(),
     onPause(next) {
       paused = next;
@@ -767,6 +808,8 @@ async function start(): Promise<void> {
       void stopScene();
     },
     onStart() { pauseMenu?.showTitleNotice(); void startScene(); },
+    playEntries,
+    onPlayCity(id) { void openCityPlay(id); },
     onTestModes: openTestModes,
     testModesOpen: () => launchMenu?.isOpen() ?? false,
     onEditCity() { void openMapMode(); },
@@ -4660,7 +4703,13 @@ async function start(): Promise<void> {
     ready = true;
     view.showReady(versions);
     view.showAssetRegistryReady(assets.models.length);
-    await startScene();
+    // F147: title screen first on a normal boot; inspection, benchmark,
+    // overview and smoke routes keep starting directly.
+    if (menuEnabled && !inspection && !query.has('smoke') && !query.has('profile')) {
+      titleShown = true;
+      startupSplash?.hide();
+      pauseMenu?.showTitle();
+    } else await startScene();
     const smoke = query.get('smoke');
     if (!hidden && !destroyed && (smoke === 'auto' || smoke === 'webgl2')) {
       try {

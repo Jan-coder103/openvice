@@ -6,6 +6,14 @@ import type { QualityTier } from '../quality/index.ts';
 export type PauseSettings = AudioSettings;
 type Screen = 'pause' | 'settings' | 'reset';
 
+export interface PlayEntry {
+  /** Null = original world. */
+  readonly id: string | null;
+  readonly name: string;
+  readonly detail: string;
+  readonly disabled?: boolean;
+  readonly reason?: string;
+}
 interface PauseMenuOptions {
   readonly version: string;
   readonly settings: PauseSettings;
@@ -16,6 +24,9 @@ interface PauseMenuOptions {
   onPause(paused: boolean): void;
   onExit(): void;
   onStart(): void;
+  /** F147: Play list entries (original world first, then saved maps). */
+  playEntries?(): Promise<readonly PlayEntry[]>;
+  onPlayCity?(id: string): void;
   onEditCity?(): void;
   onTestModes?(): void;
   testModesOpen?(): boolean;
@@ -70,7 +81,9 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
 
   function showTitle(): void {
     close();
-    if (disposed || !titleScreen.hidden) return;
+    if (disposed) return;
+    playList.hidden = true;
+    if (!titleScreen.hidden) return;
     titleScreen.hidden = false;
     start.focus();
   }
@@ -92,11 +105,55 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   const settingsButton = button('Settings', () => screenTo('settings'));
   const testModes = options.onTestModes ? button('Test modes', options.onTestModes) : null;
   const titleTestModes = options.onTestModes ? button('Test modes', options.onTestModes) : null;
-  const start = button('Start game', options.onStart);
-  start.title = 'Play the original island';
+  const playList = page.createElement('div');
+  playList.className = 'pause-menu__play-list';
+  playList.hidden = true;
+  playList.setAttribute('aria-label', 'Choose a world to play');
+  const start = button(options.playEntries ? 'Play' : 'Start game', () => {
+    if (!options.playEntries) { options.onStart(); return; }
+    void showPlayList();
+  });
+  start.title = 'Play the original island or a saved map';
+  async function showPlayList(): Promise<void> {
+    playList.hidden = false;
+    playList.replaceChildren();
+    const loading = page.createElement('p');
+    loading.textContent = 'Loading saved maps…';
+    playList.append(loading);
+    try {
+      const entries = await options.playEntries!();
+      playList.replaceChildren();
+      for (const entry of entries) {
+        const item = button(entry.name, () => {
+          playList.hidden = true;
+          if (entry.id === null) options.onStart();
+          else options.onPlayCity?.(entry.id);
+        });
+        const detail = page.createElement('small');
+        detail.textContent = entry.disabled && entry.reason
+          ? entry.detail + ' · ' + entry.reason : entry.detail;
+        item.append(detail);
+        item.disabled = !!entry.disabled;
+        playList.append(item);
+      }
+      if (!entries.length) {
+        const empty = page.createElement('p');
+        empty.textContent = 'No saved maps yet. Build one in the City editor.';
+        playList.append(empty);
+      }
+    } catch (error) {
+      playList.replaceChildren();
+      const failed = page.createElement('p');
+      failed.textContent = 'Saved maps could not be loaded: ' + String(error);
+      playList.append(failed);
+    }
+    const backToTitle = button('Back', () => { playList.hidden = true; start.focus(); });
+    playList.append(backToTitle);
+    playList.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }
   const cityEditor = options.onEditCity ? button('City editor (3D)', options.onEditCity) : null;
   const titleNotice = page.createElement('p'); titleNotice.setAttribute('role','status'); titleNotice.hidden = true;
-  if (cityEditor) {
+  if (cityEditor && !options.playEntries) {
     const original = page.createElement('small');original.textContent='Original island';
     original.setAttribute('aria-hidden','true');
     start.append(original);
@@ -234,7 +291,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   settings.append(qualityLabelElement, reflectionsLabel, reflectionsHelp, wireframeLabel, wireframeHelp, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
-  titleScreen.append(title, start);
+  titleScreen.append(title, start, playList);
   if (cityEditor) titleScreen.append(cityEditor);
   if (titleTestModes) titleScreen.append(titleTestModes);
   titleScreen.append(titleNotice);

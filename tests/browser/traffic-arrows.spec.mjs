@@ -24,7 +24,7 @@ test('traffic arrows stay visible when F3 closes, then release on disable and re
   await page.keyboard.press('F3');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Exit',exact:true}).click();
-  await page.getByRole('button',{name:'Start game',exact:true}).click();
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.getByRole('button',{name:/Original island/}).click();
   await expect(status).toHaveAttribute('data-state','running');
   await expect.poll(async()=> (await read()).trafficArrowTriangles).toBe(0);
   await page.keyboard.press('F3');await expect(page.getByLabel(/Traffic arrows/)).not.toBeChecked();

@@ -24,7 +24,7 @@ import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
-import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
+import { insideQuarryPit, QUARRY, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
 import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { VILLAGE } from './world/village.ts';
 import { COURTHOUSE, insideCruiserYard } from './world/courthouse.ts';
@@ -145,7 +145,8 @@ import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './p
 import { createBenchSitting } from './player/bench-sitting.ts';
 import { createBenchSeats } from './world/bench-seats.ts';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, surfaceInfoAt, curbHeightAt, TOWN } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
+import { originalWorldSource, pickLayer, requireCapability } from './world/world-source.ts';
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -220,6 +221,10 @@ async function start(): Promise<void> {
   const benchmarkLike = fixedDiagnostic;
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
+  // F147 shared contract: the original runtime consumes the same
+  // WorldSource systems as custom-map play (layers, local water,
+  // readiness, map, capabilities) instead of authored queries directly.
+  const worldSource = originalWorldSource(worldDefinition.revision);
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const cafeShelterInspection = inspectionStart === 'cafe-shelter';
   const anglerInspection = inspectionStart === 'angler';
@@ -264,9 +269,11 @@ async function start(): Promise<void> {
       : insidePalmRidge(point) ? palmRidgeHeightAt(point)
       : insideReservoir(point) && !insideReservoirWater(point)
         ? reservoirHeightAt(point) : undefined;
-  const swimCenterYAt = (point: { x: number; z: number }): number =>
-    insideQuarryPit(point) ? QUARRY_SWIM_CENTER_Y
-      : insideReservoirWater(point) ? RESERVOIR_SWIM_CENTER_Y : SWIM_CENTER_Y;
+  const swimCenterYAt = (point: { x: number; z: number }): number => {
+    const level = worldSource.waterLevelAt(point);
+    // Sea centre .35, local reservoir/quarry water .48 (authored values).
+    return level === 0 ? SWIM_CENTER_Y : level + (RESERVOIR_SWIM_CENTER_Y - RESERVOIR.waterY);
+  };
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -613,9 +620,9 @@ async function start(): Promise<void> {
   };
   const validPlace = (place: SavedPlace | null | undefined) => !!place &&
     place.worldRevision === worldDefinition.revision &&
-    place.x >= ISLAND_BOUNDS.min.x && place.x < ISLAND_BOUNDS.max.x &&
-    place.z >= ISLAND_BOUNDS.min.z && place.z < ISLAND_BOUNDS.max.z &&
-    surfaceAt(place) !== 'water' && !isInsideBuildingSolid(place, PLAYER_HALF_EXTENTS.x);
+    place.x >= worldSource.bounds.min.x && place.x < worldSource.bounds.max.x &&
+    place.z >= worldSource.bounds.min.z && place.z < worldSource.bounds.max.z &&
+    !worldSource.isWater(place) && !isInsideBuildingSolid(place, PLAYER_HALF_EXTENTS.x);
   const createPlaythrough = (saved = checkpoint) => {
     let saveDirty = false;
     const markSave = () => { if (saveEnabled) saveDirty = true; };
@@ -929,6 +936,14 @@ async function start(): Promise<void> {
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || reservoirOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
+      // Ground tracks follow the actor's layer (deck vs underpass,
+      // asphalt under a grass median), capability-gated like city play.
+      trackSurface: (point, preferredY) => {
+        if (!requireCapability(worldSource, 'tracks'))
+          return { kind: 'water', y: preferredY ?? 0 };
+        const hit = worldSource.surfaceAt(point, preferredY);
+        return { kind: hit.kind, y: hit.y };
+      },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
       ...(garage ? {landmarkCatalogBoxes:[{id:'procedural-workshop',boxes:WORKSHOP_BOXES.filter(box=>box.part!=='paint')}]} : {}),
     });
@@ -1000,17 +1015,23 @@ async function start(): Promise<void> {
       playerKnockdown.reset();
       return createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
         curbHeightAt,
-        // Swim only near the surface, not while falling over water.
-        isWater: p => surfaceAt(p) === 'water'
-          && p.y < (insideQuarryPit(p) ? QUARRY.lakeY + 1.2
-            : insideReservoirWater(p) ? RESERVOIR.waterY + 1.2 : 1.2),
+        // Swim only near the local surface, not while falling over
+        // water; layer-relative, so under a bridge/pier is water even
+        // though the deck is the top layer.
+        isWater: p => requireCapability(worldSource, 'swimming')
+          && worldSource.isWater(p, p.y - PLAYER_HALF_EXTENTS.y)
+          && p.y < worldSource.waterLevelAt(p) + 1.2,
         isShore: isSwimmingShore,
         // F123 pit lake / F128 reservoir: swim and exit at the
         // local water level, not sea level.
         swimCenterYAt,
-        shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p)
-          : insideReservoir(p) ? reservoirHeightAt(p) : undefined,
-        isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
+        shoreSupportAt: p => {
+          const level = worldSource.waterLevelAt(p);
+          if (level === 0) return undefined;
+          const dry = worldSource.layersAt(p).filter(layer => !layer.water);
+          return dry.length ? pickLayer(dry, level).y : undefined;
+        },
+        isReady: p => worldSource.readinessAt(p, .5).ready, initialSwimming,
       });
     };
     try {
@@ -1113,7 +1134,8 @@ async function start(): Promise<void> {
       }
     }
     const drivingParkingPads = parking?.sites ?? [];
-    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads, surfaceAt);
+    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads,
+      point => worldSource.surfaceAt(point, p.y).kind as ReturnType<typeof surfaceAt>);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
     const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650, 'police-cruiser': 1750 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
@@ -1766,6 +1788,12 @@ async function start(): Promise<void> {
       ...trafficBlockers().map(p=>({...p,radius:Math.hypot(p.halfWidth,p.halfLength)})),
       ...(traffic?.protectedPoints().map(p=>({...p,radius:2.8}))??[]),
     ];
+    // Tile/collision residency bound onto the contract; exact layer
+    // queries above never wait for streaming.
+    worldSource.bindReadiness((point, radius) => {
+      const ready = streaming.isReady(tilesIn(around(point, radius)));
+      return { tiles: ready, collision: ready, ready };
+    });
     const wildlifeReady = (p: {x:number;z:number},radius:number)=>streaming.isReady(tilesIn(around(p,radius)));
     const residentGroundReady = (p: {x:number;z:number})=>streaming.isReady(tilesIn(around(p,.3)));
     const collisionFootprints = () => {
@@ -1939,8 +1967,9 @@ async function start(): Promise<void> {
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
-    const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), [
+    const minimap = overview || !requireCapability(worldSource, 'minimap') ? null
+      : createMinimap(host, worldSource.bounds, minimapImage ??= buildMinimapImage(
+      worldSource.bounds, worldSource.mapLayers() as ReturnType<typeof getIslandMapLayers>, [
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
         PUBLIC_PARKING.deck,
         MOTEL.bounds,
@@ -2819,30 +2848,30 @@ async function start(): Promise<void> {
           z: point.z - sx! * halfX * Math.sin(yaw) + sz! * halfZ * Math.cos(yaw),
         }));
       const inBounds = (point: { x: number; z: number }) =>
-        point.x > ISLAND_BOUNDS.min.x + 1 && point.x < ISLAND_BOUNDS.max.x - 1 &&
-        point.z > ISLAND_BOUNDS.min.z + 1 && point.z < ISLAND_BOUNDS.max.z - 1;
+        point.x > worldSource.bounds.min.x + 1 && point.x < worldSource.bounds.max.x - 1 &&
+        point.z > worldSource.bounds.min.z + 1 && point.z < worldSource.bounds.max.z - 1;
       const destination = resolveTeleportPoint(click, point => {
         if (!inBounds(point)) return null;
-        const surface = surfaceAt(point);
+        const surface = worldSource.surfaceAt(point).kind;
         if (mode === 'boat') {
           const half = boat!.site.half;
           // F128: a boat floats at its own water level, so the
           // reservoir boat stays off-sea and sea boats stay out.
           const level = boat!.site.berth.y + .32;
           return surface === 'water'
-            && Math.abs(surfaceInfoAt(point).y - level) < .1
+            && Math.abs(worldSource.waterLevelAt(point) - level) < .1
             && corners(point, half.x, half.z)
-              .every(corner => surfaceAt(corner) === 'water') ? 0 : null;
+              .every(corner => worldSource.isWater(corner)) ? 0 : null;
         }
         if (surface === 'water') return null;
         if (mode === 'road') {
           const half = car!.halfExtents;
           if (corners(point, half.x, half.z).some(corner =>
-            surfaceAt(corner) === 'water' || isInsideBuildingSolid(corner, .2))) return null;
-          return { asphalt: 0, concrete: 1, dirt: 4, wood: 6, grass: 10, sand: 14, water: 99 }[surface];
+            worldSource.isWater(corner) || isInsideBuildingSolid(corner, .2))) return null;
+          return { asphalt: 0, concrete: 1, dirt: 4, wood: 6, grass: 10, sand: 14, water: 99 }[surface] ?? 4;
         }
         if (isInsideBuildingSolid(point, PLAYER_HALF_EXTENTS.x + .1)) return null;
-        return { asphalt: 0, concrete: 0, dirt: 1, wood: 1, sand: 2, grass: 3, water: 99 }[surface];
+        return { asphalt: 0, concrete: 0, dirt: 1, wood: 1, sand: 2, grass: 3, water: 99 }[surface] ?? 1;
       });
       if (!destination) return false;
       teleporting = true;
@@ -2932,7 +2961,7 @@ async function start(): Promise<void> {
         if (car) return physics.isRoadSpawnClear(
           { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
           car.halfExtents, yaw, car.body);
-        if (craft) return surfaceAt(point) === 'water';
+        if (craft) return worldSource.isWater(point);
         const ground = elevatedGroundAt(point);
         return (ground !== undefined
           ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, ground)
@@ -3167,7 +3196,8 @@ async function start(): Promise<void> {
         }
       } else if (!mounted && !taxiPose() && !benchSitting.active()) {
         for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
-        if (playerKnockdown.active() && surfaceAt(player.getPose().position) === 'water') {
+        if (playerKnockdown.active() && worldSource.isWater(player.getPose().position,
+            player.getPose().position.y - PLAYER_HALF_EXTENTS.y)) {
           // Knocked into water: hand control back to the swimming controller.
           playerKnockdown.reset();
           physics.setCharacterProne(player.physicsBody(), false);
@@ -3562,7 +3592,8 @@ async function start(): Promise<void> {
         audio.updateFootsteps({
           motion: walking ? playerMotion : 'idle',
           seconds: animationTime(),
-          surface: surfaceAt(getPlayerPose().position),
+          surface: worldSource.surfaceAt(getPlayerPose().position,
+            getPlayerPose().position.y - PLAYER_HALF_EXTENTS.y).kind as ReturnType<typeof surfaceAt>,
         });
         // F076: simplified traffic engine voices, refreshed at 10 Hz.
         trafficEngineRefresh -= PHYSICS_STEP_SECONDS;
@@ -3606,7 +3637,7 @@ async function start(): Promise<void> {
         if (ambienceRefresh <= 0) {
           ambienceRefresh = .5;
           const position = getPlayerPose().position;
-          const town = position.x >= TOWN.west && position.x <= TOWN.east && surfaceAt(position) !== 'water';
+          const town = position.x >= TOWN.west && position.x <= TOWN.east && !worldSource.isWater(position);
           const nearbySurfaces = [
             [18,0],[-18,0],[0,18],[0,-18],[13,13],[13,-13],[-13,13],[-13,-13],
           ].map(([dx,dz]) => surfaceAt({x:position.x+dx!,z:position.z+dz!}));
@@ -3848,7 +3879,9 @@ async function start(): Promise<void> {
           lean: car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(drivenPose(car))) : 0 })),
         player: { locomotion: seated() ? 'seated' : player.getSnapshot().locomotion, disposed: !seated() && player.getSnapshot().disposed,
           knockdown: playerKnockdown.snapshot(),
-          groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
+          groundSurface: !seated() && player.getSnapshot().disposed ? null
+            : worldSource.surfaceAt(getPlayerPose().position,
+              getPlayerPose().position.y - PLAYER_HALF_EXTENTS.y).kind,
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
           renderedPose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot() }));
@@ -4047,7 +4080,7 @@ async function start(): Promise<void> {
           const yaw = yawOf(carPose);
           const velocity = physics.getDrivingVelocity(car.body);
           trackVehicles.push({ id: `player:${car.site.id}`,
-            x: carPose.position.x, z: carPose.position.z, yaw,
+            x: carPose.position.x, z: carPose.position.z, y: carPose.position.y, yaw,
             speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
             halfWidth: car.halfExtents.x, halfLength: car.halfExtents.z,
             slipAngle: car.wheels?.slip ?? 0, brake: engineInput.brake,
@@ -4070,6 +4103,7 @@ async function start(): Promise<void> {
           focus: playerPose.position,
           player: seated() || aboard || flight.active() ? null : {
             id: 'player', x: playerPose.position.x, z: playerPose.position.z,
+            y: playerPose.position.y - PLAYER_HALF_EXTENTS.y,
             yaw: playerYaw, motion: playerMotion },
           npcs: trackWalkers,
           vehicles: trackVehicles,

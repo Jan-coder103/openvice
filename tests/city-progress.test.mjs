@@ -65,12 +65,9 @@ test('F147 summary list carries spawn status without loading documents', async (
   await repo.create(noSpawn);
   const ready = createCity(512, 'Ready', 2, 'city-ready');
   ready.spawn = { x: 0, z: 0 };
-  // Land under the spawn: one grass tile at the centre.
-  ready.tiles.push({
-    tx: 4, tz: 4,
-    surfaces: [2, 256],
-    heights: Array(289).fill(1),
-  });
+  // Land around the spawn (shore/slope samples included).
+  for (let tx = 3; tx <= 5; tx++) for (let tz = 3; tz <= 5; tz++)
+    ready.tiles.push({ tx, tz, surfaces: [2, 256], heights: Array(289).fill(1) });
   await repo.create(ready);
   const list = await repo.list();
   const byId = Object.fromEntries(list.map(s => [s.id, s]));

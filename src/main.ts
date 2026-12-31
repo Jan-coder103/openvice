@@ -764,7 +764,7 @@ async function start(): Promise<void> {
       ...summaries.map(summary => ({
         id: summary.id, name: summary.name,
         detail: summary.extent + ' m · ' + new Date(summary.updatedAt).toLocaleDateString(),
-        disabled: summary.spawnStatus !== 'ready',
+        disabled: summary.spawnStatus === 'missing' || summary.spawnStatus === 'invalid',
         ...(summary.spawnReason ? { reason: summary.spawnReason } : {}),
       })),
     ];

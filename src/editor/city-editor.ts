@@ -32,6 +32,8 @@ import type { AssetView } from './city-asset-browser.ts';
 import { assetThumbnail } from './city-asset-thumbnail.ts';
 import { cameraMotion, OBJECT_TAP_RADIANS, objectRotationDelta } from './city-motion.ts';
 import { validateCitySpawn } from './city-traffic.ts';
+import { createEditorCatalog } from '../assets/catalog.ts';
+import type { EditorCatalog } from '../assets/catalog.ts';
 import { ZONING_KINDS, ZONE_COLORS, planZoning, previewZoning, planParcelOwnership, zoneAt, zoningAssets } from './city-zoning.ts';
 import type { BuildingZone, ZoneMode, ZoneSelection, ZonePlan, ZonePreview } from './city-zoning.ts';
 
@@ -49,7 +51,8 @@ type Options={assets:AssetRegistry;forceWebGL:boolean;quality:QualityTier;legacy
 
 /** F134 city-building shell. New tool families extend this controller in F135–F138. */
 export function openCityEditor(host:HTMLElement,options:Options){
-  const repo=browserCityRepository();
+  let summaryCatalog:EditorCatalog|undefined;
+  const repo=browserCityRepository(doc=>validateCitySpawn(doc,summaryCatalog??=createEditorCatalog(options.assets)));
   const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{
     const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;
   };

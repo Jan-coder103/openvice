@@ -10,16 +10,27 @@ import type { CityDocument } from './city.ts';
  */
 export type CitySummary = {
   id: string; name: string; extent: number; revision: number; updatedAt: number;
-  /** F147 menu list: spawn status without loading the city JSON. */
-  spawnStatus: 'ready' | 'missing' | 'invalid';
+  /**
+   * F147 menu list: spawn status without loading the city JSON.
+   * 'unknown' = legacy/unchecked entry: selectable, fully validated on
+   * Play (and refreshed once a catalog validator is available).
+   */
+  spawnStatus: 'ready' | 'missing' | 'invalid' | 'unknown';
   spawnReason?: string;
+  /** Primary JSON corrupt; the entry plays from its backup until repaired. */
+  recovered?: boolean;
 };
 type StoredCity = { summary: CitySummary; json: string; backup: string | null };
+
+/** Full spawn validation (validateCitySpawn); injected where a catalog exists. */
+export type CitySpawnValidator = (doc: CityDocument) =>
+  { ok: true } | { ok: false; error: string };
 
 export interface CityBackend {
   list(): Promise<CitySummary[]>;
   read(id: string): Promise<StoredCity | null>;
   write(record: StoredCity): Promise<void>;
+  writeSummary(summary: CitySummary): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -34,36 +45,110 @@ export function createMemoryCityBackend(): CityBackend & { records: Map<string, 
       return record ? structuredClone(record) : null;
     },
     async write(record) { records.set(record.summary.id, structuredClone(record)); summaries.set(record.summary.id, { ...record.summary }); },
+    async writeSummary(summary) { summaries.set(summary.id, { ...summary }); },
     async remove(id) { records.delete(id); summaries.delete(id); },
+  };
+}
+
+const RECOVERED_REASON = 'Recovered from backup — open the City editor and save to repair';
+const CORRUPT_REASON = 'Saved map data is corrupt — open the City editor to repair or delete it';
+
+/** Summary for a document; exact when a catalog validator is injected. */
+export function summarizeCity(doc: CityDocument, updatedAt: number,
+  validateSpawn?: CitySpawnValidator, recovered = false): CitySummary {
+  let status: CitySummary['spawnStatus'], reason: string | undefined;
+  if (validateSpawn) {
+    const check = validateSpawn(doc);
+    status = check.ok ? 'ready' : doc.spawn ? 'invalid' : 'missing';
+    if (!check.ok) reason = check.error;
+  } else {
+    const spawn = citySpawnStatus(doc);
+    status = spawn.status;
+    if (spawn.status !== 'ready') reason = spawn.reason;
+  }
+  if (recovered) {
+    // Playable from the backup, but never silently 'ready': the repair
+    // hint stays until an editor save rewrites the primary.
+    if (status === 'ready') status = 'unknown';
+    reason = reason ? reason + ' · ' + RECOVERED_REASON : RECOVERED_REASON;
+  }
+  return {
+    id: doc.id, name: doc.name, extent: doc.extent, revision: doc.revision, updatedAt,
+    spawnStatus: status,
+    ...(reason ? { spawnReason: reason } : {}),
+    ...(recovered ? { recovered: true } : {}),
+  };
+}
+
+/**
+ * One-time legacy backfill: validate primary, then backup JSON, instead
+ * of marking every pre-F147 map unplayable. The document is the truth
+ * for name/extent/revision, so a stale stored summary is refreshed.
+ */
+export function summarizeStoredCity(record: StoredCity): CitySummary {
+  const updatedAt = record.summary?.updatedAt ?? 0;
+  try { return summarizeCity(readCityJSON(record.json), updatedAt); }
+  catch { /* fall through to the backup */ }
+  if (record.backup) {
+    try { return summarizeCity(readCityJSON(record.backup), updatedAt, undefined, true); }
+    catch { /* both corrupt */ }
+  }
+  const stale = record.summary;
+  return {
+    id: stale?.id ?? 'unknown', name: stale?.name ?? 'Saved map',
+    extent: stale?.extent ?? 0, revision: stale?.revision ?? 0, updatedAt,
+    spawnStatus: 'invalid', spawnReason: CORRUPT_REASON,
   };
 }
 
 const DB_NAME = 'openvice-cities';
 const STORE = 'cities';
 const SUMMARIES = 'summaries';
+const DB_VERSION = 3;
 export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): CityBackend {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
-    const request = factory.open(DB_NAME, 2);
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error instanceof Error ? error : new Error('City storage unavailable.'));
+    };
+    let request: IDBOpenDBRequest;
+    try { request = factory.open(DB_NAME, DB_VERSION); }
+    catch (error) { fail(error); return; }
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE))
         db.createObjectStore(STORE, { keyPath: 'summary.id' });
-      if (!db.objectStoreNames.contains(SUMMARIES)) {
-        const summaries = db.createObjectStore(SUMMARIES, { keyPath: 'id' });
-        // F147 migration: backfill summaries so the Play menu list never
-        // has to load every city JSON (incl. backups) again.
-        const cursor = request.transaction!.objectStore(STORE).openCursor();
-        cursor.onsuccess = () => {
-          const row = cursor.result;
-          if (!row) return;
-          const summary = (row.value as StoredCity).summary as Partial<CitySummary> & CitySummary;
-          summaries.put({ ...summary, spawnStatus: summary.spawnStatus ?? 'missing' });
-          row.continue();
-        };
-      }
+      if (!db.objectStoreNames.contains(SUMMARIES))
+        db.createObjectStore(SUMMARIES, { keyPath: 'id' });
+      // F147 migration (v1/v2 -> v3): backfill summaries by validating
+      // each stored primary/backup once, so the Play menu list never
+      // has to load every city JSON again. v2 summaries written by the
+      // first F147 build marked every legacy map 'missing'; recompute.
+      const summaries = request.transaction!.objectStore(SUMMARIES);
+      const cursor = request.transaction!.objectStore(STORE).openCursor();
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row) return;
+        summaries.put(summarizeStoredCity(row.value as StoredCity));
+        row.continue();
+      };
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('City storage unavailable.'));
+    // Another tab holds an older version: fail fast with an actionable
+    // error instead of hanging the Play list forever. If the upgrade
+    // later proceeds, close the late connection immediately.
+    request.onblocked = () => fail(new Error(
+      'Saved maps are blocked by another tab — close it and retry.'));
+    request.onsuccess = () => {
+      const db = request.result;
+      // Let a future upgrade in another tab proceed instead of blocking it.
+      db.onversionchange = () => db.close();
+      if (settled) { db.close(); return; }
+      settled = true;
+      resolve(db);
+    };
+    request.onerror = () => fail(request.error ?? new Error('City storage unavailable.'));
   });
   const run = async <T>(mode: IDBTransactionMode, stores: string[],
     action: (tx: IDBTransaction) => IDBRequest<T>): Promise<T> => {
@@ -93,6 +178,9 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
         return tx.objectStore(STORE).put(record);
       });
     },
+    async writeSummary(summary) {
+      await run('readwrite', [SUMMARIES], tx => tx.objectStore(SUMMARIES).put(summary));
+    },
     async remove(id) {
       await run('readwrite', [STORE, SUMMARIES], tx => {
         tx.objectStore(SUMMARIES).delete(id);
@@ -102,15 +190,9 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
   };
 }
 
-export function createCityRepository(backend: CityBackend, now: () => number = Date.now) {
-  const summaryOf = (doc: CityDocument): CitySummary => {
-    const spawn = citySpawnStatus(doc);
-    return {
-      id: doc.id, name: doc.name, extent: doc.extent, revision: doc.revision, updatedAt: now(),
-      spawnStatus: spawn.status,
-      ...(spawn.status === 'ready' ? {} : { spawnReason: spawn.reason }),
-    };
-  };
+export function createCityRepository(backend: CityBackend, now: () => number = Date.now,
+  validateSpawn?: CitySpawnValidator) {
+  const summaryOf = (doc: CityDocument): CitySummary => summarizeCity(doc, now(), validateSpawn);
   async function persist(doc: CityDocument, backup: string | null) {
     const checked = readCityDocument(doc);
     await backend.write({ summary: summaryOf(checked), json: cityJSON(checked), backup });
@@ -118,7 +200,27 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
   }
   return {
     async list(): Promise<CitySummary[]> {
-      return (await backend.list()).sort((a, b) => b.updatedAt - a.updatedAt);
+      let summaries = await backend.list();
+      // One-time refresh of unchecked legacy entries when a catalog
+      // validator is available (editor); afterwards list() is
+      // summary-only again. Without a validator they stay selectable
+      // as 'unknown' and are validated on Play.
+      if (validateSpawn && summaries.some(s => s.spawnStatus === 'unknown' && !s.recovered)) {
+        summaries = await Promise.all(summaries.map(async summary => {
+          if (summary.spawnStatus !== 'unknown' || summary.recovered) return summary;
+          const record = await backend.read(summary.id);
+          if (!record) return summary;
+          let refreshed: CitySummary;
+          try {
+            refreshed = summarizeCity(readCityJSON(record.json), summary.updatedAt, validateSpawn);
+          } catch {
+            refreshed = summarizeStoredCity(record);
+          }
+          await backend.writeSummary(refreshed);
+          return refreshed;
+        }));
+      }
+      return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
     },
     /** Create fails instead of overwriting an existing city with the same id. */
     async create(doc: CityDocument): Promise<CityDocument> {
@@ -184,6 +286,6 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
 }
 export type CityRepository = ReturnType<typeof createCityRepository>;
 
-export function browserCityRepository(): CityRepository {
-  return createCityRepository(createIndexedDbCityBackend());
+export function browserCityRepository(validateSpawn?: CitySpawnValidator): CityRepository {
+  return createCityRepository(createIndexedDbCityBackend(), Date.now, validateSpawn);
 }

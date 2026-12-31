@@ -130,7 +130,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
           else options.onPlayCity?.(entry.id);
         });
         const detail = page.createElement('small');
-        detail.textContent = entry.disabled && entry.reason
+        detail.textContent = entry.reason
           ? entry.detail + ' · ' + entry.reason : entry.detail;
         item.append(detail);
         item.disabled = !!entry.disabled;

@@ -363,14 +363,56 @@ export function surfaceAtCell(doc: CityDocument, cx: number, cz: number): Surfac
   const local = (cz % CITY_TILE_CELLS) * CITY_TILE_CELLS + (cx % CITY_TILE_CELLS);
   return SURFACES[expandRle(tile.surfaces, CITY_TILE_CELLS ** 2)[local]!] ?? 'water';
 }
-/** Cheap menu-list spawn status; full placement validation runs on Play. */
+/**
+ * Catalog-free menu-list spawn status. Mirrors validateCitySpawn's
+ * shore/slope/authored-solid rules; a catalog placement near the spawn
+ * cannot be footprint-checked here, so it yields 'unknown' (selectable,
+ * fully validated on Play) instead of a false 'ready'.
+ */
 export function citySpawnStatus(doc: CityDocument):
-  { status: 'ready' } | { status: 'missing' | 'invalid'; reason: string } {
-  if (!doc.spawn) return { status: 'missing', reason: 'No start point set' };
-  const cx = Math.floor((doc.spawn.x + doc.extent / 2) / doc.cellSize);
-  const cz = Math.floor((doc.spawn.z + doc.extent / 2) / doc.cellSize);
-  if (surfaceAtCell(doc, cx, cz) === 'water')
-    return { status: 'invalid', reason: 'Start point is in water' };
+  { status: 'ready' } | { status: 'missing' | 'invalid' | 'unknown'; reason: string } {
+  if (!doc.spawn) return { status: 'missing', reason: 'No start point set — open the City editor to place one' };
+  const groundAt = (x: number, z: number): { water: boolean; y: number } => {
+    const gx = (x + doc.extent / 2) / doc.cellSize, gz = (z + doc.extent / 2) / doc.cellSize;
+    const cx = Math.floor(gx), cz = Math.floor(gz);
+    if (surfaceAtCell(doc, cx, cz) === 'water') return { water: true, y: doc.settings.waterLevel };
+    const u = gx - cx, v = gz - cz;
+    const y = heightAtVertex(doc, cx, cz) * (1 - u) * (1 - v) + heightAtVertex(doc, cx + 1, cz) * u * (1 - v)
+      + heightAtVertex(doc, cx, cz + 1) * (1 - u) * v + heightAtVertex(doc, cx + 1, cz + 1) * u * v;
+    return { water: false, y };
+  };
+  const ground = groundAt(doc.spawn.x, doc.spawn.z);
+  if (ground.water) return { status: 'invalid', reason: 'Start point is in water — move it in the City editor' };
+  for (const [dx, dz] of [[.6, 0], [-.6, 0], [0, .6], [0, -.6]] as const) {
+    const sample = groundAt(doc.spawn.x + dx, doc.spawn.z + dz);
+    if (sample.water || Math.abs(sample.y - ground.y) > .8)
+      return { status: 'invalid', reason: 'Start point needs flatter dry ground — move it in the City editor' };
+  }
+  let unchecked = false;
+  for (const placement of doc.placements) {
+    if (placement.role === 'actor-marker') continue;
+    const dx = doc.spawn.x - placement.point.x, dz = doc.spawn.z - placement.point.z;
+    const authored = placement.authored;
+    const rect = authored?.detail
+      ? { minX: authored.detail.bounds[0], maxX: authored.detail.bounds[1], minZ: authored.detail.bounds[2], maxZ: authored.detail.bounds[3] }
+      : authored?.facade
+        ? { minX: -authored.facade.width / 2, maxX: authored.facade.width / 2, minZ: -authored.facade.depth / 2, maxZ: authored.facade.depth / 2 }
+        : null;
+    if (rect || authored?.collisionBoxes) {
+      const c = Math.cos(placement.yaw), s = Math.sin(placement.yaw);
+      const lx = (dx * c - dz * s) / placement.scale, lz = (dx * s + dz * c) / placement.scale;
+      const inside = rect
+        ? lx >= rect.minX - .55 && lx <= rect.maxX + .55 && lz >= rect.minZ - .55 && lz <= rect.maxZ + .55
+        : authored!.collisionBoxes!.some(b => lx >= b.min[0] - .55 && lx <= b.max[0] + .55
+          && lz >= b.min[2] - .55 && lz <= b.max[2] + .55);
+      if (inside) return { status: 'invalid', reason: 'Start point is inside a placed object — move it in the City editor' };
+      continue;
+    }
+    // No catalog footprint here: only a nearby placement can obstruct.
+    if (Math.hypot(dx, dz) < 40) unchecked = true;
+  }
+  if (unchecked)
+    return { status: 'unknown', reason: 'Start point not checked yet — select to validate' };
   return { status: 'ready' };
 }
 export function heightAtVertex(doc: CityDocument, vx: number, vz: number): number {

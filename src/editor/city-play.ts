@@ -51,7 +51,7 @@ import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
-import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, cityModelId, citySwimEnvironment } from './city-play-fixtures.ts';
+import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, cityModelId, citySwimEnvironment, findSpawnStand } from './city-play-fixtures.ts';
 import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
@@ -376,35 +376,22 @@ export async function playCity(options: Options) {
         undefined, false, supportY);
       return stand && physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS) ? stand : null;
     };
-    // The authored spawn keeps its small tolerance: a capsule a few
-    // centimetres into a parked car shifts to the nearest clear stand
-    // instead of refusing the session. A restored checkpoint is exact
-    // or falls back to the spawn, never to a guessed nearby pose.
-    const spawnStand = () => {
-      const exact = capsuleStand(spawnPoint, spawnSupportY);
-      if (exact) return exact;
-      for (const radius of [.3, .6, .9])
-        for (let i = 0; i < 8; i++) {
-          const at = {
-            x: spawnPoint.x + Math.cos(i / 8 * Math.PI * 2) * radius,
-            z: spawnPoint.z + Math.sin(i / 8 * Math.PI * 2) * radius,
-          };
-          const result = standing.validate(at, { preferredY: spawnSupportY, radius: .2 });
-          if (!result.ok) continue;
-          const stand = capsuleStand(at, result.y);
-          if (stand) return stand;
-        }
-      return null;
-    };
-    let startStand = restored?.ok
-      ? capsuleStand(startPoint, startSupportY) : spawnStand();
+    // The authored spawn keeps its tolerance: a capsule into a parked
+    // car shifts to the nearest clear stand (rings to ~3.2 m) instead
+    // of refusing the session or spawning inside the car. A restored
+    // checkpoint is exact or falls back to the spawn search.
+    const spawnStand = () => findSpawnStand(spawnPoint, spawnSupportY,
+      (at, preferredY) => standing.validate(at, { preferredY, radius: .2 }),
+      capsuleStand);
+    let startStand: PhysicsPose['position'] | null = restored?.ok
+      ? capsuleStand(startPoint, startSupportY) : spawnStand()?.stand ?? null;
     if (!startStand && checkpointFellBack === false && restored?.ok) {
       checkpointFellBack = true;
       startPoint = spawnPoint;
       startSupportY = spawnSupportY;
       refreshResidency(startPoint);
       physics.refreshSceneQueries();
-      startStand = spawnStand();
+      startStand = spawnStand()?.stand ?? null;
     }
     if (!startStand)
       throw Error('The start point is blocked by collision. Move it clear in the City editor.');
@@ -511,6 +498,10 @@ export async function playCity(options: Options) {
       });
     let player = newPlayer(start), heading = 0, gait: 'idle' | 'walk' | 'run' = 'idle';
     let playerAlive = true;
+    // Death/reset respawn with every spawn candidate blocked (parked
+    // or traffic car on the spawn): no walker body exists until the
+    // fixed-step retry finds a clear stand; focus stays on the spawn.
+    let pendingRespawn = false;
     cleanups.push(() => { if (playerAlive) player.dispose(); });
     let residencyCenter = { ...startPoint };
     const bench = createBenchSitting(requireCapability(source, 'benches')
@@ -538,7 +529,8 @@ export async function playCity(options: Options) {
 
     const focusPoint = (): PhysicsPose['position'] => driving
       ? physics.getPose(driving.body).position
-      : bench.pose()?.position ?? player.getPose().position;
+      : bench.pose()?.position
+        ?? (playerAlive ? player.getPose().position : spawn);
     let lastSavedPlace: { x: number; z: number; y?: number } =
       { ...startPoint, y: startSupportY };
     // Only a validated standing pose is ever checkpointed — never the
@@ -651,6 +643,7 @@ export async function playCity(options: Options) {
       return { supportY: center.y, poseY: highest + car.halfY + .04 };
     };
     const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
+      : pendingRespawn ? 'Respawning…'
       : bench.active() ? 'Stand up from the bench to teleport' : null;
     let teleportFrame = 0;
     cleanups.push(() => cancelAnimationFrame(teleportFrame));
@@ -1056,19 +1049,47 @@ export async function playCity(options: Options) {
       audio.stopPlayerEngine();
       driving = undefined;
     }
+    function completeRespawn(found: { stand: PhysicsPose['position'];
+        supportY: number }): void {
+      player = newPlayer(found.stand);
+      playerAlive = true;
+      pendingRespawn = false;
+      heading = 0; gait = 'idle';
+      fallSpeed = 0; previousY = found.stand.y;
+      lastSafePlace = { x: found.stand.x, z: found.stand.z, y: found.supportY };
+      input.reset(); controls?.reset();
+    }
     function respawnAtSpawn(): void {
       lastSafePlace = { ...spawnPoint, y: spawnSupportY };
       leaveVehicle();
       // Standing, driving, seated or mid-transition: no stale bench
-      // phase or walker body survives the respawn.
+      // phase or walker body survives the respawn. The old body goes
+      // first so it cannot block its own spawn stand search.
       bench.reset();
       if (playerAlive) player.dispose();
-      player = newPlayer(spawn); playerAlive = true;
-      heading = 0; gait = 'idle';
-      fallSpeed = 0; previousY = spawn.y;
+      playerAlive = false;
       residencyCenter = { ...spawnPoint };
       refreshResidency(residencyCenter);
-      input.reset(); controls?.reset();
+      physics.refreshSceneQueries();
+      const found = spawnStand();
+      if (found) completeRespawn(found);
+      else {
+        // Every candidate blocked (car on the spawn): stay bodiless
+        // with focus on the spawn and retry each fixed step after
+        // traffic/physics moved, instead of spawning inside the car.
+        pendingRespawn = true;
+        heading = 0; gait = 'idle';
+        fallSpeed = 0; previousY = spawn.y;
+        input.reset(); controls?.reset();
+      }
+    }
+    /** Fixed-step retry for a pending respawn; true once respawned. */
+    function retryPendingRespawn(): boolean {
+      if (!pendingRespawn) return false;
+      const found = spawnStand();
+      if (!found) return false;
+      completeRespawn(found);
+      return true;
     }
     let healthCooldown = 0;
     function applyDamage(cost: number): void {
@@ -1154,7 +1175,8 @@ export async function playCity(options: Options) {
             physics.getDrivingVelocity(driving.body).vz) : null;
       cameraLens.step(carSpeed, bench.active(),
         input.cameraCloseHeld() || controls?.zoomHeld() === true, dt);
-      const walkingFrom = driving || bench.active() ? null : player.getPose().position;
+      const walkingFrom = driving || bench.active() || pendingRespawn
+        ? null : player.getPose().position;
       if (bench.active()) {
         const benchEvent = bench.step(dt, Math.hypot(axes.horizontal, axes.forward));
         if (benchEvent === 'stand-requested') tryStandFromBench();
@@ -1174,7 +1196,7 @@ export async function playCity(options: Options) {
             ? { longitudinal: .70, lateral: .64 } : undefined);
         driving.motor = moving;
         physics.setDrivingVelocity(driving.body, moving);
-      } else {
+      } else if (!pendingRespawn) {
         // Walking axes are camera-relative, as in the original world.
         const yaw = cameraHeading.getYaw();
         player.step({ ...actions, axes: {
@@ -1186,6 +1208,9 @@ export async function playCity(options: Options) {
       traffic?.step(dt, [{ x: focus.x, z: focus.z, radius: driving ? 2.4 : .5 }]);
       syncTraffic();
       physics.step();
+      // Pending respawn retries only after traffic and physics moved,
+      // so a car clearing the spawn frees the stand in the same step.
+      if (pendingRespawn) retryPendingRespawn();
       if (driving) {
         const pose = physics.getPose(driving.body),
           y = surfaceY(pose.position, pose.position.y - driving.halfY - .04);
@@ -1196,7 +1221,7 @@ export async function playCity(options: Options) {
           throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
         }, dt);
         applyDamage(impactHealthCost(physics.getDrivingImpact(driving.body).speed, true));
-      } else if (!bench.active()) {
+      } else if (!bench.active() && !pendingRespawn) {
         const p = player.getPose().position;
         gait = 'idle';
         const swimming = player.getSnapshot().locomotion === 'swimming';
@@ -1230,7 +1255,8 @@ export async function playCity(options: Options) {
         });
       }
       audio.updatePlayerFeedback({
-        locomotion: driving || bench.active() ? 'seated' : player.getSnapshot().locomotion,
+        locomotion: driving || bench.active() || pendingRespawn
+          ? 'seated' : player.getSnapshot().locomotion,
         moving: gait !== 'idle' || !!driving,
         y: focusPoint().y,
       }, dt);
@@ -1307,12 +1333,15 @@ export async function playCity(options: Options) {
             position: benchPose.position,
             rotation: { x: 0, y: Math.sin(benchPose.yaw / 2), z: 0, w: Math.cos(benchPose.yaw / 2) },
           }
-        : player.getPose(alpha);
-      const swimming = !driving && !bench.active()
+        : pendingRespawn
+          ? { position: spawn, rotation: { x: 0, y: 0, z: 0, w: 1 } }
+          : player.getPose(alpha);
+      const swimming = !driving && !bench.active() && !pendingRespawn
         && player.getSnapshot().locomotion === 'swimming';
       const seat = benchCandidate();
       const nearby = !!candidateDrive();
-      const text = bench.active() ? 'E · Stand'
+      const text = pendingRespawn ? 'Respawning…'
+        : bench.active() ? 'E · Stand'
         : driving ? 'WASD · Drive · E to exit'
         : seat && !nearby ? 'E · Sit'
         : nearby ? 'E · Enter vehicle'

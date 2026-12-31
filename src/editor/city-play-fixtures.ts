@@ -236,3 +236,35 @@ export function citySwimEnvironment(
     swimCenterY: source.waterLevelAt({ x: 0, z: 0 }) + .35,
   };
 }
+
+/**
+ * Spawn stand search: the exact authored point first, then widening
+ * rings (16 directions, out to ~3.2 m) so a parked car or traffic
+ * body on the spawn shifts the respawn beside it instead of spawning
+ * inside it. Pure search over injected validators: `validate` is the
+ * document standing check, `capsuleStand` the installed-collider
+ * capsule check. Null means every candidate is blocked right now;
+ * the caller keeps a pending respawn and retries.
+ */
+export function findSpawnStand(
+    spawnPoint: { x: number; z: number }, spawnSupportY: number,
+    validate: (point: { x: number; z: number }, preferredY: number) =>
+      { ok: boolean; y?: number },
+    capsuleStand: (point: { x: number; z: number }, supportY: number) =>
+      { x: number; y: number; z: number } | null):
+    { stand: { x: number; y: number; z: number }; supportY: number } | null {
+  const exact = capsuleStand(spawnPoint, spawnSupportY);
+  if (exact) return { stand: exact, supportY: spawnSupportY };
+  for (const radius of [.3, .6, .9, 1.2, 1.6, 2, 2.5, 3.2])
+    for (let i = 0; i < 16; i++) {
+      const at = {
+        x: spawnPoint.x + Math.cos(i / 16 * Math.PI * 2) * radius,
+        z: spawnPoint.z + Math.sin(i / 16 * Math.PI * 2) * radius,
+      };
+      const result = validate(at, spawnSupportY);
+      if (!result.ok || result.y === undefined) continue;
+      const stand = capsuleStand(at, result.y);
+      if (stand) return { stand, supportY: result.y };
+    }
+  return null;
+}

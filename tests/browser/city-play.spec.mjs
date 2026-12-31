@@ -98,6 +98,11 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   expect(state.tiles).toBeGreaterThan(0);
   expect(state.drivable).toBeGreaterThan(0);
   const spawnPos = state.position;
+  // The parked car overlaps the authored spawn (0,9): the start stand
+  // shifts beside it within the search rings instead of inside it.
+  expect(Math.hypot(spawnPos.x - 0, spawnPos.z - 9)).toBeLessThanOrEqual(3.3);
+  expect(spawnPos.x < -0.45 || spawnPos.x > 5.25
+    || spawnPos.z < 7.45 || spawnPos.z > 10.55).toBe(true);
   await page.keyboard.down('w');
   await page.waitForTimeout(1200);
   await page.keyboard.up('w');

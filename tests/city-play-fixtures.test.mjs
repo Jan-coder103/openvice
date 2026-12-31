@@ -113,3 +113,42 @@ test('F147 swim environment: bridge, causeway, raised shore, ocean boundary', as
   assert.equal(swim.isReady({ x: 300, z: 0 }), false);
   assert.equal(swim.swimCenterY, 2.35);
 });
+
+test('F147 spawn stand search: exact, ring beside a car, all blocked', async () => {
+  const { findSpawnStand } = await import('../src/editor/city-play-fixtures.ts');
+  const spawn = { x: 0, z: 9 };
+  // Exact point clear: no ring search at all.
+  let validated = 0;
+  const exact = findSpawnStand(spawn, .25,
+    () => { validated++; return { ok: true, y: .25 }; },
+    point => ({ ...point, y: 1.19 }));
+  assert.deepEqual(exact, { stand: { x: 0, y: 1.19, z: 9 }, supportY: .25 });
+  assert.equal(validated, 0);
+  // Car footprint over the spawn (x -0.1..4.9, z 7.8..10.2): the
+  // search shifts beside it within the ring radius.
+  const inCar = point => point.x > -.45 && point.x < 5.25
+    && point.z > 7.45 && point.z < 10.55;
+  const beside = findSpawnStand(spawn, .25,
+    point => inCar(point) ? { ok: false } : { ok: true, y: .25 },
+    point => inCar(point) ? null : { ...point, y: 1.19 });
+  assert.ok(beside, 'stand beside the car');
+  assert.equal(inCar(beside.stand), false);
+  assert.ok(Math.hypot(beside.stand.x - spawn.x, beside.stand.z - spawn.z) <= 3.2,
+    'within ring radius ' + JSON.stringify(beside.stand));
+  assert.equal(beside.supportY, .25);
+  // Capsule blocked everywhere (traffic car still on the spawn):
+  // null, so the caller keeps the pending respawn and retries.
+  const blocked = findSpawnStand(spawn, .25,
+    () => ({ ok: true, y: .25 }), () => null);
+  assert.equal(blocked, null);
+  // Document validator rejecting everything also yields null, and
+  // the capsule check never runs for a rejected candidate.
+  let capsuleCalls = 0;
+  const rejected = findSpawnStand(spawn, .25,
+    () => ({ ok: false }),
+    point => { capsuleCalls++;
+      return point.x === spawn.x && point.z === spawn.z
+        ? null : { ...point, y: 1.19 }; });
+  assert.equal(rejected, null);
+  assert.equal(capsuleCalls, 1, 'only the exact capsule probe ran');
+});

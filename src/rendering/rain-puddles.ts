@@ -23,10 +23,15 @@ export function gutterVertices(positions: Float32Array): Float32Array {
 }
 
 /** One branch in the existing terrain pass; dry and distant pixels skip water math. */
-export function createRainPuddles(exposure?: Node<'float'>) {
+/** F147: city terrain rises to 64 m, so puddles gate on height relative
+ * to the player's support instead of the original absolute y<.3, and the
+ * boulevard gutter runoff (original coordinates) stays off. Dry fallback
+ * everywhere the support-relative gate fails. */
+export function createRainPuddles(exposure?: Node<'float'>, supportRelative = false) {
   const opacity = uniform(0).setGroup(renderGroup);
   const seed = uniform(0).setGroup(renderGroup);
   const focus = uniform(new Vector2()).setGroup(renderGroup);
+  const focusY = uniform(0).setGroup(renderGroup);
   const radius = uniform(PUDDLE_RADIUS.high).setGroup(renderGroup);
   const time = uniform(0).setGroup(renderGroup);
   const motion = uniform(1).setGroup(renderGroup);
@@ -42,7 +47,7 @@ export function createRainPuddles(exposure?: Node<'float'>) {
         const hard = asphalt.or(kind.equal(FINISH.concrete)).or(kind.equal(FINISH.sidewalk));
         const suitable = hard.or(kind.equal(FINISH.dirt)).or(kind.equal(FINISH.grass));
         const distance = p.sub(focus).length();
-        If(opacity.greaterThan(0).and(suitable).and(positionWorld.y.lessThan(.3)).and(distance.lessThan(radius)), () => {
+        If(opacity.greaterThan(0).and(suitable).and(supportRelative ? positionWorld.y.sub(focusY).abs().lessThan(.35) : positionWorld.y.lessThan(.3)).and(distance.lessThan(radius)), () => {
           // A stable seeded world grid: an irregular ellipse stays inside
           // its cell, rather than hopping when the player or tile moves.
           const grid = p.div(5.2);
@@ -60,7 +65,7 @@ export function createRainPuddles(exposure?: Node<'float'>) {
           const toEdge = gutterOffset.abs().negate().add(BOULEVARD_HALF_WIDTH);
           const channel = smoothstep(.015, .09, toEdge).mul(smoothstep(.22, .43, toEdge).oneMinus());
           const broken = p.x.mul(.49).add(gutterOffset.mul(.71)).sin().mul(.25).add(.75);
-          const runoff = channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
+          const runoff = supportRelative ? channel.mul(0) : channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
           const local = smoothstep(radius.sub(6), radius, distance).oneMinus().mul(opacity);
           result.assign(vec3(pool, runoff, exposure ? local.mul(exposure) : local));
         });
@@ -97,13 +102,14 @@ export function createRainPuddles(exposure?: Node<'float'>) {
       return coverage.x.max(coverage.y.mul(.54)).mul(coverage.z);
     },
     visible: () => opacity.value > 0,
-    update(water: SurfaceWaterSample, position: { x: number; z: number }, seconds: number,
+    update(water: SurfaceWaterSample, position: { x: number; y?: number; z: number }, seconds: number,
       tier: QualityTier, reducedMotion: boolean, rainImpact = 0): void {
       impact.value = reducedMotion ? 0 : rainImpact;
       opacity.value = water.opacity;
       if (water.opacity === 0) return;
       seed.value = water.seed;
       focus.value.set(position.x, position.z);
+      focusY.value = position.y ?? 0;
       radius.value = PUDDLE_RADIUS[tier];
       time.value = reducedMotion ? 0 : seconds % 4096;
       motion.value = reducedMotion ? 0 : 1;

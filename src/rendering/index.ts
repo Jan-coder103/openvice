@@ -348,6 +348,8 @@ export async function createMainScene(
     readonly landmarkCatalogBoxes?: readonly CatalogBoxPlacement[];
     readonly beachCatalog?: boolean;
     readonly outdoorWeather?: boolean;
+    /** F147: authored original-site FX; false on custom maps. */
+    readonly originalSites?: boolean;
     readonly overviewBounds?: Bounds;
     readonly obliqueOverview?: boolean;
     readonly landmarkBoxes?: readonly WorkshopBox[];
@@ -388,7 +390,8 @@ export async function createMainScene(
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const roomCatalog = await prepareCatalogBoxArt(options.roomCatalogBoxes ?? []);
   const landmarkCatalog = await prepareCatalogBoxArt(options.landmarkCatalogBoxes ?? []);
-  const windCatalog=options.roomBoxes||options.editorExtent?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
+  const originalSites = options.originalSites !== false;
+  const windCatalog=options.roomBoxes||options.editorExtent||!originalSites?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
   const beachCatalog=options.beachCatalog?await prepareBeachUmbrellas(BEACH_LIFE_SITES.flatMap(site=>site.umbrellas??[])):new Map();
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
@@ -400,15 +403,15 @@ export async function createMainScene(
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const goldenPalmArt = options.goldenPalms ? createGoldenPalmArt(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
-  const emergencyLights = options.overview || options.editorExtent ? undefined : createEmergencyLights(scene);
+  const emergencyLights = options.overview || options.editorExtent || !originalSites ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
-  const jetSpray = options.overview || options.editorExtent ? undefined : createJetSpray(scene);
+  const jetSpray = options.overview || options.editorExtent || !originalSites ? undefined : createJetSpray(scene);
   const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene);
-  const portsideSmoke = options.overview || options.editorExtent ? undefined : createPortsideSmoke(scene);
+  const portsideSmoke = options.overview || options.editorExtent || !originalSites ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
-  const windFarm = options.roomBoxes || options.editorExtent ? undefined : createWindFarmArt(scene,windCatalog!);
-  const quarry = options.roomBoxes || options.overview || options.editorExtent ? undefined : createQuarryArt(scene);
-  const coastGuard = options.roomBoxes || options.overview || options.editorExtent ? undefined : createCoastGuardArt(scene);
+  const windFarm = options.roomBoxes || options.editorExtent || !originalSites ? undefined : createWindFarmArt(scene,windCatalog!);
+  const quarry = options.roomBoxes || options.overview || options.editorExtent || !originalSites ? undefined : createQuarryArt(scene);
+  const coastGuard = options.roomBoxes || options.overview || options.editorExtent || !originalSites ? undefined : createCoastGuardArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(options.editorExtent ? 48 : cameraConfig.fov, 1, 0.1, options.editorExtent ? options.editorExtent * 5 : 300);
@@ -514,7 +517,7 @@ export async function createMainScene(
   const rainCover = options.outdoorWeather && !options.overview ? createRainCover() : undefined;
   const rainExposure = rainCover?.exposure();
   let revisedRain = true;
-  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure) : undefined;
+  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure, !originalSites) : undefined;
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
   const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);

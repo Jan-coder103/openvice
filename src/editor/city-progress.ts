@@ -1,0 +1,88 @@
+/**
+ * F147 per-city progress contract (D-203). Key = immutable city ID in a
+ * separate versioned namespace; the original save key/bytes are never
+ * touched. Copies/imports receive a new city ID in the repository, so
+ * they can never inherit another city's wallet or progress. Rename keeps
+ * the ID and therefore the progress. Corrupt progress is never replaced
+ * until the player explicitly resets it.
+ */
+export const CITY_PROGRESS_VERSION = 1;
+export const cityProgressKey = (cityId: string) => 'openvice.city-progress.' + cityId;
+
+export type CityProgress = Readonly<{
+  version: typeof CITY_PROGRESS_VERSION;
+  cityId: string;
+  /** City document revision the checkpoint was written against. */
+  revision: number;
+  place: Readonly<{ x: number; z: number }> | null;
+  balance: number;
+  health: number;
+  /** Day/night cycle offset seconds, so time of day survives restart. */
+  dayOffset: number;
+  updatedAt: number;
+}>;
+
+type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+export function decodeCityProgress(raw: string, cityId: string): CityProgress {
+  if (raw.length > 4096) throw Error('Oversized city progress.');
+  const value: unknown = JSON.parse(raw);
+  if (!isRecord(value) || value.version !== CITY_PROGRESS_VERSION ||
+    value.cityId !== cityId || !finite(value.revision) || value.revision < 1 ||
+    !finite(value.balance) || !Number.isSafeInteger(value.balance) || value.balance < 0 ||
+    !finite(value.health) || value.health < 0 || value.health > 100 ||
+    !finite(value.dayOffset) || value.dayOffset < 0 || !finite(value.updatedAt))
+    throw Error('Unsupported or invalid city progress.');
+  const place = isRecord(value.place) && finite(value.place.x) && finite(value.place.z)
+    ? { x: value.place.x, z: value.place.z } : null;
+  return {
+    version: CITY_PROGRESS_VERSION, cityId, revision: value.revision, place,
+    balance: value.balance, health: value.health,
+    dayOffset: value.dayOffset, updatedAt: value.updatedAt,
+  };
+}
+
+export function createCityProgressStore(storage: () => StoragePort, cityId: string) {
+  const key = cityProgressKey(cityId);
+  let availability: 'ready' | 'unavailable' | 'unreadable' = 'ready';
+  let last: string | null = null;
+  let loaded = false;
+  return {
+    load(): CityProgress | null {
+      try { last = storage().getItem(key); }
+      catch { availability = 'unavailable'; return null; }
+      loaded = true;
+      if (last === null) return null;
+      try { return decodeCityProgress(last, cityId); }
+      catch { availability = 'unreadable'; return null; }
+    },
+    write(progress: CityProgress): boolean {
+      if (!loaded || availability === 'unreadable' || progress.cityId !== cityId) return false;
+      const next = JSON.stringify(progress);
+      if (next === last && availability === 'ready') return true;
+      try { storage().setItem(key, next); }
+      catch { availability = 'unavailable'; return false; }
+      availability = 'ready';
+      last = next;
+      return true;
+    },
+    reset(): boolean {
+      try { storage().removeItem(key); }
+      catch { if (availability !== 'unreadable') availability = 'unavailable'; return false; }
+      availability = 'ready';
+      last = null;
+      loaded = true;
+      return true;
+    },
+    status: () => availability,
+  };
+}
+export type CityProgressStore = ReturnType<typeof createCityProgressStore>;
+
+/** Delete removes progress explicitly; a later city never reuses it. */
+export function removeCityProgress(storage: () => StoragePort, cityId: string): void {
+  try { storage().removeItem(cityProgressKey(cityId)); } catch { /* orphan is inert: keyed by dead id */ }
+}

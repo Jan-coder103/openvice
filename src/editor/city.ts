@@ -363,6 +363,16 @@ export function surfaceAtCell(doc: CityDocument, cx: number, cz: number): Surfac
   const local = (cz % CITY_TILE_CELLS) * CITY_TILE_CELLS + (cx % CITY_TILE_CELLS);
   return SURFACES[expandRle(tile.surfaces, CITY_TILE_CELLS ** 2)[local]!] ?? 'water';
 }
+/** Cheap menu-list spawn status; full placement validation runs on Play. */
+export function citySpawnStatus(doc: CityDocument):
+  { status: 'ready' } | { status: 'missing' | 'invalid'; reason: string } {
+  if (!doc.spawn) return { status: 'missing', reason: 'No start point set' };
+  const cx = Math.floor((doc.spawn.x + doc.extent / 2) / doc.cellSize);
+  const cz = Math.floor((doc.spawn.z + doc.extent / 2) / doc.cellSize);
+  if (surfaceAtCell(doc, cx, cz) === 'water')
+    return { status: 'invalid', reason: 'Start point is in water' };
+  return { status: 'ready' };
+}
 export function heightAtVertex(doc: CityDocument, vx: number, vz: number): number {
   const cells = cityCells(doc);
   const cx = Math.min(vx, cells - 1), cz = Math.min(vz, cells - 1);

@@ -1,4 +1,5 @@
-import { cityJSON, newCityId, readCityDocument, readCityJSON } from './city.ts';
+import { cityJSON, citySpawnStatus, newCityId, readCityDocument, readCityJSON } from './city.ts';
+import { removeCityProgress } from './city-progress.ts';
 import type { CityDocument } from './city.ts';
 
 /**
@@ -9,6 +10,9 @@ import type { CityDocument } from './city.ts';
  */
 export type CitySummary = {
   id: string; name: string; extent: number; revision: number; updatedAt: number;
+  /** F147 menu list: spawn status without loading the city JSON. */
+  spawnStatus: 'ready' | 'missing' | 'invalid';
+  spawnReason?: string;
 };
 type StoredCity = { summary: CitySummary; json: string; backup: string | null };
 
@@ -21,36 +25,52 @@ export interface CityBackend {
 
 export function createMemoryCityBackend(): CityBackend & { records: Map<string, StoredCity> } {
   const records = new Map<string, StoredCity>();
+  const summaries = new Map<string, CitySummary>();
   return {
     records,
-    async list() { return [...records.values()].map(r => ({ ...r.summary })); },
+    async list() { return [...summaries.values()].map(r => ({ ...r })); },
     async read(id) {
       const record = records.get(id);
       return record ? structuredClone(record) : null;
     },
-    async write(record) { records.set(record.summary.id, structuredClone(record)); },
-    async remove(id) { records.delete(id); },
+    async write(record) { records.set(record.summary.id, structuredClone(record)); summaries.set(record.summary.id, { ...record.summary }); },
+    async remove(id) { records.delete(id); summaries.delete(id); },
   };
 }
 
 const DB_NAME = 'openvice-cities';
 const STORE = 'cities';
+const SUMMARIES = 'summaries';
 export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): CityBackend {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
-    const request = factory.open(DB_NAME, 1);
+    const request = factory.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE))
-        request.result.createObjectStore(STORE, { keyPath: 'summary.id' });
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE))
+        db.createObjectStore(STORE, { keyPath: 'summary.id' });
+      if (!db.objectStoreNames.contains(SUMMARIES)) {
+        const summaries = db.createObjectStore(SUMMARIES, { keyPath: 'id' });
+        // F147 migration: backfill summaries so the Play menu list never
+        // has to load every city JSON (incl. backups) again.
+        const cursor = request.transaction!.objectStore(STORE).openCursor();
+        cursor.onsuccess = () => {
+          const row = cursor.result;
+          if (!row) return;
+          const summary = (row.value as StoredCity).summary as Partial<CitySummary> & CitySummary;
+          summaries.put({ ...summary, spawnStatus: summary.spawnStatus ?? 'missing' });
+          row.continue();
+        };
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('City storage unavailable.'));
   });
-  const run = async <T>(mode: IDBTransactionMode,
-    action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const run = async <T>(mode: IDBTransactionMode, stores: string[],
+    action: (tx: IDBTransaction) => IDBRequest<T>): Promise<T> => {
     const db = await open();
     try {
       return await new Promise<T>((resolve, reject) => {
-        const request = action(db.transaction(STORE, mode).objectStore(STORE));
+        const request = action(db.transaction(stores, mode));
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error('City storage failed.'));
       });
@@ -58,23 +78,39 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
   };
   return {
     async list() {
-      const all = await run<StoredCity[]>('readonly', store => store.getAll() as IDBRequest<StoredCity[]>);
-      return all.map(r => ({ ...r.summary }));
+      // Summary store only: no city JSON or backup is read for the menu.
+      return run<CitySummary[]>('readonly', [SUMMARIES],
+        tx => tx.objectStore(SUMMARIES).getAll() as IDBRequest<CitySummary[]>);
     },
     async read(id) {
-      const record = await run<StoredCity | undefined>('readonly',
-        store => store.get(id) as IDBRequest<StoredCity | undefined>);
+      const record = await run<StoredCity | undefined>('readonly', [STORE],
+        tx => tx.objectStore(STORE).get(id) as IDBRequest<StoredCity | undefined>);
       return record ?? null;
     },
-    async write(record) { await run('readwrite', store => store.put(record)); },
-    async remove(id) { await run('readwrite', store => store.delete(id)); },
+    async write(record) {
+      await run('readwrite', [STORE, SUMMARIES], tx => {
+        tx.objectStore(SUMMARIES).put(record.summary);
+        return tx.objectStore(STORE).put(record);
+      });
+    },
+    async remove(id) {
+      await run('readwrite', [STORE, SUMMARIES], tx => {
+        tx.objectStore(SUMMARIES).delete(id);
+        return tx.objectStore(STORE).delete(id);
+      });
+    },
   };
 }
 
 export function createCityRepository(backend: CityBackend, now: () => number = Date.now) {
-  const summaryOf = (doc: CityDocument): CitySummary => ({
-    id: doc.id, name: doc.name, extent: doc.extent, revision: doc.revision, updatedAt: now(),
-  });
+  const summaryOf = (doc: CityDocument): CitySummary => {
+    const spawn = citySpawnStatus(doc);
+    return {
+      id: doc.id, name: doc.name, extent: doc.extent, revision: doc.revision, updatedAt: now(),
+      spawnStatus: spawn.status,
+      ...(spawn.status === 'ready' ? {} : { spawnReason: spawn.reason }),
+    };
+  };
   async function persist(doc: CityDocument, backup: string | null) {
     const checked = readCityDocument(doc);
     await backend.write({ summary: summaryOf(checked), json: cityJSON(checked), backup });
@@ -127,7 +163,11 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
       doc.revision++;
       return this.save(doc);
     },
-    async remove(id: string): Promise<void> { await backend.remove(id); },
+    async remove(id: string): Promise<void> {
+      await backend.remove(id);
+      // F147: progress dies with the city; no silent reuse by a later id.
+      if (typeof localStorage !== 'undefined') removeCityProgress(() => localStorage, id);
+    },
     /** Import is validated before it can replace or join the library. */
     async importJSON(text: string): Promise<CityDocument> {
       const doc = readCityJSON(text);

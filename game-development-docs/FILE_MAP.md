@@ -109,6 +109,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-original.ts | Snapshots authored world copies |
 | src/editor/city-motion.ts | Integrates continuous editor input |
 | src/editor/city-placement-art.ts | Shares placement collision geometry |
+| src/editor/city-progress.ts | Stores per-city gameplay progress |
 | src/editor/city-play.ts | Runs integrated city play |
 | src/editor/city-road-edit.ts | Coordinates atomic frontage edits |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |

@@ -35,10 +35,22 @@ export const BRAKE_MIN_SPEED = 7;
 
 export type TrackWalker = Readonly<{
   id: string; x: number; z: number; yaw: number;
+  /** Support height under the feet; selects the level on decks. */
+  y?: number;
   motion: 'idle' | 'walk' | 'run';
 }>;
+/** Surface/support answer at a contact point. The original island is
+ * the default; a custom map injects its document support index so
+ * footprints and tyre marks follow city terrain, lot dressing and
+ * road/bridge decks instead of original coordinates. Null = no mark
+ * surface (open water). */
+export type TrackSurfaceQuery = (
+  point: Readonly<{ x: number; z: number }>, preferredY?: number,
+) => Readonly<{ kind: string; y: number }> | null;
 export type TrackVehicle = Readonly<{
   id: string; x: number; z: number; yaw: number;
+  /** Support height under the wheels; selects the level on decks. */
+  y?: number;
   /** Signed forward speed, m/s. */
   speed: number;
   halfWidth: number; halfLength: number;
@@ -107,7 +119,8 @@ export class TrackRing {
     }
   }
   /** corners: x,z pairs (4). Returns the slot written, or -1 when disabled. */
-  write(corners: Quad, y: number, birth: number, life: number,
+  write(corners: Quad, y: number | readonly [number, number, number, number],
+    birth: number, life: number,
     intensity: number, type: number): number {
     if (this.capacity === 0 || intensity <= 0) return -1;
     const slot = this.cursor;
@@ -116,7 +129,7 @@ export class TrackRing {
     for (let v = 0; v < 4; v++) {
       const p = (slot * 4 + v) * 3;
       this.positions[p] = corners[v * 2]!;
-      this.positions[p + 1] = y;
+      this.positions[p + 1] = typeof y === 'number' ? y : y[v]!;
       this.positions[p + 2] = corners[v * 2 + 1]!;
       const d = (slot * 4 + v) * 4;
       this.data[d] = birth;
@@ -150,7 +163,8 @@ type WheelState = {
 };
 type VehicleState = { speed: number; wheels: Map<string, WheelState> };
 
-export function createTracks(parent: Object3D) {
+export function createTracks(parent: Object3D,
+    surfaceAt: TrackSurfaceQuery = point => surfaceInfoAt(point)) {
   let tier: QualityTier = 'high';
   let feet = new TrackRing(TRACK_BUDGET.high.feet);
   let tyres = new TrackRing(TRACK_BUDGET.high.tyres);
@@ -265,7 +279,8 @@ export function createTracks(parent: Object3D) {
     const cz = walker.z - sin * .11 * state.side;
     // Sample at the shifted foot centre, not the walker root. One query as
     // before, but the imprint follows the actual surface/height at a seam.
-    const info = surfaceInfoAt({ x: cx, z: cz });
+    const info = surfaceAt({ x: cx, z: cz }, walker.y);
+    if (!info) return;
     if (info.kind !== 'dirt' && info.kind !== 'sand' && info.kind !== 'grass') return;
     const grass = info.kind === 'grass';
     const hw = FOOTPRINT_HALF_WIDTH, hl = FOOTPRINT_HALF_LENGTH;
@@ -274,9 +289,14 @@ export function createTracks(parent: Object3D) {
       cz - sin * side * hw + cos * along * hl,
     ];
     const [a, b, c, d] = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+    // Corner heights follow a slope instead of one flat quad at the
+    // centre height; flat ground keeps the exact original height.
+    const cornerY = [a, b, c, d].map(([x, z]) =>
+      (surfaceAt({ x, z }, walker.y)?.y ?? info.y) + .012) as
+      [number, number, number, number];
     const slot = feet.write(
       [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]],
-      info.y + .012, seconds, trackLife(precipitation),
+      cornerY, seconds, trackLife(precipitation),
       grass ? (isPlayer ? .65 : .54) : (isPlayer ? .62 : .52),
       grass ? TYPE_GRASS_FOOT : TYPE_FOOT);
     flush(feet, slot, 0);
@@ -309,7 +329,7 @@ export function createTracks(parent: Object3D) {
         return;
       }
       const moved = Math.hypot(x - wheel.x, z - wheel.z);
-      const info = surfaceInfoAt({ x, z });
+      const info = surfaceAt({ x, z }, vehicle.y) ?? { kind: 'water', y: wheel.y };
       const intensity = tyreIntensity({
         surface: info.kind, speed: vehicle.speed, decel,
         slipAngle: vehicle.slipAngle, brake: vehicle.brake,
@@ -334,7 +354,7 @@ export function createTracks(parent: Object3D) {
       const slot = tyres.write([
         wheel.x - px, wheel.z - pz, wheel.x + px, wheel.z + pz,
         x + px, z + pz, x - px, z - pz,
-      ], Math.max(wheel.y, info.y) + .012, seconds,
+      ], [wheel.y + .012, wheel.y + .012, info.y + .012, info.y + .012], seconds,
         trackLife(precipitation), intensity, TYPE_TYRE);
       flush(tyres, slot, feet.capacity * 4);
       wheel.x = x; wheel.z = z; wheel.y = info.y; wheel.heading = vehicle.yaw;

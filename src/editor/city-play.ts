@@ -50,7 +50,8 @@ import type { CityProgress, CityProgressStore } from './city-progress.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
-import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt } from './city-lot-dressing.ts';
+import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
+import { createCitySupportIndex } from './city-support.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
 import { buildArrowGeometry } from '../debug/traffic-arrows.ts';
@@ -194,9 +195,14 @@ export async function playCity(options: Options) {
   const settings = options.settings;
   const exitLabel = options.exitLabel ?? 'Back to editor';
   const catalog = createEditorCatalog(assets);
-  const source = cityWorldSource(doc);
-  const surfaceY = source.supportY;
   const legacyPlants = cityLegacyPlants(doc, catalog), lotDressing = createCityLotDressing(doc, catalog);
+  // One immutable support index feeds the world source, the standing
+  // validator and ground tracks: terrain, lot dressing, road/deck.
+  const supportIndex = createCitySupportIndex(doc, {
+    lotPatchAt: point => cityLotPatchAt(doc, lotDressing, point),
+  });
+  const source = cityWorldSource(doc, supportIndex);
+  const surfaceY = source.supportY;
   const spawnCheck = validateCitySpawn(doc, catalog);
   if (!spawnCheck.ok) throw Error(spawnCheck.error);
   const spawnPoint = spawnCheck.point;
@@ -207,7 +213,7 @@ export async function playCity(options: Options) {
   // document on every load (same revision included — an edited map can
   // bury it under a house or re-terraform its support). Balance,
   // health and day survive a fallback to the validated authored spawn.
-  const standing = createCityStandingValidator(doc, catalog);
+  const standing = createCityStandingValidator(doc, catalog, { support: supportIndex });
   const loadedProgress = normalizeLoadedCityProgress(progressStore?.load() ?? null);
   const progress: CityProgress | null = loadedProgress.progress;
   const restored = progress?.place
@@ -223,6 +229,10 @@ export async function playCity(options: Options) {
     player: { position: start, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: assets, staticScenery: true, cityCatalogScenery: true,
     outdoorWeather: true, originalSites: false,
+    trackSurface: (point, preferredY) => {
+      const hit = supportIndex.surfaceAt(point, preferredY);
+      return hit ? { kind: hit.surface, y: hit.y } : null;
+    },
     dayNight: { offset: dayOffsetBase, running: true },
   });
   const physics = createPhysicsSimulation(dt);
@@ -1314,13 +1324,14 @@ export async function playCity(options: Options) {
       scene.updateTracks({
         focus: pose.position,
         player: driving || bench.active() || swimming ? null : {
-          id: 'player', x: pose.position.x, z: pose.position.z, yaw: heading, motion: gait,
+          id: 'player', x: pose.position.x, z: pose.position.z,
+          y: pose.position.y - PLAYER_HALF_EXTENTS.y, yaw: heading, motion: gait,
         },
         npcs: [],
         vehicles: [
           ...(driving ? [{
             id: 'player:' + driving.id, x: pose.position.x, z: pose.position.z,
-            yaw: yawOf(pose),
+            y: pose.position.y - driving.halfY, yaw: yawOf(pose),
             speed: (() => { const v = physics.getDrivingVelocity(driving.body);
               return v.vx * Math.sin(yawOf(pose)) + v.vz * Math.cos(yawOf(pose)); })(),
             halfWidth: driving.width / 2, halfLength: driving.length / 2,
@@ -1329,7 +1340,7 @@ export async function playCity(options: Options) {
           ...trafficSnapshot.flatMap(car => {
             const item = trafficArt.get(car.id);
             return item ? [{
-              id: 'traffic:' + car.id, x: car.x, z: car.z, yaw: car.yaw, speed: car.speed,
+              id: 'traffic:' + car.id, x: car.x, z: car.z, y: car.y, yaw: car.yaw, speed: car.speed,
               halfWidth: item.halfWidth, halfLength: item.halfLength,
             }] : [];
           }),

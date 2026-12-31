@@ -34,7 +34,7 @@ import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
 import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
-import { createTracks, type TrackFeed } from './tracks.ts';
+import { createTracks, type TrackFeed, type TrackSurfaceQuery } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
 import { createWindFarmArt } from './wind-farm-art.ts';
 import { createQuarryArt } from './quarry-art.ts';
@@ -369,6 +369,8 @@ export async function createMainScene(
     readonly authoredCoasts?: boolean;
     readonly rasterCoast?: RasterCoastData;
     readonly fastRainReflections?: boolean;
+    /** F147: ground-track surface source; default original island. */
+    readonly trackSurface?: TrackSurfaceQuery;
     readonly originalOcean?: boolean;
     readonly benchmarkUpscaling?: boolean;
     readonly originalStaticBatches?: boolean;
@@ -408,7 +410,7 @@ export async function createMainScene(
   const emergencyLights = options.overview || options.editorExtent || !originalSites ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const jetSpray = options.overview || options.editorExtent || !originalSites ? undefined : createJetSpray(scene);
-  const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene);
+  const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene, options.trackSurface);
   const portsideSmoke = options.overview || options.editorExtent || !originalSites ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
   const windFarm = options.roomBoxes || options.editorExtent || !originalSites ? undefined : createWindFarmArt(scene,windCatalog!);

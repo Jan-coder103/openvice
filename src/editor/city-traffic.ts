@@ -4,8 +4,10 @@ import type { EditorCatalog } from '../assets/catalog.ts';
 import { cityGround } from './city-view-data.ts';
 import { cityLaneGraph, joinedRoadView, roadDeckY, roadRoute, createCitySignalControl } from './city-road-network.ts';
 import type { CityLane } from './city-road-network.ts';
-import { lengths, project, roadHalf } from './city-road-profiles.ts';
-import { footprintCorners, objectEntry, objectSourceScale } from './city-objects.ts';
+import { lengths, project } from './city-road-profiles.ts';
+import { objectEntry } from './city-objects.ts';
+import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
+import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
 import type { Point } from '../world/island.ts';
 
@@ -307,88 +309,17 @@ export type CityStandingOptions = {
   height?: number;
 };
 
-const STANDING_CELL = 16;
-type SolidEntry = {
-  placement: Placement; corners: Point[]; bottom: number; top: number;
-  blocks: boolean;
-};
-
-export function createCityStandingValidator(doc: CityDocument, catalog: EditorCatalog) {
-  const joined = joinedRoadView(doc);
-  const routes = joined.roadEdges.flatMap(edge => {
-    const route = roadRoute(edge);
-    if (!route) return [];
-    const reach = roadHalf(route.profile);
-    return [{
-      route,
-      minX: Math.min(...route.points.map(p => p.x)) - reach,
-      maxX: Math.max(...route.points.map(p => p.x)) + reach,
-      minZ: Math.min(...route.points.map(p => p.z)) - reach,
-      maxZ: Math.max(...route.points.map(p => p.z)) + reach,
-    }];
-  });
+export function createCityStandingValidator(doc: CityDocument, catalog: EditorCatalog,
+    shared?: { support?: CitySupportIndex; solids?: CitySolidIndex }) {
+  const support = shared?.support ?? createCitySupportIndex(doc);
+  const solidIndex = shared?.solids
+    ?? createCitySolidIndex(doc, catalog, p => playPlacementKind(catalog, p), support.groundAt);
   const half = doc.extent / 2;
-  // Solid bounds indexed into every cell the footprint intersects, so a
-  // large building is found from any point it covers, not only near its
-  // placement centre.
-  const grid = new Map<string, SolidEntry[]>();
-  for (const placement of doc.placements) {
-    if (placement.role === 'actor-marker') continue;
-    const entry = objectEntry(catalog, placement.assetId);
-    const kind = playPlacementKind(catalog, placement);
-    const vegetation = entry?.category === 'vegetation' && kind !== 'solid';
-    const corners = vegetation
-      ? footprintCorners(catalog, { ...placement, scale: placement.scale * .12 })
-      : footprintCorners(catalog, placement);
-    const ground = cityGround(doc, placement.point);
-    const scale = objectSourceScale(placement.assetId);
-    const axis = placement.authored?.axisScale ?? [1, 1, 1];
-    const bottom = placement.authored?.baseY
-      ?? ground.y + (placement.role === 'road-fixture' ? .195 : .025);
-    const top = placement.authored?.facade ? bottom + 12
-      : entry ? bottom + Math.max(.4, entry.dimensions[1] * scale[1]! * axis[1]! * placement.scale)
-      : bottom + 2;
-    const solid: SolidEntry = {
-      placement, corners, bottom, top,
-      // Visual art without a collider never blocks; an unknown asset is
-      // treated conservatively as solid.
-      blocks: !!placement.authored?.detail || !!placement.authored?.collisionBoxes
-        || !!placement.authored?.facade || kind === 'solid' || kind === 'drivable'
-        || vegetation || !entry,
-    };
-    if (!solid.blocks) continue;
-    const expand = 1;
-    const minX = Math.min(...corners.map(c => c.x)) - expand;
-    const maxX = Math.max(...corners.map(c => c.x)) + expand;
-    const minZ = Math.min(...corners.map(c => c.z)) - expand;
-    const maxZ = Math.max(...corners.map(c => c.z)) + expand;
-    for (let gz = Math.floor(minZ / STANDING_CELL); gz <= Math.floor(maxZ / STANDING_CELL); gz++)
-      for (let gx = Math.floor(minX / STANDING_CELL); gx <= Math.floor(maxX / STANDING_CELL); gx++) {
-        const key = gx + ':' + gz;
-        const list = grid.get(key) ?? [];
-        list.push(solid);
-        grid.set(key, list);
-      }
-  }
-  const solidsNear = (point: Point): SolidEntry[] =>
-    grid.get(Math.floor(point.x / STANDING_CELL) + ':' + Math.floor(point.z / STANDING_CELL)) ?? [];
+  const solidsNear = (point: Point) => solidIndex.near(point).filter(solid => solid.blocks);
+  const detailColliders = new Map<string, ReturnType<typeof originalDetailMesh>['collider']>();
 
   function supports(point: Point): CitySupport[] {
-    const ground = cityGround(doc, point);
-    const found: CitySupport[] = ground.surface === 'water'
-      ? [] : [{ y: ground.y, kind: 'ground' }];
-    for (const { route, minX, maxX, minZ, maxZ } of routes) {
-      if (point.x < minX || point.x > maxX || point.z < minZ || point.z > maxZ) continue;
-      const hit = project(route.points, point);
-      if (!hit || hit.d > roadHalf(route.profile)) continue;
-      found.push({
-        y: roadDeckY(doc, route, hit.s, point),
-        kind: route.profile.bridge ? 'bridge' : 'road',
-      });
-    }
-    found.sort((a, b) => b.y - a.y);
-    return found.filter((support, index) =>
-      index === 0 || Math.abs(support.y - found[index - 1]!.y) > .01);
+    return support.supports(point).map(hit => ({ y: hit.y, kind: hit.kind }));
   }
 
   const segmentDistance = (point: Point, a: Point, b: Point): number => {
@@ -421,7 +352,10 @@ export function createCityStandingValidator(doc: CityDocument, catalog: EditorCa
           || point.x > placement.point.x + maxX + radius + .2
           || point.z < placement.point.z + minZ - radius - .2
           || point.z > placement.point.z + maxZ + radius + .2) continue;
-        const shape = originalDetailMesh(placement).collider;
+        // Detail colliders are built once per placement, not per query.
+        if (!detailColliders.has(placement.id))
+          detailColliders.set(placement.id, originalDetailMesh(placement).collider);
+        const shape = detailColliders.get(placement.id);
         if (shape) for (let i = 0; i < shape.vertices.length; i += 9) {
           const v = shape.vertices.subarray(i, i + 9);
           if (Math.max(v[1]!, v[4]!, v[7]!) < bottom + .2
@@ -492,7 +426,7 @@ export function createCityStandingValidator(doc: CityDocument, catalog: EditorCa
     }
     return failure;
   }
-  return { supports, validate, footprintBlocked };
+  return { supports, validate, footprintBlocked, support, solids: solidIndex };
 }
 export type CityStandingValidator = ReturnType<typeof createCityStandingValidator>;
 

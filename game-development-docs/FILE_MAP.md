@@ -119,6 +119,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-store.ts | Stores named cities safely |
 | src/editor/city-terrain-brush.ts | Authors atomic terrain strokes |
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
+| src/editor/city-support.ts | Indexes spatial support queries |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-world-source.ts | Adapts cities to runtime |
@@ -489,6 +490,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-road-edit.test.mjs | Verifies editable road transactions |
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
+| tests/city-support.test.mjs | Verifies indexed support parity |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
 | tests/city-asset-browser.test.mjs | Verifies browser preference contracts |
 | tests/city-density.test.mjs | Verifies density dressing contracts |

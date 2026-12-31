@@ -257,14 +257,17 @@ export function appendLotMesh<T extends {positions:Float32Array;colors:Float32Ar
 
 /** Ground finish below a custom-map wheel; only the resident tile's small
  * convex patch list, never a full city scan. Markings inherit the pad. */
-export function cityLotSurfaceAt(doc:CityDocument,dressing:LotDressing,q:Point){
+export function cityLotPatchAt(doc:CityDocument,dressing:LotDressing,q:Point){
   const half=doc.extent/2,span=doc.cellSize*CITY_TILE_CELLS,key=tileKey(Math.floor((q.x+half)/span),Math.floor((q.z+half)/span)),tile=dressing.tiles.get(key);
   if(!tile)return null;
   for(let i=tile.patches.length-1;i>=0;i--){
     const patch=tile.patches[i]!;if(patch.kind==='marking')continue;
     let pos=false,neg=false;
     for(let j=0;j<patch.points.length;j++){const v=signed(patch.points[j]!,patch.points[(j+1)%patch.points.length]!,q);pos||=v>1e-6;neg||=v< -1e-6;if(pos&&neg)break;}
-    if(!(pos&&neg))return patch.kind==='lawn'?'grass':patch.kind==='soil'?'dirt':patch.kind==='walk'?'concrete':'asphalt';
+    if(!(pos&&neg))return {surface:(patch.kind==='lawn'?'grass':patch.kind==='soil'?'dirt':patch.kind==='walk'?'concrete':'asphalt') as 'grass'|'dirt'|'concrete'|'asphalt',lift:palette[patch.kind].lift};
   }
   return null;
+}
+export function cityLotSurfaceAt(doc:CityDocument,dressing:LotDressing,q:Point){
+  return cityLotPatchAt(doc,dressing,q)?.surface ?? null;
 }

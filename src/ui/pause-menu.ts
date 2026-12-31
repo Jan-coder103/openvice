@@ -136,7 +136,7 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
         item.disabled = !!entry.disabled;
         playList.append(item);
       }
-      if (!entries.length) {
+      if (entries.length <= 1) {
         const empty = page.createElement('p');
         empty.textContent = 'No saved maps yet. Build one in the City editor.';
         playList.append(empty);

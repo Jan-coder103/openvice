@@ -97,7 +97,7 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   await B(page, 'Resume').click();
   await expect(B(page, 'Resume')).toBeHidden();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /Exit/ }).click();
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Exit to title', exact: true }).click();
   await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
 
   // Per-city progress was written; the original save sentinel is untouched.
@@ -120,7 +120,7 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   await expect(page.locator('.game-health__number')).toHaveText('100', { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /Exit/ }).click();
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Exit to title', exact: true }).click();
   await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
   expect(errors).toEqual([]);
 });

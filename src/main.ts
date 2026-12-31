@@ -679,6 +679,7 @@ async function start(): Promise<void> {
     host,storage,assets:()=>assets,quality:()=>qualityTier,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
     title(message) {
       titleShown=true;
+      showSaveFeedback();
       pauseMenu?.showTitle();
       pauseMenu?.showTitleNotice(message);
     },
@@ -692,6 +693,7 @@ async function start(): Promise<void> {
     restarting=false;
     if(hidden||destroyed)return;
     pauseMenu?.hideTitle();
+    saveFeedback.hidden=true;
     await mapModes.city();
   }
   const launchHost = host;
@@ -781,6 +783,7 @@ async function start(): Promise<void> {
       await stopScene();
       if (hidden || destroyed) return;
       pauseMenu?.hideTitle();
+      saveFeedback.hidden = true;
       await mapModes.play(loaded.doc, createCityProgressStore(storage, loaded.doc.id), {
         audio: audioSettings, quality: qualityTier, puddleReflections, wireframe: wireframeView,
         onSettings: setAudioSettings, onQuality: applyQuality,
@@ -788,6 +791,7 @@ async function start(): Promise<void> {
       });
     } catch (error) {
       titleShown = true;
+      showSaveFeedback();
       pauseMenu?.showTitle();
       pauseMenu?.showTitleNotice('This map could not be played: ' + String(error));
     } finally { restarting = false; }

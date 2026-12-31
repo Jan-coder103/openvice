@@ -4710,7 +4710,7 @@ async function start(): Promise<void> {
     view.showAssetRegistryReady(assets.models.length);
     // F147: title screen first on a normal boot; inspection, benchmark,
     // overview and smoke routes keep starting directly.
-    if (menuEnabled && !inspection && !query.has('smoke') && !query.has('profile')) {
+    if (menuEnabled && (!inspection || query.get('title') === '1') && !query.has('smoke') && !query.has('profile')) {
       titleShown = true;
       startupSplash?.hide();
       pauseMenu?.showTitle();

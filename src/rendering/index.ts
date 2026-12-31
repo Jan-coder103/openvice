@@ -201,6 +201,7 @@ export interface MainSceneSnapshot {
   readonly wireframe: boolean;
   readonly occlusionBubble: { readonly enabled: boolean; readonly occluded: boolean; readonly strength: number };
   readonly rainPuddles?: ReturnType<ReturnType<typeof createRainPuddles>['snapshot']>;
+  readonly lampHeads?: readonly number[];
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
   readonly ground?: ReturnType<GroundLayer['snapshot']>;

@@ -1411,7 +1411,7 @@ export async function playCity(options: Options) {
         phase: phase ?? null, paused,
         weather: { phase: weather.phase, precipitation: weather.precipitation },
         rainReflections: snapshot.rainReflections ?? 'off',
-        rainPuddles: snapshot.rainPuddles ?? null,
+        rainPuddles: snapshot.rainPuddles ?? null, lampHeads: snapshot.lampHeads ?? [],
         swimming, bench: bench.seatId(), dayOffset: dayOffsetBase + simSeconds,
         camera: { yaw: snapshot.camera.yaw, zoom: snapshot.camera.zoomPercent }, 
         legacyPlants: legacyPlants.length, lotDressing: { dressed: lotDressing.dressedLots, patches: lotDressing.patches.length, plants: lotDressing.plants.length, parking: lotDressing.parkedBays, residentLots: [...detail.keys()].filter(k => lotDressing.tiles.has(k)).length }, trafficArrowTriangles: snapshot.trafficArrowTriangles,

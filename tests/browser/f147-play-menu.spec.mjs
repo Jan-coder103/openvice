@@ -126,14 +126,34 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   expect(Math.hypot(progress.place.x - 60, progress.place.z + 40)).toBeLessThan(12);
   expect(typeof progress.place.y).toBe('number');
 
-  // Restarting the map resumes near the saved place, not the spawn.
+  // Exact resume: seed place/cash/health/night offset, restart, and
+  // read them back through HUD + inspect diagnostics (no waiting for
+  // the day cycle, no production writes beyond the seeded checkpoint).
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage)
+      .find(k => k.startsWith('openvice.city-progress.'));
+    const seeded = JSON.parse(localStorage.getItem(key));
+    seeded.place = { x: 20, z: 20, y: .25 };
+    seeded.balance = 1234;
+    seeded.health = 73;
+    seeded.dayOffset = 420; // night phase of the 480 s cycle
+    localStorage.setItem(key, JSON.stringify(seeded));
+  });
   await B(page, 'Play').click();
   await page.getByRole('button', { name: /Menu Bay/ }).click();
   await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('.game-health__number')).toHaveText('100', { timeout: 30000 });
+  await expect(page.locator('.game-health__number')).toHaveText('73', { timeout: 30000 });
+  await expect(page.locator('.game-wallet')).toContainText('1,234');
   await page.waitForTimeout(1500);
+  // Night offset resumed: minimap phase label flips to Night.
+  await expect(page.getByRole('img', { name: /minimap/ })).toHaveAttribute('aria-label', /Night/);
+  if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/custom-night.png' });
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Exit to title', exact: true }).click();
   await expect(B(page, 'Play')).toBeVisible({ timeout: 60000 });
+  const resumed = await cityProgress(page);
+  expect(resumed.balance).toBe(1234);
+  expect(resumed.health).toBe(73);
+  expect(Math.hypot(resumed.place.x - 20, resumed.place.z - 20)).toBeLessThan(1.5);
   expect(errors).toEqual([]);
 });

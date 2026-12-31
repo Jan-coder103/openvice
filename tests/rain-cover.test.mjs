@@ -11,7 +11,7 @@ test('rain cover samples the highest projected static triangle and ignores the g
     0,1.8,0, 0,5,0, 0,4,10,
   ])]);
   assert.equal(r.get(0)?.get(0),undefined);
-  assert.equal(r.get(-2).get(5),20);
+  assert.equal(r.get(-2).get(5),133); // float height 5 + 128 offset
   assert.equal(r.get(-1).get(6),undefined);
 });
 test('resident real canopy keeps the fuel bay covered and unload releases the mask',()=>{
@@ -27,5 +27,16 @@ test('resident real canopy keeps the fuel bay covered and unload releases the ma
   assert.equal(cover.heightAt(x+8,z+8),0);
   cover.remove('fuel'); cover.update({x,z},true);
   assert.equal(cover.heightAt(x,z),0);
+  cover.dispose();
+});
+
+test('F147 rain cover keeps exact heights above 64 m city terrain', () => {
+  const cover = createRainCover();
+  cover.add('roof', [new Float32Array([...horizontal(0, 0, 72.5), ...horizontal(0, 0, 10)])]);
+  cover.update({ x: 0, z: 0 }, true);
+  assert.equal(cover.heightAt(0, 0), 72.5);
+  cover.remove('roof');
+  cover.update({ x: 0, z: 0 }, true);
+  assert.equal(cover.heightAt(0, 0), 0, 'unload releases shelter');
   cover.dispose();
 });

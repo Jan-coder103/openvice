@@ -51,8 +51,9 @@ import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotSurfaceAt, cityLotPatchAt } from './city-lot-dressing.ts';
-import { createCitySupportIndex } from './city-support.ts';
-import { cityLampSite } from './city-play-fixtures.ts';
+import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
+import { cityBuildingInside, cityLampSite } from './city-play-fixtures.ts';
+import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
 import { buildArrowGeometry } from '../debug/traffic-arrows.ts';
@@ -199,6 +200,8 @@ export async function playCity(options: Options) {
   const supportIndex = createCitySupportIndex(doc, {
     lotPatchAt: point => cityLotPatchAt(doc, lotDressing, point),
   });
+  const solidIndex = createCitySolidIndex(doc, catalog,
+    p => playPlacementKind(catalog, p), supportIndex.groundAt);
   const source = cityWorldSource(doc, supportIndex);
   const surfaceY = source.supportY;
   const spawnCheck = validateCitySpawn(doc, catalog);
@@ -211,7 +214,7 @@ export async function playCity(options: Options) {
   // document on every load (same revision included — an edited map can
   // bury it under a house or re-terraform its support). Balance,
   // health and day survive a fallback to the validated authored spawn.
-  const standing = createCityStandingValidator(doc, catalog, { support: supportIndex });
+  const standing = createCityStandingValidator(doc, catalog, { support: supportIndex, solids: solidIndex });
   const loadedProgress = normalizeLoadedCityProgress(progressStore?.load() ?? null);
   const progress: CityProgress | null = loadedProgress.progress;
   const restored = progress?.place
@@ -231,6 +234,8 @@ export async function playCity(options: Options) {
     // WebGPU, activation needs High + wet + enabled; WebGL2 and lower
     // tiers keep the rain-sky fallback in the terrain shader.
     fastRainReflections: true,
+    occlusionOccluder: (eye, player) =>
+      buildingOccludesPlayer(eye, player, cityBuildingInside(solidIndex), null),
     trackSurface: (point, preferredY) => {
       const hit = supportIndex.surfaceAt(point, preferredY);
       return hit ? { kind: hit.surface, y: hit.y } : null;
@@ -260,7 +265,7 @@ export async function playCity(options: Options) {
     }
   }
   try {
-    const water = scene.addIslandTile('city-play-water', cityWater(doc));
+    const water = scene.addIslandTile('city-play-water', { ...cityWater(doc), rainCover: false });
     cleanups.push(water.dispose);
     const tileSpan = CITY_TILE_CELLS * doc.cellSize, half = doc.extent / 2;
     const detail = new Map<string, { dispose(): void; body: PhysicsBody | null }>();
@@ -300,7 +305,7 @@ export async function playCity(options: Options) {
         const chunk = compileChunk(doc, tx, tz);
         const lot = lotDressing.tiles.get(key);
         const plants = [...legacyPlants.filter(p => p.origin.x >= chunk.bounds.minX && p.origin.x < chunk.bounds.maxX && p.origin.z >= chunk.bounds.minZ && p.origin.z < chunk.bounds.maxZ), ...(lot?.plants ?? [])];
-        const surface = appendLotMesh(cityChunkSurface(chunk), cityLotTileMesh(doc, chunk, lot));
+        const surface = { ...appendLotMesh(cityChunkSurface(chunk), cityLotTileMesh(doc, chunk, lot)), rainCover: false };
         const art = scene.addIslandTile('city-play-' + key, surface, plants);
         const body = chunk.collider
           ? physics.createStaticTriangleMesh(chunk.collider, false, plants.flatMap(getPlantTrunks), CUSTOM_GROUND_GROUPS) : null;
@@ -309,7 +314,7 @@ export async function playCity(options: Options) {
       }
       if (changed) {
         overview?.dispose();
-        overview = scene.addIslandTile('city-play-overview', cityOverview(doc, new Set(detail.keys())));
+        overview = scene.addIslandTile('city-play-overview', { ...cityOverview(doc, new Set(detail.keys())), rainCover: false });
       }
       // Roads whose corridor intersects the resident area (+ margin).
       const reach = tileSpan * 2.5 + 90;

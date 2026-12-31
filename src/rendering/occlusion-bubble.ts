@@ -13,7 +13,7 @@ export const BUBBLE_INNER_RADIUS = .13;
 export const BUBBLE_OUTER_RADIUS = .19;
 /** Centre keeps a 10% ghost of the occluding building. */
 export const BUBBLE_MAX_DITHER = .9;
-const HEIGHT_GATE = .35;
+const HEIGHT_GATE = .35; // above the player's feet
 const DEPTH_MARGIN = .35;
 const FADE_SECONDS = .16;
 
@@ -34,10 +34,22 @@ export function projectBubblePoint(camera: Camera, point: BubblePoint) {
  * sample height is capped so a segment passing high over a low roof of a
  * neighbouring plot does not count.
  */
-export function buildingOccludesPlayer(eye: BubblePoint, player: BubblePoint): boolean {
-  if (isInsideBuildingSolid(player, 0)) return false;
+/** Inside-a-building predicate for one world source. The original
+ * island answers from authored solids with its absolute height cap;
+ * a custom map answers from its building footprint bounds and local
+ * heights, so a building on 40 m terrain occludes exactly like one
+ * at grade and plants/vehicles/ground never do. */
+export type BubbleInside = (point: BubblePoint) => boolean;
+const originalInside: BubbleInside = point =>
+  point.y <= 14 && isInsideBuildingSolid(point, 0);
+
+export function buildingOccludesPlayer(eye: BubblePoint, player: BubblePoint,
+    inside: BubbleInside = originalInside,
+    crown: ((eye: BubblePoint, target: BubblePoint) => boolean) | null =
+      skylineCrownOccludes): boolean {
+  if (inside(player)) return false;
   const target = { x: player.x, y: player.y + .35, z: player.z };
-  if (skylineCrownOccludes(eye, target)) return true;
+  if (crown?.(eye, target)) return true;
   const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
   const length = Math.hypot(dx, dy, dz);
   if (length < 1) return false;
@@ -45,9 +57,8 @@ export function buildingOccludesPlayer(eye: BubblePoint, player: BubblePoint): b
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const x = eye.x + dx * t, y = eye.y + dy * t, z = eye.z + dz * t;
-    if (y > 14) continue;
     if (Math.hypot(x - player.x, z - player.z) < 1.4) continue;
-    if (isInsideBuildingSolid({ x, z }, 0)) return true;
+    if (inside({ x, y, z })) return true;
   }
   return false;
 }
@@ -72,7 +83,9 @@ export function bubbleStrengthStep(current: number, occluded: boolean, dt: numbe
  * there automatically. Active on every quality tier; ?bubble=0 disables
  * for A/B frame-tail measurement.
  */
-export function createOcclusionBubble(enabled = true) {
+export function createOcclusionBubble(enabled = true,
+    occludes: (eye: BubblePoint, player: BubblePoint) => boolean =
+      buildingOccludesPlayer) {
   const center = uniform(vec2(.5, .5)).setGroup(renderGroup);
   const aspect = uniform(1).setGroup(renderGroup);
   const playerDepth = uniform(50).setGroup(renderGroup);
@@ -88,7 +101,8 @@ export function createOcclusionBubble(enabled = true) {
   // Screen-fixed dither hash, as in the Three.js example.
   const hash = fract(sin(dot(screenUV.mul(1024), vec2(127.1, 311.7))).mul(43758.5453));
   const nearer = positionView.z.negate().lessThan(playerDepth.sub(DEPTH_MARGIN));
-  const aboveGround = positionWorld.y.greaterThan(HEIGHT_GATE);
+  const heightGate = uniform(HEIGHT_GATE).setGroup(renderGroup);
+  const aboveGround = positionWorld.y.greaterThan(heightGate);
   const discardAmount = falloff.mul(BUBBLE_MAX_DITHER).mul(strength);
   const mask = nearer.and(aboveGround).and(hash.lessThan(discardAmount)).not();
 
@@ -118,7 +132,10 @@ export function createOcclusionBubble(enabled = true) {
         strength.value = current;
         return;
       }
-      const raw = buildingOccludesPlayer(eye, player);
+      // Mask only fragments above the player's feet: city ground at
+      // y=40 must not dissolve, the building over it must.
+      heightGate.value = player.y - .9 + HEIGHT_GATE;
+      const raw = occludes(eye, player);
       // Hysteresis: engage immediately, release only after the segment is
       // clear, eased by the strength fade either way.
       occluded = raw;

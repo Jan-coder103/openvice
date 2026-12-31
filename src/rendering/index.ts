@@ -71,6 +71,7 @@ import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
 import { createWireframeView } from './wireframe-view.ts';
 import { createOcclusionBubble, projectBubblePoint } from './occlusion-bubble.ts';
+import type { BubblePoint } from './occlusion-bubble.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -231,6 +232,8 @@ interface SurfaceVisual {
 }
 
 interface IslandSurface extends SurfaceVisual {
+  /** False for city terrain/water: ground is not rain cover. */
+  readonly rainCover?: boolean;
   readonly lighthouse?: true;
   readonly airport?: true;
   readonly fuelCanopy?: SurfaceVisual;
@@ -382,6 +385,8 @@ export async function createMainScene(
     readonly originalShadows?: boolean;
     /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
     readonly occlusionBubble?: boolean;
+    /** F147: building occluder for the bubble; default original solids. */
+    readonly occlusionOccluder?: (eye: BubblePoint, player: BubblePoint) => boolean;
     readonly overview?: IslandSurface;
     readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly cityCatalogScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
@@ -524,7 +529,7 @@ export async function createMainScene(
   const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure, !originalSites) : undefined;
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
-  const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);
+  const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview, options.occlusionOccluder);
   finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, coastalMaterials, puddles, rainSky, rainExposure, occlusionBubble.apply, options.groundVariant, rasterCoast?.nodes);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
@@ -532,7 +537,15 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource, options.cityCatalogScenery === true) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource, options.cityCatalogScenery === true,
+      options.cityCatalogScenery ? {
+        occlusionMask: occlusionBubble.apply,
+        buildingRoof: (id, triangles) => {
+          if (!rainCover) return;
+          if (triangles) rainCover.add('glb:' + id, [triangles]);
+          else rainCover.remove('glb:' + id);
+        },
+      } : undefined) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets, undefined, undefined, true, prepareSource) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -1450,7 +1463,7 @@ export async function createMainScene(
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
         mesh.userData.traceSubjectId = `terrain:${tileId}`;
-        if (rainCover) rainCover.add(tileId, [data.positions,
+        if (rainCover && data.rainCover !== false) rainCover.add(tileId, [data.positions,
           ...(data.fuelCanopy ? [data.fuelCanopy.positions] : []),
           ...(data.skylineUpper ?? []).map(part=>part.positions),
           ...(data.fallbacks ?? []).filter(part=>!part.id.startsWith('parked:')).map(part=>part.positions)]);

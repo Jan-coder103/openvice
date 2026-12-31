@@ -69,3 +69,25 @@ export function cityLampSite(doc: CityDocument, catalog: EditorCatalog,
     headOffset: [local[0] * c + local[2] * s, local[1], -local[0] * s + local[2] * c],
   };
 }
+
+/** Occlusion-bubble inside test from the solid index: catalog
+ * buildings and authored facades only, footprint plus local vertical
+ * span. Vegetation, vehicles and ground never occlude. */
+export function cityBuildingInside(
+    solids: { near(point: { x: number; z: number }): readonly {
+      building: boolean; bottom: number; top: number;
+      corners: readonly { x: number; z: number }[];
+    }[] }) {
+  return (point: { x: number; y: number; z: number }): boolean => {
+    for (const solid of solids.near(point)) {
+      if (!solid.building || point.y < solid.bottom || point.y > solid.top) continue;
+      const inside = [1, -1].some(sign => solid.corners.every((corner, i) => {
+        const next = solid.corners[(i + 1) % solid.corners.length]!;
+        return sign * ((next.x - corner.x) * (point.z - corner.z)
+          - (next.z - corner.z) * (point.x - corner.x)) >= 0;
+      }));
+      if (inside) return true;
+    }
+    return false;
+  };
+}

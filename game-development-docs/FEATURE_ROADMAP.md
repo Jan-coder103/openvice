@@ -168,7 +168,20 @@
 
 ## Full-value custom-map play (F147–F150, D-203)
 
-Owner rule: few large features, each implemented as ONE PR with many separate commits (one commit per system/topic, reviewable/revertable). No second drifting runtime: shared system wiring fed by a narrow WorldSource (spawn, bounds, surface, map layer, landmarks, lane graph, site lists); original adapter behaviour-identical. Every feature: main-world regression + Pixel acceptance + frame-tail check; merge is not acceptance. Editor Play stays as build test; menu Play is the full game.
+Owner rule: few large features, each implemented as ONE PR with many separate commits (one commit per system/topic, reviewable/revertable). No second drifting runtime: shared system wiring fed by one world source; original adapter behaviour-identical. Every feature: main-world regression + Pixel acceptance + reproducible measurement (protocol below); merge is not acceptance. Editor Play stays as build test; menu Play is the full game. This brief is the canonical contract; other docs link here instead of duplicating it.
+
+### Shared runtime boundary (F147 gate, first milestone in its PR)
+- World source = second world, not second game: world-scoped identity + validated revision, tile preparation/residency + collision readiness, exact surface/support/water queries (elevated decks, local water levels), map projections, indexed sites/semantic roles, explicit capability availability per system. Spawn/bounds/lane lists alone are not parity.
+- Three/Rapier handles stay inside adapters; systems consume the contract only. No original-coordinate system starts on a city without matching data; missing capability = explicit unavailable, never silent fallback to original sites.
+- Order inside F147: original-world adapter + characterization tests first (behaviour-identical), then city adapter over existing compiler. Same session/system lifecycle for menu Play and editor Play; only persistence/return policy differs (menu Play writes progress, editor Play disposable/non-writing, exact history return).
+- Repeated original → custom → editor → original transitions: cancellation, disposal, failed-load rollback to previous world/menu; no leaked residents, listeners, audio or physics bodies.
+- F129 baked data keyed to city identity + revision/content; edited/unbaked maps fall back to current lighting path, never stale bake.
+
+### Per-city progress contract (F147, extensible F149/F150)
+- Key = immutable city ID (never name) + validated world revision, separate versioned progress namespace; original save key/bytes and legacy v1 migration untouched. Copies/imports are new cities: never inherit another city's wallet, garage, ownership, rentals or rewards.
+- Rename keeps progress; edit under existing checkpoint revalidates support + referenced IDs, falls back to valid spawn, preserves unaffected progress; delete removes or explicitly orphans progress (no silent reuse by a later city); corrupt/unplayable map rejected with reason, progress not overwritten.
+- Gameplay never modifies/autosaves the city document; editor Play never writes progress. F149/F150 extend the same schema (ownership, garage, rentals, completed jobs, rewards, world day) with explicit per-city reset.
+- Tests: rename/edit/delete/copy/import/corrupt cases, storage failure (quota/blocked) without corrupting city document or original save, original-save sentinel bytes unchanged.
 
 ### F147 Play menu, atmosphere, basis
 - Title screen first (boot change): Play → list original world + all saved maps (name/size/date, spawn status, invalid maps marked with reason); editor Save → main menu → play map without editor detour. Summary store for the list; do not load every city JSON (incl. backups) for the menu.

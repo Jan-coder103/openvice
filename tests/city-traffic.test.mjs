@@ -333,7 +333,10 @@ test('F148 honk-tagged vehicle blocker holds the car, pedestrian is bypassed', (
     radius: .4,
   };
   let passed = false;
-  for (let i = 0; i < 900; i++) {
+  // Shared lane controller: the car waits BYPASS_WAIT behind the
+  // pedestrian, backs up for room if needed and passes on the
+  // validated corridor, exactly like original-world traffic.
+  for (let i = 0; i < 1800; i++) {
     sim2.step(1 / 60, [pedestrian]);
     const current = sim2.snapshot()[0];
     const forward = (current.x - pedestrian.x) * Math.sin(car2.yaw)

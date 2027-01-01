@@ -10,20 +10,30 @@ import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts'
 import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
+import { advanceTravel, authoredCruise, corridorClearAhead, createManeuverBrain,
+  createManeuverBudget, cruiseSpeed, decideSpeed, honkDecision, maneuverBrainStep,
+  exitIsOpen, maneuverCommand, passableBlocker } from '../traffic/lane-controller.ts';
+import type { LaneObstacle, ManeuverBrain } from '../traffic/lane-controller.ts';
+import { createJunctionControl, GATE_REQUEST_DISTANCE } from '../traffic/junctions.ts';
+import type { JunctionApproach } from '../traffic/junctions.ts';
+import { planBypass, reactionPose } from '../traffic/reactions.ts';
+import type { ReactionCursor, ReactionPath } from '../traffic/reactions.ts';
 import type { SignalVisual } from '../traffic/signals.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
 /**
  * F139 bounded NPC traffic for the v2 city editor and Custom Map play,
  * expanded by F148 to the shared fleet/variant policy, player-near
- * spawn/despawn in play, animated signal heads, blocked honking and
- * a bounded bypass around small blockers. Engine-free: cars follow
- * the exact directed lanes and legal turns derived by cityLaneGraph
- * (F136) and honour signal gates via the shared fixed-step signal
- * control. The saved road graph is only read; toggling or
- * regenerating traffic never mutates it. Cap matches the original
- * traffic cap (10); Pixel frame tail decides acceptance, no silent
- * density cut.
+ * spawn/despawn in play and animated signal heads. This is only the
+ * kinematic adapter: every driving decision (speed/gap/gate/yield
+ * profile, honk, bypass timing and planning, junction reservation)
+ * is the shared lane controller's (src/traffic/lane-controller.ts),
+ * identical to the original world; this file supplies the authored
+ * lane graph, signal/yield permission, corridor clearance and
+ * admission/preview seeding as data. The saved road graph is only
+ * read; toggling or regenerating traffic never mutates it. Cap
+ * matches the original traffic cap (10); Pixel frame tail decides
+ * acceptance, no silent density cut.
  */
 export const CITY_TRAFFIC_MAX_CARS = 10;
 export type CityTrafficCar = {
@@ -48,7 +58,11 @@ export const trafficHalfExtents = (variant: number) => {
 type LanePath = { lane: CityLane; at: number[]; total: number; signature: string };
 type Car = {
   id: string; path: LanePath; s: number; speed: number; hops: number;
-  variant: number; honkBlocked: boolean; bypass: number;
+  variant: number; honkBlocked: boolean; serialNum: number;
+  brain: ManeuverBrain;
+  maneuver: { path: ReactionPath; cursor: ReactionCursor } | undefined;
+  /** Progress in the owned junction gate's coordinates, past its enter. */
+  gateProgress: number | undefined; gateId: string | undefined;
   turn: { to: LanePath; node: string; points: Point[]; at: number[]; total: number; s: number; y0: number; y1: number } | undefined;
   deadWait: number;
 };
@@ -80,6 +94,11 @@ export function createCityTraffic(initial: CityDocument,
   let junctionPoints = new Map<string, Point>();
   let routes = new Map<string, NonNullable<ReturnType<typeof roadRoute>>>();
   let signals = createCitySignalControl(initial);
+  // Same junction reservation control as the original world: signal
+  // permission and roundabout yield are adapter data (mayEnter),
+  // grant/priority/starvation decisions are the shared control's.
+  let control = createJunctionControl(() => true);
+  const budget = createManeuverBudget();
   let cars: Car[] = [];
   let serial = 0;
   let disposed = false;
@@ -109,6 +128,18 @@ export function createCityTraffic(initial: CityDocument,
       return route ? [[edge.id, route] as const] : [];
     }));
     signals = createCitySignalControl(nextDoc);
+    // Roundabout yield is grant-time permission only: an entry
+    // granted into a legal gap keeps its reservation when the gap
+    // closes, otherwise revocation strands it past the stop line in
+    // the circulating path and both cars deadlock. A signal turning
+    // red still revokes an unentered grant, as in the original.
+    const signalAllows = (approach: JunctionApproach) =>
+      !approach.movement
+        || signals.allows(approach.gate.id, approach.movement);
+    control = createJunctionControl(approach => {
+      const car = cars.find(c => c.id === approach.actor);
+      return !!car && !mustYield(car) && signalAllows(approach);
+    }, signalAllows);
     // Spatial candidate index: admission scans only cells near the
     // player, never the whole graph per fixed step.
     candidateIndex = new Map();
@@ -145,17 +176,17 @@ export function createCityTraffic(initial: CityDocument,
     return roadDeckY(doc, route, projected?.s ?? 0, p);
   }
   function carPose(car: Car) {
+    if (car.maneuver) {
+      const p = reactionPose(car.maneuver.path, car.maneuver.cursor);
+      return { ...p, y: heightAt(car.path, p) };
+    }
     if (car.turn) {
       const p = poseOn(car.turn.points, car.turn.at, car.turn.s);
       const t = car.turn.total > 0 ? car.turn.s / car.turn.total : 1;
       return { ...p, y: car.turn.y0 + (car.turn.y1 - car.turn.y0) * t };
     }
     const p = poseOn(car.path.lane.points, car.path.at, car.s);
-    // Bounded bypass: lateral offset inside the lane corridor while
-    // passing a small blocker, easing back to the lane centre.
-    const x = p.x + Math.cos(p.yaw) * car.bypass;
-    const z = p.z - Math.sin(p.yaw) * car.bypass;
-    return { ...p, x, z, y: heightAt(car.path, { x, z }) };
+    return { ...p, y: heightAt(car.path, p) };
   }
   const variantFor = (s: number, dense: boolean) =>
     trafficVariant(serial * 37 + Math.floor(s) * 13, dense,
@@ -163,8 +194,9 @@ export function createCityTraffic(initial: CityDocument,
   function spawnCar(path: LanePath, s: number, dense: boolean) {
     cars.push({
       id: 'city-traffic-' + serial, path, s, speed: 0, hops: 0,
-      variant: variantFor(s, dense),
-      honkBlocked: false, bypass: 0, turn: undefined, deadWait: 0,
+      variant: variantFor(s, dense), serialNum: serial,
+      honkBlocked: false, brain: createManeuverBrain(), maneuver: undefined,
+      gateProgress: undefined, gateId: undefined, turn: undefined, deadWait: 0,
     });
     serial++;
     snapshotCache = null;
@@ -371,7 +403,7 @@ export function createCityTraffic(initial: CityDocument,
         if (!path || path.signature !== signature) continue;
         const s = car.turn ? 0 : Math.min(car.s, path.total - .01);
         if (s < 0) continue;
-        cars.push({ ...car, path, s, turn: undefined, deadWait: 0 });
+        cars.push({ ...car, path, s, turn: undefined, deadWait: 0, maneuver: undefined, gateProgress: undefined, gateId: undefined });
         kept++;
       }
       const added = playMode ? 0 : topUp();
@@ -383,188 +415,235 @@ export function createCityTraffic(initial: CityDocument,
       const stepSeconds = Math.min(dt, .1);
       seconds += stepSeconds;
       snapshotCache = null;
-      const occupied = new Set(cars.flatMap(car => {
-        const gate = gates.get(car.path.lane.id);
-        return car.turn && gate ? [gate.junction] : [];
-      }));
-      signals.step(stepSeconds, occupied);
+      budget.cooldown = Math.max(0, budget.cooldown - stepSeconds);
       const poses = cars.map(carPose);
+      type Obs = LaneObstacle & { owner?: string };
+      // Car obstacles carry no yaw, exactly as the original residency
+      // builds them: the core then frames every car aligned to the
+      // driver's lane. Supplying the real yaw widened a perpendicular
+      // car's lateral extent to its half length, pulling a yielding
+      // roundabout entry into the circulating car's corridor; the
+      // ring car braked for the entry that was yielding to it and
+      // both deadlocked.
+      const carObstacles: Obs[] = cars.map((car, i) => {
+        const p = poses[i]!, extents = trafficHalfExtents(car.variant);
+        return { x: p.x, z: p.z, ...extents, owner: car.id,
+          vx: Math.sin(p.yaw) * car.speed, vz: Math.cos(p.yaw) * car.speed };
+      });
+      const blockerObstacles: Obs[] = blockers.map(blocker => ({
+        x: blocker.x, z: blocker.z,
+        halfWidth: blocker.halfWidth ?? blocker.radius,
+        halfLength: blocker.halfLength ?? blocker.radius,
+        ...(blocker.yaw !== undefined ? { yaw: blocker.yaw } : {}),
+        honk: !!blocker.honk, small: blocker.radius < 1,
+      }));
+      const obstaclesFor = (car: Car): Obs[] =>
+        [...carObstacles.filter(o => o.owner !== car.id), ...blockerObstacles];
+
+      // Junction reservation: same control, grant and stop semantics
+      // as the original world. Gate enter is the lane end (node),
+      // exit covers the turn through the junction box.
+      signals.step(stepSeconds,
+        new Set(control.snapshot().owners.map(owner => owner.id)));
+      const active = new Map<string, number>();
+      const requests: JunctionApproach[] = [];
+      for (const [index, car] of cars.entries()) {
+        if (car.turn) car.gateProgress = car.path.total + car.turn.s;
+        active.set(car.id, car.gateProgress ?? car.s);
+        const outgoing = next.get(car.path.lane.id) ?? [];
+        const remaining = car.path.total - car.s;
+        if (car.turn || car.maneuver || !outgoing.length
+          || remaining > GATE_REQUEST_DISTANCE) continue;
+        const pose = poses[index]!;
+        const dir = { dx: Math.sin(pose.yaw), dz: Math.cos(pose.yaw) };
+        const mine = trafficHalfExtents(car.variant);
+        if (!corridorClearAhead(pose, dir, mine.halfWidth,
+          obstaclesFor(car), remaining + 1)) continue;
+        const gate = gates.get(car.path.lane.id);
+        const chosen = chooseConnection(outgoing, car.serialNum, car.hops)!;
+        const exitPose = poseOn(chosen.points, paths.get(chosen.id)!.at, 8);
+        const exitOpen = exitIsOpen(exitPose,
+          { dx: Math.sin(exitPose.yaw), dz: Math.cos(exitPose.yaw) },
+          obstaclesFor(car));
+        requests.push({
+          actor: car.id, serial: car.serialNum,
+          gate: { id: car.path.lane.to, enter: car.path.total,
+            exit: car.path.total + 16,
+            priority: car.path.lane.speed >= 50 ? 2 : 1 },
+          progress: car.s, exitOpen,
+          // Every gate's stop line sits 3.4 m before the node; past
+          // it a grant is committed and cannot be revoked.
+          commitDistance: 3.4,
+          ...(gate ? { movement: gate.movement } : {}),
+        });
+      }
+      control.step(requests, active, stepSeconds);
+      const owners = new Map(control.snapshot().owners
+        .map(owner => [owner.actor, owner.id]));
+      for (const car of cars) {
+        const owned = owners.get(car.id);
+        if (owned !== car.gateId) { car.gateProgress = undefined; car.gateId = owned; }
+      }
+
+      // Corridor clearance hook for the shared bypass planner:
+      // carriageway/deck bounds, opposing-lane boundary, water,
+      // height and every nearby footprint, exactly the data this
+      // adapter can validate. The planner/decision are the core's.
+      const clearHook = (car: Car) => (point: Point, yaw: number): boolean => {
+        const route = routes.get(car.path.lane.edgeId);
+        if (!route) return false;
+        const mine = trafficHalfExtents(car.variant);
+        const projected = project(route.points, point);
+        if (!projected) return false;
+        const signed = (point.x - projected.point.x) * projected.dz
+          - (point.z - projected.point.z) * projected.dx;
+        const lanePoint = poseOn(car.path.lane.points, car.path.at,
+          Math.min(car.path.total, projected.s));
+        const laneSigned = (lanePoint.x - projected.point.x) * projected.dz
+          - (lanePoint.z - projected.point.z) * projected.dx;
+        if (Math.abs(signed) > carriageHalf(route.profile) - mine.halfWidth - .12)
+          return false;
+        if (route.profile.forward > 0 && route.profile.backward > 0
+          && Math.sign(signed) !== Math.sign(laneSigned)
+          && Math.abs(signed) < mine.halfWidth + .2) return false;
+        if (!route.profile.bridge
+          && cityGround(doc, point).surface === 'water') return false;
+        if (Math.abs(heightAt(car.path, point)
+          - heightAt(car.path, lanePoint)) > 1.4) return false;
+        const clearOf = (ox: number, oz: number, hw: number, hl: number) => {
+          const rx = ox - point.x, rz = oz - point.z;
+          const fwd = rx * Math.sin(yaw) + rz * Math.cos(yaw);
+          const lat = rx * Math.cos(yaw) - rz * Math.sin(yaw);
+          const overF = Math.max(0, Math.abs(fwd) - mine.halfLength - hl);
+          const overL = Math.max(0, Math.abs(lat) - mine.halfWidth - hw);
+          return Math.hypot(overF, overL) >= .2;
+        };
+        for (const obstacle of obstaclesFor(car))
+          if (!clearOf(obstacle.x, obstacle.z,
+            obstacle.halfWidth, obstacle.halfLength)) return false;
+        return true;
+      };
+
       for (const [index, car] of cars.entries()) {
         const pose = poses[index]!;
-        const cruise = Math.min(9, Math.max(2.5, car.path.lane.speed / 3.6 * .8));
-        let target = car.turn ? Math.min(cruise, 3.2) : cruise;
-        // Gap keeping against other cars and caller blockers (the player):
-        // anything close ahead in the driving corridor slows/stops the car.
-        const dx = Math.sin(pose.yaw), dz = Math.cos(pose.yaw);
+        const dir = { dx: Math.sin(pose.yaw), dz: Math.cos(pose.yaw) };
         const mine = trafficHalfExtents(car.variant);
-        // Oriented footprint gap: forward clearance between real
-        // front/rear extents, only inside the lateral corridor.
-        const ahead = (x: number, z: number, halfWidth: number,
-            halfLength: number, yaw?: number) => {
-          const rx = x - pose.x, rz = z - pose.z;
-          const forward = rx * dx + rz * dz, lateral = rx * dz - rz * dx;
-          const rel = yaw === undefined ? 0 : Math.abs(Math.sin(yaw - pose.yaw));
-          const fwdExtent = halfLength * Math.sqrt(1 - rel * rel) + halfWidth * rel;
-          const latExtent = halfWidth * Math.sqrt(1 - rel * rel) + halfLength * rel;
-          return forward > -mine.halfLength
-            && Math.abs(lateral) < mine.halfWidth + latExtent + .3
-            ? forward - mine.halfLength - fwdExtent : Infinity;
-        };
-        let gap = Infinity;
-        for (const [other, q] of poses.entries()) {
-          if (other === index) continue;
-          const rival = cars[other]!;
-          const theirs = trafficHalfExtents(rival.variant);
-          const extents = mine.halfLength + theirs.halfLength + .7;
-          if (!car.turn && !rival.turn && rival.path.lane.id === car.path.lane.id && rival.s > car.s)
-            gap = Math.min(gap, rival.s - car.s - extents);
-          else if (car.turn && rival.turn && rival.turn.to.lane.id === car.turn.to.lane.id && rival.turn.s > car.turn.s)
-            gap = Math.min(gap, rival.turn.s - car.turn.s - extents);
-          else if (car.turn && !rival.turn && rival.path.lane.id === car.turn.to.lane.id)
-            gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - extents);
-          else if (Math.abs(Math.sin(q.yaw - pose.yaw)) < .7
-              && (rival.path.lane.edgeId === car.path.lane.edgeId
-                || rival.speed < .1))
-            // Parallel/stationary traffic in the corridor (opposing
-            // lane, parked queue, junction occupant) also holds us.
-            gap = Math.min(gap, ahead(q.x, q.z, theirs.halfWidth, theirs.halfLength, q.yaw));
-        }
-        let honkGap = Infinity;
-        const blockerGaps = blockers.map(blocker => ahead(blocker.x, blocker.z,
-          blocker.halfWidth ?? blocker.radius,
-          blocker.halfLength ?? blocker.radius, blocker.yaw));
-        blockers.forEach((blocker, i) => {
-          if (blocker.honk) honkGap = Math.min(honkGap, blockerGaps[i]!);
+        const obstacles = obstaclesFor(car);
+        const outgoing = next.get(car.path.lane.id) ?? [];
+        const remaining = car.path.total - car.s;
+        const owner = owners.get(car.id) === car.path.lane.to;
+        const stops = car.turn || car.maneuver ? []
+          : outgoing.length
+            ? (owner ? [] : [car.path.total - 3.4])
+            : [car.path.total - 3];
+        const decision = decideSpeed({
+          pose, dir, ...mine,
+          cruise: cruiseSpeed(authoredCruise(car.path.lane.speed),
+            car.variant, !!car.turn || remaining < 5),
+          progress: car.turn ? car.turn.s : car.s, stops, obstacles,
+          actualSpeed: car.speed, dt: stepSeconds,
         });
-        // Bypass: a small blocker may be passed only through a
-        // validated swept corridor (carriageway bounds, opposing
-        // lanes, sidewalks, every nearby actor/blocker, junction
-        // reservation, deck/terrain). Its own gap is then replaced
-        // by the corridor verdict; every other gap still applies.
-        const small = blockers.flatMap((blocker, i) =>
-          blocker.radius < 1 && blockerGaps[i]! < 14 && blockerGaps[i]! > -7
-            ? [{ blocker, gap: blockerGaps[i]! }] : []);
-        let bypassTarget = 0;
-        if (small.length && !car.turn && car.path.total - car.s > 15
-          && !cars.some(other => other !== car && other.turn?.node === car.path.lane.to)) {
-          const route = routes.get(car.path.lane.edgeId);
-          const corridor = (side: number): boolean => {
-            if (!route) return false;
-            for (let aheadS = 0; aheadS <= 16; aheadS += 2) {
-              const at = Math.min(car.path.total, car.s + aheadS);
-              const base = poseOn(car.path.lane.points, car.path.at, at);
-              const ramp = Math.min(1, aheadS / 5);
-              const offset = side * 1.7 * ramp + car.bypass * (1 - ramp);
-              const x = base.x + Math.cos(base.yaw) * offset;
-              const z = base.z - Math.sin(base.yaw) * offset;
-              // Carriageway/deck bounds + opposing-lane boundary.
-              const projected = project(route.points, { x, z });
-              if (!projected) return false;
-              const signed = (x - projected.point.x) * projected.dz
-                - (z - projected.point.z) * projected.dx;
-              const laneSigned = (base.x - projected.point.x) * projected.dz
-                - (base.z - projected.point.z) * projected.dx;
-              if (Math.abs(signed) > carriageHalf(route.profile) - mine.halfWidth - .12)
-                return false;
-              if (route.profile.forward > 0 && route.profile.backward > 0
-                && Math.sign(signed) !== Math.sign(laneSigned)
-                && Math.abs(signed) < mine.halfWidth + .2) return false;
-              if (!route.profile.bridge
-                && cityGround(doc, { x, z }).surface === 'water') return false;
-              if (Math.abs(heightAt(car.path, { x, z }) - pose.y) > 1.4) return false;
-              // Every nearby actor/blocker footprint, small ones too:
-              // the offset must actually clear the pedestrian.
-              const clearOf = (ox: number, oz: number, hw: number, hl: number) => {
-                const rx = ox - x, rz = oz - z;
-                const fwd = rx * Math.sin(base.yaw) + rz * Math.cos(base.yaw);
-                const lat = rx * Math.cos(base.yaw) - rz * Math.sin(base.yaw);
-                const overF = Math.max(0, Math.abs(fwd) - mine.halfLength - hl);
-                const overL = Math.max(0, Math.abs(lat) - mine.halfWidth - hw);
-                return Math.hypot(overF, overL) >= .2;
-              };
-              for (const [other, q] of poses.entries()) {
-                if (other === index) continue;
-                const theirs = trafficHalfExtents(cars[other]!.variant);
-                if (!clearOf(q.x, q.z, theirs.halfWidth, theirs.halfLength))
-                  return false;
-              }
-              for (const blocker of blockers)
-                if (!clearOf(blocker.x, blocker.z,
-                  blocker.halfWidth ?? blocker.radius,
-                  blocker.halfLength ?? blocker.radius)) return false;
-            }
-            return true;
-          };
-          const nearest = small.sort((a, b) => a.gap - b.gap)[0]!.blocker;
-          const lateral = (nearest.x - pose.x) * dz - (nearest.z - pose.z) * dx;
-          const preferred = lateral > .15 ? -1 : 1;
-          if (corridor(preferred)) bypassTarget = preferred * 1.7;
-          else if (corridor(-preferred)) bypassTarget = -preferred * 1.7;
-        }
-        car.bypass += Math.max(-1.8 * stepSeconds,
-          Math.min(1.8 * stepSeconds, bypassTarget - car.bypass));
-        const passing = bypassTarget !== 0 && Math.abs(car.bypass) > .8;
-        blockers.forEach((blocker, i) => {
-          if (passing && blocker.radius < 1) return;
-          gap = Math.min(gap, blockerGaps[i]!);
+        car.honkBlocked = honkDecision({
+          front: decision.front, speed: car.speed,
+          stopDistance: decision.stopDistance,
+          remaining: car.turn ? Infinity : remaining,
+          maneuver: !!car.maneuver,
         });
-        if (bypassTarget !== 0) {
-          // Validated corridor: creep past at bypass speed instead
-          // of stopping for the small blocker's own gap.
-          target = Math.min(target, 3.5);
-          gap = Math.max(gap, 5);
-        }
-        car.honkBlocked = honkGap < 4.7 && car.speed < .4;
-        if (gap < 4.2) target = 0;
-        else if (gap < 12) target = Math.min(target, cruise * (gap - 4.2) / 7.8);
-        if (!car.turn) {
-          const remaining = car.path.total - car.s;
-          const gate = gates.get(car.path.lane.id);
-          if (gate && remaining < 7 && !signals.allows(gate.junction, gate.movement))
-            target = remaining <= 2.4 ? 0 : Math.min(target, Math.max(0, (remaining - 2.4) * .8));
-          const outgoing = next.get(car.path.lane.id) ?? [];
-          const reserved = cars.some(other => other !== car && other.turn?.node === car.path.lane.to);
-          if ((reserved||mustYield(car)) && outgoing.length && remaining < 9)
-            target = remaining <= 2.6 ? 0 : Math.min(target, Math.max(0, (remaining - 2.6) * .8));
-          if (!outgoing.length && remaining < 6)
-            target = remaining <= 3 ? 0 : Math.min(target, (remaining - 3) * .8);
-          else if (remaining < 5) target = Math.min(target, 3.4);
-        }
-        car.speed += Math.max(-6 * stepSeconds, Math.min(2.6 * stepSeconds, target - car.speed));
-        if (car.speed < .01 && target === 0) car.speed = 0;
-        let travel = car.speed * stepSeconds;
-        // Advance across lane -> legal turn -> next lane boundaries.
-        for (let guard = 0; guard < 4 && travel > 0; guard++) {
-          if (car.turn) {
-            const left = car.turn.total - car.turn.s;
-            if (travel < left) { car.turn.s += travel; travel = 0; }
-            else {
-              travel -= left;
-              car.path = car.turn.to; car.s = 0; car.turn = undefined;
-            }
-            continue;
+        if (!car.maneuver && !car.turn) {
+          const brain = maneuverBrainStep(car.brain, {
+            dt: stepSeconds, speed: car.speed,
+            eligible: car.variant <= 2, reserved: owner,
+            displaced: false, nearJunction: false,
+            stopDistance: decision.stopDistance,
+            blocker: passableBlocker(decision.front), budget,
+          }, {
+            planBypass: (blocker, attempt) => planBypass(
+              { length: car.path.total, at: (s: number) => {
+                const p = poseOn(car.path.lane.points, car.path.at, s);
+                return { ...p, dx: Math.sin(p.yaw), dz: Math.cos(p.yaw) };
+              } },
+              car.s, pose, blocker, mine.halfWidth, mine.halfLength,
+              clearHook(car),
+              (lo, hi) => lo > 2 && hi < car.path.total - 12,
+              obstacles, attempt),
+          });
+          if (brain?.kind === 'bypass') {
+            car.maneuver = { path: brain.plan, cursor: { segment: 0, metres: 0 } };
+            car.honkBlocked = false;
           }
-          const left = car.path.total - car.s;
-          if (travel < left) { car.s += travel; travel = 0; continue; }
-          const outgoing = next.get(car.path.lane.id) ?? [];
-          if(mustYield(car)||(entries.has(car.path.lane.id)||circulating.has(car.path.lane.edgeId))&&cars.some(other=>other!==car&&other.turn?.node===car.path.lane.to)){car.s=Math.max(0,car.path.total-.1);car.speed=0;break;}
-          const chosen = chooseConnection(outgoing, index, car.hops);
-          if (!chosen) { car.s = Math.max(0, car.path.total - 3); travel = 0; break; }
-          travel -= left; car.hops++;
+        }
+        if (car.maneuver) {
+          // Kinematic execution of the shared maneuver: core speed
+          // decision, pose taken from the validated path.
+          const { path, cursor } = car.maneuver;
+          const segment = path.segments[cursor.segment]!;
+          const target = reactionPose(path, cursor, .75);
+          const command = maneuverCommand({
+            pose, yaw: pose.yaw,
+            velocity: { vx: dir.dx * car.speed, vz: dir.dz * car.speed },
+            dt: stepSeconds, reverse: segment.reverse,
+            segmentRemaining: segment.lane.length - cursor.metres,
+            target, pathPoint: reactionPose(path, cursor),
+            pathYaw: target.yaw, clear: clearHook(car),
+          });
+          car.speed = command.speed;
+          car.brain.stalled = car.speed < .15
+            ? car.brain.stalled + stepSeconds : 0;
+          cursor.metres += car.speed * stepSeconds;
+          if (cursor.metres >= segment.lane.length - .25) {
+            if (cursor.segment + 1 < path.segments.length) {
+              cursor.segment++; cursor.metres = 0; car.brain.stalled = 0;
+            } else {
+              car.s = path.returnAt; car.maneuver = undefined;
+              car.brain.retry = 1.5; car.brain.stalled = 0;
+            }
+          }
+          continue;
+        }
+        car.speed = decision.speed;
+        if (car.speed < .01 && decision.target === 0) car.speed = 0;
+        const travel = car.speed * stepSeconds;
+        let segmentLength = car.turn ? car.turn.total : car.path.total;
+        const room = segmentLength - (car.turn ? car.turn.s : car.s);
+        const advanced = advanceTravel(travel, room, () => {
+          if (car.turn) {
+            car.gateProgress = car.path.total + car.turn.total;
+            car.path = car.turn.to; car.s = 0; car.turn = undefined;
+            segmentLength = car.path.total;
+            return segmentLength;
+          }
+          const chosen = chooseConnection(outgoing, car.serialNum, car.hops);
+          if (!chosen) { car.s = Math.max(0, car.path.total - 3); return null; }
+          if (!owner) { car.s = Math.max(0, car.path.total - .1); car.speed = 0; return null; }
+          car.hops++;
           const to = paths.get(chosen.id)!;
           const points = turns.get(car.path.lane.id + '>' + chosen.id)
             ?? [car.path.lane.points.at(-1)!, chosen.points[0]!];
           const at = lengths(points);
+          const turnTotal = at.at(-1)!;
+          car.gateProgress = car.path.total; car.gateId = car.path.lane.to;
+          if (turnTotal < .01) {
+            car.gateProgress += turnTotal;
+            car.path = to; car.s = 0;
+            segmentLength = car.path.total;
+            return segmentLength;
+          }
           car.turn = {
-            to, node: car.path.lane.to, points, at, total: at.at(-1)!, s: 0,
+            to, node: car.path.lane.to, points, at, total: turnTotal, s: 0,
             y0: heightAt(car.path, points[0]!), y1: heightAt(to, points.at(-1)!),
           };
           car.s = car.path.total;
-          if (car.turn.total < .01) { car.path = to; car.s = 0; car.turn = undefined; }
+          segmentLength = turnTotal;
+          return segmentLength;
+        });
+        if (!advanced.stopped) {
+          const position = segmentLength - advanced.remaining;
+          if (car.turn) car.turn.s = position; else car.s = position;
+          if (car.gateProgress !== undefined && !car.turn)
+            car.gateProgress += travel;
         }
         // One-way dead end: wait, then recycle onto another legal lane
         // instead of reversing against the authored direction.
-        const outgoing = next.get(car.path.lane.id) ?? [];
         if (!car.turn && !outgoing.length && car.path.total - car.s <= 3.05 && car.speed === 0) {
           car.deadWait += stepSeconds;
           if (car.deadWait > 2) {

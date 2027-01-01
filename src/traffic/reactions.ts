@@ -1,11 +1,8 @@
 import type { Point } from '../world/island.ts';
 import { buildTrafficLane, sampleLane } from './lanes.ts';
 import type { TrafficLane } from './lanes.ts';
-import { TRAFFIC_NORMAL_DECEL, TRAFFIC_HARD_DECEL } from './traffic.ts';
-
-export const BYPASS_WAIT = 5;
-export const REJOIN_DISTANCE = 2.8;
-export const MANEUVER_RETRY = 1.5;
+import { frontBlocker, maneuverCommand } from './lane-controller.ts';
+export { BYPASS_WAIT, REJOIN_DISTANCE, MANEUVER_RETRY } from './lane-controller.ts';
 type Direction = Point & { readonly dx: number; readonly dz: number };
 export type ReactionLane = Readonly<{ length: number; at(metres: number): Direction }>;
 export type ReactionObstacle = Point & {
@@ -16,7 +13,6 @@ export type ReactionSegment = Readonly<{ lane: TrafficLane; reverse: boolean }>;
 export type ReactionPath = Readonly<{ segments: readonly ReactionSegment[]; returnAt: number }>;
 type Clearance = (point: Point, yaw: number) => boolean;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
-const wrap=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v));
 export const pointGap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 export function reactionLane(lane: TrafficLane): ReactionLane {
@@ -24,17 +20,12 @@ export function reactionLane(lane: TrafficLane): ReactionLane {
 }
 
 /** The front blocker only: queued vehicles must not try to pass each other
- * merely because a player is standing farther ahead. */
+ * merely because a player is standing farther ahead. Decision math is
+ * the shared lane controller's; this keeps the honk-only contract. */
 export function frontPlayerBlocker(pose: Point, line: Direction, obstacles: readonly ReactionObstacle[]) {
-  let nearest: ReactionObstacle | undefined, nearestGap = Infinity;
-  for(const obstacle of obstacles) {
-    const x=obstacle.x-pose.x,z=obstacle.z-pose.z;
-    const ahead=x*line.dx+z*line.dz, lateral=Math.abs(x*line.dz-z*line.dx);
-    if(ahead<0 || ahead>14 || lateral>1.12+obstacle.halfWidth)continue;
-    const gap=ahead-obstacle.halfLength;
-    if(gap<nearestGap){nearestGap=gap;nearest=obstacle;}
-  }
-  return nearest?.honk && nearestGap<4.7 ? nearest : undefined;
+  const front = frontBlocker(pose, line, .82, obstacles);
+  return front?.obstacle.honk && front.gap < 4.7
+    ? front.obstacle as ReactionObstacle : undefined;
 }
 
 function segment(points: readonly Point[], reverse = false): ReactionSegment {
@@ -158,25 +149,15 @@ export function reactionPose(path: ReactionPath, cursor: ReactionCursor, ahead=0
   return {...p,yaw:Math.atan2(p.dx*(s.reverse?-1:1),p.dz*(s.reverse?-1:1))};
 }
 
-/** Bounded, slow steering on the existing dynamic body. No position writes. */
+/** Bounded, slow steering on the existing dynamic body. No position
+ * writes. Speed/steering decisions are the shared lane controller's. */
 export function reactionCommand(path: ReactionPath, cursor: ReactionCursor,
   pose: Point, yaw: number, velocity: {vx:number;vz:number}, dt: number, clear: Clearance) {
   const s=path.segments[cursor.segment]!, p=reactionPose(path,cursor,.75);
-  const dx=p.x-pose.x,dz=p.z-pose.z, gap=Math.hypot(dx,dz);
-  const direction=gap>.03?Math.atan2(dx,dz):p.yaw+(s.reverse?Math.PI:0);
-  const goalYaw=direction+(s.reverse?Math.PI:0), angle=wrap(goalYaw-yaw);
-  const yawRate=clamp(angle*4,-1.7,1.7);
-  const remaining=Math.max(0,s.lane.length-cursor.metres-.13);
-  let speed=Math.min(s.reverse?1.3:2.6,Math.sqrt(2*TRAFFIC_NORMAL_DECEL*remaining));
-  // Do not strafe sideways while turning; wait until the car points in
-  // the direction of travel. Check the actual near-future rotation.
-  if(Math.abs(angle)>.38 || pointGap(pose,reactionPose(path,cursor))>2.8)speed=0;
-  const nextYaw=yaw+yawRate*dt;
-  const projected={x:pose.x+Math.sin(direction)*Math.max(.15,speed*dt),z:pose.z+Math.cos(direction)*Math.max(.15,speed*dt)};
-  const safeTurn=clear(pose,nextYaw);
-  const safeMove=clear(projected,nextYaw) && clear(p,p.yaw);
-  if(!safeMove || !safeTurn)speed=0;
-  const actual=Math.hypot(velocity.vx,velocity.vz);
-  const scaled=clamp(speed,Math.max(0,actual-TRAFFIC_HARD_DECEL*dt),actual+2*dt);
-  return {vx:Math.sin(direction)*scaled,vz:Math.cos(direction)*scaled,yawRate:safeTurn?yawRate:0};
+  const {vx,vz,yawRate}=maneuverCommand({
+    pose, yaw, velocity, dt, reverse: s.reverse,
+    segmentRemaining: s.lane.length-cursor.metres,
+    target: p, pathPoint: reactionPose(path,cursor), pathYaw: p.yaw, clear,
+  });
+  return {vx,vz,yawRate};
 }

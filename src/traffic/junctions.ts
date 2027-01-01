@@ -1,4 +1,5 @@
 import { buildTrafficLane, sampleLane } from './lanes.ts';
+import { exitIsOpen } from './lane-controller.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
 import { DEAD_ENDS, surfaceAt } from '../world/island.ts';
 import type { Point } from '../world/island.ts';
@@ -248,8 +249,18 @@ export type JunctionApproach = {
   readonly commitDistance?: number;
 };
 
-/** One reservation per junction. Buffered exits and a starvation bound keep queues moving. */
-export function createJunctionControl(mayEnter: (approach: JunctionApproach) => boolean = () => true) {
+/**
+ * One reservation per junction. Buffered exits and a starvation bound
+ * keep queues moving. `mayEnter` is grant-time permission;
+ * `keepGrant` (default: same) is rechecked to revoke an unentered
+ * grant. They differ where permission is a momentary gap judgement
+ * (roundabout yield): revoking a committed entry for a closing gap
+ * strands it past its stop line in the circulating path, while a
+ * signal turning red must still revoke.
+ */
+export function createJunctionControl(
+    mayEnter: (approach: JunctionApproach) => boolean = () => true,
+    keepGrant: (approach: JunctionApproach) => boolean = mayEnter) {
   const owners=new Map<string,JunctionApproach>();
   const requestTime=new Map<string,{gate:string;time:number}>();
   let time=0,granted=0,cleared=0;
@@ -276,7 +287,7 @@ export function createJunctionControl(mayEnter: (approach: JunctionApproach) => 
       for(const [id,owner] of owners) {
         const progress=active.get(owner.actor);
         const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
-          (!mayEnter(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !mayEnter(a))));
+          (!keepGrant(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !keepGrant(a))));
         if(progress===undefined || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) owners.delete(id);
       }
       const waiting=new Map<string,JunctionApproach[]>();
@@ -307,11 +318,7 @@ export function junctionExitIsOpen(lane: TrafficLane, gate:JunctionGate,
   obstacles:readonly (Point&{halfWidth:number;halfLength:number})[]) {
   // Check room for a full vehicle beyond the conflict area, not merely its first free point.
   const exit=sampleLane(lane,gate.exit+2);
-  return obstacles.every(p=>{
-    const x=p.x-exit.x,z=p.z-exit.z;
-    const ahead=x*exit.dx+z*exit.dz, lateral=Math.abs(z*exit.dx-x*exit.dz);
-    return lateral>1.3+p.halfWidth || ahead+p.halfLength<0 || ahead-p.halfLength>8;
-  });
+  return exitIsOpen(exit, exit, obstacles);
 }
 
 export function createJunctionInspection(plans:ReadonlyMap<string,TrafficPlan>) {

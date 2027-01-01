@@ -18,7 +18,10 @@ import { AIM_PACE, createCombatSession, pointerHeading, touchAimTarget } from '.
 import { createCombatInput } from '../input/combat.ts';
 import { createCombatView } from '../ui/combat.ts';
 import { createWantedView } from '../ui/wanted.ts';
-import { createPedestrianController } from '../pedestrians/lane-controller.ts';
+import { createPedestrianController, DRIVER_PULL_SECONDS }
+  from '../pedestrians/lane-controller.ts';
+import { adoptedReleaseDue, TAKEOVER_MAX_ADOPTED, takeoverEligible }
+  from '../traffic/takeover.ts';
 import { pedestrianTargetCount, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
 import { createWildlife } from '../wildlife/index.ts';
 import { createPolice } from '../police/index.ts';
@@ -282,6 +285,11 @@ export async function playCity(options: Options) {
       pendingImpact: number;
       /** Wreck countdown expired while occupied: despawn on exit. */
       wreckExpired: boolean;
+      /** Art origin offset baked at placement (0 for adopted traffic,
+       * whose art was anchored at the body centre). */
+      artOffset: { dx: number; dz: number };
+      /** F149 traffic takeover: pull lock until this physics step. */
+      adopted?: { unlockStep: number };
     };
     const drives = new Map<string, Drive>();
     let driving: Drive | undefined;
@@ -372,9 +380,10 @@ export async function playCity(options: Options) {
         scene.updateStreetLight(id, site.base, true, site.headOffset);
         lampSites.set(id, signature);
       }
-      for (const [id, drive] of drives) if (!drivableIds.has(id) && drive !== driving) {
-        drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);
-      }
+      for (const [id, drive] of drives)
+        if (!drivableIds.has(id) && drive !== driving && !drive.adopted) {
+          drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);
+        }
       for (const { p } of drivable) if (!drives.has(p.id)) {
         const { entry, y, scale, position } = placementPose(p);
         const definition = vehicleDefinitionFor(p.assetId)!;
@@ -401,6 +410,8 @@ export async function playCity(options: Options) {
         if (!kinematic) physics.setDrivingActive(body, false);
         drives.set(p.id, {
           id: 'custom-car:city-play:' + p.id, placement: p, definition, body, art,
+          artOffset: { dx: position[0] - p.point.x,
+            dz: position[2] - p.point.z },
           halfX: halfExtents.x, halfY: halfExtents.y, halfZ: halfExtents.z,
           width, height, length, scale,
           controller: createVehicleController(definition,
@@ -668,12 +679,17 @@ export async function playCity(options: Options) {
         sprint: boolean): void {
       const drive = driving!;
       const { controller, definition } = drive;
-      const command = {
+      // Driver-pull lock (original): no drive/exit until unlock.
+      const locked = !!drive.adopted
+        && physics.getStepCount() < drive.adopted.unlockStep;
+      const command = locked
+        ? { throttle: 0, brake: 1, steer: 0, lift: 0 }
+        : {
         throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
         steer: -axes.horizontal,
         lift: definition.kind === 'helicopter'
           ? Number(input.isLiftPressed()) - Number(sprint) : 0,
-      };
+        };
       if (definition.medium === 'land') {
         const pose = physics.getPose(drive.body);
         const velocity = physics.getDrivingVelocity(drive.body);
@@ -1250,6 +1266,8 @@ export async function playCity(options: Options) {
         ...('yaw' in site && site.yaw !== undefined ? { yaw: site.yaw } : {}),
         attach: () => markerVisual(site, 'live'),
       })),
+      // Ejected traffic drivers (F149 takeover): original reserve 2.
+      driverReserve: 2,
       authoredCap: 24,
       authoredAdmissionPerSecond: 120,
       authoredStaticAttach: id => markerVisual(humanSiteById.get(id)!, 'static'),
@@ -1556,6 +1574,118 @@ export async function playCity(options: Options) {
       return candidate && cityBenchLineOfSight(solidIndex, at, candidate.seat)
         ? candidate : null;
     };
+    // --- F149 traffic takeover (original F051 parity). ---
+    // Only stopped ordinary variants 0-2 (shared policy); service
+    // variants and the police cruiser are never takeover targets.
+    // The kinematic traffic body converts in place to the driving
+    // chassis, the traffic art and identity transfer without a
+    // duplicate, the seated driver art is replaced by the ejected
+    // pedestrian (shared core) and then the player seat art.
+    let takeoverDenied: string | null = null;
+    const takeoverCandidate = () => {
+      if (driving || bench.active() || !playerAlive || knockdown.active()
+        || !traffic || !pedestrians
+        || player.getSnapshot().locomotion === 'swimming') return undefined;
+      const position = player.getPose().position;
+      let best: { car: ReturnType<CityTraffic['snapshot']>[number];
+        distance: number } | undefined;
+      for (const car of traffic.snapshot()) {
+        const item = trafficArt.get(car.id);
+        if (!item) continue;
+        const distance = Math.hypot(car.x - position.x, car.z - position.z);
+        if (best && distance >= best.distance) continue;
+        const centreY = physics.getPose(item.body).position.y;
+        if (!takeoverEligible({
+          variant: car.variant, speed: car.speed, yawRate: 0, distance,
+          heightDelta: centreY - position.y,
+          reachable: physics.canReachBody(position,
+            { x: car.x, y: position.y, z: car.z }, item.body),
+        })) continue;
+        best = { car, distance };
+      }
+      return best;
+    };
+    function tryTakeover(): boolean {
+      const candidate = takeoverCandidate();
+      if (!candidate || !traffic || !pedestrians) return false;
+      const { car } = candidate;
+      const adoptedCount = [...drives.values()]
+        .filter(drive => drive.adopted).length;
+      if (adoptedCount >= TAKEOVER_MAX_ADOPTED
+        || !pedestrians.canEjectDriver()) {
+        takeoverDenied = car.id;
+        return true;
+      }
+      const fleet = TRAFFIC_VEHICLES[car.variant]!;
+      const definition = vehicleDefinitionFor(fleet.id)!;
+      const width = fleet.size[0] * .84, height = fleet.size[1] * .84;
+      const length = fleet.size[2] * .84;
+      const pose = { x: car.x, y: car.y, z: car.z, yaw: car.yaw };
+      const sideSpots = cityVehicleExitCandidates(
+        definition, { width, height, length }, pose).slice(0, 2);
+      const position = player.getPose().position;
+      // Driver door first; a blocked door may use the other side,
+      // never water/nose/tail (original rule).
+      for (const spot of sideSpots) {
+        const support = surfaceY(spot, car.y);
+        if (support === null || Math.abs(support - car.y) > 1.15
+          || source.waterAt(spot) !== null
+          || !source.readinessAt(spot, RESIDENT_RADIUS + .15).ready
+          || !physics.findCharacterStand(spot, residentHalf,
+            undefined, false, support)) continue;
+        const seat = TRAFFIC_DRIVER_SEATS[car.variant]
+          ?? TRAFFIC_DRIVER_SEATS[0]!;
+        const driver = pedestrians.prepareDriver(spot, pose, {
+          x: car.x + (spot.x - car.x) * .34,
+          z: car.z + (spot.z - car.z) * .34,
+          footY: car.y + seat.footY,
+        }, support);
+        if (!driver) continue;
+        const witnessed = theftWitness(position);
+        const transferred = traffic.takeOver(car.id);
+        const item = trafficArt.get(car.id);
+        if (!transferred || !item) {
+          driver.dispose();
+          takeoverDenied = car.id;
+          return true;
+        }
+        trafficArt.delete(car.id);
+        item.driver.dispose();
+        physics.convertToDrivingBody(item.body, definition.massKg);
+        physics.setDrivingVelocity(item.body, { vx: 0, vz: 0, yawRate: 0 });
+        const placement: Placement = {
+          id: 'adopted:' + car.id, assetId: definition.catalogId!,
+          point: { x: car.x, z: car.z }, yaw: car.yaw, scale: .84,
+          origin: 'manual', parcelId: null, role: 'traffic-adopted',
+        };
+        const drive: Drive = {
+          id: 'traffic:city-play:' + car.id, placement, definition,
+          body: item.body, art: item.art, artOffset: { dx: 0, dz: 0 },
+          halfX: item.halfWidth, halfY: item.halfY, halfZ: item.halfLength,
+          width, height, length, scale: [.84, .84, .84],
+          controller: createVehicleController(definition,
+            { x: car.x, y: car.y, z: car.z, yaw: car.yaw },
+            { wheelbase: fleet.size[2] * .84 * .58,
+              track: fleet.size[0] * .84 * .82 }),
+          kinematic: false, spin: 0, floatOffset: 0,
+          pendingImpact: 0, wreckExpired: false,
+          adopted: { unlockStep: physics.getStepCount()
+            + Math.ceil(DRIVER_PULL_SECONDS / dt) },
+        };
+        drives.set(placement.id, drive);
+        driver.start();
+        player.dispose(); playerAlive = false;
+        driving = drive; gait = 'idle'; input.reset(); controls?.reset();
+        drivingDriver = scene.addResident('city-driver:' + placement.id);
+        takeoverDenied = null;
+        if (witnessed) police?.wanted.report('witnessed-theft', position);
+        audio.play('carDoorClosing', .4);
+        if (definition.engineId) audio.startPlayerEngine(definition.engineId);
+        return true;
+      }
+      takeoverDenied = car.id;
+      return true;
+    }
     function tryStandFromBench(): boolean {
       for (const at of bench.exitCandidates()) {
         const stand = physics.findCharacterStand(at, PLAYER_HALF_EXTENTS, undefined, true,
@@ -1674,6 +1804,8 @@ export async function playCity(options: Options) {
       }
       if (driving) {
         const drive = driving;
+        if (drive.adopted
+          && physics.getStepCount() < drive.adopted.unlockStep) return;
         // Stranded on reserve: interact buys the emergency minimum,
         // Shift+E (or the touch exit button) still leaves the vehicle.
         if (command === 'interact' && !input.getSnapshot().sprint
@@ -1738,6 +1870,9 @@ export async function playCity(options: Options) {
           bench.sit(seat, player.getPose().position, heading);
           player.dispose(); playerAlive = false;
           gait = 'idle'; input.reset(); controls?.reset();
+        } else if (!near && tryTakeover()) {
+          // Traffic takeover consumed the interact (original order:
+          // a placed vehicle in reach wins over takeover).
         } else if (near) {
           const drive = near.drive;
           // Theft, original parity: vehicle-spawn exempt, static
@@ -1866,6 +2001,21 @@ export async function playCity(options: Options) {
           || Math.hypot(blocker.x - focus.x, blocker.z - focus.z) > .1),
       ]);
       syncTraffic();
+      // Adopted traffic cars release far away and unseen (original
+      // residency rule, cap TAKEOVER_MAX_ADOPTED at takeover time).
+      for (const [id, drive] of drives) {
+        if (!drive.adopted || drive === driving) continue;
+        const pose = drivePose(drive);
+        const inView = pose.x >= view.min.x - 12 && pose.x <= view.max.x + 12
+          && pose.z >= view.min.z - 12 && pose.z <= view.max.z + 12;
+        if (!adoptedReleaseDue({
+          distance: Math.hypot(pose.x - focus.x, pose.z - focus.z),
+          inView, occupied: false,
+        })) continue;
+        drive.art.dispose();
+        physics.removeBody(drive.body);
+        drives.delete(id);
+      }
       // Pedestrians/markers/police share the fixed step; hazards are
       // the player, traffic and the cruiser, threats carry velocities.
       const trafficSnapshot = traffic?.snapshot() ?? [];
@@ -2151,8 +2301,7 @@ export async function playCity(options: Options) {
         const pose = physics.getPose(drive.body, alpha), { x, y, z } = pose.position;
         // Art origin offset was baked into the initial placement; moving
         // vehicles re-anchor at the body centre like the v1 sandbox.
-        const { position } = placementPose(drive.placement);
-        const dx = position[0] - drive.placement.point.x, dz = position[2] - drive.placement.point.z;
+        const { dx, dz } = drive.artOffset;
         const yaw = yawOf(pose), c = Math.cos(yaw - drive.placement.yaw), s = Math.sin(yaw - drive.placement.yaw);
         const wheels = drive.controller.wheels;
         const lean = (drive.definition.twoWheel
@@ -2214,6 +2363,9 @@ export async function playCity(options: Options) {
         && player.getSnapshot().locomotion === 'swimming';
       const seat = benchCandidate();
       const nearby = !!candidateDrive();
+      const takeover = !nearby && !seat ? takeoverCandidate() : undefined;
+      if (takeoverDenied && takeover?.car.id !== takeoverDenied)
+        takeoverDenied = null;
       const stranded = strandedQuote();
       const text = pendingRespawn ? 'Respawning…'
         : bench.active() ? 'E · Stand'
@@ -2230,12 +2382,16 @@ export async function playCity(options: Options) {
         : driving ? 'WASD · Drive · E to exit'
         : seat && !nearby ? 'E · Sit'
         : nearby ? 'E · Enter vehicle'
+        : takeover ? takeoverDenied
+          ? 'No safe room for driver exit' : 'E · Take over vehicle'
         : swimming ? 'WASD · Swim · M map · Esc pause'
         : 'WASD · Walk · M map · Esc pause';
       if (hint.textContent !== text) hint.textContent = text;
       controls?.update(driving ? 'drive' : 'walk',
         driving && stranded ? 'Emergency fuel'
-          : driving ? 'Exit vehicle' : nearby ? 'Enter vehicle' : seat || bench.active() ? 'Sit / stand' : 'Interact',
+          : driving ? 'Exit vehicle' : nearby ? 'Enter vehicle'
+          : takeover ? 'Take over vehicle'
+          : seat || bench.active() ? 'Sit / stand' : 'Interact',
         !!driving);
       const combatUsable = !!combatInput && canUseCombat();
       controls?.showLoadout(combatUsable);
@@ -2353,6 +2509,9 @@ export async function playCity(options: Options) {
           art: scene.getVehicleArtPose(drive.id),
         })),
         traffic: trafficSnapshot, trafficOn: !!traffic, trafficDrivers: trafficArt.size,
+        adopted: [...drives.values()].filter(drive => drive.adopted)
+          .map(drive => drive.placement.id),
+        takeover: takeoverCandidate()?.car.id ?? null,
         life: {
           pedestrians: pedestrians?.snapshot() ?? null,
           markers: markers || pedestrians ? {

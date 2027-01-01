@@ -843,6 +843,27 @@ export function createCityTraffic(initial: CityDocument,
         } else car.deadWait = 0;
       }
     },
+    /**
+     * F149 takeover transfer: remove the car from traffic ownership
+     * (junction reservation released through the shared control, as
+     * the original residency does) and hand its identity/pose/variant
+     * to the play adapter, which converts body/art/driver without
+     * duplicating any of them. Null when the car is already gone.
+     */
+    takeOver(id: string): CityTrafficCar | null {
+      const index = cars.findIndex(car => car.id === id);
+      if (index < 0) return null;
+      const [car] = cars.splice(index, 1);
+      snapshotCache = null;
+      control.step([], new Map(cars.map(other => [other.id, other.odo])), 0);
+      const pose = carPose(car!);
+      return {
+        id: car!.id, laneId: car!.path.lane.id,
+        x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw,
+        speed: car!.speed, waiting: car!.speed < .05, yielding: false,
+        variant: car!.variant, honkBlocked: false,
+      };
+    },
     /** Immediate stop and disposal; the saved graph is untouched. */
     dispose() {
       disposed = true;

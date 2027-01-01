@@ -189,6 +189,8 @@ test('F148 review P2b: 200 markers, time-budgeted admission, static overflow', (
   wildlife.setCap(10);
   wildlife.update({ x: 0, z: 0 }, view, () => true);
   assert.equal(wildlife.snapshot().live.length, 10, 'demoted to cap');
+  assert.equal(wildlife.snapshot().staticCount, 190,
+    'demoted actors continue as static art in the same update');
   wildlife.dispose();
 });
 

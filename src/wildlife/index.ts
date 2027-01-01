@@ -222,13 +222,21 @@ export function createWildlife(
           releaseStatic(entry.site.id);
       }
       // A shrunk cap (authored people took the slots) demotes the
-      // farthest active actors; they re-admit as static art below.
+      // farthest active actors straight to static art at their
+      // current pose: visible continuity, no budget wait, no pop.
       if (actors.size > activeCap) {
         const excess = [...actors.values()]
           .sort((a,b)=>distance(player,b.pose)-distance(player,a.pose));
         for (const actor of excess) {
           if (actors.size <= activeCap) break;
+          const {site,pose} = actor;
           release(actor);
+          if (!statics.has(site.id)
+            && distance(player,pose) < SPAWN_RADIUS + 20) {
+            const visual = attach(site,'static');
+            visual.move({...pose,moving:false});
+            statics.set(site.id,{site,visual,pose});
+          }
         }
       }
       // Nearby candidates from the spatial index, nearest first.

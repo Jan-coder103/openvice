@@ -106,6 +106,11 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   expect(state.traffic.every(car => car.variant >= 0 && car.variant <= 6)).toBe(true);
   expect(state.life.signals).toBeGreaterThan(0);
   expect(state.trafficDrivers).toBe(state.traffic.length);
+  // Living human marker runs in the shared resident core (authored,
+  // solid body), the cat stays decorative wildlife.
+  expect(state.life.markers.live.some(actor => actor.living)).toBe(true);
+  expect(state.life.pedestrians.live.some(actor =>
+    actor.authored && actor.solid)).toBe(true);
   const pedestrianStart = state.life.pedestrians.live[0];
   const markerStart = state.life.markers.live[0];
   await expect.poll(async () => {

@@ -104,6 +104,28 @@ export type PedestrianActorView = {
   readonly scolding: boolean;
   readonly phone: boolean;
   readonly fixture: boolean;
+  readonly authored: boolean;
+};
+
+/**
+ * A living authored actor (custom-map human actor marker): a fixed
+ * person with an authored patrol polyline or stand pose who runs
+ * through this same core as every lane resident — spacing/hazard
+ * clearance, flee, witness phone, knockdown/get-up, body — instead
+ * of a decorative second class. `points` with total length under
+ * .1 m is a stand pose at `points[0]` facing `yaw`; longer paths
+ * ping-pong with `pause` at both ends at `speed`. Admission is
+ * residency-bounded (spawn 50 m, evict 70 m, the wildlife radii)
+ * under `authoredCap`, separate from the lane density target.
+ */
+export type AuthoredPedestrian = {
+  readonly id: string;
+  readonly points: readonly Point[];
+  readonly speed?: number;
+  readonly pause?: number;
+  readonly yaw?: number;
+  /** Authored appearance; defaults to the adapter `attach`. */
+  readonly attach?: (id: string) => ResidentVisual;
 };
 
 export type PedestrianCoreOptions<Describe extends object = {}> = {
@@ -164,6 +186,18 @@ export type PedestrianCoreOptions<Describe extends object = {}> = {
   readonly driverPullBaseY?: number;
   /** Inspection fixture: spawn exactly one stationary actor here. */
   readonly fixture?: { readonly laneId: string; readonly s: number };
+  /** Living authored actors (human markers) in this same core. */
+  readonly authored?: readonly AuthoredPedestrian[];
+  /** Active authored ceiling; overflow stays unadmitted (the caller
+   * renders it as cheap static art) and promotes as slots free. */
+  readonly authoredCap?: number;
+  /** Authored admissions per simulated second (token bucket, burst
+   * 2): bounded per frame/time, never per update call. */
+  readonly authoredAdmissionPerSecond?: number;
+  /** Cheap static art for authored overflow beyond the cap: same
+   * residency/budget, promoted to a living actor as slots free,
+   * never a second registry. Absent = overflow simply unadmitted. */
+  readonly authoredStaticAttach?: (id: string) => ResidentVisual;
   /** Extra snapshot fields per actor (adapter snapshot shape). */
   readonly describe?: (view: PedestrianActorView) => Describe;
 };
@@ -185,6 +219,7 @@ type Actor = {
   hopSince?: number; dwellUntil?: number; nextDwell?: number;
   pull?: { from: Point & { footY: number }; since: number };
   footLift?: number;
+  authored?: { speed: number; pause: number; home: Point; yaw: number };
 };
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -269,6 +304,40 @@ export function createPedestrianCore<Describe extends object = {}>(
       spawnIndex.set(key, list);
     }
   }
+  // Authored actors: patrol polylines become lanes in the same map
+  // (no junction continuations, ping-pong at the ends); a degenerate
+  // path is a stand pose. Homes indexed like wildlife sites so
+  // admission scans only nearby cells, however many markers exist.
+  type AuthoredDef = { def: AuthoredPedestrian; lane: Lane | null;
+    home: Point; yaw: number };
+  const authoredDefs: AuthoredDef[] = [];
+  const authoredIndex = new Map<string, AuthoredDef[]>();
+  for (const def of options.authored ?? []) {
+    if (!def.points.length) continue;
+    const at = [0];
+    for (let i = 1; i < def.points.length; i++)
+      at.push(at[i - 1]! + distance(def.points[i]!, def.points[i - 1]!));
+    const total = at.at(-1)!;
+    const home = def.points[0]!;
+    const yaw = def.yaw ?? (def.points[1]
+      ? Math.atan2(def.points[1].x - home.x, def.points[1].z - home.z) : 0);
+    let lane: Lane | null = null;
+    if (total >= .1) {
+      lane = { id: 'authored:' + def.id, points: def.points, at, total,
+        next: [], plazaVisit: false };
+      lanes.set(lane.id, lane);
+    }
+    const entry = { def, lane, home, yaw };
+    authoredDefs.push(entry);
+    const key = Math.floor(home.x / 64) + ':' + Math.floor(home.z / 64);
+    const list = authoredIndex.get(key) ?? [];
+    list.push(entry); authoredIndex.set(key, list);
+  }
+  const authoredCap = options.authoredCap ?? authoredDefs.length;
+  const authoredRate = options.authoredAdmissionPerSecond ?? Infinity;
+  let authoredTokens = authoredRate === Infinity ? Infinity : 2;
+  const authoredStatics = new Map<string,
+    { visual: ResidentVisual; home: Point }>();
   const actors = new Map<string, Actor>();
   let serial = 0, removed = 0, seconds = 0, nextSpawn = 0;
   let nextScold = 0, nextCrashWitness = 0, fixtureSpawned = false;
@@ -287,25 +356,31 @@ export function createPedestrianCore<Describe extends object = {}>(
   }
   function spawn(lane: Lane | null, s: number, direction: 1 | -1,
       pose: { x: number; z: number; yaw: number; seconds: number },
-      fixture = false): Actor | null {
-    const driver = lane === null;
+      fixture = false, authored?: AuthoredDef): Actor | null {
+    const driver = lane === null && !authored;
     const y = options.supportY(pose, undefined, { driver });
-    // Lane actors need support; the fixture and an ejected driver
-    // spawn where the adapter placed them regardless.
-    if (y === null && lane && !fixture) return null;
+    // Lane/authored actors need support; the fixture and an ejected
+    // driver spawn where the adapter placed them regardless.
+    if (y === null && (lane || authored) && !fixture) return null;
     const body = options.body?.(pose);
     if (options.body && !body) return null;
-    const id = idPrefix + (serial + 1);
+    const id = authored ? authored.def.id : idPrefix + (serial + 1);
     try {
-      const visual = options.attach(id);
+      const visual = authored?.def.attach?.(id) ?? options.attach(id);
       const position: ResidentPose = {
         ...pose, motion: 'idle', footY: y ?? driverPullBaseY,
       };
       const actor: Actor = {
         id, lane, s, direction, position, previous: position,
-        phase: pose.seconds, canJog: (serial + 1) % 3 === 0, visual,
+        phase: pose.seconds, canJog: !authored && (serial + 1) % 3 === 0,
+        visual,
         pauseUntil: 0, cooldown: 0, fixture, returning: false,
         ...(body ? { body } : {}),
+        ...(authored ? { authored: {
+          speed: authored.def.speed ?? 1.28,
+          pause: authored.def.pause ?? .8,
+          home: authored.home, yaw: authored.yaw,
+        } } : {}),
       };
       try { visual.move(position); } catch (error) { visual.dispose(); throw error; }
       serial++;
@@ -342,7 +417,7 @@ export function createPedestrianCore<Describe extends object = {}>(
         x: actor.position.x + (next.x - actor.position.x) * i / samples,
         z: actor.position.z + (next.z - actor.position.z) * i / samples,
       };
-      y = options.supportY(at, actor.position.footY, { driver: !actor.lane });
+      y = options.supportY(at, actor.position.footY, { driver: !actor.lane && !actor.authored });
       if (y === null || !ready(at)) return null;
       if (Math.abs(y - (actor.position.footY ?? y)) > .65) return null;
       if (hazards.some(hazard => distance(at, hazard) < hazard.radius + .48))
@@ -421,7 +496,7 @@ export function createPedestrianCore<Describe extends object = {}>(
             z: actor.position.z + away.z * offset,
           }))
           .find(point => options.supportY(point, actor.position.footY,
-              { driver: !actor.lane }) !== null
+              { driver: !actor.lane && !actor.authored }) !== null
             && ready(point) && actor.body!.clear(point));
         if (!clear) { key('get-up', .85); return; }
         actor.position = { ...actor.position, ...clear };
@@ -474,22 +549,28 @@ export function createPedestrianCore<Describe extends object = {}>(
       return;
     }
     delete actor.fleeing;
-    if (!actor.lane || actor.fixture) { idle(); return; }
-    // Return to the lane after fleeing off it. Walk all the way
-    // home: resuming lane walking from an offset would snap the
-    // actor onto the lane pose in one step.
+    if (actor.fixture) { idle(); return; }
+    // Return to the lane/stand pose after fleeing off it. Walk all
+    // the way home: resuming lane walking from an offset would snap
+    // the actor onto the lane pose in one step.
     if (actor.returning) {
       const home = actor.turn
         ? actor.turn.from
-        : poseOn(actor.lane, actor.s, actor.direction);
+        : actor.lane
+          ? poseOn(actor.lane, actor.s, actor.direction)
+          : actor.authored!.home;
       if (distance(home, actor.position) > .01) {
         if (!moveFree(actor, home, ready, 1.25, dt, hazards)) idle();
         return;
       }
       actor.returning = false;
       if (actor.turn) actor.turn.s = 0;
+      if (!actor.lane && actor.authored)
+        actor.position = { ...actor.position, yaw: actor.authored.yaw };
     }
-    const inDwell = options.dwell?.area(actor.position, updateContext) ?? false;
+    if (!actor.lane) { idle(); return; }
+    const inDwell = !actor.authored
+      && (options.dwell?.area(actor.position, updateContext) ?? false);
     if (inDwell) {
       actor.nextDwell ??= seconds + 2.8 + actor.phase % 3;
       if (actor.dwellUntil !== undefined && seconds < actor.dwellUntil
@@ -507,7 +588,7 @@ export function createPedestrianCore<Describe extends object = {}>(
     if (seconds < actor.pauseUntil) { idle(); return; }
     const jog = !inDwell && actor.canJog
       && (seconds + actor.phase) % 19 >= 14 && (seconds + actor.phase) % 19 < 17;
-    const speed = jog ? 2.45 : 1.28;
+    const speed = actor.authored ? actor.authored.speed : jog ? 2.45 : 1.28;
     // Proposed lane/turn/s/pose live in scratch until the swept step
     // validates; blocked actors wait with zero hidden progress, so a
     // later clear sample can never teleport them across a blocker.
@@ -542,7 +623,7 @@ export function createPedestrianCore<Describe extends object = {}>(
       if (!next) {
         // Dead end: pause, turn around, walk back. Never invent a turn.
         scratch.direction = scratch.direction === 1 ? -1 : 1;
-        scratch.pauseUntil = seconds + .8;
+        scratch.pauseUntil = seconds + (actor.authored?.pause ?? .8);
         break;
       }
       const from = poseOn(scratch.lane, scratch.s, 1);
@@ -597,9 +678,67 @@ export function createPedestrianCore<Describe extends object = {}>(
         ready: (p: Point) => boolean,
         context: PedestrianUpdateContext = {}) {
       updateContext = context;
-      for (const actor of actors.values())
+      for (const actor of actors.values()) {
+        if (actor.authored) {
+          // Wildlife residency radii: authored people appear within
+          // 50 m of home and leave beyond 70 m out of view.
+          if ([actor.authored.home, actor.position, actor.previous].every(p =>
+            distance(player, p) > 70 && !inside(p, view, 10))) release(actor);
+          continue;
+        }
         if ([actor.position, actor.previous].every(p =>
           distance(player, p) > 87 && !inside(p, view, 10))) release(actor);
+      }
+      for (const [id, entry] of authoredStatics)
+        if (distance(player, entry.home) > 70
+          && !inside(entry.home, view, 10)) {
+          entry.visual.dispose(); authoredStatics.delete(id);
+        }
+      // Admit authored actors nearest-first under cap + time budget;
+      // overflow becomes cheap static art in this same registry and
+      // promotes when a living slot frees.
+      if (authoredDefs.length && !options.fixture && authoredTokens >= 1) {
+        let live = [...actors.values()].filter(a => a.authored).length;
+        const reach = Math.ceil(50 / 64);
+        const cx = Math.floor(player.x / 64), cz = Math.floor(player.z / 64);
+        const nearby: AuthoredDef[] = [];
+        for (let ix = cx - reach; ix <= cx + reach; ix++)
+          for (let iz = cz - reach; iz <= cz + reach; iz++)
+            nearby.push(...(authoredIndex.get(ix + ':' + iz) ?? []));
+        nearby.sort((a, b) =>
+          distance(player, a.home) - distance(player, b.home));
+        for (const entry of nearby) {
+          if (authoredTokens < 1) break;
+          if (actors.has(entry.def.id)) continue;
+          if (distance(player, entry.home) >= 50 || !ready(entry.home))
+            continue;
+          if (live < authoredCap) {
+            if ([...actors.values()].some(a =>
+              distance(a.position, entry.home) < .6)) continue;
+            authoredTokens -= 1;
+            const statik = authoredStatics.get(entry.def.id);
+            if (spawn(entry.lane, 0, 1,
+              { ...entry.home, yaw: entry.yaw, seconds }, false, entry)) {
+              live++;
+              if (statik) {
+                statik.visual.dispose();
+                authoredStatics.delete(entry.def.id);
+              }
+            }
+          } else if (options.authoredStaticAttach
+            && !authoredStatics.has(entry.def.id)) {
+            const footY = options.supportY(entry.home, undefined,
+              { driver: false });
+            if (footY === null) continue;
+            authoredTokens -= 1;
+            const visual = options.authoredStaticAttach(entry.def.id);
+            visual.move({ ...entry.home, yaw: entry.yaw, motion: 'idle',
+              seconds, footY });
+            authoredStatics.set(entry.def.id,
+              { visual, home: entry.home });
+          }
+        }
+      }
       if (options.fixture) {
         const lane = lanes.get(options.fixture.laneId);
         if (lane && !fixtureSpawned) {
@@ -610,14 +749,18 @@ export function createPedestrianCore<Describe extends object = {}>(
         }
         return;
       }
-      if (options.cullExcess && actors.size > target) {
+      if (options.cullExcess) {
+        let laneCount = [...actors.values()]
+          .filter(a => a.lane && !a.authored).length;
         for (const actor of actors.values()) {
-          if (actors.size <= target) break;
+          if (laneCount <= target) break;
+          if (actor.authored || !actor.lane) continue;
           if (distance(player, actor.position) > 40
-            && !inside(actor.position, view, 2)) release(actor);
+            && !inside(actor.position, view, 2)) { release(actor); laneCount--; }
         }
       }
-      const laneActors = [...actors.values()].filter(a => a.lane).length;
+      const laneActors = [...actors.values()]
+        .filter(a => a.lane && !a.authored).length;
       if (laneActors >= Math.min(RESIDENT_CAP, target)
         || seconds < nextSpawn) return;
       nextSpawn = seconds + .32;
@@ -667,6 +810,8 @@ export function createPedestrianCore<Describe extends object = {}>(
     step(dt: number, hazards: readonly (Point & { radius: number })[],
         ready: (point: Point) => boolean, threats: ResidentThreats = {}) {
       seconds += dt;
+      if (authoredRate !== Infinity)
+        authoredTokens = Math.min(2, authoredTokens + dt * authoredRate);
       for (const actor of actors.values()) {
         actor.previous = actor.position;
         advance(actor, dt, hazards, ready, threats);
@@ -697,7 +842,7 @@ export function createPedestrianCore<Describe extends object = {}>(
       if (seconds < nextCrashWitness) return false;
       let nearest: Actor | undefined, nearestDistance = 12;
       for (const actor of actors.values()) {
-        if (!actor.lane || actor.recovering || actor.fleeing
+        if ((!actor.lane && !actor.authored) || actor.recovering || actor.fleeing
           || actor.phoneSince !== undefined
           || (actor.body?.token && struck.includes(actor.body.token))) continue;
         const d = distance(actor.position, source);
@@ -717,7 +862,7 @@ export function createPedestrianCore<Describe extends object = {}>(
     },
     witnesses() {
       return [...actors.values()].flatMap(actor =>
-        actor.lane && !actor.recovering && actor.body?.token
+        (actor.lane || actor.authored) && !actor.recovering && actor.body?.token
           ? [{
               point: {
                 x: actor.position.x,
@@ -731,11 +876,11 @@ export function createPedestrianCore<Describe extends object = {}>(
           : []);
     },
     canEjectDriver() {
-      return [...actors.values()].filter(a => !a.lane).length < driverReserve;
+      return [...actors.values()].filter(a => !a.lane && !a.authored).length < driverReserve;
     },
     prepareDriver(point: Point, awayFrom: Point,
         seat: Point & { footY: number }) {
-      if ([...actors.values()].filter(a => !a.lane).length >= driverReserve)
+      if ([...actors.values()].filter(a => !a.lane && !a.authored).length >= driverReserve)
         return null;
       const actor = spawn(null, 0, 1, { ...point, yaw: 0, seconds });
       if (!actor) return null;
@@ -807,9 +952,12 @@ export function createPedestrianCore<Describe extends object = {}>(
         yaw: actor.position.yaw, motion: actor.position.motion,
       });
     },
+    authoredCount: () =>
+      [...actors.values()].filter(a => a.authored).length,
     snapshot() {
       return {
         cap: RESIDENT_CAP, spawned: serial, despawned: removed,
+        authoredStatic: authoredStatics.size,
         live: [...actors.values()].map(actor => ({
           id: actor.id,
           ...(options.describe ? options.describe({
@@ -817,19 +965,24 @@ export function createPedestrianCore<Describe extends object = {}>(
             laneId: actor.lane?.id ?? null,
             ...(actor.lane?.snapshotId !== undefined
               ? { snapshotId: actor.lane.snapshotId } : {}),
-            driver: !actor.lane,
+            driver: !actor.lane && !actor.authored,
             pulling: actor.pull !== undefined,
             scolding: actor.scoldSince !== undefined
               && seconds - actor.scoldSince < 1.7,
             phone: actor.phoneSince !== undefined,
             fixture: actor.fixture,
+            authored: actor.authored !== undefined,
           }) : {} as Describe),
           solid: actor.body !== undefined,
           ...actor.position,
         })),
       };
     },
-    dispose() { for (const actor of actors.values()) release(actor); },
+    dispose() {
+      for (const actor of actors.values()) release(actor);
+      for (const entry of authoredStatics.values()) entry.visual.dispose();
+      authoredStatics.clear();
+    },
   };
 }
 export type PedestrianCore = ReturnType<typeof createPedestrianCore>;
@@ -841,6 +994,10 @@ export type PedestrianControllerOptions = {
   readonly attach: (id: string) => ResidentVisual;
   readonly body?: (position: Point) => ResidentBody | null;
   readonly random?: () => number;
+  readonly authored?: readonly AuthoredPedestrian[];
+  readonly authoredCap?: number;
+  readonly authoredAdmissionPerSecond?: number;
+  readonly authoredStaticAttach?: (id: string) => ResidentVisual;
 };
 
 /**
@@ -858,8 +1015,16 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     attach: options.attach,
     ...(options.body ? { body: options.body } : {}),
     ...(options.random ? { random: options.random } : {}),
+    ...(options.authored ? { authored: options.authored } : {}),
+    ...(options.authoredCap !== undefined
+      ? { authoredCap: options.authoredCap } : {}),
+    ...(options.authoredAdmissionPerSecond !== undefined
+      ? { authoredAdmissionPerSecond: options.authoredAdmissionPerSecond }
+      : {}),
+    ...(options.authoredStaticAttach
+      ? { authoredStaticAttach: options.authoredStaticAttach } : {}),
     cullExcess: true,
-    describe: view => ({ lane: view.laneId }),
+    describe: view => ({ lane: view.laneId, authored: view.authored }),
   });
 }
 export type PedestrianController = ReturnType<typeof createPedestrianController>;

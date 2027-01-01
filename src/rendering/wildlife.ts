@@ -3,6 +3,7 @@ import type { AnimationAction, AnimationClip, Mesh, Object3D, SkinnedMesh } from
 import type { AssetRegistry } from '../assets/index';
 import { RAT_MODEL_ID } from '../wildlife/index.ts';
 import { prepareDetachedMaterial, type PrepareMaterial } from './material-warmup.ts';
+import { sampleResidentReaction } from './resident-reaction.ts';
 import type { WildlifePose, WildlifeSite, WildlifeVisual } from '../wildlife/index';
 
 type State = 'loading' | 'ready' | 'unavailable';
@@ -56,8 +57,13 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
   const actors = new Map<WildlifeSite['id'],Actor>();
   function move(actor: Actor, pose: WildlifePose): void {
     actor.pose = pose;
-    actor.pivot.position.set(pose.x,pose.y,pose.z);
-    actor.pivot.rotation.y = pose.yaw;
+    // Knocked-down authored actor: same reaction pitch/lift/offset
+    // as the resident rig, applied to the authored GLB pivot.
+    const reaction = pose.reaction ? sampleResidentReaction(pose.reaction) : undefined;
+    const offset = reaction?.offset ?? 0;
+    actor.pivot.position.set(pose.x - Math.sin(pose.yaw) * offset,
+      pose.y + (reaction?.lift ?? 0), pose.z - Math.cos(pose.yaw) * offset);
+    actor.pivot.rotation.set(reaction?.pitch ?? 0, pose.yaw, 0, 'YXZ');
     const rig = actor.rig;
     if (!rig) return;
     if (rig.moving !== pose.moving) {
@@ -144,7 +150,7 @@ export function createWildlifeLayer(parent: Object3D, assets: AssetRegistry, reg
   return {
     prepare: prepareMaterial ? (site: WildlifeSite) =>
       site.model===RAT_MODEL_ID && !abort.signal.aborted ? ensureSource(site).pending : undefined : undefined,
-    add(site: WildlifeSite): WildlifeVisual {
+    add(site: WildlifeSite, _mode: 'live' | 'static' = 'live'): WildlifeVisual {
       if (abort.signal.aborted || actors.has(site.id)) throw Error('Wildlife layer not available.');
       const pivot = new Group();
       parent.add(pivot);

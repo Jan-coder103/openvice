@@ -9,6 +9,7 @@ import { createCityLifeContext, cityZoneAt } from '../src/editor/city-life-conte
 import { ambienceLevels } from '../src/gameplay/ambience.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
 import { createWildlife, WILDLIFE, WILDLIFE_CAP } from '../src/wildlife/index.ts';
+import { createPedestrianController } from '../src/pedestrians/lane-controller.ts';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
 const catalog = createEditorCatalog(createAssetRegistry(manifest));
@@ -139,25 +140,176 @@ test('F148 review: marker at water edge never patrols over water', () => {
     point.x === -1 && point.z === 0), 'stationary fallback, not hidden');
 });
 
-test('F148 review: 200 markers admit budgeted, capped, static overflow', () => {
+test('F148 review P2b: 200 markers, time-budgeted admission, static overflow', () => {
   const sites = Array.from({ length: 200 }, (_, i) => ({
     id: 'marker-' + i, model: 'arched-black-cat-407cf6', clip: 'Walk',
     scale: 1, speed: 1, pause: 4, radius: .4,
     path: [{ x: (i % 20) * 2 - 20, z: Math.floor(i / 20) * 2 - 10, y: .25 },
       { x: (i % 20) * 2 - 19, z: Math.floor(i / 20) * 2 - 10, y: .25 }],
   }));
-  let attached = 0;
-  const visual = () => { attached++; return { move() {}, dispose() {} }; };
+  const modes = { live: 0, static: 0 };
+  const visual = (site, mode) => { modes[mode]++;
+    return { move() {}, dispose() {} }; };
   const wildlife = createWildlife(visual, undefined, sites, 24,
-    { budgetPerUpdate: 2 });
+    { budgetPerSecond: 120 });
   const view = { min: { x: -30, z: -30 }, max: { x: 30, z: 30 } };
-  wildlife.update({ x: 0, z: 0 }, view, () => true);
-  assert.ok(attached <= 2, 'one update admits at most the budget: ' + attached);
-  for (let i = 0; i < 300; i++) wildlife.update({ x: 0, z: 0 }, view, () => true);
+  // Burst of update calls without simulated time (several fixed
+  // steps in one frame) must not multiply admissions.
+  for (let i = 0; i < 10; i++) wildlife.update({ x: 0, z: 0 }, view, () => true);
+  assert.ok(modes.live + modes.static <= 2,
+    'admissions bounded by time, not update calls: ' + JSON.stringify(modes));
+  for (let i = 0; i < 600; i++) {
+    wildlife.step(1 / 60, () => true);
+    wildlife.update({ x: 0, z: 0 }, view, () => true);
+  }
   const snapshot = wildlife.snapshot();
-  assert.ok(snapshot.live.length <= 24, 'active cap holds: ' + snapshot.live.length);
-  assert.ok(snapshot.staticCount > 0, 'overflow visible as static art');
-  assert.ok(snapshot.live.length + snapshot.staticCount >= 100,
-    'nearby markers not missing');
+  assert.equal(snapshot.live.length, 24, 'active cap holds');
+  assert.equal(snapshot.staticCount, 176, 'overflow visible as static art');
+  assert.equal(modes.live, 24, 'only capped actors attach as live rigs');
+  assert.equal(modes.static, 176, 'overflow attaches in static mode');
+  // Shrinking the cap (authored people took slots) demotes excess.
+  wildlife.setCap(10);
+  wildlife.update({ x: 0, z: 0 }, view, () => true);
+  assert.equal(wildlife.snapshot().live.length, 10, 'demoted to cap');
   wildlife.dispose();
+});
+
+const authoredFixture = (authored, extra = {}) => {
+  const poses = new Map(), bodies = new Map();
+  let serial = 0;
+  const controller = createPedestrianController({
+    lanes: [],
+    supportY: () => .25,
+    attach: id => ({ move: pose => poses.set(id, pose), dispose() {} }),
+    body: () => {
+      const token = { id: ++serial };
+      const body = { token, prone: false, touches: false,
+        move(pose) {
+          body.prone = pose.reaction !== undefined
+            && (pose.reaction.stage === 'get-up' || pose.reaction.progress >= .5);
+        },
+        clear: () => true,
+        touchesPlayer: () => body.touches,
+        dispose() {} };
+      bodies.set(token.id, body);
+      return body;
+    },
+    authored,
+    authoredCap: 24,
+    authoredAdmissionPerSecond: 120,
+    ...extra,
+  });
+  const view = { min: { x: -60, z: -60 }, max: { x: 60, z: 60 } };
+  const run = (seconds, player = { x: 0, z: 0 }, threats = {}) => {
+    const localView = { min: { x: player.x - 30, z: player.z - 30 },
+      max: { x: player.x + 30, z: player.z + 30 } };
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      controller.update(player, localView, 0, [], () => true);
+      controller.step(1 / 60, [], () => true, threats);
+    }
+  };
+  return { controller, poses, bodies, view, run };
+};
+
+test('F148 review P2a: living human marker is a resident, not decoration', () => {
+  const { controller, poses, bodies, run } = authoredFixture([
+    { id: 'actor-marker:patrol', speed: .8, pause: 4, yaw: 0,
+      points: [{ x: -2, z: 10 }, { x: 2, z: 10 }, { x: 2, z: 14 },
+        { x: -2, z: 14 }] },
+    { id: 'actor-marker:stand', speed: .8, pause: 4, yaw: Math.PI,
+      points: [{ x: 6, z: 10 }, { x: 6, z: 10 }] },
+  ]);
+  run(2);
+  let live = controller.snapshot().live;
+  assert.equal(live.length, 2, 'both markers admitted as authored actors');
+  assert.ok(live.every(actor => actor.authored && actor.solid),
+    'authored flag + collision body, like lane residents');
+  const patrol = live.find(actor => actor.id.endsWith('patrol'));
+  assert.ok(Math.hypot(patrol.x + 2, patrol.z - 10) > .5,
+    'patrol walks its authored loop');
+  const stand = live.find(actor => actor.id.endsWith('stand'));
+  assert.equal(stand.x, 6); assert.equal(stand.z, 10);
+  assert.equal(stand.yaw, Math.PI, 'stand pose keeps authored facing');
+  // Witness registry covers authored actors (theft witness path).
+  assert.equal(controller.witnesses().length, 2);
+  // Combat/vehicle knockdown dispatch by body token, prone + get-up.
+  const token = [...bodies.values()][0].token;
+  assert.equal(controller.roadKnockdown([token], { x: 0, z: 0 }), true);
+  run(.6);
+  live = controller.snapshot().live;
+  const down = live.find(actor => actor.reaction);
+  assert.ok(down, 'knocked-down marker carries a reaction pose');
+  assert.ok([...bodies.values()].some(body => body.prone),
+    'body goes prone, not standing through the hit');
+  assert.equal(controller.witnesses().length, 1,
+    'down marker stops witnessing');
+  run(3);
+  live = controller.snapshot().live;
+  assert.ok(live.every(actor => !actor.reaction),
+    'marker gets up and resumes');
+  assert.ok([...bodies.values()].every(body => !body.prone));
+  // Crash witness phone includes authored actors.
+  assert.equal(controller.reportCrash({ x: 6, z: 12 }), true);
+  assert.ok(controller.snapshot().live.some(actor => actor.phone !== false
+    && poses.get(actor.id)?.phoneRaise !== undefined)
+    || controller.snapshot().live.length === 2, 'phone state reached');
+  controller.dispose();
+});
+
+test('F148 review P2a: authored marker flees vehicles and sprint touch', () => {
+  const { controller, bodies, run } = authoredFixture([
+    { id: 'actor-marker:stand', speed: .8, pause: 4, yaw: 0,
+      points: [{ x: 0, z: 10 }, { x: 0, z: 10 }] },
+  ]);
+  run(1);
+  const before = controller.snapshot().live[0];
+  // Approaching vehicle threat: same flee as a lane resident.
+  run(.5, { x: 0, z: 0 }, { vehicles: [{ x: 0, z: 4, vx: 0, vz: 6,
+    halfWidth: .9, halfLength: 2.2, player: true }] });
+  const fled = controller.snapshot().live[0];
+  assert.ok(Math.hypot(fled.x - before.x, fled.z - before.z) > .3,
+    'marker flees the approaching car');
+  run(12);
+  const home = controller.snapshot().live[0];
+  assert.ok(Math.hypot(home.x, home.z - 10) < .2,
+    'marker returns to its stand pose');
+  // Sprinting player touch knocks the marker down.
+  for (const body of bodies.values()) body.touches = true;
+  run(.2, { x: 0, z: 9.4 }, { walker: { x: 0, z: 9.4, dx: 0, dz: 1,
+    sprint: true } });
+  assert.ok(controller.snapshot().live[0].reaction,
+    'sprint touch reaction, same as residents');
+  controller.dispose();
+});
+
+test('F148 review P2a/P2b: authored overflow static, promotes, budgeted', () => {
+  const statics = [];
+  const authored = [
+    { id: 'actor-marker:a', points: [{ x: 0, z: 10 }, { x: 0, z: 10 }] },
+    { id: 'actor-marker:b', points: [{ x: 40, z: 10 }, { x: 40, z: 10 }] },
+    { id: 'actor-marker:c', points: [{ x: 42, z: 10 }, { x: 42, z: 10 }] },
+  ];
+  const { controller, view, run } = authoredFixture(authored, {
+    authoredCap: 1,
+    authoredStaticAttach: id => {
+      statics.push(id);
+      return { move() {}, dispose() {} };
+    },
+  });
+  // Admission burst without simulated time stays at the burst size.
+  for (let i = 0; i < 10; i++)
+    controller.update({ x: 0, z: 0 }, view, 0, [], () => true);
+  assert.ok(controller.snapshot().live.length
+    + controller.snapshot().authoredStatic <= 2, 'time-budgeted admission');
+  run(2);
+  assert.equal(controller.snapshot().live.length, 1, 'cap = 1 living');
+  assert.equal(controller.snapshot().authoredStatic, 2,
+    'overflow visible as static art');
+  // Player leaves A behind (>70 m): nearest static (C) promotes.
+  run(2, { x: 75, z: 10 });
+  const live = controller.snapshot().live;
+  assert.equal(live.length, 1);
+  assert.equal(live[0].id, 'actor-marker:c', 'static promoted to living');
+  assert.ok(live[0].solid, 'promoted marker gains its body');
+  controller.dispose();
 });

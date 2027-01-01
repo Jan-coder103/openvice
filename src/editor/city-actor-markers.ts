@@ -75,7 +75,7 @@ export function cityActorMarkerSites(
       speed: human ? .8 : 1,
       pause: 4,
       radius,
-      ...(human ? { living: true as const } : {}),
+      ...(human ? { living: true as const, yaw: placement.yaw } : {}),
       path,
     });
   }

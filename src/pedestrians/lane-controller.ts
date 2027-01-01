@@ -1028,7 +1028,8 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     ...(options.driverReserve !== undefined
       ? { driverReserve: options.driverReserve } : {}),
     cullExcess: true,
-    describe: view => ({ lane: view.laneId, authored: view.authored }),
+    describe: view => ({ lane: view.laneId, authored: view.authored,
+      driver: view.driver, pulling: view.pulling }),
   });
 }
 export type PedestrianController = ReturnType<typeof createPedestrianController>;

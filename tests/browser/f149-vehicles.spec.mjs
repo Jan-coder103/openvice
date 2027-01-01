@@ -100,7 +100,10 @@ async function enter(page, id) {
       await expect.poll(async () => (await diagnostics(page)).driving,
         { timeout: 8000 }).toBe(id);
       return diagnostics(page);
-    } catch { /* step closer and retry */ 
+    } catch { /* step closer and retry, unless the session died */
+      const failure = await page.locator('[data-state="error"]')
+        .textContent().catch(() => null);
+      if (failure) throw new Error('could not enter ' + id + ': ' + failure);
       const state = await diagnostics(page);
       const vehicle = (state.vehicles ?? []).find(v => v.id === id);
       if (vehicle) await walkTo(page, vehicle.x, vehicle.z, 1.6, 60000)
@@ -253,6 +256,8 @@ test('F149 custom map complete vehicles: every kind enter/move/exit', async ({ p
     expect(state.vehicle.kind).toBe('jet-ski');
     state = await driveForward(page, 5);
     expect(state.vehicle.fuel).toBeLessThan(1);
+    if (process.env.F149_SHOTS)
+      await page.screenshot({ path: process.env.F149_SHOTS + '/jetski.png' });
     state = await exitVehicle(page);
     expect(state.swimming).toBe(true);
     state = await enter(page, 'jetski-1');

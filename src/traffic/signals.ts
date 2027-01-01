@@ -12,7 +12,9 @@ export const signalMovement = (dx: number, dz: number): SignalMovement => Math.a
 export interface SignalHead {
   readonly id: string; readonly junction: string; readonly movement: SignalMovement;
   readonly x: number; readonly z: number; readonly yaw: number;
-  readonly stops: readonly { readonly x: number; readonly z: number; readonly yaw: number; readonly width: number }[];
+  /** Support height of the pole base; original heads sit at .027. */
+  readonly y?: number;
+  readonly stops: readonly { readonly x: number; readonly z: number; readonly yaw: number; readonly width: number; readonly y?: number }[];
 }
 export type SignalVisual = SignalHead & { readonly color: SignalColor };
 const phases = [

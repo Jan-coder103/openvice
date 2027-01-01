@@ -9,25 +9,37 @@ import { objectEntry } from './city-objects.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
 import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
-import type { Point } from '../world/island.ts';
+import { trafficVariant } from '../traffic/fleet.ts';
+import type { SignalVisual } from '../traffic/signals.ts';
+import type { Bounds, Point } from '../world/island.ts';
 
 /**
- * F139 bounded NPC traffic for the v2 city editor and Custom Map play.
- * Engine-free: cars follow the exact directed lanes and legal turns derived
- * by cityLaneGraph (F136), honour signal gates via the shared fixed-step
- * signal control, and never spawn autonomous pedestrians. The saved road
- * graph is only read; toggling or regenerating traffic never mutates it.
+ * F139 bounded NPC traffic for the v2 city editor and Custom Map play,
+ * expanded by F148 to the shared fleet/variant policy, player-near
+ * spawn/despawn in play, animated signal heads, blocked honking and
+ * a bounded bypass around small blockers. Engine-free: cars follow
+ * the exact directed lanes and legal turns derived by cityLaneGraph
+ * (F136) and honour signal gates via the shared fixed-step signal
+ * control. The saved road graph is only read; toggling or
+ * regenerating traffic never mutates it. Cap matches the original
+ * traffic cap (10); Pixel frame tail decides acceptance, no silent
+ * density cut.
  */
-export const CITY_TRAFFIC_MAX_CARS = 8;
+export const CITY_TRAFFIC_MAX_CARS = 10;
 export type CityTrafficCar = {
   id: string; laneId: string; x: number; y: number; z: number;
   yaw: number; speed: number; waiting: boolean; yielding:boolean;
+  /** Shared fleet variant 0-6 (see traffic/fleet.ts). */
+  variant: number;
+  /** Held by a honk-tagged blocker ahead; audio honks after 3 s. */
+  honkBlocked: boolean;
 };
-export type TrafficBlocker = { x: number; z: number; radius: number };
+export type TrafficBlocker = { x: number; z: number; radius: number; honk?: boolean };
 
 type LanePath = { lane: CityLane; at: number[]; total: number; signature: string };
 type Car = {
   id: string; path: LanePath; s: number; speed: number; hops: number;
+  variant: number; honkBlocked: boolean; bypass: number;
   turn: { to: LanePath; node: string; points: Point[]; at: number[]; total: number; s: number; y0: number; y1: number } | undefined;
   deadWait: number;
 };
@@ -105,7 +117,19 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
       return { ...p, y: car.turn.y0 + (car.turn.y1 - car.turn.y0) * t };
     }
     const p = poseOn(car.path.lane.points, car.path.at, car.s);
-    return { ...p, y: heightAt(car.path, p) };
+    // Bounded bypass: lateral offset inside the lane corridor while
+    // passing a small blocker, easing back to the lane centre.
+    const x = p.x + Math.cos(p.yaw) * car.bypass;
+    const z = p.z - Math.sin(p.yaw) * car.bypass;
+    return { ...p, x, z, y: heightAt(car.path, { x, z }) };
+  }
+  function spawnCar(path: LanePath, s: number, dense: boolean) {
+    const seed = serial * 37 + Math.floor(s) * 13;
+    cars.push({
+      id: 'city-traffic-' + serial++, path, s, speed: 0, hops: 0,
+      variant: trafficVariant(seed, dense, serial + Math.floor(s / 16)),
+      honkBlocked: false, bypass: 0, turn: undefined, deadWait: 0,
+    });
   }
   function spawnable(path: LanePath, s: number): boolean {
     if (path.total < 14 || s < 3 || s > path.total - 3) return false;
@@ -129,7 +153,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
       for (const fraction of [.25, .55, .8, .12]) {
         const s = path.total * fraction;
         if (!spawnable(path, s)) continue;
-        cars.push({ id: 'city-traffic-' + serial++, path, s, speed: 0, hops: 0, turn: undefined, deadWait: 0 });
+        spawnCar(path, s, false);
         added++;
         break;
       }
@@ -150,8 +174,79 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
           id: car.id, laneId: car.turn ? car.turn.to.lane.id : car.path.lane.id,
           x: p.x, y: p.y, z: p.z, yaw: p.yaw,
           speed: car.speed, waiting: car.speed < .05, yielding:!car.turn&&car.path.total-car.s<9&&mustYield(car),
+          variant: car.variant, honkBlocked: car.honkBlocked,
         };
       });
+    },
+    /**
+     * F148 player-near residency for play: far off-screen cars recycle
+     * to lanes 34-85 m from the player, outside the view. Editor
+     * preview never calls this and keeps the global spread.
+     */
+    update(player: Point, view: Bounds, dense = false) {
+      if (disposed) return;
+      const inView = (p: Point, pad: number) =>
+        p.x >= view.min.x - pad && p.x <= view.max.x + pad
+        && p.z >= view.min.z - pad && p.z <= view.max.z + pad;
+      cars = cars.filter(car => {
+        const p = carPose(car);
+        return Math.hypot(p.x - player.x, p.z - player.z) <= 110 || inView(p, 16);
+      });
+      if (cars.length >= maxCars) return;
+      const candidates: { path: LanePath; s: number; d: number }[] = [];
+      for (const path of paths.values()) {
+        if (path.total < 14) continue;
+        for (let s = 6; s < path.total - 6; s += 9) {
+          const p = poseOn(path.lane.points, path.at, s);
+          const d = Math.hypot(p.x - player.x, p.z - player.z);
+          if (d < 34 || d > 85 || inView(p, 10)) continue;
+          // Spawn heading roughly toward the player's area, like the
+          // original candidate policy, never right at the player.
+          const dx = Math.sin(p.yaw), dz = Math.cos(p.yaw);
+          if ((player.x - p.x) * dx + (player.z - p.z) * dz < 8) continue;
+          if (!spawnable(path, s)) continue;
+          candidates.push({ path, s, d });
+        }
+      }
+      candidates.sort((a, b) => a.d - b.d);
+      for (const candidate of candidates) {
+        if (cars.length >= maxCars) break;
+        if (cars.some(car => {
+          const q = carPose(car);
+          const p = poseOn(candidate.path.lane.points, candidate.path.at, candidate.s);
+          return Math.hypot(p.x - q.x, p.z - q.z) < 18;
+        })) continue;
+        spawnCar(candidate.path, candidate.s, dense);
+      }
+    },
+    /**
+     * Animated signal heads at gated lane ends near the player, in
+     * the shared SignalVisual shape the original signal art consumes.
+     * Pole sits right of the stop line on the lane's own support.
+     */
+    signalVisuals(player: Point, view: Bounds): SignalVisual[] {
+      const heads = new Map<string, SignalVisual>();
+      for (const [laneId, gate] of gates) {
+        const path = paths.get(laneId);
+        if (!path) continue;
+        const end = poseOn(path.lane.points, path.at, path.total - 2.4);
+        if (Math.hypot(end.x - player.x, end.z - player.z) > 70
+          && !(end.x >= view.min.x - 12 && end.x <= view.max.x + 12
+            && end.z >= view.min.z - 12 && end.z <= view.max.z + 12)) continue;
+        const id = `signal:${gate.junction}/${gate.movement}:${laneId}`;
+        const pole = {
+          x: end.x + Math.cos(end.yaw) * 2.6,
+          z: end.z - Math.sin(end.yaw) * 2.6,
+        };
+        heads.set(id, {
+          id, junction: gate.junction, movement: gate.movement,
+          x: pole.x, z: pole.z, y: heightAt(path, pole),
+          yaw: Math.atan2(-Math.sin(end.yaw), -Math.cos(end.yaw)),
+          stops: [{ x: end.x, z: end.z, yaw: end.yaw, width: 2.5, y: heightAt(path, end) }],
+          color: signals.color(gate.junction, gate.movement),
+        });
+      }
+      return [...heads.values()];
     },
     /**
      * Regenerate only the affected network after an edit: cars whose lane
@@ -213,8 +308,22 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
             gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - 2.4);
           void q;
         }
-        for (const blocker of blockers)
-          gap = Math.min(gap, ahead(blocker.x, blocker.z, blocker.radius));
+        let honkGap = Infinity;
+        for (const blocker of blockers) {
+          const blockerGap = ahead(blocker.x, blocker.z, blocker.radius);
+          gap = Math.min(gap, blockerGap);
+          if (blocker.honk) honkGap = Math.min(honkGap, blockerGap);
+        }
+        // Bypass: a small blocker (pedestrian) close ahead is passed
+        // with a bounded lateral offset instead of a full stop; a
+        // vehicle-sized blocker still stops the car and earns a honk.
+        const smallBlocker = blockers.some(blocker => blocker.radius < 1
+          && ahead(blocker.x, blocker.z, blocker.radius) < 9);
+        const bypassTarget = smallBlocker && !car.turn ? 1.25 : 0;
+        car.bypass += Math.max(-stepSeconds, Math.min(stepSeconds,
+          bypassTarget - car.bypass));
+        if (smallBlocker && car.bypass > .8) gap = Math.max(gap, 6);
+        car.honkBlocked = honkGap < 4.7 && car.speed < .4;
         if (gap < 4.2) target = 0;
         else if (gap < 12) target = Math.min(target, cruise * (gap - 4.2) / 7.8);
         if (!car.turn) {

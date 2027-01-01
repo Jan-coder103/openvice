@@ -124,8 +124,9 @@ test('F139 a blocker ahead stops the car instead of driving through', () => {
   for (let i = 0; i < 240; i++) sim.step(1 / 60);
   const car = sim.snapshot()[0];
   assert.ok(car.speed > 2, 'car is moving before the blocker');
+  // Vehicle-sized blocker: F148 bypass only passes small blockers.
   const blocker = {
-    x: car.x + Math.sin(car.yaw) * 14, z: car.z + Math.cos(car.yaw) * 14, radius: .5,
+    x: car.x + Math.sin(car.yaw) * 14, z: car.z + Math.cos(car.yaw) * 14, radius: 2.4,
   };
   for (let i = 0; i < 600; i++) sim.step(1 / 60, [blocker]);
   const stopped = sim.snapshot()[0];
@@ -280,4 +281,65 @@ test('F147 authored spawn tolerates a parked car, checkpoint does not', () => {
   assert.equal(createCityStandingValidator(doc, catalog)
     .validate(P(0, 9), { preferredY: .25 }).ok, false,
     'full capsule clearance for restored checkpoints');
+});
+
+test('F148 traffic variants, signal heads, honk and player-near recycling', () => {
+  const { doc } = crossCity();
+  const sim = createCityTraffic(doc);
+  assert.equal(CITY_TRAFFIC_MAX_CARS, 10, 'cap matches original traffic cap');
+  for (const car of sim.snapshot()) {
+    assert.ok(car.variant >= 0 && car.variant <= 6, 'shared fleet variant');
+    assert.equal(car.honkBlocked, false);
+  }
+  // Animated signal heads near the junction with shared colours.
+  const view = { min: P(-40, -40), max: P(40, 40) };
+  const heads = sim.signalVisuals(P(0, 0), view);
+  assert.ok(heads.length > 0, 'signal heads at gated junction');
+  assert.ok(heads.every(head => ['red', 'amber', 'green'].includes(head.color)));
+  const colors = new Set();
+  for (let i = 0; i < 1800; i++) {
+    sim.step(1 / 60);
+    for (const head of sim.signalVisuals(P(0, 0), view)) colors.add(head.color);
+  }
+  assert.ok(colors.size >= 2, 'signals animate: ' + [...colors]);
+  // Player-near recycling: far cars leave, new ones spawn near.
+  sim.update(P(70, 70), { min: P(60, 60), max: P(80, 80) }, true);
+  for (const car of sim.snapshot())
+    assert.ok(Math.hypot(car.x - 70, car.z - 70) <= 120, 'no far leftover');
+  sim.dispose();
+});
+
+test('F148 honk-tagged vehicle blocker holds the car, pedestrian is bypassed', () => {
+  const doc = flatCity('Honk'), history = createCityHistory();
+  addRoad(doc, history, [P(-90, 0), P(90, 0)], 'avenue');
+  doc.spawn = P(0, 30);
+  const sim = createCityTraffic(doc, { maxCars: 1 });
+  for (let i = 0; i < 240; i++) sim.step(1 / 60);
+  const car = sim.snapshot()[0];
+  const blocker = {
+    x: car.x + Math.sin(car.yaw) * 12, z: car.z + Math.cos(car.yaw) * 12,
+    radius: 2.4, honk: true,
+  };
+  for (let i = 0; i < 600; i++) sim.step(1 / 60, [blocker]);
+  const held = sim.snapshot()[0];
+  assert.ok(held.speed < .05 && held.honkBlocked, 'held car reports honkBlocked');
+  sim.dispose();
+  // Small blocker: bypass offset lets the car pass instead of stopping.
+  const sim2 = createCityTraffic(doc, { maxCars: 1 });
+  for (let i = 0; i < 240; i++) sim2.step(1 / 60);
+  const car2 = sim2.snapshot()[0];
+  const pedestrian = {
+    x: car2.x + Math.sin(car2.yaw) * 16, z: car2.z + Math.cos(car2.yaw) * 16,
+    radius: .4,
+  };
+  let passed = false;
+  for (let i = 0; i < 900; i++) {
+    sim2.step(1 / 60, [pedestrian]);
+    const current = sim2.snapshot()[0];
+    const forward = (current.x - pedestrian.x) * Math.sin(car2.yaw)
+      + (current.z - pedestrian.z) * Math.cos(car2.yaw);
+    if (forward > 4) passed = true;
+  }
+  assert.ok(passed, 'car bypasses the pedestrian');
+  sim2.dispose();
 });

@@ -314,6 +314,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 |---|---|
 | src/traffic/bus-service.ts | Plans finite bus stops |
 | src/traffic/connections.ts | Indexes and selects connections |
+| src/traffic/fleet.ts | Defines shared traffic fleet |
 | src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/navigation.ts | Builds local route choices |

@@ -1,4 +1,5 @@
 import { sampleLane } from './lanes.ts';
+import { trafficVariant } from './fleet.ts';
 import type { TrafficLane } from './lanes.ts';
 import type { Point, Bounds } from '../world/island.ts';
 
@@ -29,15 +30,10 @@ export function createTrafficCandidates(lanes: readonly TrafficLane[]) {
       const {x,z,dx,dz} = sampleLane(lane,progress);
       const key = `${band(x)},${band(z)}`;
       const items = bins.get(key) ?? [];
-      // D-138: service vehicles and cyclists join the mix, more often
-      // downtown (x > 1000) where the city should feel fuller.
-      const roll = (i*37+Math.floor(progress)*13)%100;
-      const downtown = x > 1000;
-      const variant = roll < (downtown ? 12 : 5) ? 4
-        : roll < (downtown ? 20 : 9) ? 3
-        : roll < (downtown ? 26 : 12) ? 5
-        : roll < (downtown ? 32 : 16) ? 6
-        : (i+Math.floor(progress/16))%3;
+      // D-138/F148 shared fleet policy: service vehicles and cyclists
+      // join the mix, more often downtown (x > 1000).
+      const variant = trafficVariant(i*37+Math.floor(progress)*13, x > 1000,
+        i+Math.floor(progress/16));
       items.push({lane,progress,x,z,dx,dz,variant});
       bins.set(key,items);
     }

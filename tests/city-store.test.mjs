@@ -62,7 +62,8 @@ test('F147 legacy v1 upgrade validates primary/backup instead of disabling every
   assert.equal(byId['legacy-recovered'].recovered, true);
   assert.match(byId['legacy-recovered'].spawnReason, /Recovered from backup.*save to repair/);
   assert.equal(byId['legacy-corrupt'].spawnStatus, 'invalid');
-  assert.match(byId['legacy-corrupt'].spawnReason, /corrupt.*repair or delete/);
+  assert.match(byId['legacy-corrupt'].spawnReason, /corrupt.*export the raw data or delete/);
+  assert.equal(byId['legacy-corrupt'].corrupt, true);
   // Stale summary fields refreshed from the document.
   assert.equal(byId['legacy-stale'].name, 'Fresh name');
   assert.equal(byId['legacy-stale'].revision, stale.json ? JSON.parse(stale.json).revision : 0);
@@ -158,7 +159,7 @@ test('F147 IndexedDB writes resolve on transaction completion, not request succe
   const quota = Error('quota exceeded'); quota.name = 'QuotaExceededError';
   factory.abortNextTransaction(quota);
   doc.name = 'Should not persist'; doc.revision++;
-  await assert.rejects(repo.save(doc), /quota exceeded/);
+  await assert.rejects(repo.save(doc, 1), /quota exceeded/);
   assert.deepEqual(await backend.read('tx-city'), before);
   assert.equal((await repo.list())[0].name, 'tx-city');
 
@@ -168,7 +169,7 @@ test('F147 IndexedDB writes resolve on transaction completion, not request succe
   assert.equal((await repo.list()).length, 1);
 
   // Without injection the same operations commit.
-  await repo.save(doc);
+  await repo.save(doc, 1);
   assert.equal((await repo.list())[0].name, 'Should not persist');
   await repo.remove('tx-city');
   assert.equal(await backend.read('tx-city'), null);
@@ -202,4 +203,146 @@ test('F147 backend transact: serialized read-modify-write, add constraint, rollb
     }), /body failed/);
     assert.equal((await backend.readProgress('c')).generation, 2);
   }
+});
+
+test('F147 document CAS: equal-revision tabs conflict instead of clobbering', async () => {
+  for (const backend of [createMemoryCityBackend(),
+    createIndexedDbCityBackend(createFakeIndexedDb())]) {
+    const repoA = createCityRepository(backend, () => 1000);
+    const repoB = createCityRepository(backend, () => 1000);
+    await repoA.create(landCity('cas-city'));
+    const a = (await repoA.load('cas-city')).doc;
+    const b = (await repoB.load('cas-city')).doc;
+    a.name = 'Tab A'; a.revision++;
+    b.name = 'Tab B'; b.revision++;
+    await repoA.save(a, 1);
+    // Same revision number, different content: must not silently win.
+    await assert.rejects(repoB.save(b, 1), /changed in another tab/);
+    assert.equal((await repoA.load('cas-city')).doc.name, 'Tab A');
+    // Deleted in another tab: save conflicts, city stays deleted.
+    await repoA.remove('cas-city');
+    await assert.rejects(repoB.save(b, 2), /deleted in another tab/);
+    assert.equal(await repoA.load('cas-city'), null);
+    assert.equal((await repoA.list()).length, 0);
+  }
+});
+
+test('F147 create race: exactly one add wins', async () => {
+  for (const backend of [createMemoryCityBackend(),
+    createIndexedDbCityBackend(createFakeIndexedDb())]) {
+    const repo = createCityRepository(backend, () => 1000);
+    const results = await Promise.allSettled([
+      repo.create(landCity('race-city', 'One')),
+      repo.create(landCity('race-city', 'Two')),
+    ]);
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    assert.match(results.find(r => r.status === 'rejected').reason.message, /already exists/);
+    assert.equal((await repo.list()).length, 1);
+  }
+});
+
+test('F147 summary refresh never resurrects a deleted city', async () => {
+  const backend = createMemoryCityBackend();
+  const plain = createCityRepository(backend, () => 1000);
+  const doc = landCity('refresh-city');
+  doc.placements.push({
+    id: 'house-1', assetId: 'legacy:house', point: { x: 8, z: 0 },
+    yaw: 0, scale: 1, origin: 'manual', parcelId: null, role: 'static',
+  });
+  await plain.create(doc);
+  assert.equal((await plain.list())[0].spawnStatus, 'unknown');
+  // Refresh (validator repo) racing a delete: whichever order the
+  // transactions serialize in, no summary may survive the delete.
+  const editor = createCityRepository(backend, () => 1000, () => ({ ok: true }));
+  await Promise.all([editor.list(), plain.remove('refresh-city')]);
+  assert.deepEqual(await plain.list(), []);
+  assert.equal(await backend.read('refresh-city'), null);
+});
+
+test('F147 recovery repair: corrupt primary rev2, backup rev1, repair rev3', async () => {
+  for (const backend of [createMemoryCityBackend(),
+    createIndexedDbCityBackend(createFakeIndexedDb())]) {
+    const repo = createCityRepository(backend, () => 1000);
+    const doc = landCity('repair-city', 'Original');
+    await repo.create(doc);
+    const edited = structuredClone(doc);
+    edited.name = 'Edited'; edited.revision = 2;
+    await repo.save(edited, 1);
+    // Corrupt the primary in place (rev2), backup holds rev1.
+    const stored = await backend.read('repair-city');
+    const backupBytes = stored.backup;
+    assert.equal(JSON.parse(backupBytes).revision, 1);
+    await backend.transact(['cities'], 'readwrite', tx =>
+      tx.put('cities', { ...stored, json: '{"version":2,"broken":true}' }));
+    const loaded = await repo.load('repair-city');
+    assert.equal(loaded.recovered, true);
+    assert.equal(loaded.primaryRevision, 2);
+    assert.equal(loaded.backupRevision, 1);
+    assert.equal(loaded.doc.name, 'Original');
+    // Repair without any edit: not a no-op, lands at rev3.
+    const repaired = await repo.saveRecovered(loaded.doc, loaded.primaryRevision);
+    assert.equal(repaired.revision, 3);
+    const after = await backend.read('repair-city');
+    assert.equal(JSON.parse(after.json).revision, 3);
+    assert.equal(after.backup, backupBytes, 'backup byte-identical');
+    assert.equal(after.summary.revision, 3);
+    assert.equal(after.summary.recovered, undefined, 'summary no longer recovered');
+    assert.equal((await repo.load('repair-city')).recovered, false);
+  }
+});
+
+test('F147 recovery repair conflict writes nothing; corrupt primary never rotates into backup', async () => {
+  const backend = createMemoryCityBackend();
+  const repo = createCityRepository(backend, () => 1000);
+  const doc = landCity('repair-conflict', 'Original');
+  await repo.create(doc);
+  const edited = structuredClone(doc);
+  edited.revision = 2;
+  await repo.save(edited, 1);
+  const stored = await backend.read('repair-conflict');
+  await backend.transact(['cities'], 'readwrite', tx =>
+    tx.put('cities', { ...stored, json: 'corrupt-primary' }));
+  const loaded = await repo.load('repair-conflict');
+  // Wrong expected primary revision: visible conflict, bytes unchanged.
+  const before = await backend.read('repair-conflict');
+  await assert.rejects(repo.saveRecovered(loaded.doc, 99), /changed in another tab/);
+  assert.deepEqual(await backend.read('repair-conflict'), before);
+  // Defense in depth: a plain CAS save over the corrupt primary keeps
+  // the last-known-good backup instead of rotating corruption into it.
+  const forced = structuredClone(loaded.doc);
+  forced.revision = 3;
+  await repo.save(forced, 2);
+  const after = await backend.read('repair-conflict');
+  assert.equal(after.backup, before.backup, 'backup preserved');
+  assert.equal(JSON.parse(after.json).revision, 3);
+  // Repair after someone already repaired: conflict, nothing written.
+  await assert.rejects(repo.saveRecovered(loaded.doc, 2), /changed in another tab/);
+});
+
+test('F147 rename of a recovered city repairs; both-corrupt exports raw', async () => {
+  const backend = createMemoryCityBackend();
+  const repo = createCityRepository(backend, () => 1000);
+  const doc = landCity('rename-recovered', 'Original');
+  await repo.create(doc);
+  const edited = structuredClone(doc);
+  edited.revision = 2;
+  await repo.save(edited, 1);
+  const stored = await backend.read('rename-recovered');
+  await backend.transact(['cities'], 'readwrite', tx =>
+    tx.put('cities', { ...stored, json: 'corrupt-primary' }));
+  const renamed = await repo.rename('rename-recovered', 'Renamed');
+  assert.equal(renamed.name, 'Renamed');
+  assert.equal(renamed.revision, 3, 'max(primary 2, backup 1) + 1');
+  const after = await backend.read('rename-recovered');
+  assert.equal(after.backup, stored.backup, 'backup byte-identical');
+  assert.equal((await repo.load('rename-recovered')).recovered, false);
+
+  // Both corrupt: honest error, raw export carries both byte strings.
+  await backend.transact(['cities'], 'readwrite', tx =>
+    tx.put('cities', { ...after, json: 'corrupt-a', backup: 'corrupt-b' }));
+  await assert.rejects(repo.load('rename-recovered'),
+    /corrupt \(primary and backup\)\. Export the raw data or delete/);
+  const raw = JSON.parse(await repo.exportRaw('rename-recovered'));
+  assert.equal(raw.json, 'corrupt-a');
+  assert.equal(raw.backup, 'corrupt-b');
 });

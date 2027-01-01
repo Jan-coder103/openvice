@@ -20,6 +20,8 @@ export type CitySummary = {
   spawnReason?: string;
   /** Primary JSON corrupt; the entry plays from its backup until repaired. */
   recovered?: boolean;
+  /** Primary and backup both corrupt: only raw export/delete remain. */
+  corrupt?: boolean;
 };
 type StoredCity = { summary: CitySummary; json: string; backup: string | null };
 
@@ -142,11 +144,14 @@ export function createMemoryCityBackend(): CityBackend & {
 }
 
 const RECOVERED_REASON = 'Recovered from backup — open the City editor and save to repair';
-const CORRUPT_REASON = 'Saved map data is corrupt — open the City editor to repair or delete it';
+const CORRUPT_REASON = 'Saved map data is corrupt — open the City editor to export the raw data or delete it';
+export const CITY_CORRUPT_MESSAGE =
+  'Saved map data is corrupt (primary and backup). Export the raw data or delete it in the City editor.';
 
 /** Summary for a document; exact when a catalog validator is injected. */
 export function summarizeCity(doc: CityDocument, updatedAt: number,
-  validateSpawn?: CitySpawnValidator, recovered = false): CitySummary {
+  validateSpawn?: CitySpawnValidator, recovered = false,
+  revisionOverride?: number): CitySummary {
   let status: CitySummary['spawnStatus'], reason: string | undefined;
   if (validateSpawn) {
     const check = validateSpawn(doc);
@@ -164,7 +169,8 @@ export function summarizeCity(doc: CityDocument, updatedAt: number,
     reason = reason ? reason + ' · ' + RECOVERED_REASON : RECOVERED_REASON;
   }
   return {
-    id: doc.id, name: doc.name, extent: doc.extent, revision: doc.revision, updatedAt,
+    id: doc.id, name: doc.name, extent: doc.extent,
+    revision: revisionOverride ?? doc.revision, updatedAt,
     spawnStatus: status,
     ...(reason ? { spawnReason: reason } : {}),
     ...(recovered ? { recovered: true } : {}),
@@ -181,16 +187,42 @@ export function summarizeStoredCity(record: StoredCity): CitySummary {
   try { return summarizeCity(readCityJSON(record.json), updatedAt); }
   catch { /* fall through to the backup */ }
   if (record.backup) {
-    try { return summarizeCity(readCityJSON(record.backup), updatedAt, undefined, true); }
-    catch { /* both corrupt */ }
+    try {
+      // The summary revision stays the (corrupt) primary revision: it is
+      // the CAS basis a later repair must match, not the backup revision.
+      return summarizeCity(readCityJSON(record.backup), updatedAt, undefined, true,
+        record.summary?.revision);
+    } catch { /* both corrupt */ }
   }
   const stale = record.summary;
   return {
     id: stale?.id ?? 'unknown', name: stale?.name ?? 'Saved map',
     extent: stale?.extent ?? 0, revision: stale?.revision ?? 0, updatedAt,
-    spawnStatus: 'invalid', spawnReason: CORRUPT_REASON,
+    spawnStatus: 'invalid', spawnReason: CORRUPT_REASON, corrupt: true,
   };
 }
+
+/** CAS failure: another tab changed/deleted the city first. No merge. */
+export class CityConflictError extends Error {
+  readonly code = 'city-conflict';
+  constructor(message: string) { super(message); this.name = 'CityConflictError'; }
+}
+export const isCityConflict = (error: unknown): error is CityConflictError =>
+  error instanceof CityConflictError
+  || (error as { code?: unknown } | null)?.code === 'city-conflict';
+const conflict = (message: string) => new CityConflictError(message);
+const CHANGED_ELSEWHERE =
+  'This city was changed in another tab. Reopen it before saving again.';
+
+/** Revision a CAS must match: valid primary doc, else the summary. */
+function basisRevision(record: StoredCity): number {
+  try { return readCityJSON(record.json).revision; }
+  catch { return record.summary?.revision ?? 0; }
+}
+const parses = (json: string | null): CityDocument | null => {
+  if (!json) return null;
+  try { return readCityJSON(json); } catch { return null; }
+};
 
 const DB_NAME = 'openvice-cities';
 const STORE = 'cities';
@@ -318,64 +350,146 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
 export function createCityRepository(backend: CityBackend, now: () => number = Date.now,
   validateSpawn?: CitySpawnValidator) {
   const summaryOf = (doc: CityDocument): CitySummary => summarizeCity(doc, now(), validateSpawn);
-  async function persist(doc: CityDocument, backup: string | null) {
-    const checked = readCityDocument(doc);
-    const record = { summary: summaryOf(checked), json: cityJSON(checked), backup };
-    await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
-      await tx.put('summaries', record.summary);
-      await tx.put('cities', record);
-    });
-    return checked;
-  }
+  const recordOf = (doc: CityDocument, backup: string | null): StoredCity =>
+    ({ summary: summaryOf(doc), json: cityJSON(doc), backup });
   return {
     async list(): Promise<CitySummary[]> {
       let summaries = await backend.list();
       // One-time refresh of unchecked legacy entries when a catalog
       // validator is available (editor); afterwards list() is
       // summary-only again. Without a validator they stay selectable
-      // as 'unknown' and are validated on Play.
+      // as 'unknown' and are validated on Play. The refresh writes in
+      // one transaction guarded by existence + revision, so a city
+      // deleted or saved in another tab is never resurrected/clobbered
+      // by a stale refresh.
       if (validateSpawn && summaries.some(s => s.spawnStatus === 'unknown' && !s.recovered)) {
-        summaries = await Promise.all(summaries.map(async summary => {
+        const refreshed = await Promise.all(summaries.map(async summary => {
           if (summary.spawnStatus !== 'unknown' || summary.recovered) return summary;
-          const record = await backend.read(summary.id);
-          if (!record) return summary;
-          let refreshed: CitySummary;
-          try {
-            refreshed = summarizeCity(readCityJSON(record.json), summary.updatedAt, validateSpawn);
-          } catch {
-            refreshed = summarizeStoredCity(record);
-          }
-          await backend.transact(['summaries'], 'readwrite',
-            tx => tx.put('summaries', refreshed));
-          return refreshed;
+          return backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+            const record = await tx.get<StoredCity>('cities', summary.id);
+            if (!record) {
+              await tx.delete('summaries', summary.id);
+              return null;
+            }
+            if (basisRevision(record) !== summary.revision)
+              return await tx.get<CitySummary>('summaries', summary.id) ?? null;
+            let next: CitySummary;
+            try {
+              next = summarizeCity(readCityJSON(record.json), summary.updatedAt, validateSpawn);
+            } catch {
+              next = summarizeStoredCity(record);
+            }
+            await tx.put('summaries', next);
+            return next;
+          });
         }));
+        summaries = refreshed.filter((s): s is CitySummary => s !== null);
       }
       return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
     },
-    /** Create fails instead of overwriting an existing city with the same id. */
+    /**
+     * Create inserts only (add), never overwriting an existing city.
+     * An orphan summary/progress row of a deleted city with the same id
+     * is retired in the same transaction: progress generation advances
+     * past any stale session, checkpoint cleared, nothing inherited.
+     */
     async create(doc: CityDocument): Promise<CityDocument> {
-      if (await backend.read(doc.id)) throw new Error('A city with this id already exists.');
-      return persist(doc, null);
+      const checked = readCityDocument(doc);
+      const record = recordOf(checked, null);
+      try {
+        await backend.transact(['cities', 'summaries', 'progress'], 'readwrite', async tx => {
+          if (await tx.get<StoredCity>('cities', checked.id))
+            throw conflict('A city with this id already exists.');
+          const orphan = await tx.get<CityProgressRecord>('progress', checked.id);
+          if (orphan) await tx.put('progress', {
+            cityId: checked.id, generation: orphan.generation + 1,
+            checkpoint: null, updatedAt: now(),
+          } satisfies CityProgressRecord);
+          await tx.delete('summaries', checked.id);
+          await tx.add('cities', record);
+          await tx.add('summaries', record.summary);
+        });
+      } catch (error) {
+        if ((error as { name?: string })?.name === 'ConstraintError')
+          throw conflict('A city with this id already exists.');
+        throw error;
+      }
+      return checked;
     },
     /**
-     * Autosave/explicit save. The previous stored revision becomes the
-     * last-known-good backup; a stale writer (lower revision) is rejected
-     * so two editor tabs cannot silently clobber each other.
+     * Autosave/explicit save as compare-and-swap in one transaction:
+     * the stored basis revision must still equal `expectedRevision`
+     * (the revision this tab last loaded/saved), so an equal-revision
+     * save from another tab is a visible conflict, never a clobber.
+     * The previous primary becomes the backup only when it still
+     * parses; a corrupt primary never replaces the last-known-good
+     * backup.
      */
-    async save(doc: CityDocument): Promise<CityDocument> {
-      const existing = await backend.read(doc.id);
-      if (existing && existing.summary.revision > doc.revision)
-        throw new Error('This city was saved by a newer revision elsewhere. Reopen it first.');
-      return persist(doc, existing?.json ?? null);
+    async save(doc: CityDocument, expectedRevision: number): Promise<CityDocument> {
+      const checked = readCityDocument(doc);
+      await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+        const existing = await tx.get<StoredCity>('cities', checked.id);
+        if (!existing) throw conflict('This city was deleted in another tab.');
+        if (basisRevision(existing) !== expectedRevision) throw conflict(CHANGED_ELSEWHERE);
+        const backup = parses(existing.json) ? existing.json : existing.backup;
+        const record = recordOf(checked, backup);
+        await tx.put('summaries', record.summary);
+        await tx.put('cities', record);
+      });
+      return checked;
     },
-    /** Load, recovering the last-known-good backup if the primary is corrupt. */
-    async load(id: string): Promise<{ doc: CityDocument; recovered: boolean } | null> {
+    /**
+     * Repair a recovered city in one transaction: primary must still be
+     * corrupt, backup must still parse, and the summary revision must
+     * still equal the primary revision observed at load. Writes the
+     * document as the new primary at max(doc, primary, backup)+1 and
+     * keeps the backup byte-identical. Any mismatch is a visible
+     * conflict and writes nothing.
+     */
+    async saveRecovered(doc: CityDocument,
+        expectedPrimaryRevision: number): Promise<CityDocument> {
+      const checked = readCityDocument(doc);
+      return backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+        const existing = await tx.get<StoredCity>('cities', checked.id);
+        if (!existing) throw conflict('This city was deleted in another tab.');
+        const summary = await tx.get<CitySummary>('summaries', checked.id);
+        const backupDoc = parses(existing.backup);
+        if (parses(existing.json) || !backupDoc
+            || summary?.revision !== expectedPrimaryRevision)
+          throw conflict('This city changed in another tab. Reopen it before repairing.');
+        const repaired = readCityDocument({
+          ...checked,
+          revision: Math.max(checked.revision, expectedPrimaryRevision,
+            backupDoc.revision) + 1,
+        });
+        const record = recordOf(repaired, existing.backup);
+        await tx.put('summaries', record.summary);
+        await tx.put('cities', record);
+        return repaired;
+      });
+    },
+    /**
+     * Load, recovering the last-known-good backup if the primary is
+     * corrupt. Revisions report both sides so the editor can route the
+     * first save through saveRecovered with the exact CAS basis.
+     */
+    async load(id: string): Promise<{
+      doc: CityDocument; recovered: boolean;
+      primaryRevision: number | null; backupRevision: number | null;
+    } | null> {
       const record = await backend.read(id);
       if (!record) return null;
-      try { return { doc: readCityJSON(record.json), recovered: false }; }
-      catch (error) {
-        if (!record.backup) throw error;
-        return { doc: readCityJSON(record.backup), recovered: true };
+      const backupDoc = parses(record.backup);
+      const backupRevision = backupDoc?.revision ?? null;
+      try {
+        const doc = readCityJSON(record.json);
+        return { doc, recovered: false, primaryRevision: doc.revision, backupRevision };
+      } catch {
+        if (!backupDoc) throw new Error(CITY_CORRUPT_MESSAGE);
+        return {
+          doc: backupDoc, recovered: true,
+          primaryRevision: record.summary?.revision ?? null, backupRevision,
+        };
       }
     },
     async copy(id: string, name?: string): Promise<CityDocument> {
@@ -387,13 +501,31 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
       doc.revision = 1;
       return this.create(doc);
     },
+    /**
+     * Rename loads and saves in one transaction (no cross-tab window).
+     * A recovered city renames through the repair path: new primary at
+     * max+1, backup byte-identical.
+     */
     async rename(id: string, name: string): Promise<CityDocument> {
-      const loaded = await this.load(id);
-      if (!loaded) throw new Error('City not found.');
-      const doc = loaded.doc;
-      doc.name = name.trim().slice(0, 64) || doc.name;
-      doc.revision++;
-      return this.save(doc);
+      return backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+        const existing = await tx.get<StoredCity>('cities', id);
+        if (!existing) throw new Error('City not found.');
+        const primary = parses(existing.json);
+        const backupDoc = parses(existing.backup);
+        const source = primary ?? backupDoc;
+        if (!source) throw new Error(CITY_CORRUPT_MESSAGE);
+        const renamed = readCityDocument({
+          ...source,
+          name: name.trim().slice(0, 64) || source.name,
+          revision: primary
+            ? primary.revision + 1
+            : Math.max(existing.summary?.revision ?? 0, backupDoc!.revision) + 1,
+        });
+        const record = recordOf(renamed, primary ? existing.json : existing.backup);
+        await tx.put('summaries', record.summary);
+        await tx.put('cities', record);
+        return renamed;
+      });
     },
     async remove(id: string): Promise<void> {
       await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
@@ -418,6 +550,14 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
       const loaded = await this.load(id);
       if (!loaded) throw new Error('City not found.');
       return cityJSON(loaded.doc);
+    },
+    /** Raw stored bytes for a both-corrupt city: honest salvage path. */
+    async exportRaw(id: string): Promise<string> {
+      const record = await backend.read(id);
+      if (!record) throw new Error('City not found.');
+      return JSON.stringify({
+        id, summary: record.summary, json: record.json, backup: record.backup,
+      }, null, 2);
     },
   };
 }

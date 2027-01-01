@@ -317,7 +317,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
     if(!doc||doc.revision===queuedRevision&&!saveFailed)return saveQueue;
     const snapshot=structuredClone(doc);queuedRevision=snapshot.revision;saveFailed=false;
     saveQueue=saveQueue.catch(()=>{}).then(async()=>{
-      try{await repo.save(snapshot);if(doc?.id===snapshot.id){savedRevision=snapshot.revision;saveFailed=false;saveLabel.textContent=savedRevision===doc.revision?'Saved · rev '+savedRevision:'Saving…';}}
+      try{await repo.save(snapshot,savedRevision);if(doc?.id===snapshot.id){savedRevision=snapshot.revision;saveFailed=false;saveLabel.textContent=savedRevision===doc.revision?'Saved · rev '+savedRevision:'Saving…';}}
       catch(error){if(doc?.id===snapshot.id&&queuedRevision===snapshot.revision)queuedRevision=savedRevision;saveFailed=true;saveLabel.textContent='Save failed';fail(error);throw error;}
     });
     // Report here, but retain the rejection for explicit save/open/leave.

@@ -120,7 +120,9 @@ import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVE
 import type { ResidentMotion, ResidentVehicleHazard } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
-import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
+import { createPropSites } from './world/props';
+import { canEvictProp, isPropInView, propHomeOccupied, propImpactSoundSpeed,
+  propLampOn, wantsProp } from './props/policy.ts';
 import { createStreetLightSites } from './world/street-lights';
 import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection, getTrafficReactionInspection, getTrafficNavigation } from './traffic/residency';
 import { createPropRegistry } from './props/index';
@@ -1130,17 +1132,20 @@ async function start(): Promise<void> {
       candidates.sort((a,b) => distance(a) - distance(b));
       for (const site of candidates) {
         if (deferredPropSites.has(site.id) && isPropInView(site.position, view)) continue;
-        const overlaps = (p: PhysicsPose['position'], radius: number) =>
-          Math.hypot(p.x - site.position.x, p.z - site.position.z) < 2.2 + radius;
         // A left-behind chassis or a neighboring displaced prop can still occupy
         // an otherwise clear authored home. Defer rather than intersect it.
-        if (overlaps(player, 0.5) || [...driven.values()].some(car => overlaps(drivenPose(car).position, 6))
-          || interactiveProps.some(prop => {
+        if (propHomeOccupied(site.position, [
+          { ...player, radius: 0.5 },
+          ...[...driven.values()].map(car =>
+            ({ ...drivenPose(car).position, radius: 6 })),
+          ...interactiveProps.map(prop => {
             const pose = physics.getPose(prop.body);
             const [x,y,z] = prop.definition.collider.halfExtents;
-            const radius = physics.isPropActive(prop.body) ? 2 * Math.hypot(x,y,z) : Math.hypot(x,z);
-            return overlaps(pose.position, radius);
-          })) {
+            return { ...pose.position,
+              radius: physics.isPropActive(prop.body)
+                ? 2 * Math.hypot(x,y,z) : Math.hypot(x,z) };
+          }),
+        ])) {
           deferredPropSites.add(site.id);
           continue;
         }
@@ -3353,10 +3358,14 @@ async function start(): Promise<void> {
         let propSounded = false;
         for (const prop of interactiveProps) {
           const active = physics.isPropActive(prop.body);
-          if (active && !propWasActive.get(prop.id)) {
-            const ownHit = collision?.bodies.includes(prop.body) ?? false;
+          const speed = propImpactSoundSpeed({
+            wasActive: propWasActive.get(prop.id) ?? false, active,
+            ownHit: collision?.bodies.includes(prop.body) ?? false,
+            collisionSpeed: collision?.speed ?? 0,
+          });
+          if (speed !== null) {
             audio.playImpact({
-              speed: ownHit ? Math.max(3.2, collision!.speed) : 4.5,
+              speed,
               material: propImpactMaterial(prop.definition.id),
               ...spatialAudio(physics.getPose(prop.body).position),
             });
@@ -4224,9 +4233,9 @@ async function start(): Promise<void> {
         const pose = physics.getPose(prop.body,timing.alpha);
         prop.visual.update(pose);
         if (prop.definition.id === 'street-light') {
-          const upright = Math.abs(pose.rotation.x) < .35 && Math.abs(pose.rotation.z) < .35;
           scene.updateStreetLight(prop.id,
-            [pose.position.x, pose.position.y, pose.position.z], upright);
+            [pose.position.x, pose.position.y, pose.position.z],
+            propLampOn(pose.rotation));
         }
       }
       damagedVehicles.length = 0;

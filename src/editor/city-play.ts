@@ -35,7 +35,13 @@ import { isSwimmableAt } from '../world/world-source.ts';
 import { createMainScene } from '../rendering/index.ts';
 import type { MainScene } from '../rendering/index.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
-import { createAudioSession } from '../audio/index.ts';
+import { createAudioSession, propImpactMaterial } from '../audio/index.ts';
+import { createPropRegistry } from '../props/index.ts';
+import type { PropDefinition } from '../props/index.ts';
+import {
+  canEvictProp, CITY_PROP_CAP, isPropInView, propHomeOccupied,
+  propImpactSoundSpeed, propLampOn, propPlacementDefinition, wantsProp,
+} from '../props/policy.ts';
 import type { FootstepSurface } from '../audio/index.ts';
 import type { SavedAudio } from '../gameplay/local-save.ts';
 import { createAtmosphereClock, createPauseGate } from '../gameplay/session-atmosphere.ts';
@@ -87,7 +93,7 @@ import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
 import { createCityLotDressing, cityLotTileMesh, appendLotMesh, cityLotPatchAt } from './city-lot-dressing.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
-import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, citySwimEnvironment, findSpawnStand } from './city-play-fixtures.ts';
+import { cityBenchLineOfSight, cityBenchSeats, cityBuildingInside, cityLampSite, cityModelId, citySwimEnvironment, findSpawnStand } from './city-play-fixtures.ts';
 import { buildingOccludesPlayer } from '../rendering/occlusion-bubble.ts';
 import { cityLegacyPlants } from './legacy-plants.ts';
 import { createDebugOverlay } from '../debug/index.ts';
@@ -293,6 +299,28 @@ export async function playCity(options: Options) {
     };
     const drives = new Map<string, Drive>();
     let driving: Drive | undefined;
+    // F149 knockable props: authored placements whose catalog model
+    // maps to a shared prop definition become impact bodies near the
+    // player (shared residency policy); farther away they stay the
+    // static decoration/collider the editor authored. Traffic-light
+    // placements stay signal-owned (see props/policy.ts).
+    const propRegistry = createPropRegistry(assets);
+    type CityProp = {
+      placement: Placement; definition: PropDefinition;
+      body: PhysicsBody; visual: ReturnType<MainScene['addProp']>;
+      wasActive: boolean;
+    };
+    const cityProps = new Map<string, CityProp>();
+    const deferredPropIds = new Set<string>();
+    const propPlacements = doc.placements.flatMap(placement => {
+      const definition = propPlacementDefinition(propRegistry.definitions, {
+        model: cityModelId(catalog, placement),
+        scale: placement.scale, role: placement.role,
+        authoredTransform: !!(placement.authored?.detail
+          || placement.authored?.facade || placement.authored?.axisScale),
+      });
+      return definition ? [{ placement, definition }] : [];
+    });
     // Visible seated driver/rider while a vehicle is occupied (the
     // F148 traffic-driver pattern); the player art stays hidden.
     let drivingDriver: ReturnType<MainScene['addResident']> | undefined;
@@ -360,7 +388,9 @@ export async function playCity(options: Options) {
           && !wreckedIds.has(p.id)).slice(0, 16) : [];
       const drivableIds = new Set(drivable.map(({ p }) => p.id));
       if (driving) drivableIds.add(driving.placement.id);
-      const nextObjectKey = near.map(({ p }) => p.id).sort().join(',') + '|' + [...drivableIds].sort().join(',');
+      const nextObjectKey = near.map(({ p }) => p.id).sort().join(',') + '|'
+        + [...drivableIds].sort().join(',')
+        + '|' + [...cityProps.keys()].sort().join(',');
       if (nextObjectKey === objectKey) return;
       objectKey = nextObjectKey; residentPlacementCount = near.length;
       // Resident street lamps feed the night-light layer; stale sites
@@ -423,7 +453,9 @@ export async function playCity(options: Options) {
         });
       }
       if (objectBody) { physics.removeBody(objectBody); objectBody = null; }
-      const statics = near.filter(({ p }) => !drivableIds.has(p.id) && !wreckedIds.has(p.id) && p.role !== 'actor-marker');
+      const statics = near.filter(({ p }) => !drivableIds.has(p.id)
+        && !wreckedIds.has(p.id) && p.role !== 'actor-marker'
+        && !cityProps.has(p.id));
       const facades = statics.filter(({ p }) => p.authored?.facade || p.authored?.detail);
       const models = statics.filter(({ p }) => !p.authored?.facade && !p.authored?.detail);
       // Change only groups whose membership changed. Add new references before
@@ -455,6 +487,72 @@ export async function playCity(options: Options) {
       // Shared collision construction: the editor shows these exact shapes.
       const collision = combineCityColliders(statics.map(({ p }) => { const site = siteArts.get(p.id); return site ? site.mesh.collider : cityPlacementCollider(doc, catalog, p); }));
       if (collision) objectBody = physics.createStaticTriangleMesh(collision, false, [], CUSTOM_GROUND_GROUPS);
+    }
+    // Shared prop residency (props/policy.ts): activate near the
+    // player, evict only far+unseen, defer occupied homes, cap the
+    // active set. Static art/collision rebuilds around the active
+    // set through refreshResidency's object key.
+    function updateCityProps(focus: PhysicsPose['position'],
+        view: { min: Point; max: Point }): void {
+      let changed = false;
+      for (const [id, prop] of cityProps) {
+        const live = physics.getPose(prop.body).position;
+        if (!canEvictProp(focus, prop.placement.point, live, live, view))
+          continue;
+        cityProps.delete(id);
+        physics.removeBody(prop.body);
+        prop.visual.dispose();
+        if (prop.definition.id === 'street-light') {
+          scene.removeStreetLight('city-play:' + id);
+          lampSites.delete('city-play:' + id);
+        }
+        changed = true;
+      }
+      const candidates = propPlacements
+        .filter(({ placement }) => !cityProps.has(placement.id)
+          && wantsProp(focus, placement.point, view))
+        .sort((a, b) =>
+          Math.hypot(a.placement.point.x - focus.x,
+            a.placement.point.z - focus.z)
+          - Math.hypot(b.placement.point.x - focus.x,
+            b.placement.point.z - focus.z));
+      for (const { placement, definition } of candidates) {
+        if (cityProps.size >= CITY_PROP_CAP) break;
+        if (deferredPropIds.has(placement.id)
+          && isPropInView(placement.point, view)) continue;
+        const obstacles = [
+          { x: focus.x, z: focus.z, radius: .5 },
+          ...[...drives.values()].map(drive => {
+            const pose = physics.getPose(drive.body).position;
+            return { x: pose.x, z: pose.z, radius: 6 };
+          }),
+          ...[...cityProps.values()].map(prop => {
+            const pose = physics.getPose(prop.body).position;
+            const [x, y, z] = prop.definition.collider.halfExtents;
+            return { x: pose.x, z: pose.z,
+              radius: physics.isPropActive(prop.body)
+                ? 2 * Math.hypot(x, y, z) : Math.hypot(x, z) };
+          }),
+        ];
+        if (propHomeOccupied(placement.point, obstacles)) {
+          deferredPropIds.add(placement.id);
+          continue;
+        }
+        deferredPropIds.delete(placement.id);
+        const { y } = placementPose(placement);
+        const body = physics.createImpactProp(definition,
+          { x: placement.point.x, y, z: placement.point.z },
+          placement.yaw);
+        try {
+          cityProps.set(placement.id, { placement, definition, body,
+            visual: scene.addProp(definition), wasActive: false });
+        } catch (error) {
+          physics.removeBody(body);
+          throw error;
+        }
+        changed = true;
+      }
+      if (changed) refreshResidency(residencyCenter);
     }
     refreshResidency(startPoint);
     // Installed-collider gate: the document validator mirrors the
@@ -491,6 +589,8 @@ export async function playCity(options: Options) {
       for (const { handle } of modelArts.values()) handle.dispose(); modelArts.clear();
       for (const item of detail.values()) item.dispose();
       for (const drive of drives.values()) drive.art.dispose();
+      for (const prop of cityProps.values()) prop.visual.dispose();
+      cityProps.clear();
       drivingDriver?.dispose();
       for (const site of siteArts.values()) site.art.dispose(); siteArts.clear();
       for (const id of lampSites.keys()) scene.removeStreetLight(id); lampSites.clear();
@@ -1965,6 +2065,7 @@ export async function playCity(options: Options) {
       const view = scene.getGroundViewBounds();
       const readyAt = (point: Point) => source.readinessAt(point).ready;
       const context = lifeContextAt(focus);
+      updateCityProps(focus, view);
       // Every play admission shares neighbourhood/visibility/
       // collider-readiness + footprint clearance vs parked/driven cars.
       const driveBlockers = [...drives.values()].map(drive => {
@@ -2060,6 +2161,25 @@ export async function playCity(options: Options) {
       // Pending respawn retries only after traffic and physics moved,
       // so a car clearing the spawn frees the stand in the same step.
       if (pendingRespawn) retryPendingRespawn();
+      // Knockable-prop impact audio on the activation edge (shared
+      // policy/material, original speeds).
+      {
+        const collision = driving
+          ? physics.getDrivingImpact(driving.body) : null;
+        for (const prop of cityProps.values()) {
+          const active = physics.isPropActive(prop.body);
+          const speed = propImpactSoundSpeed({
+            wasActive: prop.wasActive, active,
+            ownHit: collision?.bodies.includes(prop.body) ?? false,
+            collisionSpeed: collision?.speed ?? 0,
+          });
+          if (speed !== null) audio.playImpact({
+            speed, material: propImpactMaterial(prop.definition.id),
+            ...spatialAudio(physics.getPose(prop.body).position),
+          });
+          prop.wasActive = active;
+        }
+      }
       if (driving) {
         const drive = driving;
         const pose = physics.getPose(drive.body);
@@ -2336,6 +2456,14 @@ export async function playCity(options: Options) {
           });
         }
       }
+      for (const prop of cityProps.values()) {
+        const pose = physics.getPose(prop.body, alpha);
+        prop.visual.update(pose);
+        if (prop.definition.id === 'street-light')
+          scene.updateStreetLight('city-play:' + prop.placement.id,
+            [pose.position.x, pose.position.y, pose.position.z],
+            propLampOn(pose.rotation));
+      }
       scene.setVehicleDamage(damagedVehicles,
         Math.max(0, physics.getStepCount() - 1 + alpha) * dt);
       scene.setJetSpray(driving?.definition.kind === 'jet-ski' ? (() => {
@@ -2509,6 +2637,11 @@ export async function playCity(options: Options) {
           art: scene.getVehicleArtPose(drive.id),
         })),
         traffic: trafficSnapshot, trafficOn: !!traffic, trafficDrivers: trafficArt.size,
+        props: [...cityProps.values()].map(prop => ({
+          id: prop.placement.id, definition: prop.definition.id,
+          active: physics.isPropActive(prop.body),
+          pose: physics.getPose(prop.body),
+        })),
         adopted: [...drives.values()].filter(drive => drive.adopted)
           .map(drive => drive.placement.id),
         takeover: takeoverCandidate()?.car.id ?? null,

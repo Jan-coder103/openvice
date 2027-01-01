@@ -78,6 +78,18 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     if (at.at(-1)! < 6) continue;
     lanes.set(lane.id, { id: lane.id, points: lane.points, at, total: at.at(-1)!, next: lane.next });
   }
+  // Spatial spawn-candidate index: spawn windows scan only cells
+  // near the player, never every foot lane in the document.
+  const spawnIndex = new Map<string, { lane: Lane; s: number; x: number; z: number }[]>();
+  for (const lane of lanes.values()) {
+    for (let s = 3; s < lane.total - 3; s += 7) {
+      const pose = poseOn(lane, s, 1);
+      const key = Math.floor(pose.x / 32) + ':' + Math.floor(pose.z / 32);
+      const list = spawnIndex.get(key) ?? [];
+      list.push({ lane, s, x: pose.x, z: pose.z });
+      spawnIndex.set(key, list);
+    }
+  }
   const actors = new Map<string, Actor>();
   let serial = 0, removed = 0, seconds = 0, nextSpawn = 0;
   let nextScold = 0, nextCrashWitness = 0;
@@ -364,17 +376,20 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       if (actors.size >= Math.min(RESIDENT_CAP, target) || seconds < nextSpawn) return;
       nextSpawn = seconds + .32;
       const eligible: { lane: Lane; s: number; rank: number }[] = [];
-      for (const lane of lanes.values()) {
-        for (let s = 3; s < lane.total - 3; s += 7) {
-          const pose = poseOn(lane, s, 1);
-          const d = distance(player, pose);
-          if (d > 65 || d < 13 || inside(pose, view, 2) || !ready(pose)) continue;
-          if (hazards.some(hazard => distance(pose, hazard) < hazard.radius + .48)) continue;
-          if ([...actors.values()].some(actor => distance(actor.position, pose) < 8)) continue;
-          if (footY(pose) === null) continue;
-          eligible.push({ lane, s, rank: d + random() * 18 });
-        }
-      }
+      const reach = Math.ceil(65 / 32);
+      const cx = Math.floor(player.x / 32), cz = Math.floor(player.z / 32);
+      for (let ix = cx - reach; ix <= cx + reach; ix++)
+        for (let iz = cz - reach; iz <= cz + reach; iz++)
+          for (const candidate of spawnIndex.get(ix + ':' + iz) ?? []) {
+            const { lane, s } = candidate;
+            const pose = candidate;
+            const d = distance(player, pose);
+            if (d > 65 || d < 13 || inside(pose, view, 2) || !ready(pose)) continue;
+            if (hazards.some(hazard => distance(pose, hazard) < hazard.radius + .48)) continue;
+            if ([...actors.values()].some(actor => distance(actor.position, pose) < 8)) continue;
+            if (footY(pose) === null) continue;
+            eligible.push({ lane, s, rank: d + random() * 18 });
+          }
       eligible.sort((a, b) => a.rank - b.rank);
       const choice = eligible[0];
       if (choice) spawn(choice.lane, choice.s, 1);

@@ -67,11 +67,11 @@ export interface WorldCapabilities {
   readonly pause: boolean;
   readonly benches: boolean;
   readonly tracks: boolean;
-  /** Bounded city traffic (toggle, at most 8 cars) or original traffic. */
+  /** Bounded traffic (city toggle, at most 10 cars) or original traffic. */
   readonly traffic: boolean;
   /** Authored original sites (wind farm, quarry, coast guard, ...). */
   readonly originalSites: boolean;
-  /** Ambient pedestrians/police/weapons: F148, not F147. */
+  /** Ambient pedestrians/police/weapons: F148 shared controllers. */
   readonly life: boolean;
   /** Complete vehicles (boat/heli/bike/damage/fuel): F149, not F147. */
   readonly completeVehicles: boolean;
@@ -110,6 +110,16 @@ export interface WorldLane {
   readonly id: string;
   readonly kind: 'vehicle' | 'foot';
   readonly points: readonly Point[];
+  /**
+   * F148 lane topology: ids of lanes legally reachable from this
+   * lane's end (junction turn / crossing continuation). Empty means
+   * dead end; consumers must never invent a turn the adapter did not
+   * declare. Foot lanes list every walking continuation at the node,
+   * including the crossing to the opposite sidewalk.
+   */
+  readonly next: readonly string[];
+  /** Posted/design speed in km/h where the adapter knows it. */
+  readonly speed?: number;
 }
 
 export interface WorldSolid {
@@ -190,11 +200,11 @@ export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
   pois: true,
 });
 
-/** F147 city capabilities: atmosphere/basis yes, F148-F150 explicitly no. */
+/** City capabilities: F147 basis + F148 life yes, F149/F150 explicitly no. */
 export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
-  traffic: true, originalSites: false, life: false, completeVehicles: false,
+  traffic: true, originalSites: false, life: true, completeVehicles: false,
   pois: false,
 });
 
@@ -384,14 +394,31 @@ export function originalWorldSource(revision: number): WorldSource {
     ...readiness,
     sites: () => ORIGINAL_SITES,
     sitesByRole: role => ORIGINAL_SITES.filter(site => site.role === role),
-    lanes: () => originalLanes ??= {
-      vehicle: getTrafficLanePaths().map(path => ({
-        id: path.id, kind: 'vehicle' as const, points: path.points,
-      })),
-      foot: samplePedestrianWalks().map((points, index) => ({
-        id: 'foot:' + index, kind: 'foot' as const, points,
-      })),
-    },
+    lanes: () => originalLanes ??= (() => {
+      const paths = getTrafficLanePaths();
+      // Legal continuation at a lane end: another lane starting near
+      // the end point, heading away from it. Crossing turns mid-lane
+      // stay the traffic junction system's own data; police routing
+      // derives its crossing links from the same lane geometry.
+      const vehicle = paths.map(path => {
+        const end = path.points.at(-1)!, before = path.points.at(-2) ?? end;
+        const dx = end.x - before.x, dz = end.z - before.z;
+        const next = paths.filter(other => other.id !== path.id
+          && Math.hypot(other.points[0]!.x - end.x, other.points[0]!.z - end.z) < 9
+          && (other.points[1]!.x - other.points[0]!.x) * dx
+            + (other.points[1]!.z - other.points[0]!.z) * dz > 0)
+          .map(other => other.id);
+        return { id: path.id, kind: 'vehicle' as const, points: path.points, next };
+      });
+      return {
+        vehicle,
+        // Authored sidewalk strips are ping-pong paths without a
+        // junction graph; no continuation is invented for them.
+        foot: samplePedestrianWalks().map((points, index) => ({
+          id: 'foot:' + index, kind: 'foot' as const, points, next: [] as string[],
+        })),
+      };
+    })(),
     solidsNear: (point, radius) => {
       const found = new Map<string, WorldSolid>();
       for (let gz = Math.floor((point.z - radius) / SOLID_CELL);

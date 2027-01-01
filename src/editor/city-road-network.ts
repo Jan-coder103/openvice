@@ -693,9 +693,20 @@ export function cityLaneGraph(source:CityDocument){
   const next=new Map(lanes.map(l=>[l.id,(outgoing.get(l.to)??[]).filter(n=>entries.has(l.id)?circulating.has(n.edgeId):n.edgeId!==l.edgeId||(outgoing.get(l.to)??[]).every(x=>x.edgeId===l.edgeId))]));
   const signalPlan=citySignalPlan(doc.roadEdges,doc.roadNodes),signals=new Set(signalPlan.keys());
   const gates=lanes.flatMap(l=>{const movement=signalPlan.get(l.to)?.get(l.edgeId);return movement?[{lane:l.id,junction:l.to,movement}]:[];});
-  const nodes=new Map(doc.roadNodes.map(n=>[n.id,n.point]));
   const turns=lanes.flatMap(l=>(next.get(l.id)??[]).map(n=>{
-    const a=l.points.at(-1)!,b=n.points[0]!,control=nodes.get(l.to)??mix(a,b,.5);
+    const a=l.points.at(-1)!,b=n.points[0]!;
+    // Connector control is the approach/exit line intersection, not
+    // the node: a straight movement (a == b) must stay straight
+    // instead of detouring toward the node centre across the
+    // crossing lanes, and a turn sweeps its own corner.
+    const unit=(p:Point,q:Point)=>{const d=distance(p,q)||1;
+      return {x:(q.x-p.x)/d,z:(q.z-p.z)/d};};
+    const u=unit(l.points.at(-2)!,a),v=unit(b,n.points[1]!);
+    const cross=u.x*v.z-u.z*v.x;
+    const control=Math.abs(cross)<.1?mix(a,b,.5):(()=>{
+      const t=((b.x-a.x)*v.z-(b.z-a.z)*v.x)/cross;
+      return {x:a.x+u.x*t,z:a.z+u.z*t};
+    })();
     return {id:l.id+'>'+n.id,from:l.id,to:n.id,node:l.to,points:[a,mix(mix(a,control,.5),mix(control,b,.5),.5),b]};
   }));
   return {lanes,foot,next,walking,signals,gates,turns,circulating,entries};

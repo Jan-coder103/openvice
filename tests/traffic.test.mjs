@@ -150,3 +150,62 @@ test('D-138 service vehicles and cyclists join traffic, denser downtown, cyclist
   const cmd = trafficCommand(lane, 60, at, Math.atan2(at.dx, at.dz), { vx: 0, vz: 0 }, [], 1, { speedCap: 4 });
   assert.ok(Math.hypot(cmd.vx, cmd.vz) <= 4.01);
 });
+
+test('lane controller parity: original and city adapter configs decide identically', async () => {
+  const { authoredCruise, cruiseSpeed, decideSpeed, honkDecision,
+    createManeuverBrain, createManeuverBudget, maneuverBrainStep, passableBlocker }
+    = await import('../src/traffic/lane-controller.ts');
+  // The two adapters differ only in data: original lanes supply the
+  // class limit (11 boulevard / 7 local), city lanes the authored
+  // speed limit. Below both caps every decision must be identical.
+  // A service vehicle (variant 3, shared cap 7) binds below both
+  // road limits, so the full trajectory must match exactly.
+  const configs = [
+    { cruise: cruiseSpeed(11, 3, false) },
+    { cruise: cruiseSpeed(authoredCruise(60), 3, false) },
+  ];
+  const run = ({ cruise }, scenario) => {
+    let progress = 0, speed = scenario.speed;
+    const brain = createManeuverBrain(), budget = createManeuverBudget();
+    const trace = [];
+    for (let i = 0; i < 60 * 20; i++) {
+      budget.cooldown = Math.max(0, budget.cooldown - dt);
+      const decision = decideSpeed({
+        pose: { x: progress, z: 0 }, dir: { dx: 1, dz: 0 },
+        halfWidth: 1, halfLength: 2.1, cruise, progress,
+        stops: scenario.stops, obstacles: scenario.obstacles,
+        actualSpeed: speed, dt,
+      });
+      const honk = honkDecision({ front: decision.front, speed,
+        stopDistance: decision.stopDistance, remaining: 100, maneuver: false });
+      const plan = maneuverBrainStep(brain, {
+        dt, speed, eligible: true, reserved: false, displaced: false,
+        nearJunction: false, stopDistance: decision.stopDistance,
+        blocker: passableBlocker(decision.front), budget,
+      }, { planBypass: () => 'planned' });
+      trace.push([progress.toFixed(4), speed.toFixed(4), honk, plan?.kind ?? null]);
+      speed = decision.speed; progress += speed * dt;
+      if (plan) break;
+    }
+    return trace;
+  };
+  // Gap stop + honk + bypass: player standing in the lane.
+  const blocked = { speed: 7, stops: [],
+    obstacles: [{ x: 30, z: 0, halfWidth: .45, halfLength: .5, honk: true, small: true }] };
+  const [original, city] = configs.map(config => run(config, blocked));
+  assert.deepEqual(city, original, 'gap/honk/bypass decisions identical');
+  assert.ok(original.some(([, , honk]) => honk), 'honks while waiting');
+  assert.equal(original.at(-1)[3], 'bypass', 'bypass planned after the wait');
+  const stoppedAt = Number(original.at(-1)[0]);
+  assert.ok(stoppedAt > 24 && stoppedAt < 27,
+    'stops with the shared front clearance: ' + stoppedAt);
+  // Gate stop: signal/junction stop position supplied as data.
+  const gate = { speed: 7, stops: [40], obstacles: [] };
+  const [gateOriginal, gateCity] = configs.map(config => run(config, gate));
+  assert.deepEqual(gateCity, gateOriginal, 'gate braking identical');
+  assert.ok(Math.abs(Number(gateOriginal.at(-1)[0]) - 40) < .5,
+    'stops at the gate line: ' + gateOriginal.at(-1)[0]);
+  // Variant cap is shared: a cyclist cruises at 4 in both runtimes.
+  assert.equal(cruiseSpeed(11, 6, false), 4);
+  assert.equal(cruiseSpeed(authoredCruise(60), 6, false), 4);
+});

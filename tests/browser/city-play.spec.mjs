@@ -66,7 +66,7 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await expect.poll(async () => Number(await c.getAttribute('data-traffic-cars')),
     { timeout: 30000 }).toBeGreaterThan(0);
   const carsOn = Number(await c.getAttribute('data-traffic-cars'));
-  expect(carsOn).toBeLessThanOrEqual(8);
+  expect(carsOn).toBeLessThanOrEqual(10);
   await page.waitForTimeout(2500);
   if (process.env.F139_SHOTS) {
     await page.screenshot({ path: process.env.F139_SHOTS + '/traffic.png' });

@@ -5,22 +5,13 @@ import type { Bounds } from './island.ts';
 import type { VehicleDefinition, VehiclePose } from '../vehicles/index.ts';
 
 const seats = [{ id: 'driver', role: 'driver' }, { id: 'passenger', role: 'passenger' }] as const;
-export const LAND_CARS = [
-  { id: 'minivan', medium: 'land', model: 'family-minivan-924de0', size: [2.415, 1.84, 5], seats },
-  { id: 'pickup', medium: 'land', model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6], seats },
-  { id: 'delivery-van', medium: 'land', model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6], seats },
-] as const satisfies readonly VehicleDefinition<'land'>[];
+// F148: fleet definitions live in the shared traffic fleet module;
+// re-exported here for the original parking/dealership consumers.
+export { LAND_CARS, SERVICE_VEHICLES, TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
+import { LAND_CARS, SERVICE_VEHICLES } from '../traffic/fleet.ts';
 /** F043 uses its own handling; it never enters the ordinary traffic catalog. */
 export const SPORT_BIKE = { id: 'sport-bike', medium: 'land', model: 'codex-sport-motorbike',
   size: [.97, 1.38, 2.10], seats: [{ id: 'driver', role: 'driver' }] } as const satisfies VehicleDefinition<'land'>;
-/** D-138: ambient service traffic and cyclists; never parked or driveable. */
-export const SERVICE_VEHICLES = [
-  { id: 'garbage-truck', medium: 'land', model: 'garbage-truck-a7ffbf', size: [2.6, 3.4, 8], seats },
-  { id: 'city-bus', medium: 'land', model: 'city-bus-49fd97', size: [2.5, 3.2, 11], seats },
-  { id: 'ambulance', medium: 'land', model: 'ambulance-van-29919a', size: [2.2, 2.9, 6], seats },
-  { id: 'bicycle', medium: 'land', model: 'city-bicycle-5b67d1', size: [.6, 1.1, 1.8], seats },
-] as const satisfies readonly VehicleDefinition<'land'>[];
-export const TRAFFIC_VEHICLES = [...LAND_CARS, ...SERVICE_VEHICLES] as const;
 /** F118: the hospital ambulance is a driveable mission vehicle. */
 export const AMBULANCE = SERVICE_VEHICLES[2];
 /** F126: the yard cruiser at police HQ is driveable loot. */

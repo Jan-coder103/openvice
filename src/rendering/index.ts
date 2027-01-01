@@ -288,7 +288,7 @@ export interface MainScene {
   getGroundViewBounds(): { readonly min: { readonly x: number; readonly z: number }; readonly max: { readonly x: number; readonly z: number } };
   addIslandTile(tileId: string, data: IslandSurface, plantings?: readonly Planting[], scenery?: readonly SceneryPlacement[]): { hideFallback(id: string): void; dispose(): void };
   setQualityTier(tier: QualityTier): void;
-  addWildlife(site: WildlifeSite): WildlifeVisual;
+  addWildlife(site: WildlifeSite, mode?: 'live' | 'static'): WildlifeVisual;
   prepareWildlife?: (site: WildlifeSite) => Promise<void> | undefined;
   /** Once, before the game loop: prepare the loaded scene in its actual render variants. */
   prepareInitialMaterials(): Promise<void>;
@@ -1268,11 +1268,11 @@ export async function createMainScene(
         resize();
       },
       ...(wildlifeLayer?.prepare ? { prepareWildlife: wildlifeLayer.prepare } : {}),
-      addWildlife(site) {
+      addWildlife(site, mode) {
         if (!wildlifeLayer || disposed) throw Error('Wildlife layer unavailable.');
-        return wildlifeLayer.add(site);
+        return wildlifeLayer.add(site, mode);
       },
-      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
+      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[],statics:{actors:0,pools:0,instances:0,drawCalls:0}},
       addDecorations(placements) {
         return scenery?.addTile(placements, noFallbacks) ?? { dispose() {} };
       },

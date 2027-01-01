@@ -1,4 +1,5 @@
 import { sampleLane } from './lanes.ts';
+import { gateStopOffset, JUNCTION_STOP_GAP } from './lane-controller.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
 import type { TrafficPlan } from './junctions';
 import { curbHeightAt, isVegetationFootprintClear, surfaceAt } from '../world/island.ts';
@@ -12,7 +13,15 @@ export const signalMovement = (dx: number, dz: number): SignalMovement => Math.a
 export interface SignalHead {
   readonly id: string; readonly junction: string; readonly movement: SignalMovement;
   readonly x: number; readonly z: number; readonly yaw: number;
-  readonly stops: readonly { readonly x: number; readonly z: number; readonly yaw: number; readonly width: number }[];
+  /** Support height of the pole base; original heads sit at .027. */
+  readonly y?: number;
+  /**
+   * False when the pole already exists as authored placement art
+   * (city road furniture): render only emissive bulbs/stop lines on
+   * that same model, never a second pole.
+   */
+  readonly pole?: boolean;
+  readonly stops: readonly { readonly x: number; readonly z: number; readonly yaw: number; readonly width: number; readonly y?: number }[];
 }
 export type SignalVisual = SignalHead & { readonly color: SignalColor };
 const phases = [
@@ -66,7 +75,7 @@ export function createSignalHeads(graph: ReturnType<typeof createLaneGraph>, pla
     };
     for (const plan of plans.values()) {
       const gate = plan.gates.find(g => g.id === junction);
-      if (gate) add(plan.lane, gate.enter - 3.4);
+      if (gate) add(plan.lane, gate.enter - gateStopOffset(2.1));
     }
     // Opposite cross-street heads also exist when that direction has no current AI trip.
     const prefix = junction.split('/')[0]!;
@@ -108,7 +117,9 @@ export function createSignalHeads(graph: ReturnType<typeof createLaneGraph>, pla
       if (!pole) throw Error(`No safe roadside signal placement: ${junction}/${direction}`);
       result.push({ id:`signal:${junction}/${direction}`, junction, movement:signalMovement(outer.dx,outer.dz),
         ...pole, yaw: Math.atan2(-outer.dx,-outer.dz),
-        stops:group.map(({point,width}) => ({x:point.x+point.dx*2.9,z:point.z+point.dz*2.9,
+        // Painted line from the same geometry as the real stop:
+        // centre stop plus the offset back to entry minus gap.
+        stops:group.map(({point,width}) => ({x:point.x+point.dx*(gateStopOffset(2.1)-JUNCTION_STOP_GAP),z:point.z+point.dz*(gateStopOffset(2.1)-JUNCTION_STOP_GAP),
           yaw:Math.atan2(point.dx,point.dz),width})) });
     }
   }

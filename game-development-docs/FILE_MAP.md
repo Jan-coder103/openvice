@@ -97,6 +97,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/editor/city-actor-markers.ts | Seeds actor marker patrols |
+| src/editor/city-life-context.ts | Derives city life context |
 | src/editor/city-asset-browser.ts | Plans browser preference queries |
 | src/editor/city-asset-thumbnail.ts | Displays bounded atlas thumbnails |
 | src/editor/city-authored-art.ts | Builds authored prefab geometry |
@@ -146,6 +148,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/gameplay/ambience.ts | Derives place ambience levels |
 | src/gameplay/ambient-scenes.ts | Streams bounded ambient scenes |
 | src/gameplay/angler.ts | Samples dockside fishing poses |
 | src/gameplay/breakdown.ts | Schedules bounded roadside events |
@@ -187,6 +190,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
+| src/pedestrians/lane-controller.ts | Walks pedestrians along lanes |
 
 ## Source: physics
 
@@ -313,6 +317,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 |---|---|
 | src/traffic/bus-service.ts | Plans finite bus stops |
 | src/traffic/connections.ts | Indexes and selects connections |
+| src/traffic/fleet.ts | Defines shared traffic fleet |
 | src/traffic/junctions.ts | Plans and gates intersections |
 | src/traffic/lanes.ts | Connects directed tile lanes |
 | src/traffic/navigation.ts | Builds local route choices |
@@ -322,6 +327,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/traffic/signals.ts | Times and places signals |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
 | src/traffic/traffic.ts | Plans local traffic motion |
+| src/traffic/lane-controller.ts | Decides shared traffic behaviour |
 
 ## Source: ui
 
@@ -487,6 +493,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/civic-catalog-parity.test.mjs | Checks civic export parity |
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/city-document.test.mjs | Verifies city document contracts |
+| tests/city-life.test.mjs | Verifies custom map life |
 | tests/city-editor-polish.test.mjs | Verifies motion collision contracts |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |
 | tests/city-objects.test.mjs | Verifies object placement contracts |
@@ -571,6 +578,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/occlusion-bubble.test.mjs | Checks bubble trigger mask |
 | tests/original-models.test.mjs | Validates original exported geometry |
 | tests/parking.test.mjs | Verifies clear parking footprints |
+| tests/pedestrian-lanes.test.mjs | Verifies lane pedestrian controller |
 | tests/performance-trace.test.mjs | Verifies bounded trace recording |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/plane.test.mjs | Verifies arcade plane motion |

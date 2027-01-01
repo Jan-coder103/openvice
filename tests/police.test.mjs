@@ -221,3 +221,94 @@ test('F054 officer holds close, reacts to a second star, pursues and searches wi
     assert.equal(police.snapshot().officer.reaction,null);
   }finally{police.dispose();physics.dispose();}
 });
+
+test('F148 police routes run on city lanes with declared continuations', async () => {
+  const { createPoliceRoutes } = await import('../src/police/routes.ts');
+  const lane = (id, points, next) => ({ id, kind: 'vehicle', points, next });
+  const lanes = [
+    lane('east', [{ x: -90, z: 2 }, { x: 90, z: 2 }], ['north']),
+    lane('north', [{ x: 92, z: 0 }, { x: 92, z: -90 }], []),
+    lane('west', [{ x: 90, z: -2 }, { x: -90, z: -2 }], []),
+  ];
+  const routes = createPoliceRoutes(lanes, { surfaceOk: () => true });
+  const view = { min: { x: -20, z: -20 }, max: { x: 20, z: 20 } };
+  const spawns = routes.spawn({ x: 0, z: 0 }, { x: 0, z: 10 }, view);
+  assert.ok(spawns.length > 0, 'offscreen city spawn candidates');
+  for (const spawn of spawns) {
+    assert.ok(Math.abs(spawn.position.x) > 28 || Math.abs(spawn.position.z) > 28,
+      'spawn offscreen');
+    assert.ok(spawn.route.length > 3);
+  }
+  // Route from the east lane turns onto the north lane via `next`.
+  const route = routes.route({ x: 80, z: 2 }, Math.PI / 2, { x: 92, z: -60 });
+  assert.ok(route.length > 2);
+  const end = routes.point(route.at(-1));
+  assert.ok(Math.hypot(end.x - 92, end.z + 60) < 12, 'route reaches target area');
+  // No lanes, no invented route.
+  const empty = createPoliceRoutes([], {});
+  assert.deepEqual(empty.spawn({ x: 0, z: 0 }, { x: 0, z: 0 }, view), []);
+});
+
+test('F148 review: officer disembarks and arrests on city support heights', async () => {
+  const { createPolice } = await import('../src/police/index.ts');
+  await initializePhysicsDependency();
+  for (const height of [.25, 10]) {
+    const physics = createPhysicsSimulation(1 / 60);
+    // Real Rapier ground slab whose top is the city support height.
+    physics.createCuboid({ kind: 'fixed', position: { x: 0, y: height - .5, z: 0 },
+      halfExtents: { x: 120, y: .5, z: 60 } });
+    const scene = {
+      addVehicle: () => ({ dispose() {} }),
+      addResident: () => ({ move() {}, dispose() {} }),
+      moveVehicle() {}, setVehicleNightState() {},
+    };
+    const lanes = [{ id: 'main', kind: 'vehicle',
+      points: [{ x: -90, z: 0 }, { x: 90, z: 0 }], next: [] }];
+    const police = createPolice(physics, scene, () => .5, {
+      routes: createPoliceRoutes(lanes, { surfaceOk: () => true }),
+      groundY: () => height,
+      standSupport: () => height,
+      standLift: () => 0,
+    });
+    const player = { x: 0, y: height + .9, z: 4 };
+    const view = { min: { x: -14, z: -14 }, max: { x: 14, z: 14 } };
+    police.wanted.report('witnessed-theft', player);
+    let officerSeen = false;
+    for (let i = 0; i < 60 * 90 && !police.snapshot().arrest.arrested; i++) {
+      police.update(player, view, () => true);
+      police.beforeStep(1 / 60, () => true);
+      physics.step();
+      police.afterStep(1 / 60, { point: player });
+      if (police.snapshot().officer) {
+        officerSeen = true;
+        assert.ok(Math.abs(police.snapshot().officer.position.y - height) < 1.4,
+          'officer feet on support ' + height);
+      }
+    }
+    assert.ok(officerSeen, 'officer created at support ' + height);
+    assert.equal(police.snapshot().arrest.arrested, true,
+      'arrest completes at support ' + height);
+    assert.equal(police.snapshot().stars, 1);
+    police.dispose(); physics.dispose();
+  }
+});
+
+test('F148 review: city police route follows a ring, not the chord', () => {
+  const lane = (id, points, next) => ({ id, kind: 'vehicle', points, next });
+  const lanes = [
+    lane('south', [{ x: -40, z: 40 }, { x: 40, z: 40 }], ['east']),
+    lane('east', [{ x: 42, z: 38 }, { x: 42, z: -40 }], ['north']),
+    lane('north', [{ x: 40, z: -42 }, { x: -40, z: -42 }], ['west']),
+    lane('west', [{ x: -42, z: -40 }, { x: -42, z: 40 }], ['south']),
+  ];
+  const routes = createPoliceRoutes(lanes, { surfaceOk: () => true });
+  const route = routes.route({ x: -38, z: 40 }, Math.PI / 2, { x: -40, z: -42 });
+  const points = route.map(id => routes.point(id));
+  assert.ok(points.length > 10, 'ring route has intermediate nodes');
+  // Every node stays on the ring band; no diagonal across the middle.
+  for (const p of points)
+    assert.ok(Math.abs(Math.abs(p.x) - 41) < 3 || Math.abs(Math.abs(p.z) - 41) < 3,
+      'node on ring: ' + JSON.stringify(p));
+  const end = points.at(-1);
+  assert.ok(Math.hypot(end.x + 40, end.z + 42) < 14, 'reaches far side');
+});

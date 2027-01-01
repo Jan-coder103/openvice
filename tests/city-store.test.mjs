@@ -345,3 +345,48 @@ test('F147 rename of a recovered city repairs; both-corrupt exports raw', async 
   assert.equal(raw.json, 'corrupt-a');
   assert.equal(raw.backup, 'corrupt-b');
 });
+
+test('F147 downgrade open raises VersionError, data intact, rollback read works', async () => {
+  const factory = createFakeIndexedDb();
+  const repo = createCityRepository(createIndexedDbCityBackend(factory), () => 1000);
+  await repo.create(landCity('downgrade-city'));
+  const rawOpen = version => new Promise((resolve, reject) => {
+    const req = version === undefined
+      ? factory.open('openvice-cities') : factory.open('openvice-cities', version);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  // Pre-F147 (v1) and first F147 (v3) builds cannot open the v4 DB.
+  await assert.rejects(rawOpen(1), /VersionError/);
+  await assert.rejects(rawOpen(3), /VersionError/);
+  // Rollback build: versionless open, cities store only, progress untouched.
+  const db = await rawOpen(undefined);
+  assert.equal(db.version, 4);
+  const rows = await new Promise((resolve, reject) => {
+    const tx = db.transaction(['cities'], 'readonly');
+    const req = tx.objectStore('cities').getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].summary.id, 'downgrade-city');
+  db.close();
+  // Current build still reads everything; nothing was deleted.
+  assert.equal((await repo.list()).length, 1);
+  assert.ok(await repo.load('downgrade-city'));
+});
+
+test('F147 VersionError surfaces the scoped newer-version message', async () => {
+  const factory = createFakeIndexedDb();
+  // Simulate a future DB version, then open with this build (v4).
+  const future = await new Promise((resolve, reject) => {
+    const req = factory.open('openvice-cities', 99);
+    req.onupgradeneeded = () => req.result.createObjectStore('cities', { keyPath: 'summary.id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  future.close();
+  const backend = createIndexedDbCityBackend(factory);
+  await assert.rejects(backend.list(),
+    /Saved maps were created by a newer version of the game and are still stored — update the game to open them\. Do not delete site data\./);
+});

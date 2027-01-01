@@ -123,7 +123,8 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     }
     if (state.kind === 'error') {
       const failed = page.createElement('p');
-      failed.textContent = 'Saved maps could not be loaded: ' + String(state.error);
+      failed.textContent = 'Saved maps could not be loaded: '
+        + (state.error instanceof Error ? state.error.message : String(state.error));
       const retry = button('Retry saved maps', () => { void playLoader.open(); });
       customList.append(failed, retry);
       return;

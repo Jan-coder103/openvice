@@ -224,6 +224,9 @@ const parses = (json: string | null): CityDocument | null => {
   try { return readCityJSON(json); } catch { return null; }
 };
 
+export const CITY_VERSION_ERROR_MESSAGE =
+  'Saved maps were created by a newer version of the game and are still '
+  + 'stored — update the game to open them. Do not delete site data.';
 const DB_NAME = 'openvice-cities';
 const STORE = 'cities';
 const SUMMARIES = 'summaries';
@@ -235,6 +238,15 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
     const fail = (error: unknown) => {
       if (settled) return;
       settled = true;
+      // Downgrade (rollback build opening a newer DB): scoped, honest
+      // error. Data stays stored; only custom maps are unavailable,
+      // the original world never touches this database.
+      if ((error as { name?: unknown } | null)?.name === 'VersionError') {
+        const mapped = new Error(CITY_VERSION_ERROR_MESSAGE, { cause: error });
+        mapped.name = 'VersionError';
+        reject(mapped);
+        return;
+      }
       reject(error instanceof Error ? error : new Error('City storage unavailable.'));
     };
     let request: IDBOpenDBRequest;

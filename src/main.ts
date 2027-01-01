@@ -811,7 +811,8 @@ async function start(): Promise<void> {
       titleShown = true;
       showSaveFeedback();
       pauseMenu?.showTitle();
-      pauseMenu?.showTitleNotice('This map could not be played: ' + String(error));
+      pauseMenu?.showTitleNotice('This map could not be played: '
+        + (error instanceof Error ? error.message : String(error)));
     } finally { restarting = false; }
   }
   const pauseMenu = menuEnabled ? createPauseMenu(host, {

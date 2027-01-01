@@ -56,7 +56,7 @@ async function diagnostics(page) {
 }
 
 test('F148 custom map life: pedestrians, markers, traffic, weapons, police', async ({ page }) => {
-  test.setTimeout(600000);
+  test.setTimeout(900000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() =>

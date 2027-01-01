@@ -238,6 +238,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/props/index.ts | Registers interactive prop definitions |
+| src/props/policy.ts | Shares knockable prop policy |
 
 ## Source: quality
 
@@ -327,6 +328,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/traffic/residency.ts | Owns active traffic actors |
 | src/traffic/signals.ts | Times and places signals |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
+| src/traffic/takeover.ts | Defines shared takeover policy |
 | src/traffic/traffic.ts | Plans local traffic motion |
 | src/traffic/lane-controller.ts | Decides shared traffic behaviour |
 
@@ -600,6 +602,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/promenade.test.mjs | Checks promenade bands furniture |
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/props-rendering.test.mjs | Checks shared lamp ownership |
+| tests/original-vehicle-characterization.test.mjs | Pins original vehicle behaviour |
+| tests/props-policy.test.mjs | Verifies shared prop policy |
 | tests/props.test.mjs | Verifies prop metadata contracts |
 | tests/public-parking.test.mjs | Checks parking geometry contracts |
 | tests/quality.test.mjs | Tests graphics preference persistence |
@@ -638,6 +642,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/traffic-arrows.test.mjs | Verifies directed overlay geometry |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/traffic-reactions.test.mjs | Verifies physical traffic reactions |
+| tests/traffic-takeover-policy.test.mjs | Verifies shared takeover policy |
 | tests/traffic-takeover.test.mjs | Verifies traffic ownership handoff |
 | tests/traffic.test.mjs | Verifies local traffic ownership |
 | tests/transfer-art.test.mjs | Verifies procedural boarding poses |

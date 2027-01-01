@@ -10,9 +10,11 @@ import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts'
 import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
-import { advanceTravel, authoredCruise, corridorClearAhead, createManeuverBrain,
-  createManeuverBudget, cruiseSpeed, decideSpeed, honkDecision, maneuverBrainStep,
-  exitIsOpen, maneuverCommand, passableBlocker } from '../traffic/lane-controller.ts';
+import { advanceTravel, authoredCruise, boxPenetration, conflictStripDistance,
+  corridorClearAhead, createManeuverBrain, createManeuverBudget, cruiseSpeed,
+  decideSpeed, frontClearanceFor, gateStopOffset, honkDecision,
+  JUNCTION_STOP_GAP, junctionPathClear, maneuverBrainStep,
+  maneuverCommand, passableBlocker } from '../traffic/lane-controller.ts';
 import type { LaneObstacle, ManeuverBrain } from '../traffic/lane-controller.ts';
 import { createJunctionControl, GATE_REQUEST_DISTANCE } from '../traffic/junctions.ts';
 import type { JunctionApproach } from '../traffic/junctions.ts';
@@ -30,7 +32,10 @@ import type { Bounds, Point } from '../world/island.ts';
  * is the shared lane controller's (src/traffic/lane-controller.ts),
  * identical to the original world; this file supplies the authored
  * lane graph, signal/yield permission, corridor clearance and
- * admission/preview seeding as data. The saved road graph is only
+ * admission/preview seeding as data. Junction stop/commit/painted
+ * geometry, reservation release and oriented-footprint clearance
+ * are the shared core's, identical to the original world. The
+ * saved road graph is only
  * read; toggling or regenerating traffic never mutates it. Cap
  * matches the original traffic cap (10); Pixel frame tail decides
  * acceptance, no silent density cut.
@@ -46,23 +51,32 @@ export type CityTrafficCar = {
 };
 export type TrafficBlocker = {
   x: number; z: number; radius: number; honk?: boolean;
-  /** Oriented footprint; radius alone is the small-actor disc. */
+  /** Oriented footprint; radius alone is the small-actor disc.
+   * `y` is the footprint centre height, never flattened to the
+   * road plane, so a deck and the road under it stay separate. */
   halfWidth?: number; halfLength?: number; yaw?: number;
+  y?: number; halfHeight?: number;
 };
 /** Model-size-aware half extents at the .84 traffic art scale. */
 export const trafficHalfExtents = (variant: number) => {
   const size = TRAFFIC_VEHICLES[variant]?.size ?? [2, 1.8, 5];
-  return { halfWidth: size[0] * .42, halfLength: size[2] * .42 };
+  return { halfWidth: size[0] * .42, halfLength: size[2] * .42,
+    halfHeight: size[1] * .42 };
 };
 
-type LanePath = { lane: CityLane; at: number[]; total: number; signature: string };
+type LanePath = { lane: CityLane; at: number[]; total: number; signature: string;
+  /** Conflict-footprint edge before the lane end / after its start,
+   * from the incident carriageway strips (shared geometry). */
+  entry: number; exit: number; priority: number };
 type Car = {
   id: string; path: LanePath; s: number; speed: number; hops: number;
   variant: number; honkBlocked: boolean; serialNum: number;
   brain: ManeuverBrain;
   maneuver: { path: ReactionPath; cursor: ReactionCursor } | undefined;
-  /** Progress in the owned junction gate's coordinates, past its enter. */
-  gateProgress: number | undefined; gateId: string | undefined;
+  /** Monotonic travel odometer: junction gate enter/exit are
+   * expressed in it, so a reservation stays comparable across
+   * segment boundaries until the vehicle fully clears. */
+  odo: number;
   turn: { to: LanePath; node: string; points: Point[]; at: number[]; total: number; s: number; y0: number; y1: number } | undefined;
   deadWait: number;
 };
@@ -111,35 +125,77 @@ export function createCityTraffic(initial: CityDocument,
   function buildGraph(nextDoc: CityDocument) {
     doc = nextDoc;
     const graph = cityLaneGraph(nextDoc);
-    paths = new Map(graph.lanes.map(lane => {
-      const at = lengths(lane.points), total = at.at(-1)!;
-      return [lane.id, {
-        lane, at, total,
-        signature: [...lane.points.flatMap(p=>[p.x,p.z]),total].map(n => n.toFixed(2)).join('/'),
-      }];
-    }));
-    next = graph.next;circulating=graph.circulating;entries=graph.entries;
-    turns = new Map(graph.turns.map(t => [t.id, t.points]));
-    gates = new Map(graph.gates.map(g => [g.lane, { junction: g.junction, movement: g.movement }]));
     const joined = joinedRoadView(nextDoc);
     junctionPoints = new Map(joined.roadNodes.map(node => [node.id, node.point]));
     routes = new Map(joined.roadEdges.flatMap(edge => {
       const route = roadRoute(edge);
       return route ? [[edge.id, route] as const] : [];
     }));
+    // Incident carriageway strips per node, as adapter geometry data
+    // for the shared conflict-footprint derivation. The arm that
+    // continues the own road is not a crossing strip; the opposite
+    // arm of a crossing road keeps its strip either way.
+    type Strip = { edgeId: string; dx: number; dz: number; halfWidth: number };
+    const stripsAt = new Map<string, Strip[]>();
+    for (const edge of joined.roadEdges) {
+      const route = routes.get(edge.id);
+      if (!route) continue;
+      for (const [nodeId, from, to] of [
+        [edge.from, route.points[0]!, route.points[1]!],
+        [edge.to, route.points.at(-1)!, route.points.at(-2)!],
+      ] as const) {
+        const length = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+        const list = stripsAt.get(nodeId) ?? [];
+        list.push({ edgeId: edge.id, dx: (to.x - from.x) / length,
+          dz: (to.z - from.z) / length,
+          halfWidth: carriageHalf(route.profile) });
+        stripsAt.set(nodeId, list);
+      }
+    }
+    const footprint = (lane: CityLane, atStart: boolean) => {
+      const points = lane.points;
+      const point = atStart ? points[0]! : points.at(-1)!;
+      const other = atStart ? points[1]! : points.at(-2)!;
+      const length = Math.hypot(point.x - other.x, point.z - other.z) || 1;
+      const dir = atStart
+        ? { dx: (other.x - point.x) / length, dz: (other.z - point.z) / length }
+        : { dx: (point.x - other.x) / length, dz: (point.z - other.z) / length };
+      const nodeId = atStart ? lane.from : lane.to;
+      const node = junctionPoints.get(nodeId) ?? point;
+      const strips = (stripsAt.get(nodeId) ?? []).filter(strip =>
+        strip.edgeId !== lane.edgeId
+        && strip.dx * dir.dx + strip.dz * dir.dz <= .85);
+      return conflictStripDistance(point, dir, node, strips, atStart ? 1 : -1);
+    };
+    paths = new Map(graph.lanes.map(lane => {
+      const at = lengths(lane.points), total = at.at(-1)!;
+      const profile = routes.get(lane.edgeId)?.profile;
+      return [lane.id, {
+        lane, at, total,
+        signature: [...lane.points.flatMap(p=>[p.x,p.z]),total].map(n => n.toFixed(2)).join('/'),
+        entry: footprint(lane, false), exit: footprint(lane, true),
+        // Circulating traffic outranks an entering avenue, which
+        // outranks a local street: road-class data, shared ordering.
+        priority: profile?.id === 'roundabout' ? 3 : lane.speed >= 50 ? 2 : 1,
+      }];
+    }));
+    next = graph.next;circulating=graph.circulating;entries=graph.entries;
+    turns = new Map(graph.turns.map(t => [t.id, t.points]));
+    gates = new Map(graph.gates.map(g => [g.lane, { junction: g.junction, movement: g.movement }]));
     signals = createCitySignalControl(nextDoc);
-    // Roundabout yield is grant-time permission only: an entry
-    // granted into a legal gap keeps its reservation when the gap
-    // closes, otherwise revocation strands it past the stop line in
-    // the circulating path and both cars deadlock. A signal turning
-    // red still revokes an unentered grant, as in the original.
-    const signalAllows = (approach: JunctionApproach) =>
-      !approach.movement
-        || signals.allows(approach.gate.id, approach.movement);
-    control = createJunctionControl(approach => {
+    // Roundabout yield is explicit approach reservation, not a
+    // missing obstacle yaw: an uncommitted entry grant is revoked
+    // when circulating traffic approaches (the shared control only
+    // revokes before the stop-line commit point, so a committed
+    // entry is never stranded in the circulating path), and a
+    // signal turning red revokes the same way, as in the original.
+    const allowed = (approach: JunctionApproach) => {
       const car = cars.find(c => c.id === approach.actor);
-      return !!car && !mustYield(car) && signalAllows(approach);
-    }, signalAllows);
+      return !!car && !mustYield(car)
+        && (!approach.movement
+          || signals.allows(approach.gate.id, approach.movement));
+    };
+    control = createJunctionControl(allowed, allowed);
     // Spatial candidate index: admission scans only cells near the
     // player, never the whole graph per fixed step.
     candidateIndex = new Map();
@@ -162,11 +218,13 @@ export function createCityTraffic(initial: CityDocument,
   function mustYield(car:Car){
     if(!entries.has(car.path.lane.id))return false;
     const node=car.path.lane.to;
+    const mine=trafficHalfExtents(car.variant);
     return cars.some(other=>other!==car&&(
       other.turn?.node===node ||
       !other.turn&&circulating.has(other.path.lane.edgeId)&&other.path.lane.to===node&&
-      other.path.total-other.s<Math.max(9,other.speed*1.6) ||
-      !other.turn&&circulating.has(other.path.lane.edgeId)&&other.path.lane.from===node&&other.s<5
+      other.path.total-other.s<Math.max(13,other.speed*2.2
+        +mine.halfLength+trafficHalfExtents(other.variant).halfLength) ||
+      !other.turn&&circulating.has(other.path.lane.edgeId)&&other.path.lane.from===node&&other.s<9
     ));
   }
   function heightAt(path: LanePath, p: Point): number {
@@ -196,7 +254,7 @@ export function createCityTraffic(initial: CityDocument,
       id: 'city-traffic-' + serial, path, s, speed: 0, hops: 0,
       variant: variantFor(s, dense), serialNum: serial,
       honkBlocked: false, brain: createManeuverBrain(), maneuver: undefined,
-      gateProgress: undefined, gateId: undefined, turn: undefined, deadWait: 0,
+      odo: 0, turn: undefined, deadWait: 0,
     });
     serial++;
     snapshotCache = null;
@@ -209,6 +267,13 @@ export function createCityTraffic(initial: CityDocument,
     if (!route?.profile.bridge && cityGround(doc, p).surface === 'water') return false;
     if (doc.spawn && Math.hypot(p.x - doc.spawn.x, p.z - doc.spawn.z) < 7) return false;
     const mine = trafficHalfExtents(variantFor(s, dense));
+    // Never materialise inside a junction footprint, on its stop
+    // line, or in the exit room a reservation owner needs to clear
+    // the box and stop behind a queue.
+    if (s <= path.exit + frontClearanceFor(mine.halfLength)
+        + 2 * mine.halfLength + .5) return false;
+    if (s >= path.total - path.entry - JUNCTION_STOP_GAP
+        - mine.halfLength) return false;
     // Real front/rear extents: a bus needs bus room, not a constant.
     if (!cars.every(car => {
       const q = carPose(car), other = trafficHalfExtents(car.variant);
@@ -375,8 +440,10 @@ export function createCityTraffic(initial: CityDocument,
           // Stop lines sit back from the junction box, across the
           // approach lanes of this movement only.
           stops: stopLanes.map(path => {
+            // Painted line from the same footprint geometry as the
+            // real stop position: entry edge minus the shared gap.
             const stop = poseOn(path.lane.points, path.at,
-              Math.max(0, path.total - 6));
+              Math.max(0, path.total - path.entry - JUNCTION_STOP_GAP));
             return { x: stop.x, z: stop.z, yaw: stop.yaw, width: 2.6,
               y: heightAt(path, stop) };
           }),
@@ -403,7 +470,7 @@ export function createCityTraffic(initial: CityDocument,
         if (!path || path.signature !== signature) continue;
         const s = car.turn ? 0 : Math.min(car.s, path.total - .01);
         if (s < 0) continue;
-        cars.push({ ...car, path, s, turn: undefined, deadWait: 0, maneuver: undefined, gateProgress: undefined, gateId: undefined });
+        cars.push({ ...car, path, s, turn: undefined, deadWait: 0, maneuver: undefined });
         kept++;
       }
       const added = playMode ? 0 : topUp();
@@ -417,17 +484,18 @@ export function createCityTraffic(initial: CityDocument,
       snapshotCache = null;
       budget.cooldown = Math.max(0, budget.cooldown - stepSeconds);
       const poses = cars.map(carPose);
+      // Latest accepted poses, updated as each car moves, for the
+      // physical movement validation below.
+      const currentPoses = [...poses];
       type Obs = LaneObstacle & { owner?: string };
-      // Car obstacles carry no yaw, exactly as the original residency
-      // builds them: the core then frames every car aligned to the
-      // driver's lane. Supplying the real yaw widened a perpendicular
-      // car's lateral extent to its half length, pulling a yielding
-      // roundabout entry into the circulating car's corridor; the
-      // ring car braked for the entry that was yielding to it and
-      // both deadlocked.
+      // Real oriented footprints with centre height, exactly as the
+      // original residency builds them. A yielding car now stops
+      // clear of the conflict footprint, so its real yaw no longer
+      // pulls it into the circulating car's corridor.
       const carObstacles: Obs[] = cars.map((car, i) => {
         const p = poses[i]!, extents = trafficHalfExtents(car.variant);
-        return { x: p.x, z: p.z, ...extents, owner: car.id,
+        return { x: p.x, z: p.z, ...extents, yaw: p.yaw,
+          y: p.y + extents.halfHeight, owner: car.id,
           vx: Math.sin(p.yaw) * car.speed, vz: Math.cos(p.yaw) * car.speed };
       });
       const blockerObstacles: Obs[] = blockers.map(blocker => ({
@@ -435,55 +503,96 @@ export function createCityTraffic(initial: CityDocument,
         halfWidth: blocker.halfWidth ?? blocker.radius,
         halfLength: blocker.halfLength ?? blocker.radius,
         ...(blocker.yaw !== undefined ? { yaw: blocker.yaw } : {}),
+        ...(blocker.y !== undefined ? { y: blocker.y } : {}),
+        ...(blocker.halfHeight !== undefined
+          ? { halfHeight: blocker.halfHeight } : {}),
         honk: !!blocker.honk, small: blocker.radius < 1,
       }));
+      // Worst physical penetration of a pose against every other
+      // vehicle/blocker footprint at the same height.
+      const penetrationAt = (car: Car, pose: { x: number; y: number;
+          z: number; yaw: number }) => {
+        const mine = trafficHalfExtents(car.variant);
+        const box = { x: pose.x, z: pose.z, yaw: pose.yaw,
+          halfWidth: mine.halfWidth, halfLength: mine.halfLength,
+          y: pose.y + mine.halfHeight, halfHeight: mine.halfHeight };
+        let worst = 0;
+        for (const [i, other] of cars.entries()) {
+          if (other === car) continue;
+          const q = currentPoses[i]!;
+          const extents = trafficHalfExtents(other.variant);
+          worst = Math.max(worst, boxPenetration(box, {
+            x: q.x, z: q.z, yaw: q.yaw, halfWidth: extents.halfWidth,
+            halfLength: extents.halfLength,
+            y: q.y + extents.halfHeight, halfHeight: extents.halfHeight,
+          }));
+        }
+        for (const obstacle of blockerObstacles)
+          worst = Math.max(worst, boxPenetration(box,
+            { ...obstacle, yaw: obstacle.yaw ?? pose.yaw }));
+        return worst;
+      };
       const obstaclesFor = (car: Car): Obs[] =>
         [...carObstacles.filter(o => o.owner !== car.id), ...blockerObstacles];
 
       // Junction reservation: same control, grant and stop semantics
-      // as the original world. Gate enter is the lane end (node),
-      // exit covers the turn through the junction box.
+      // as the original world. Gate enter is the conflict-footprint
+      // edge before the node, exit the footprint edge beyond the
+      // chosen connector, both in odometer coordinates; the
+      // reservation is held until the complete vehicle clears.
       signals.step(stepSeconds,
         new Set(control.snapshot().owners.map(owner => owner.id)));
       const active = new Map<string, number>();
       const requests: JunctionApproach[] = [];
       for (const [index, car] of cars.entries()) {
-        if (car.turn) car.gateProgress = car.path.total + car.turn.s;
-        active.set(car.id, car.gateProgress ?? car.s);
+        active.set(car.id, car.odo);
         const outgoing = next.get(car.path.lane.id) ?? [];
-        const remaining = car.path.total - car.s;
+        const enterAt = car.path.total - car.path.entry;
         if (car.turn || car.maneuver || !outgoing.length
-          || remaining > GATE_REQUEST_DISTANCE) continue;
+          || enterAt - car.s > GATE_REQUEST_DISTANCE) continue;
         const pose = poses[index]!;
         const dir = { dx: Math.sin(pose.yaw), dz: Math.cos(pose.yaw) };
         const mine = trafficHalfExtents(car.variant);
-        if (!corridorClearAhead(pose, dir, mine.halfWidth,
-          obstaclesFor(car), remaining + 1)) continue;
+        if (!corridorClearAhead({ ...pose, y: pose.y + mine.halfHeight },
+          dir, mine.halfWidth, obstaclesFor(car), enterAt - car.s + 1,
+          mine.halfHeight)) continue;
         const gate = gates.get(car.path.lane.id);
         const chosen = chooseConnection(outgoing, car.serialNum, car.hops)!;
-        const exitPose = poseOn(chosen.points, paths.get(chosen.id)!.at, 8);
-        const exitOpen = exitIsOpen(exitPose,
-          { dx: Math.sin(exitPose.yaw), dz: Math.cos(exitPose.yaw) },
-          obstaclesFor(car));
+        const chosenPath = paths.get(chosen.id)!;
+        const turnPoints = turns.get(car.path.lane.id + '>' + chosen.id)
+          ?? [car.path.lane.points.at(-1)!, chosen.points[0]!];
+        const turnTotal = lengths(turnPoints).at(-1)!;
+        // Proposed movement, validated as a swept corridor: stop
+        // line through the connector to the exit clear point, with
+        // room to stop behind an exit queue, rear already clear.
+        const movement: Point[] = [];
+        const from = Math.max(car.s, enterAt - gateStopOffset(mine.halfLength));
+        for (let at = from; at < car.path.total; at += 2)
+          movement.push(poseOn(car.path.lane.points, car.path.at, at));
+        movement.push(...turnPoints);
+        const clearEnd = Math.min(chosenPath.total,
+          chosenPath.exit + frontClearanceFor(mine.halfLength)
+            + JUNCTION_STOP_GAP);
+        for (let at = 2; at < clearEnd; at += 2)
+          movement.push(poseOn(chosen.points, chosenPath.at, at));
+        movement.push(poseOn(chosen.points, chosenPath.at, clearEnd));
+        const exitOpen = junctionPathClear(movement, mine.halfWidth,
+          mine.halfLength, obstaclesFor(car), .25,
+          pose.y + mine.halfHeight, mine.halfHeight);
         requests.push({
           actor: car.id, serial: car.serialNum,
-          gate: { id: car.path.lane.to, enter: car.path.total,
-            exit: car.path.total + 16,
-            priority: car.path.lane.speed >= 50 ? 2 : 1 },
-          progress: car.s, exitOpen,
-          // Every gate's stop line sits 3.4 m before the node; past
-          // it a grant is committed and cannot be revoked.
-          commitDistance: 3.4,
+          gate: { id: car.path.lane.to,
+            enter: car.odo + enterAt - car.s,
+            exit: car.odo + car.path.total - car.s + turnTotal
+              + chosenPath.exit,
+            priority: car.path.priority },
+          progress: car.odo, exitOpen,
+          commitDistance: gateStopOffset(mine.halfLength),
+          clearance: mine.halfLength + JUNCTION_STOP_GAP,
           ...(gate ? { movement: gate.movement } : {}),
         });
       }
       control.step(requests, active, stepSeconds);
-      const owners = new Map(control.snapshot().owners
-        .map(owner => [owner.actor, owner.id]));
-      for (const car of cars) {
-        const owned = owners.get(car.id);
-        if (owned !== car.gateId) { car.gateProgress = undefined; car.gateId = owned; }
-      }
 
       // Corridor clearance hook for the shared bypass planner:
       // carriageway/deck bounds, opposing-lane boundary, water,
@@ -510,17 +619,16 @@ export function createCityTraffic(initial: CityDocument,
           && cityGround(doc, point).surface === 'water') return false;
         if (Math.abs(heightAt(car.path, point)
           - heightAt(car.path, lanePoint)) > 1.4) return false;
-        const clearOf = (ox: number, oz: number, hw: number, hl: number) => {
-          const rx = ox - point.x, rz = oz - point.z;
-          const fwd = rx * Math.sin(yaw) + rz * Math.cos(yaw);
-          const lat = rx * Math.cos(yaw) - rz * Math.sin(yaw);
-          const overF = Math.max(0, Math.abs(fwd) - mine.halfLength - hl);
-          const overL = Math.max(0, Math.abs(lat) - mine.halfWidth - hw);
-          return Math.hypot(overF, overL) >= .2;
-        };
+        // Exact oriented clearance with height, same SAT as the
+        // movement validation; no axis-aligned approximation.
+        const box = { x: point.x, z: point.z, yaw,
+          halfWidth: mine.halfWidth, halfLength: mine.halfLength,
+          y: heightAt(car.path, point) + mine.halfHeight,
+          halfHeight: mine.halfHeight };
         for (const obstacle of obstaclesFor(car))
-          if (!clearOf(obstacle.x, obstacle.z,
-            obstacle.halfWidth, obstacle.halfLength)) return false;
+          if (boxPenetration(box,
+            { ...obstacle, yaw: obstacle.yaw ?? yaw }, .2) > 0)
+            return false;
         return true;
       };
 
@@ -531,13 +639,41 @@ export function createCityTraffic(initial: CityDocument,
         const obstacles = obstaclesFor(car);
         const outgoing = next.get(car.path.lane.id) ?? [];
         const remaining = car.path.total - car.s;
-        const owner = owners.get(car.id) === car.path.lane.to;
+        const owner = control.owns(car.id, car.path.lane.to);
+        const enterAt = car.path.total - car.path.entry;
         const stops = car.turn || car.maneuver ? []
           : outgoing.length
-            ? (owner ? [] : [car.path.total - 3.4])
-            : [car.path.total - 3];
+            ? (owner ? [] : [enterAt - gateStopOffset(mine.halfLength)])
+            : [car.path.total - gateStopOffset(mine.halfLength)];
+        // Actual centre path ahead for swept-corridor obstacle
+        // braking: lane, then the granted connector and exit lane.
+        const pathAhead: Point[] = [];
+        if (car.turn) {
+          for (let at = car.turn.s; at < car.turn.total; at += 2)
+            pathAhead.push(poseOn(car.turn.points, car.turn.at, at));
+          pathAhead.push(car.turn.points.at(-1)!);
+          for (let at = 3; at < Math.min(car.turn.to.total, 15); at += 3)
+            pathAhead.push(poseOn(car.turn.to.lane.points,
+              car.turn.to.at, at));
+        } else if (!car.maneuver) {
+          const end = Math.min(car.path.total, car.s + 24);
+          for (let at = car.s; at < end; at += 3)
+            pathAhead.push(poseOn(car.path.lane.points, car.path.at, at));
+          pathAhead.push(poseOn(car.path.lane.points, car.path.at, end));
+          if (owner && outgoing.length) {
+            const chosen = chooseConnection(outgoing,
+              car.serialNum, car.hops)!;
+            const chosenPath = paths.get(chosen.id)!;
+            pathAhead.push(...(turns.get(
+              car.path.lane.id + '>' + chosen.id)
+              ?? [car.path.lane.points.at(-1)!, chosen.points[0]!]));
+            for (let at = 3; at < Math.min(chosenPath.total, 15); at += 3)
+              pathAhead.push(poseOn(chosen.points, chosenPath.at, at));
+          }
+        }
         const decision = decideSpeed({
-          pose, dir, ...mine,
+          pose: { ...pose, y: pose.y + mine.halfHeight }, dir, ...mine,
+          pathAhead,
           cruise: cruiseSpeed(authoredCruise(car.path.lane.speed),
             car.variant, !!car.turn || remaining < 5),
           progress: car.turn ? car.turn.s : car.s, stops, obstacles,
@@ -553,7 +689,10 @@ export function createCityTraffic(initial: CityDocument,
           const brain = maneuverBrainStep(car.brain, {
             dt: stepSeconds, speed: car.speed,
             eligible: car.variant <= 2, reserved: owner,
-            displaced: false, nearJunction: false,
+            displaced: false,
+            nearJunction: owner
+              || remaining < car.path.entry + gateStopOffset(mine.halfLength) + 12
+              || car.s < car.path.exit + 12,
             stopDistance: decision.stopDistance,
             blocker: passableBlocker(decision.front), budget,
           }, {
@@ -564,7 +703,8 @@ export function createCityTraffic(initial: CityDocument,
               } },
               car.s, pose, blocker, mine.halfWidth, mine.halfLength,
               clearHook(car),
-              (lo, hi) => lo > 2 && hi < car.path.total - 12,
+              (lo, hi) => lo > car.path.exit + mine.halfLength
+                && hi < enterAt - gateStopOffset(mine.halfLength),
               obstacles, attempt),
           });
           if (brain?.kind === 'bypass') {
@@ -589,6 +729,8 @@ export function createCityTraffic(initial: CityDocument,
           car.speed = command.speed;
           car.brain.stalled = car.speed < .15
             ? car.brain.stalled + stepSeconds : 0;
+          const before = { segment: cursor.segment, metres: cursor.metres,
+            s: car.s, maneuver: car.maneuver };
           cursor.metres += car.speed * stepSeconds;
           if (cursor.metres >= segment.lane.length - .25) {
             if (cursor.segment + 1 < path.segments.length) {
@@ -598,32 +740,55 @@ export function createCityTraffic(initial: CityDocument,
               car.brain.retry = 1.5; car.brain.stalled = 0;
             }
           }
+          // Physical validation of the proposed kinematic pose:
+          // never create a footprint overlap, but allow escaping
+          // one that already exists.
+          const proposed = carPose(car);
+          const proposedPenetration = penetrationAt(car, proposed);
+          if (proposedPenetration > .002
+              && proposedPenetration > penetrationAt(car, pose) + .002) {
+            cursor.segment = before.segment; cursor.metres = before.metres;
+            car.s = before.s; car.maneuver = before.maneuver;
+            car.speed = 0;
+          } else {
+            car.odo += Math.hypot(proposed.x - pose.x,
+              proposed.z - pose.z);
+            currentPoses[index] = proposed;
+          }
           continue;
         }
         car.speed = decision.speed;
         if (car.speed < .01 && decision.target === 0) car.speed = 0;
         const travel = car.speed * stepSeconds;
+        const before = { path: car.path, s: car.s, turn: car.turn,
+          hops: car.hops, speed: car.speed };
         let segmentLength = car.turn ? car.turn.total : car.path.total;
         const room = segmentLength - (car.turn ? car.turn.s : car.s);
         const advanced = advanceTravel(travel, room, () => {
           if (car.turn) {
-            car.gateProgress = car.path.total + car.turn.total;
             car.path = car.turn.to; car.s = 0; car.turn = undefined;
             segmentLength = car.path.total;
             return segmentLength;
           }
           const chosen = chooseConnection(outgoing, car.serialNum, car.hops);
-          if (!chosen) { car.s = Math.max(0, car.path.total - 3); return null; }
-          if (!owner) { car.s = Math.max(0, car.path.total - .1); car.speed = 0; return null; }
+          if (!chosen) {
+            car.s = Math.max(0,
+              car.path.total - gateStopOffset(mine.halfLength));
+            return null;
+          }
+          if (!owner) {
+            // Never roll into the footprint ungranted; hold at the
+            // same stop position the speed profile targets.
+            car.s = Math.max(0, enterAt - gateStopOffset(mine.halfLength));
+            car.speed = 0; return null;
+          }
           car.hops++;
           const to = paths.get(chosen.id)!;
           const points = turns.get(car.path.lane.id + '>' + chosen.id)
             ?? [car.path.lane.points.at(-1)!, chosen.points[0]!];
           const at = lengths(points);
           const turnTotal = at.at(-1)!;
-          car.gateProgress = car.path.total; car.gateId = car.path.lane.to;
           if (turnTotal < .01) {
-            car.gateProgress += turnTotal;
             car.path = to; car.s = 0;
             segmentLength = car.path.total;
             return segmentLength;
@@ -639,12 +804,27 @@ export function createCityTraffic(initial: CityDocument,
         if (!advanced.stopped) {
           const position = segmentLength - advanced.remaining;
           if (car.turn) car.turn.s = position; else car.s = position;
-          if (car.gateProgress !== undefined && !car.turn)
-            car.gateProgress += travel;
+        }
+        // Physical validation of the proposed kinematic pose
+        // against real oriented footprints at the same height:
+        // never create an overlap, but allow escaping one that
+        // already exists (spawn/maneuver residue).
+        const proposed = carPose(car);
+        const proposedPenetration = penetrationAt(car, proposed);
+        if (proposedPenetration > .002
+            && proposedPenetration > penetrationAt(car, pose) + .002) {
+          car.path = before.path; car.s = before.s; car.turn = before.turn;
+          car.hops = before.hops; car.speed = 0;
+        } else {
+          car.odo += Math.hypot(proposed.x - pose.x,
+            proposed.z - pose.z);
+          currentPoses[index] = proposed;
         }
         // One-way dead end: wait, then recycle onto another legal lane
         // instead of reversing against the authored direction.
-        if (!car.turn && !outgoing.length && car.path.total - car.s <= 3.05 && car.speed === 0) {
+        if (!car.turn && !outgoing.length
+            && car.path.total - car.s <= gateStopOffset(mine.halfLength) + .05
+            && car.speed === 0) {
           car.deadWait += stepSeconds;
           if (car.deadWait > 2) {
             const p = carPose(car);

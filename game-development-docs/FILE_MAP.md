@@ -327,6 +327,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/traffic/signals.ts | Times and places signals |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
 | src/traffic/traffic.ts | Plans local traffic motion |
+| src/traffic/lane-controller.ts | Decides shared traffic behaviour |
 
 ## Source: ui
 

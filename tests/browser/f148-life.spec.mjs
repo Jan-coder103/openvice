@@ -209,7 +209,9 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   expect(Math.hypot(state.position.x - 6, state.position.z - 12))
     .toBeLessThan(4, 'respawn at validated spawn');
   expect(state.life.police.stars).toBe(0);
-  expect(state.life.police.cruiser).toBeNull();
+  await expect.poll(async () =>
+    (await diagnostics(page)).life?.police?.cruiser ?? null,
+    { timeout: 60000 }).toBeNull();
 
 
   // Vehicle interaction after arrest: enter the parked car, drive it

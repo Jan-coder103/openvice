@@ -1631,7 +1631,16 @@ export async function playCity(options: Options) {
         syncResetEnabled();
       }
     }
-    pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel, exitButton);
+    // F149: ownership/purchase/rental/garage need F150 POIs. Say so in
+    // the pause menu instead of silently lacking the original sites.
+    const ownershipNote = document.createElement('p');
+    ownershipNote.className = 'custom-map-pause__note';
+    ownershipNote.hidden = requireCapability(source, 'vehicleOwnership');
+    ownershipNote.textContent = 'Vehicle purchase, rental and garages '
+      + 'arrive with POIs (F150). Placed vehicles are free to drive; '
+      + 'your last vehicle is remembered on this map.';
+    pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel,
+      ownershipNote, exitButton);
     host.append(pausePanel);
     cleanups.push(() => pausePanel.remove());
     function setPauseOpen(open: boolean) {

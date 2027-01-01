@@ -101,8 +101,9 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   // The parked car overlaps the authored spawn (0,9): the start stand
   // shifts beside it within the search rings instead of inside it.
   expect(Math.hypot(spawnPos.x - 0, spawnPos.z - 9)).toBeLessThanOrEqual(3.3);
-  expect(spawnPos.x < -0.45 || spawnPos.x > 5.25
-    || spawnPos.z < 7.45 || spawnPos.z > 10.55).toBe(true);
+  // Minivan footprint x 0.3..4.5, z 7.99..10.01 plus capsule radius.
+  expect(spawnPos.x < -0.05 || spawnPos.x > 4.85
+    || spawnPos.z < 7.64 || spawnPos.z > 10.37).toBe(true);
   await page.keyboard.down('w');
   await page.waitForTimeout(1200);
   await page.keyboard.up('w');

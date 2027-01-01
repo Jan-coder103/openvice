@@ -4,6 +4,7 @@ import { vehicleDefinitionFor } from '../src/vehicles/definitions.ts';
 import {
   canEnterCityVehicle, canExitCityVehicle, cityBoatPoseValid,
   cityEmergencyFuelQuote, cityLandingHeight, citySurfaceTraction,
+  cityWaterLevelMatches,
   cityTerrainDatum, cityVehicleExitCandidates, cityVehicleFootprintPoints,
   cityVehicleHalfExtents, cityVehicleSeat, cityVehicleTheftReport,
 } from '../src/editor/city-vehicles.ts';
@@ -145,4 +146,14 @@ test('F149 city traction and stranded emergency fuel', () => {
     'still rolling');
   assert.equal(cityEmergencyFuelQuote(def('bicycle'), 0, 0, 0), null,
     'bicycle has no tank');
+});
+
+test('F149 boat teleport stays on the same water level (F146 parity)', () => {
+  assert.equal(cityWaterLevelMatches(0, 0), true, 'sea to sea');
+  assert.equal(cityWaterLevelMatches(0, .09), true, 'within tolerance');
+  assert.equal(cityWaterLevelMatches(0, .1), false, 'tolerance is exclusive');
+  assert.equal(cityWaterLevelMatches(3.35, 0), false, 'reservoir stays off-sea');
+  assert.equal(cityWaterLevelMatches(0, 3.35), false, 'sea craft stays out');
+  assert.equal(cityWaterLevelMatches(NaN, 0), false);
+  assert.equal(cityWaterLevelMatches(0, Infinity), false);
 });

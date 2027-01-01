@@ -176,6 +176,19 @@ export function cityBoatPoseValid(state: {
 }
 
 /**
+ * Map-teleport water parity (F146 original rule): a boat/jet ski may
+ * only teleport within the same water level it floats on — a raised
+ * reservoir craft stays off the sea and a sea craft stays out of the
+ * reservoir. Tolerance matches the original berth check.
+ */
+export function cityWaterLevelMatches(
+  originLevel: number, destinationLevel: number, tolerance = .1,
+): boolean {
+  return Number.isFinite(originLevel) && Number.isFinite(destinationLevel)
+    && Math.abs(originLevel - destinationLevel) < tolerance;
+}
+
+/**
  * Landing height from footprint support samples: every sample must
  * have dry support and the spread must stay landable on city terrain
  * (triangle-interpolated, so a little more than the original pads).

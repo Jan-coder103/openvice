@@ -68,6 +68,7 @@ import { createFuelView } from '../ui/fuel.ts';
 import {
   canEnterCityVehicle, canExitCityVehicle, cityBoatPoseValid,
   cityEmergencyFuelQuote, cityLandingHeight, citySurfaceTraction,
+  cityWaterLevelMatches,
   cityTerrainDatum, cityVehicleExitCandidates, cityVehicleFootprintPoints,
   cityVehicleHalfExtents, cityVehicleSeat, cityVehicleTheftReport,
 } from './city-vehicles.ts';
@@ -1090,7 +1091,21 @@ export async function playCity(options: Options) {
         { supportY: number; poseY: number } | null => {
       if (Math.abs(point.x) >= half - 1 || Math.abs(point.z) >= half - 1) return null;
       if (car.definition.medium === 'water') {
-        const datum = source.waterLevelAt(point) - car.floatOffset;
+        // F146 parity: teleport only within the water level the craft
+        // already floats on (reservoir stays off-sea and vice versa),
+        // and every footprint sample must share that level.
+        const level = source.waterAt(point)?.level;
+        if (level === undefined) return null;
+        const originPose = drivePose(car);
+        const originLevel = source.waterAt(originPose)?.level
+          ?? car.controller.y + car.floatOffset;
+        if (!cityWaterLevelMatches(originLevel, level)) return null;
+        const footprintLevels = cityVehicleFootprintPoints(
+          { ...point, yaw }, { x: car.halfX, z: car.halfZ })
+          .map(at => source.waterAt(at)?.level);
+        if (!footprintLevels.every(at =>
+          at !== undefined && cityWaterLevelMatches(level, at))) return null;
+        const datum = level - car.floatOffset;
         return boatValidAt(car, point.x, point.z, yaw, datum)
           ? { supportY: datum, poseY: datum + car.halfY } : null;
       }
@@ -1167,6 +1182,11 @@ export async function playCity(options: Options) {
       const originSwimming = !car && playerAlive
         && player.getSnapshot().locomotion === 'swimming';
       const originHeading = heading;
+      const originCar = car ? { ...drivePose(car),
+        vx: car.controller.vx, vz: car.controller.vz,
+        yawRate: car.controller.yawRate, speed: car.controller.speed,
+        verticalSpeed: car.controller.verticalSpeed,
+        grounded: car.controller.grounded } : null;
       type Plan = { point: Point; supportY: number; stand?: PhysicsPose['position']; poseY?: number };
       // Install destination residency next to the origin, refresh the
       // query BVH under the clouds, then validate document + capsule /
@@ -1263,6 +1283,22 @@ export async function playCity(options: Options) {
               player = newPlayer(originPose, originSwimming);
               playerAlive = true;
               heading = originHeading;
+            }
+            if (car && originCar) {
+              // Exact vehicle rollback: body and controller return to
+              // the origin pose/motion, residency was never dropped.
+              if (car.kinematic)
+                physics.moveKinematicBody(car.body,
+                  { x: originCar.x, y: originCar.y + car.halfY,
+                    z: originCar.z }, originCar.yaw);
+              else
+                physics.teleportDriving(car.body,
+                  { x: originCar.x, y: originCar.y + car.halfY,
+                    z: originCar.z }, originCar.yaw);
+              syncVehicleController(car.controller, originCar);
+              car.controller.speed = originCar.speed;
+              car.controller.verticalSpeed = originCar.verticalSpeed;
+              car.controller.grounded = originCar.grounded;
             }
             rollback();
             throw error;

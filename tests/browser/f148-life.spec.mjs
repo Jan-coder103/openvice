@@ -105,6 +105,7 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   expect(state.traffic.length).toBeLessThanOrEqual(10);
   expect(state.traffic.every(car => car.variant >= 0 && car.variant <= 6)).toBe(true);
   expect(state.life.signals).toBeGreaterThan(0);
+  expect(state.trafficDrivers).toBe(state.traffic.length);
   const pedestrianStart = state.life.pedestrians.live[0];
   const markerStart = state.life.markers.live[0];
   await expect.poll(async () => {
@@ -189,7 +190,29 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     await page.screenshot({ path: process.env.F148_SHOTS + '/police.png' });
   }
 
-  // Vehicle interaction under wanted: enter the parked car, drive it
+  // Arrest journey on ordinary .25 m city terrain: the officer must
+  // disembark, walk to the standing player, hold, and settle
+  // (zero-balance fine capped, +2 game hours, no heal, wanted
+  // cleared, respawn at the validated spawn).
+  const beforeArrest = await diagnostics(page);
+  expect(beforeArrest.balance).toBe(0);
+  await expect.poll(async () =>
+    (await diagnostics(page)).life?.police?.officer !== null,
+    { timeout: 360000 }).toBe(true);
+  await expect.poll(async () =>
+    (await diagnostics(page)).dayOffset - beforeArrest.dayOffset,
+    { timeout: 360000 }).toBeGreaterThan(35);
+  state = await diagnostics(page);
+  expect(state.balance).toBe(0, 'fine capped at zero balance');
+  expect(state.health).toBe(beforeArrest.health, 'arrest does not heal');
+  expect(state.dayOffset - beforeArrest.dayOffset).toBeGreaterThan(35);
+  expect(Math.hypot(state.position.x - 6, state.position.z - 12))
+    .toBeLessThan(4, 'respawn at validated spawn');
+  expect(state.life.police.stars).toBe(0);
+  expect(state.life.police.cruiser).toBeNull();
+
+
+  // Vehicle interaction after arrest: enter the parked car, drive it
   // (art follows physics), exit again.
   await page.keyboard.press('e');
   await expect.poll(async () => (await diagnostics(page)).driving,

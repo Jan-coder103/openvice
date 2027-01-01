@@ -26,6 +26,12 @@ export function createWanted() {
   const prune = () => { while (shots.length && time-shots[0]!>SHOT_WINDOW+1e-8) shots.shift(); };
   return {
     report,
+    /** F148 arrest settlement on a city: clear without session restart. */
+    reset() {
+      stars = 0; dispatchAt = Infinity; hidden = 0;
+      incident = null; lastSeen = null; visible = false;
+      searching = false; reason = null; shots.length = 0;
+    },
     pistol(point:Point3, npc:boolean) {
       prune();
       if (shots.length===SHOT_LIMIT) shots.shift();

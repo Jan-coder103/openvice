@@ -221,3 +221,30 @@ test('F054 officer holds close, reacts to a second star, pursues and searches wi
     assert.equal(police.snapshot().officer.reaction,null);
   }finally{police.dispose();physics.dispose();}
 });
+
+test('F148 police routes run on city lanes with declared continuations', async () => {
+  const { createPoliceRoutes } = await import('../src/police/routes.ts');
+  const lane = (id, points, next) => ({ id, kind: 'vehicle', points, next });
+  const lanes = [
+    lane('east', [{ x: -90, z: 2 }, { x: 90, z: 2 }], ['north']),
+    lane('north', [{ x: 92, z: 0 }, { x: 92, z: -90 }], []),
+    lane('west', [{ x: 90, z: -2 }, { x: -90, z: -2 }], []),
+  ];
+  const routes = createPoliceRoutes(lanes, { surfaceOk: () => true });
+  const view = { min: { x: -20, z: -20 }, max: { x: 20, z: 20 } };
+  const spawns = routes.spawn({ x: 0, z: 0 }, { x: 0, z: 10 }, view);
+  assert.ok(spawns.length > 0, 'offscreen city spawn candidates');
+  for (const spawn of spawns) {
+    assert.ok(Math.abs(spawn.position.x) > 28 || Math.abs(spawn.position.z) > 28,
+      'spawn offscreen');
+    assert.ok(spawn.route.length > 3);
+  }
+  // Route from the east lane turns onto the north lane via `next`.
+  const route = routes.route({ x: 80, z: 2 }, Math.PI / 2, { x: 92, z: -60 });
+  assert.ok(route.length > 2);
+  const end = routes.point(route.at(-1));
+  assert.ok(Math.hypot(end.x - 92, end.z + 60) < 12, 'route reaches target area');
+  // No lanes, no invented route.
+  const empty = createPoliceRoutes([], {});
+  assert.deepEqual(empty.spawn({ x: 0, z: 0 }, { x: 0, z: 0 }, view), []);
+});

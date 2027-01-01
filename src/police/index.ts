@@ -2,6 +2,7 @@ import { coneFootprint, createWanted, distance, sees } from './wanted.ts';
 import { ARREST_HOLD_SECONDS } from '../gameplay/arrest.ts';
 import type { Observer, Point3 } from './wanted.ts';
 import { createPoliceRoutes, policeOffscreen } from './routes.ts';
+import type { PoliceRoutes } from './routes.ts';
 import { RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS, RESIDENT_GET_UP_SECONDS,
   RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
 import type { ResidentReactionPose } from '../pedestrians/index.ts';
@@ -22,7 +23,16 @@ const OFFICER_RESUME=2.5;
 const SEARCH_RADIUS=1.1;
 const OFFICER_HIT_INTERVAL=1.4;
 const OFFICER_HIT_DAMAGE=8;
-const ground=(p:Point)=>({...p,y:CAR_Y});
+export type PoliceOptions = {
+  /** Lane routing for this world; default original authored lanes. */
+  readonly routes?: PoliceRoutes;
+  /** Road support height under the cruiser (city terrain/deck). */
+  readonly groundY?: (point: Point) => number;
+  /** Officer may stand here (not water); default original surface. */
+  readonly standOk?: (point: Point) => boolean;
+  /** Extra officer foot lift (original sidewalk curb). */
+  readonly standLift?: (point: Point) => number;
+};
 const yawOf=({y,w}:{y:number;w:number})=>2*Math.atan2(y,w);
 const angle=(x:number)=>Math.atan2(Math.sin(x),Math.cos(x));
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(v,hi));
@@ -47,10 +57,15 @@ type ResponsePulse = { from:Point3; to:Point3; until:number };
 export type PoliceVisuals={ cones:readonly PoliceCone[]; cruiser:{position:Point3;yaw:number; lights:boolean} | null;
   seconds:number; pulse:ResponsePulse|null };
 
-export function createPolice(physics: PhysicsSimulation, scene: MainScene, random=Math.random){
+export function createPolice(physics: PhysicsSimulation, scene: MainScene, random=Math.random,
+    options: PoliceOptions = {}){
   const wanted=createWanted();
-  let roads:ReturnType<typeof createPoliceRoutes>|undefined;
-  const routes=()=>roads??=createPoliceRoutes();
+  const groundY=options.groundY??(()=>0);
+  const ground=(p:Point)=>({...p,y:groundY(p)+CAR_Y});
+  const standOk=options.standOk??((p:Point)=>surfaceAt(p)!=='water');
+  const standLift=options.standLift??curbHeightAt;
+  let roads:PoliceRoutes|undefined;
+  const routes=()=>roads??=options.routes??createPoliceRoutes();
   let car:Car|null=null, officer:Officer|null=null, seconds=0, planAt=0, scanAt=0, artAt=0, routeAt=0;
   let candidates:ReturnType<ReturnType<typeof createPoliceRoutes>['spawn']>=[];
   let cones:PoliceCone[]=[], pulse:ResponsePulse|null=null;
@@ -70,7 +85,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     const p=site.position;
     const body=physics.createDrivingBody({position:ground(p),halfExtents:HALF,yaw:site.yaw,mass:1800});
     try{
-      const visual=scene.addVehicle({id:ID,model:MODEL,position:[p.x,.035,p.z],yaw:site.yaw,scale:[SCALE,SCALE,SCALE],
+      const visual=scene.addVehicle({id:ID,model:MODEL,position:[p.x,groundY(p)+.035,p.z],yaw:site.yaw,scale:[SCALE,SCALE,SCALE],
         bounds:{min:{x:p.x-3,z:p.z-3},max:{x:p.x+3,z:p.z+3}}},SIZE);
       car={body,visual,route:site.route,next:1,returning:false,arrived:false,stalled:0,goal,scan:site.yaw};
       everSpawned++;
@@ -80,11 +95,10 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     const pose=physics.getPose(a.body), p=pose.position, yaw=yawOf(pose.rotation);
     for(const side of [1,-1]){
       const next={x:p.x+side*1.52*Math.cos(yaw),z:p.z-side*1.52*Math.sin(yaw)};
-      const surface=surfaceAt(next);
-      if(!ready(next,.55) || surface==='water')continue;
+      if(!ready(next,.55) || !standOk(next))continue;
       const found=physics.findCharacterStand(next,FOOT);
       if(!found)continue;
-      const stand={...found,y:found.y+curbHeightAt(next)};
+      const stand={...found,y:found.y+standLift(next)};
       const body=physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
       try{
         const visual=scene.addResident('police:officer','police');
@@ -108,8 +122,8 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
   }
   function stand(p:Point,ready:Readiness,body:PhysicsBody,sweep=false){
     // Officer visual + body floor step onto raised sidewalks too.
-    const found=ready(p,.44)&&surfaceAt(p)!=='water' ? physics.findCharacterStand(p,FOOT,body,sweep) : null;
-    return found ? {...found,y:found.y+curbHeightAt(p)} : null;
+    const found=ready(p,.44)&&standOk(p) ? physics.findCharacterStand(p,FOOT,body,sweep) : null;
+    return found ? {...found,y:found.y+standLift(p)} : null;
   }
   /** Short, local dry-ground detours. Searches are lazy and capped. */
   function footRoute(o:Officer,goal:Point3,ready:Readiness){
@@ -236,7 +250,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       }
       for(const site of candidates){
         if(!policeOffscreen(site.position,view)||!ready(site.position,POLICE_FOOTPRINT))continue;
-        if(!physics.isRoadSpawnClear({...ground(site.position),y:CAR_Y+.06},
+        if(!physics.isRoadSpawnClear({...ground(site.position),y:groundY(site.position)+CAR_Y+.06},
           {x:HALF.x+.4,y:HALF.y,z:HALF.z+.5},site.yaw))continue;
         spawn(site,state.incident);candidates=[];break;
       }
@@ -244,6 +258,8 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     beforeStep(dt:number,ready:Readiness){
       const a=car;if(!a)return;
       const pose=physics.getPose(a.body), p=pose.position,yaw=yawOf(pose.rotation);
+      // City terrain/decks: cruiser support follows the road height.
+      if(options.groundY)physics.setDrivingHeight(a.body,groundY(p)+CAR_Y);
       const state=wanted.snapshot();
       if(!state.stars&&!a.returning){
         a.returning=true;setRoute(a,routes().departure(p,yaw));
@@ -385,6 +401,9 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       officer:officer?{position:officer.point,yaw:officer.yaw,motion:officer.motion,
         holding:officer.holding,reaction:officer.down?.reaction??null}:null,
       coneCount:cones.length};},
+    /** Arrest/death settlement: clear wanted and release the unit. */
+    reset(){ wanted.reset(); arrestHold=0; arrested=false; releaseCar(); },
+    officerPoint:()=>officer?{...officer.point}:null,
     dispose: releaseCar,
   };
 }

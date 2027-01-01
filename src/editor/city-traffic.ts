@@ -22,6 +22,7 @@ import { planBypass, reactionPose } from '../traffic/reactions.ts';
 import type { ReactionCursor, ReactionPath } from '../traffic/reactions.ts';
 import type { SignalVisual } from '../traffic/signals.ts';
 import type { Bounds, Point } from '../world/island.ts';
+import { vehicleDefinitionFor } from '../vehicles/definitions.ts';
 
 /**
  * F139 bounded NPC traffic for the v2 city editor and Custom Map play,
@@ -1016,17 +1017,22 @@ export function validateCitySpawn(doc: CityDocument, catalog: EditorCatalog):
 
 export type PlayPlacementKind = 'drivable' | 'solid' | 'visual' | 'inert';
 /**
- * Gameplay compatibility of a placed object in Custom Map play. Land
- * vehicles (parked or vehicle-spawn) are drivable; source-mesh catalog
- * families get footprint collision; actor markers stay inert metadata (no
- * autonomous pedestrians); boats/aircraft render as placed but are not
- * operable in F139.
+ * Gameplay compatibility of a placed object in Custom Map play. F149:
+ * every catalog vehicle with an available shared definition is drivable
+ * (car/motorcycle/bicycle/boat/jet-ski/helicopter, parked, vehicle-spawn
+ * and authored original-copy alike, exactly like the original world's
+ * parked cars); the plane stays solid/visual until issue #205. Actor
+ * markers stay inert metadata; other source-mesh families get footprint
+ * collision. Authored detail/facade art has no vehicle definition and
+ * keeps its authored collision.
  */
 export function playPlacementKind(catalog: EditorCatalog, placement: Placement): PlayPlacementKind {
   if (placement.role === 'actor-marker') return 'inert';
   const entry = objectEntry(catalog, placement.assetId);
   if (!entry) return 'visual';
-  if (entry.category === 'vehicles/land' && entry.dimensions[0] >= 1.8 && (!placement.authored||placement.role==='vehicle-spawn')) return 'drivable';
+  const definition = vehicleDefinitionFor(placement.assetId);
+  if (definition?.available && !placement.authored?.detail && !placement.authored?.facade)
+    return 'drivable';
   const profile = entry.placementProfiles.find(p => p.role === placement.role)
     ?? entry.placementProfiles[0];
   return profile && profile.collision.kind !== 'none' ? 'solid' : 'visual';

@@ -200,11 +200,11 @@ export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
   pois: true,
 });
 
-/** City capabilities: F147 basis + F148 life yes, F149/F150 explicitly no. */
+/** City capabilities: F147 basis + F148 life + F149 complete vehicles; F150 explicitly no. */
 export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
-  traffic: true, originalSites: false, life: true, completeVehicles: false,
+  traffic: true, originalSites: false, life: true, completeVehicles: true,
   pois: false,
 });
 

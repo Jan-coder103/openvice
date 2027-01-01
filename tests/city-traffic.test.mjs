@@ -153,16 +153,37 @@ test('F139 spawn validation rejects missing, wet and occupied starts', () => {
   assert.equal(validateCitySpawn(doc, catalog).ok, true);
 });
 
-test('F139 play placement kinds: drivable cars, solid buildings, inert markers', () => {
-  const placement = (assetId, role = 'static') => ({
+test('F149 play placement kinds: every available vehicle drivable, plane solid', () => {
+  const placement = (assetId, role = 'static', authored) => ({
     id: 'p-' + assetId, assetId, point: P(0, 0), yaw: 0, scale: 1,
     origin: 'manual', parcelId: null, role,
+    ...(authored ? { authored } : {}),
   });
   assert.equal(playPlacementKind(catalog, placement('family-minivan-924de0', 'vehicle-spawn')), 'drivable');
   assert.equal(playPlacementKind(catalog, placement('legacy:pickup')), 'drivable');
-  assert.equal(playPlacementKind(catalog, placement('city-bicycle-5b67d1')), 'solid');
-  assert.equal(playPlacementKind(catalog, placement('small-fishing-boat-4ac0e3', 'vehicle-spawn')), 'solid');
-  assert.equal(playPlacementKind(catalog, placement('helicopter-9d1986', 'vehicle-spawn')), 'solid');
+  // No width exclusion and no medium exclusion any more: bicycle,
+  // motorcycle, boat, jet ski, rescue ship and helicopter all drive.
+  for (const assetId of [
+    'city-bicycle-5b67d1', 'codex-sport-motorbike', 'codex-motor-scooter',
+    'cargo-forklift-91f591', 'city-bus-49fd97', 'garbage-truck-a7ffbf',
+    'small-fishing-boat-4ac0e3', 'codex-jet-ski',
+    'procedural-coast-guard-rescue-ship', 'helicopter-9d1986',
+  ]) {
+    assert.equal(playPlacementKind(catalog, placement(assetId)), 'drivable', assetId);
+    assert.equal(playPlacementKind(catalog, placement(assetId, 'vehicle-spawn')), 'drivable', assetId);
+  }
+  // Authored original-copy vehicles drive like the original's parked
+  // cars; authored detail/facade art keeps its authored collision.
+  const authored = { sourceId: 'x', axisScale: [1, 1, 1], baseY: 0 };
+  assert.equal(playPlacementKind(catalog,
+    placement('family-minivan-924de0', 'static', authored)), 'drivable');
+  assert.equal(playPlacementKind(catalog,
+    placement('helicopter-9d1986', 'static', authored)), 'drivable');
+  // The plane is explicitly unavailable until issue #205.
+  assert.equal(playPlacementKind(catalog,
+    placement('single-engine-light-aircraft-24478f', 'vehicle-spawn')), 'solid');
+  assert.equal(playPlacementKind(catalog,
+    placement('single-engine-light-aircraft-24478f')), 'solid');
   const building = catalog.entries.find(e => e.category === 'buildings');
   assert.equal(playPlacementKind(catalog, placement(building.id)), 'solid');
   const character = catalog.entries.find(e => e.category === 'characters');

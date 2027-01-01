@@ -14,6 +14,12 @@ export interface SignalHead {
   readonly x: number; readonly z: number; readonly yaw: number;
   /** Support height of the pole base; original heads sit at .027. */
   readonly y?: number;
+  /**
+   * False when the pole already exists as authored placement art
+   * (city road furniture): render only emissive bulbs/stop lines on
+   * that same model, never a second pole.
+   */
+  readonly pole?: boolean;
   readonly stops: readonly { readonly x: number; readonly z: number; readonly yaw: number; readonly width: number; readonly y?: number }[];
 }
 export type SignalVisual = SignalHead & { readonly color: SignalColor };

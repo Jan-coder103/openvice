@@ -403,3 +403,39 @@ test('F148 review: play admission is offscreen, readiness-gated, no seeding', ()
       'no far leftover after teleport');
   sim.dispose();
 });
+
+test('F148 review: signal heads light existing placements, no extra poles', () => {
+  const { doc } = crossCity();
+  const placements = doc.placements.filter(p => p.assetId === 'traffic-light-5e5ae6');
+  assert.ok(placements.length >= 2, 'road furniture created signal placements: '
+    + placements.length);
+  const sim = createCityTraffic(doc);
+  const view = { min: P(-40, -40), max: P(40, 40) };
+  const heads = sim.signalVisuals(P(0, 0), view);
+  assert.equal(heads.length, placements.length,
+    'exactly one head per existing placement, no duplicates');
+  assert.deepEqual(heads.map(h => h.id).sort(), placements.map(p => p.id).sort(),
+    'canonical placement identity');
+  for (const head of heads) {
+    assert.equal(head.pole, false, 'no second pole rendered');
+    const placement = placements.find(p => p.id === head.id);
+    assert.equal(head.x, placement.point.x);
+    assert.equal(head.z, placement.point.z);
+    assert.equal(head.yaw, placement.yaw);
+    assert.ok(Math.abs(head.x) > 4.5 || Math.abs(head.z) > 4.5,
+      'pole outside the junction box: ' + head.x + ',' + head.z);
+    for (const stop of head.stops)
+      assert.ok(Math.hypot(stop.x, stop.z) > 4,
+        'stop line outside crossing geometry');
+  }
+  // Suppressing one placement removes exactly its head.
+  const edited = structuredClone(doc);
+  const removed = placements[0];
+  edited.placements = edited.placements.filter(p => p.id !== removed.id);
+  edited.roadFurnitureSuppressions = [removed.id];
+  sim.updateDocument(edited);
+  const after = sim.signalVisuals(P(0, 0), view);
+  assert.equal(after.length, placements.length - 1);
+  assert.ok(!after.some(h => h.id === removed.id), 'suppressed head not recreated');
+  sim.dispose();
+});

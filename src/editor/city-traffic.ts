@@ -77,6 +77,7 @@ export function createCityTraffic(initial: CityDocument,
   let turns = new Map<string, Point[]>();
   let circulating=new Set<string>(),entries=new Set<string>();
   let gates = new Map<string, { junction: string; movement: 'main' | 'side' }>();
+  let junctionPoints = new Map<string, Point>();
   let routes = new Map<string, NonNullable<ReturnType<typeof roadRoute>>>();
   let signals = createCitySignalControl(initial);
   let cars: Car[] = [];
@@ -102,6 +103,7 @@ export function createCityTraffic(initial: CityDocument,
     turns = new Map(graph.turns.map(t => [t.id, t.points]));
     gates = new Map(graph.gates.map(g => [g.lane, { junction: g.junction, movement: g.movement }]));
     const joined = joinedRoadView(nextDoc);
+    junctionPoints = new Map(joined.roadNodes.map(node => [node.id, node.point]));
     routes = new Map(joined.roadEdges.flatMap(edge => {
       const route = roadRoute(edge);
       return route ? [[edge.id, route] as const] : [];
@@ -286,28 +288,70 @@ export function createCityTraffic(initial: CityDocument,
      * Pole sits right of the stop line on the lane's own support.
      */
     signalVisuals(player: Point, view: Bounds): SignalVisual[] {
-      const heads = new Map<string, SignalVisual>();
-      for (const [laneId, gate] of gates) {
-        const path = paths.get(laneId);
-        if (!path) continue;
-        const end = poseOn(path.lane.points, path.at, path.total - 2.4);
-        if (Math.hypot(end.x - player.x, end.z - player.z) > 70
-          && !(end.x >= view.min.x - 12 && end.x <= view.max.x + 12
-            && end.z >= view.min.z - 12 && end.z <= view.max.z + 12)) continue;
-        const id = `signal:${gate.junction}/${gate.movement}:${laneId}`;
-        const pole = {
-          x: end.x + Math.cos(end.yaw) * 2.6,
-          z: end.z - Math.sin(end.yaw) * 2.6,
-        };
-        heads.set(id, {
-          id, junction: gate.junction, movement: gate.movement,
-          x: pole.x, z: pole.z, y: heightAt(path, pole),
-          yaw: Math.atan2(-Math.sin(end.yaw), -Math.cos(end.yaw)),
-          stops: [{ x: end.x, z: end.z, yaw: end.yaw, width: 2.5, y: heightAt(path, end) }],
-          color: signals.color(gate.junction, gate.movement),
+      // Canonical identity: one head per existing traffic-light
+      // placement (road furniture, manual, original copy). The pole
+      // is that placement's own art/collision; we only light bulbs
+      // on it, grouped by approach movement. Suppressed placements
+      // simply do not exist, so no head is recreated for them.
+      const heads: SignalVisual[] = [];
+      const angleDiff = (a: number, b: number) =>
+        Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      for (const placement of doc.placements) {
+        if (placement.assetId !== 'traffic-light-5e5ae6'
+          || placement.role === 'actor-marker') continue;
+        const at = placement.point;
+        if (Math.hypot(at.x - player.x, at.z - player.z) > 70
+          && !(at.x >= view.min.x - 12 && at.x <= view.max.x + 12
+            && at.z >= view.min.z - 12 && at.z <= view.max.z + 12)) continue;
+        // Nearest gated junction this placement can serve.
+        let best: { junction: string; movement: 'main' | 'side';
+          score: number; lanes: LanePath[] } | null = null;
+        const byGroup = new Map<string, LanePath[]>();
+        for (const [laneId, gate] of gates) {
+          const path = paths.get(laneId);
+          if (!path) continue;
+          const key = gate.junction + '/' + gate.movement;
+          const list = byGroup.get(key) ?? [];
+          list.push(path); byGroup.set(key, list);
+        }
+        for (const [key, lanes] of byGroup) {
+          const [junction, movement] = key.split('/') as [string, 'main' | 'side'];
+          const centre = junctionPoints.get(junction);
+          if (!centre || Math.hypot(at.x - centre.x, at.z - centre.z) > 22) continue;
+          for (const path of lanes) {
+            const end = poseOn(path.lane.points, path.at, path.total - 1);
+            // Head faces the incoming approach it controls.
+            const facing = angleDiff(placement.yaw, end.yaw + Math.PI);
+            const score = facing * 10
+              + Math.hypot(at.x - centre.x, at.z - centre.z) * .05;
+            if (!best || score < best.score)
+              best = { junction, movement, score, lanes };
+          }
+        }
+        if (!best || best.score > 12) continue;
+        const centre = junctionPoints.get(best.junction)!;
+        const sideLanes = best.lanes.filter(path => {
+          const end = poseOn(path.lane.points, path.at, path.total - 1);
+          return (end.x - centre.x) * (at.x - centre.x)
+            + (end.z - centre.z) * (at.z - centre.z) > -4;
+        });
+        const stopLanes = sideLanes.length ? sideLanes : best.lanes;
+        heads.push({
+          id: placement.id, junction: best.junction, movement: best.movement,
+          x: at.x, z: at.z, y: cityGround(doc, at).y + .075,
+          yaw: placement.yaw, pole: false,
+          // Stop lines sit back from the junction box, across the
+          // approach lanes of this movement only.
+          stops: stopLanes.map(path => {
+            const stop = poseOn(path.lane.points, path.at,
+              Math.max(0, path.total - 6));
+            return { x: stop.x, z: stop.z, yaw: stop.yaw, width: 2.6,
+              y: heightAt(path, stop) };
+          }),
+          color: signals.color(best.junction, best.movement),
         });
       }
-      return [...heads.values()];
+      return heads;
     },
     /**
      * Regenerate only the affected network after an edit: cars whose lane

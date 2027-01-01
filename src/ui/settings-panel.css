@@ -1,0 +1,24 @@
+.settings-panel { display: grid; gap: .55rem; }
+.settings-panel__toggle { display: flex; align-items: center; gap: .55rem; min-height: 2rem; }
+.settings-panel__toggle input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #9bd8c2; }
+.settings-panel__help { opacity: .8; }
+.settings-panel__quality,
+.settings-panel__volume { display: grid; gap: .2rem; }
+.settings-panel__volume input { width: 100%; margin: 0; accent-color: #9bd8c2; }
+.settings-panel select,
+.settings-panel button {
+  padding: .5rem .85rem;
+  border: 1px solid #6c9895;
+  border-radius: .35rem;
+  background: #1b3c44;
+  color: inherit;
+  font: inherit;
+}
+.settings-panel button:focus-visible,
+.settings-panel input:focus-visible,
+.settings-panel select:focus-visible { outline: 2px solid #ffce9d; outline-offset: 2px; }
+.settings-panel button:hover { background: #244b52; }
+.settings-panel button[aria-pressed="true"] { background: #355a52; }
+.settings-panel__slot { display: grid; gap: .55rem; }
+.settings-panel__slot:empty { display: none; }
+.settings-panel__slot p { margin: .2rem 0; }

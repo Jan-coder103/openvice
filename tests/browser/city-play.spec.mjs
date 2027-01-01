@@ -195,7 +195,15 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await expect(page.locator('.game-minimap')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Back to editor', exact: true }).click();
+  // Shared settings panel (D-203): same labels/scale as the original shell.
+  const paused = page.getByRole('dialog', { name: 'Paused' });
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(paused.getByRole('combobox', { name: 'Graphics quality', exact: true })).toBeVisible();
+  await expect(paused.getByRole('checkbox', { name: 'Wireframe view (V)', exact: true })).toBeVisible();
+  await expect(paused.getByRole('slider', { name: 'Volume', exact: true })).toHaveAttribute('max', '1');
+  await expect(paused.getByRole('button', { name: 'Mute', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
+  await paused.getByRole('button', { name: 'Back to editor', exact: true }).click();
   await expect(c).toBeVisible({ timeout: 60000 });
   await expect(root).toHaveAttribute('data-placements', placementsBeforePlay);
   await B(page, 'Save').click();

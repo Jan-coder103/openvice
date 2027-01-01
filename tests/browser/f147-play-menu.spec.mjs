@@ -111,6 +111,17 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   // Pause menu: Esc opens it, Resume closes it, Esc + Exit returns to title.
   await page.keyboard.press('Escape');
   await expect(B(page, 'Resume')).toBeVisible();
+  // Shared settings panel (D-203): same labels/scale as the original shell.
+  const paused = page.getByRole('dialog', { name: 'Paused' });
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(paused.getByRole('combobox', { name: 'Graphics quality', exact: true })).toBeVisible();
+  await expect(paused.getByRole('checkbox', { name: 'Puddle reflections', exact: true })).toBeVisible();
+  await expect(paused.getByRole('checkbox', { name: 'Wireframe view (V)', exact: true })).toBeVisible();
+  await expect(paused.getByRole('slider', { name: 'Volume', exact: true })).toHaveAttribute('max', '1');
+  await expect(paused.getByRole('slider', { name: 'Volume', exact: true })).toHaveAttribute('step', '.01');
+  await expect(paused.getByRole('button', { name: 'Mute', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
   if (process.env.F147_SHOTS) await page.screenshot({ path: process.env.F147_SHOTS + '/pause.png' });
   await B(page, 'Resume').click();
   await expect(B(page, 'Resume')).toBeHidden();

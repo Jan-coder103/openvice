@@ -25,6 +25,7 @@ import { createTouchControls, createTouchFullscreen, createTouchPause } from '..
 import { combineCameraOrbit, createCameraHeading, createCameraLens } from '../rendering/camera.ts';
 import { buildMinimapImage, createMinimap } from '../ui/minimap.ts';
 import { createHealthView } from '../ui/health.ts';
+import { createSettingsPanel } from '../ui/settings-panel.ts';
 import { createWalletView } from '../ui/wallet.ts';
 import { createCloudTransitionView } from '../ui/cloud-transition.ts';
 import { initialDrivingState, stepDriving } from '../vehicles/driving.ts';
@@ -478,6 +479,13 @@ export async function playCity(options: Options) {
     let currentQuality: QualityTier = settings?.quality ?? options.quality;
     let puddleReflections = settings?.puddleReflections ?? true;
     let wireframe = settings?.wireframe ?? false;
+    // Shared settings panel (D-203), mounted by the pause shell below;
+    // apply* may run before it exists, so sync goes through the handle.
+    let sharedSettings: ReturnType<typeof createSettingsPanel> | null = null;
+    const syncSettingsControls = () => sharedSettings?.sync({
+      audio: audioSettings, quality: currentQuality,
+      puddleReflections, wireframeView: wireframe,
+    });
     const applyAudio = (s: SavedAudio) => {
       audioSettings = s;
       audio.setVolume(s.volume); audio.setMuted(s.muted); audio.setChannelVolumes(s.channels);
@@ -878,76 +886,25 @@ export async function playCity(options: Options) {
       settingsPanel.hidden = !settingsPanel.hidden;
       settingsButton.setAttribute('aria-expanded', String(!settingsPanel.hidden));
     });
-    const field = (text: string, control: HTMLElement) => {
-      const row = document.createElement('label');
-      row.className = 'custom-map-pause__field';
-      row.append(text, control);
-      return row;
-    };
-    const qualitySelect = document.createElement('select');
-    qualitySelect.setAttribute('aria-label', 'Quality');
-    for (const tier of ['high', 'balanced', 'low'] as const) {
-      const option = document.createElement('option');
-      option.value = tier; option.textContent = tier[0]!.toUpperCase() + tier.slice(1);
-      qualitySelect.append(option);
-    }
-    qualitySelect.addEventListener('change', () => {
-      const tier = qualitySelect.value as QualityTier;
-      applyQuality(tier); settings?.onQuality(tier);
+    sharedSettings = createSettingsPanel(document, {
+      audio: audioSettings, quality: currentQuality,
+      puddleReflections, wireframeView: wireframe,
+      onQuality: tier => { applyQuality(tier); settings?.onQuality(tier); },
+      onPuddleReflections: enabled => {
+        applyPuddles(enabled); settings?.onPuddleReflections(enabled);
+      },
+      onWireframeView: enabled => {
+        applyWireframe(enabled); settings?.onWireframe(enabled);
+      },
+      onSettings: next => { applyAudio(next); settings?.onSettings(next); },
     });
-    const puddleToggle = document.createElement('input');
-    puddleToggle.type = 'checkbox'; puddleToggle.setAttribute('aria-label', 'Puddle reflections');
-    puddleToggle.addEventListener('change', () => {
-      applyPuddles(puddleToggle.checked); settings?.onPuddleReflections(puddleToggle.checked);
-    });
-    const wireframeToggle = document.createElement('input');
-    wireframeToggle.type = 'checkbox'; wireframeToggle.setAttribute('aria-label', 'Wireframe view');
-    wireframeToggle.addEventListener('change', () => {
-      applyWireframe(wireframeToggle.checked); settings?.onWireframe(wireframeToggle.checked);
-    });
-    const volumeSlider = document.createElement('input');
-    volumeSlider.type = 'range'; volumeSlider.min = '0'; volumeSlider.max = '100';
-    volumeSlider.setAttribute('aria-label', 'Volume');
-    volumeSlider.addEventListener('input', () => {
-      const next = { ...audioSettings, volume: Number(volumeSlider.value) / 100 };
-      applyAudio(next); settings?.onSettings(next);
-    });
-    const muteToggle = document.createElement('input');
-    muteToggle.type = 'checkbox'; muteToggle.setAttribute('aria-label', 'Mute');
-    muteToggle.addEventListener('change', () => {
-      const next = { ...audioSettings, muted: muteToggle.checked };
-      applyAudio(next); settings?.onSettings(next);
-    });
-    const categorySliders = new Map<string, HTMLInputElement>();
-    const categoryFields = ([
-      ['footsteps', 'Footsteps'], ['engines', 'Engines'],
-      ['siren', 'Siren'], ['shots', 'Gunshots'],
-    ] as const).map(([channel, label]) => {
-      const slider = document.createElement('input');
-      slider.type = 'range'; slider.min = '0'; slider.max = '100';
-      slider.setAttribute('aria-label', label);
-      slider.addEventListener('input', () => {
-        const next = { ...audioSettings, channels: {
-          ...audioSettings.channels, [channel]: Number(slider.value) / 100 } };
-        applyAudio(next); settings?.onSettings(next);
-      });
-      categorySliders.set(channel, slider);
-      return field(label, slider);
-    });
-    settingsPanel.append(
-      field('Quality', qualitySelect),
-      field('Puddle reflections', puddleToggle),
-      field('Wireframe (V)', wireframeToggle),
-      field('Volume', volumeSlider),
-      ...categoryFields,
-      field('Mute', muteToggle),
-    );
+    settingsPanel.append(sharedSettings.element);
     if (mode === 'menu') {
       const progressWarning = document.createElement('p');
       progressWarning.className = 'custom-map-pause__progress-warning';
       progressWarning.setAttribute('role', 'status');
       progressWarning.hidden = true;
-      settingsPanel.append(progressWarning);
+      sharedSettings.slot.append(progressWarning);
       updateProgressWarning = () => {
         const warning = progressStore
           ? cityProgressWarning(progressStore.status())
@@ -1012,23 +969,13 @@ export async function playCity(options: Options) {
           showNotice('Progress reset');
           })();
         });
-        settingsPanel.append(resetButton, cancelReset);
+        sharedSettings.slot.append(resetButton, cancelReset);
         syncResetEnabled();
       }
     }
     pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel, exitButton);
     host.append(pausePanel);
     cleanups.push(() => pausePanel.remove());
-    function syncSettingsControls() {
-      qualitySelect.value = currentQuality;
-      puddleToggle.checked = puddleReflections;
-      wireframeToggle.checked = wireframe;
-      volumeSlider.value = String(Math.round(audioSettings.volume * 100));
-      for (const [channel, slider] of categorySliders)
-        slider.value = String(Math.round(
-          audioSettings.channels[channel as keyof SavedAudio['channels']] * 100));
-      muteToggle.checked = audioSettings.muted;
-    }
     function setPauseOpen(open: boolean) {
       if (pauseGate.isActive('pause') === open || open && pauseGate.isActive('teleport')) return;
       pauseGate.set('pause', open);

@@ -8,5 +8,3 @@
 .custom-map-pause button{background:#1b3c44;color:inherit;border:1px solid #6c9895;border-radius:.35rem;padding:.5rem .7rem;font:inherit;text-align:left}
 .custom-map-pause__settings{display:flex;flex-direction:column;gap:.5rem;padding:.4rem 0}
 .custom-map-pause__settings[hidden]{display:none}
-.custom-map-pause__field{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.custom-map-pause__field select,.custom-map-pause__field input[type=range]{accent-color:#6c9895}

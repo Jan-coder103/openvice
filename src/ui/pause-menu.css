@@ -17,12 +17,6 @@
 .pause-menu__title[hidden] { display: none; }
 .pause-menu__actions p { margin: .2rem 0; }
 .pause-menu__version { opacity: .8; font-size: .85rem; }
-.pause-menu__toggle { display: flex; align-items: center; gap: .55rem; min-height: 2rem; }
-.pause-menu__toggle input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #9bd8c2; }
-#pause-menu-reflections-help { opacity: .8; }
-.pause-menu__quality,
-.pause-menu__volume { display: grid; gap: .2rem; }
-.pause-menu__volume input { width: 100%; margin: 0; accent-color: #9bd8c2; }
 .pause-menu select,
 .pause-menu button,
 .pause-menu__title button {
@@ -39,7 +33,6 @@
 .pause-menu__title button:focus-visible { outline: 2px solid #ffce9d; outline-offset: 2px; }
 .pause-menu button:hover,
 .pause-menu__title button:hover { background: #244b52; }
-.pause-menu button[aria-pressed="true"] { background: #355a52; }
 .pause-menu button.pause-menu__danger { border-color: #d09587; }
 .pause-menu__title {
   position: absolute;

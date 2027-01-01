@@ -1,7 +1,7 @@
 import './pause-menu.css';
-import type { AudioChannel, AudioSettings } from '../audio/settings.ts';
-import { parseQualityTier, qualityLabel, QUALITY_TIERS } from '../quality/index.ts';
+import type { AudioSettings } from '../audio/settings.ts';
 import type { QualityTier } from '../quality/index.ts';
+import { createSettingsPanel } from './settings-panel.ts';
 import { createPlayListLoader } from './play-list.ts';
 import type { PlayEntry, PlayListState } from './play-list.ts';
 
@@ -57,7 +57,6 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   title.id = 'openvice-title-heading';
   title.textContent = 'OpenVice';
 
-  let current = options.settings;
   let screen: Screen = 'pause';
   let disposed = false;
 
@@ -91,7 +90,11 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     actions.hidden = next !== 'pause';
     settings.hidden = next !== 'settings';
     confirm.hidden = next !== 'reset';
-    if (modal.open) (next === 'pause' ? resume : next === 'settings' ? volume : cancel).focus();
+    if (modal.open) {
+      if (next === 'pause') resume.focus();
+      else if (next === 'settings') settingsPanel.focusInitial();
+      else cancel.focus();
+    }
   }
 
   const resume = button('Resume', close);
@@ -179,74 +182,18 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     start.append(original);
   }
 
-  const qualityLabelElement = page.createElement('label');
-  qualityLabelElement.className = 'pause-menu__quality';
-  qualityLabelElement.textContent = 'Graphics quality';
-  const quality = page.createElement('select');
-  for (const tier of QUALITY_TIERS) {
-    const option = page.createElement('option');
-    option.value = tier;
-    option.textContent = qualityLabel(tier);
-    quality.append(option);
-  }
-  quality.value = options.quality;
-  quality.addEventListener('change', () => {
-    const next = parseQualityTier(quality.value);
-    if (next) options.onQuality(next);
+  // Shared settings panel (D-203): the city pause shell mounts the
+  // same controls; this shell keeps title/Play list and reset flow.
+  const settingsPanel = createSettingsPanel(page, {
+    audio: options.settings,
+    quality: options.quality,
+    puddleReflections: options.puddleReflections,
+    wireframeView: options.wireframeView,
+    onQuality: options.onQuality,
+    onPuddleReflections: options.onPuddleReflections,
+    onWireframeView: options.onWireframeView,
+    onSettings: options.onSettings,
   });
-  qualityLabelElement.append(quality);
-
-  const reflectionsLabel = page.createElement('label');
-  reflectionsLabel.className = 'pause-menu__toggle';
-  const reflections = page.createElement('input');
-  reflections.type = 'checkbox';
-  reflections.checked = options.puddleReflections;
-  reflections.setAttribute('aria-describedby', 'pause-menu-reflections-help');
-  reflections.addEventListener('change', () => options.onPuddleReflections(reflections.checked));
-  reflectionsLabel.append(reflections, 'Puddle reflections');
-  const reflectionsHelp = page.createElement('small');
-  reflectionsHelp.id = 'pause-menu-reflections-help';
-  reflectionsHelp.textContent = 'Screen-space reflections on High with WebGPU. Puddles keep their simpler sky reflections when off.';
-
-  const wireframeLabel = page.createElement('label');
-  wireframeLabel.className = 'pause-menu__toggle';
-  const wireframe = page.createElement('input');
-  wireframe.type = 'checkbox';
-  wireframe.checked = options.wireframeView;
-  wireframe.setAttribute('aria-describedby', 'pause-menu-wireframe-help');
-  wireframe.addEventListener('change', () => options.onWireframeView(wireframe.checked));
-  wireframeLabel.append(wireframe, 'Wireframe view (V)');
-  const wireframeHelp = page.createElement('small');
-  wireframeHelp.id = 'pause-menu-wireframe-help';
-  wireframeHelp.textContent = 'Every triangle as a dark wireframe over grey faces shaded only by light and shadow. No colors or textures; HUD stays normal.';
-
-  const volumeLabel = page.createElement('label');
-  volumeLabel.className = 'pause-menu__volume';
-  volumeLabel.textContent = 'Volume';
-  const volume = page.createElement('input');
-  volume.type = 'range';
-  volume.min = '0';
-  volume.max = '1';
-  volume.step = '.01';
-  volume.addEventListener('input', () => update({ ...current, volume: volume.valueAsNumber }));
-  volumeLabel.append(volume);
-  const categoryControls = new Map<AudioChannel, HTMLInputElement>();
-  const categoryLabels: Record<AudioChannel, string> = {
-    footsteps: 'Footsteps', engines: 'Engines', siren: 'Siren', shots: 'Gunshots',
-  };
-  const categoryRows = (Object.keys(categoryLabels) as AudioChannel[]).map(channel => {
-    const label = page.createElement('label');
-    label.className = 'pause-menu__volume';
-    label.textContent = categoryLabels[channel];
-    const slider = page.createElement('input');
-    slider.type = 'range'; slider.min = '0'; slider.max = '1'; slider.step = '.01';
-    slider.addEventListener('input', () => update({ ...current,
-      channels: { ...current.channels, [channel]: slider.valueAsNumber } }));
-    label.append(slider);
-    categoryControls.set(channel, slider);
-    return label;
-  });
-  const mute = button('Mute', () => update({ ...current, muted: !current.muted }));
   const version = page.createElement('p');
   version.className = 'pause-menu__version';
   version.textContent = 'Version ' + options.version;
@@ -267,18 +214,6 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     options.onReset();
   });
   deleteProgress.className = 'pause-menu__danger';
-
-  function sync(next: PauseSettings): void {
-    current = { ...next };
-    volume.value = String(next.volume);
-    for (const [channel, slider] of categoryControls) slider.value = String(next.channels[channel]);
-    mute.setAttribute('aria-pressed', String(next.muted));
-  }
-
-  function update(next: PauseSettings): void {
-    sync(next);
-    options.onSettings(current);
-  }
 
   const goBack = (): void => {
     if (screen === 'reset') screenTo('settings');
@@ -305,10 +240,10 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
     else open();
   };
 
-  sync(current);
   actions.append(resume, exit, settingsButton);
   if (testModes) actions.append(testModes);
-  settings.append(qualityLabelElement, reflectionsLabel, reflectionsHelp, wireframeLabel, wireframeHelp, volumeLabel, ...categoryRows, mute, version, storageStatus, reset, back);
+  settingsPanel.slot.append(version, storageStatus, reset);
+  settings.append(settingsPanel.element, back);
   confirm.append(warning, cancel, deleteProgress);
   modal.append(heading, actions, settings, confirm);
   titleScreen.append(title, start, playList);
@@ -321,8 +256,8 @@ export function createPauseMenu(host: HTMLElement, options: PauseMenuOptions) {
   keys?.addEventListener('keydown', keydown, true);
 
   return {
-    sync,
-    syncWireframe(enabled: boolean) { wireframe.checked = enabled; },
+    sync(next: PauseSettings) { settingsPanel.sync({ audio: next }); },
+    syncWireframe(enabled: boolean) { settingsPanel.sync({ wireframeView: enabled }); },
     open,
     showStorageStatus(text: string) {
       if (storageStatus.textContent !== text) storageStatus.textContent = text;

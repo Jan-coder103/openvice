@@ -7,7 +7,10 @@
  * allocating in the hot loop (the state object is mutated in place).
  */
 
-export type EngineVehicleId = 'minivan' | 'pickup' | 'delivery-van' | 'sport-bike' | 'taxi' | 'ambulance';
+export type EngineVehicleId = 'minivan' | 'pickup' | 'delivery-van' | 'sport-bike' | 'taxi' | 'ambulance'
+  | 'police-cruiser' | 'compact-sedan' | 'sports-coupe' | 'supercar'
+  | 'food-truck' | 'garbage-truck' | 'city-bus' | 'cargo-forklift'
+  | 'motor-scooter';
 
 export interface EngineProfile {
   readonly id: EngineVehicleId;
@@ -57,8 +60,57 @@ export const ENGINE_PROFILES: Readonly<Record<EngineVehicleId, EngineProfile>> =
     gearTopSpeeds: [13, 19, 24, 29, 32], pops: true, gain: .44,
     filterMinHz: 500, filterMaxHz: 4200,
   }),
+  // F149 catalog kinds, derived from the profiles above by role/mass;
+  // gear tops stay at or below each kind's wheel-profile top speed.
+  'police-cruiser': Object.freeze({
+    id: 'police-cruiser', cylinders: 8, idleRpm: 680, redlineRpm: 5800,
+    gearTopSpeeds: [11, 18, 25, 32, 38], pops: false, gain: .5,
+    filterMinHz: 300, filterMaxHz: 2300,
+  }),
+  'compact-sedan': Object.freeze({
+    id: 'compact-sedan', cylinders: 4, idleRpm: 720, redlineRpm: 5600,
+    gearTopSpeeds: [9, 15, 21, 27, 33], pops: false, gain: .38,
+    filterMinHz: 300, filterMaxHz: 1700,
+  }),
+  'sports-coupe': Object.freeze({
+    id: 'sports-coupe', cylinders: 6, idleRpm: 750, redlineRpm: 6800,
+    gearTopSpeeds: [12, 19, 26, 33, 40], pops: true, gain: .48,
+    filterMinHz: 340, filterMaxHz: 3000,
+  }),
+  supercar: Object.freeze({
+    id: 'supercar', cylinders: 10, idleRpm: 900, redlineRpm: 8200,
+    gearTopSpeeds: [14, 22, 30, 39, 48], pops: true, gain: .52,
+    filterMinHz: 380, filterMaxHz: 3800,
+  }),
+  'food-truck': Object.freeze({
+    id: 'food-truck', cylinders: 6, idleRpm: 700, redlineRpm: 4200,
+    gearTopSpeeds: [7, 11, 16, 21, 26], pops: false, gain: .48,
+    filterMinHz: 240, filterMaxHz: 1200,
+  }),
+  'garbage-truck': Object.freeze({
+    id: 'garbage-truck', cylinders: 6, idleRpm: 620, redlineRpm: 3600,
+    gearTopSpeeds: [6, 10, 14, 19, 24], pops: false, gain: .52,
+    filterMinHz: 220, filterMaxHz: 1000,
+  }),
+  'city-bus': Object.freeze({
+    id: 'city-bus', cylinders: 6, idleRpm: 600, redlineRpm: 3400,
+    gearTopSpeeds: [6, 10, 15, 20, 25], pops: false, gain: .5,
+    filterMinHz: 210, filterMaxHz: 950,
+  }),
+  'cargo-forklift': Object.freeze({
+    id: 'cargo-forklift', cylinders: 4, idleRpm: 800, redlineRpm: 3200,
+    gearTopSpeeds: [3, 5, 8], pops: false, gain: .4,
+    filterMinHz: 260, filterMaxHz: 900,
+  }),
+  'motor-scooter': Object.freeze({
+    id: 'motor-scooter', cylinders: 1, idleRpm: 1500, redlineRpm: 8000,
+    gearTopSpeeds: [7, 12, 18], pops: false, gain: .34,
+    filterMinHz: 420, filterMaxHz: 2600,
+  }),
 });
 
+/** Every land kind's engineId resolves to its own profile (F149);
+ * the minivan fallback only guards unknown/legacy ids. */
 export function engineProfileFor(vehicleId: string): EngineProfile {
   return (ENGINE_PROFILES as Readonly<Record<string, EngineProfile>>)[vehicleId]
     ?? ENGINE_PROFILES.minivan;

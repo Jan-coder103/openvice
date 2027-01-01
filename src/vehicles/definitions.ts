@@ -51,8 +51,8 @@ export interface VehicleKindDefinition {
   readonly seat: VehicleSeatOffset;
   /** Boarding reach from the centre, metres. */
   readonly enterRadius: number;
-  /** Engine/craft audio profile id; null = silent (bicycle). New ids fall
-   * back to the minivan voice until their profile lands (follow-up). */
+  /** Engine/craft audio profile id; null = silent (bicycle). Every land
+   * id has its own engine profile; water/air ids use craft audio. */
   readonly engineId: string | null;
   readonly fuelTankLitres: number;
   readonly damageable: boolean;

@@ -1609,8 +1609,11 @@ async function start(): Promise<void> {
               }
               visual = scene.addIslandTile(tile.id, data, retailPlants, [
                 ...tileScenery,
+                // Parked cars are drivable loot: movable art, or moveVehicle
+                // silently drops every pose and the model stays at spawn.
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
-                  yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
+                  yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds,
+                  movable: true as const })),
               ]);
               for (const site of carSites) {
                 if (garage?.suppresses(site.id)) {

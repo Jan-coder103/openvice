@@ -275,3 +275,27 @@ test('movable vehicle art follows moveVehicle regardless of id prefix; static ar
   ref.dispose();
   still.geometry.dispose(); still.material.dispose();
 });
+
+test('F149 tile-parked original cars are built movable so their art follows physics', async t => {
+  // Regression: main.ts built the tile placement for parked:* sites without
+  // movable, so scenery.moveVehicle returned early and a driven parked car
+  // left its model at the spawn bay. Pin the construction site, then prove
+  // the art sync for that exact placement shape.
+  const main = await readFile(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const construction = main.match(/\.\.\.activeSites\.map\(site => \(\{[\s\S]*?\}\)\)/);
+  assert.ok(construction, 'activeSites placement construction found');
+  assert.match(construction[0], /movable: true/, 'parked placement is movable');
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const layer = createSceneryLayer(new Group(), registry);
+  t.after(() => layer.dispose());
+  const fallback = new Mesh();
+  const placement = { id: 'parked:6', model: 'boxy-delivery-van-a3ceae',
+    position: [0, 0, 0], scale: [.84, .84, .84], yaw: 0,
+    bounds: tile(0, 0), movable: true };
+  const ref = layer.addTile([placement], new Map([['parked:6', fallback]]));
+  layer.moveVehicle('parked:6', { position: [16, 0, 12], yaw: 0 });
+  assert.equal(fallback.matrix.elements[12], 16, 'fallback x follows the body');
+  assert.equal(fallback.matrix.elements[14], 12, 'fallback z follows the body');
+  ref.dispose();
+  fallback.geometry.dispose(); fallback.material.dispose();
+});

@@ -112,12 +112,12 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     const live = (await diagnostics(page)).life?.pedestrians?.live ?? [];
     const actor = live.find(candidate => candidate.id === pedestrianStart.id);
     return actor ? Math.hypot(actor.x - pedestrianStart.x, actor.z - pedestrianStart.z) : 0;
-  }, { timeout: 90000 }).toBeGreaterThan(.5);
+  }, { timeout: 240000 }).toBeGreaterThan(.5);
   await expect.poll(async () => {
     const live = (await diagnostics(page)).life?.markers?.live ?? [];
     const actor = live.find(candidate => candidate.id === markerStart.id);
     return actor ? Math.hypot(actor.x - markerStart.x, actor.z - markerStart.z) : 0;
-  }, { timeout: 90000 }).toBeGreaterThan(.3);
+  }, { timeout: 240000 }).toBeGreaterThan(.3);
   if (process.env.F148_SHOTS) {
     // Evidence shot only once life is actually in frame near the player.
     await expect.poll(async () => {

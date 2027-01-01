@@ -5,6 +5,7 @@ import { createAssetRegistry } from '../src/assets/index.ts';
 import { createEditorCatalog } from '../src/assets/catalog.ts';
 import { createCity, cityTilesPerSide } from '../src/editor/city.ts';
 import { cityActorMarkerSites } from '../src/editor/city-actor-markers.ts';
+import { createCityLifeContext, cityZoneAt } from '../src/editor/city-life-context.ts';
 import { ambienceLevels } from '../src/gameplay/ambience.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
 
@@ -67,4 +68,43 @@ test('F148 actor markers become patrol sites, static placements do not', () => {
   assert.ok(sites[0].path.every(point => point.y === 1.5), 'support height per corner');
   assert.ok(sites[0].path.some(point => Math.hypot(point.x - 10, point.z - 10) > 3),
     'patrol loop around the marker');
+});
+
+test('F148 city life context derives zone, coast and industry semantically', () => {
+  const doc = createCity(512, 'Life context', 11, 'city-life-context-1');
+  doc.zones.push(
+    { id: 'zone-commercial', kind: 'commercial', density: 3,
+      points: [{ x: -40, z: -40 }, { x: 40, z: -40 }, { x: 40, z: 40 }, { x: -40, z: 40 }] },
+    { id: 'zone-industrial', kind: 'industrial', density: 2,
+      points: [{ x: 80, z: -40 }, { x: 140, z: -40 }, { x: 140, z: 40 }, { x: 80, z: 40 }] },
+    { id: 'zone-vegetation', kind: 'vegetation', density: 3,
+      points: [{ x: -140, z: -40 }, { x: -80, z: -40 }, { x: -80, z: 40 }, { x: -140, z: 40 }] },
+  );
+  doc.parcels.push({ id: 'parcel-1', zoneId: 'zone-commercial',
+    points: [{ x: -10, z: -10 }, { x: 10, z: -10 }, { x: 10, z: 10 }, { x: -10, z: 10 }],
+    accessEdgeId: null, placementId: null, pinned: false });
+  const marina = catalog.entries.find(entry => entry.category === 'props/marina');
+  assert.ok(marina, 'marina catalog entry');
+  doc.placements.push({ id: 'marina-1', assetId: marina.id, point: { x: 0, z: 40 },
+    yaw: 0, scale: 1, origin: 'manual', parcelId: null, role: 'static' });
+  const source = { surfaceAt: point => ({ kind: point.z > 50 ? 'sand' : 'grass', y: 0, water: false }) };
+  const contextAt = createCityLifeContext(doc, catalog, source);
+  assert.equal(cityZoneAt(doc, { x: 0, z: 0 })?.id, 'zone-commercial');
+  const town = contextAt({ x: 0, z: 35 });
+  assert.equal(town.zoneKind, 'commercial');
+  assert.equal(town.zoneDensity, 3);
+  assert.equal(town.townDensity, 3);
+  assert.equal(town.dense, true);
+  assert.equal(town.coastal, true, 'sand sampled within 18 m');
+  assert.equal(town.industrialDistance, 5, 'marina placement is harbour source');
+  const industry = contextAt({ x: 100, z: 0 });
+  assert.equal(industry.industrialDistance, 0);
+  assert.equal(industry.townDensity, 0);
+  const nature = contextAt({ x: -100, z: 0 });
+  assert.equal(nature.natureDensity, 3);
+  assert.equal(nature.zoneDensity, 3);
+  const empty = contextAt({ x: 0, z: -120 });
+  assert.equal(empty.zoneKind, null);
+  assert.equal(empty.zoneDensity, 1, 'sparse fallback outside zones');
+  assert.equal(empty.townDensity, 0);
 });

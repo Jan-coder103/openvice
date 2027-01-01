@@ -98,6 +98,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/editor/city-actor-markers.ts | Seeds actor marker patrols |
+| src/editor/city-life-context.ts | Derives city life context |
 | src/editor/city-asset-browser.ts | Plans browser preference queries |
 | src/editor/city-asset-thumbnail.ts | Displays bounded atlas thumbnails |
 | src/editor/city-authored-art.ts | Builds authored prefab geometry |

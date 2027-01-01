@@ -1,6 +1,6 @@
 import { sampleLane } from './lanes.ts';
 import { trafficVariant } from './fleet.ts';
-import { cruiseSpeed, decideSpeed, projectProgress, steerCommand } from './lane-controller.ts';
+import { cruiseSpeed, decideSpeed, gateStopOffset, projectProgress, steerCommand } from './lane-controller.ts';
 export { TRAFFIC_NORMAL_DECEL, TRAFFIC_HARD_DECEL, TRAFFIC_DETECTION_DISTANCE } from './lane-controller.ts';
 import type { TrafficLane } from './lanes.ts';
 import type { Point, Bounds } from '../world/island.ts';
@@ -12,7 +12,8 @@ export type TrafficCandidate = {
   readonly lane: TrafficLane; readonly progress: number; readonly variant: number;
   readonly x: number; readonly z: number; readonly dx: number; readonly dz: number;
 };
-type Obstacle = Point & { readonly halfWidth: number; readonly halfLength: number };
+type Obstacle = Point & { readonly halfWidth: number; readonly halfLength: number;
+  readonly yaw?: number; readonly y?: number; readonly halfHeight?: number };
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const inView = (p: Point, view: Bounds, pad: number) =>
@@ -69,9 +70,10 @@ export function isTrafficDistant(position: Point, rendered: Point, player: Point
  * data, every driving decision is the core's. Only the physics pose
  * moves an actor along the route.
  */
-export function trafficCommand(lane: TrafficLane, progress: number, pose: Point, yaw: number,
+export function trafficCommand(lane: TrafficLane, progress: number,
+  pose: Point & { readonly y?: number }, yaw: number,
   velocity: { readonly vx: number; readonly vz: number }, obstacles: readonly Obstacle[], dt: number,
-  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined; readonly speedCap?: number | undefined; readonly frontClearance?: number | undefined; readonly variant?: number | undefined; readonly halfWidth?: number | undefined; readonly halfLength?: number | undefined }) {
+  policy?: { readonly stop?: number | undefined; readonly slow?: boolean | undefined; readonly speedCap?: number | undefined; readonly frontClearance?: number | undefined; readonly variant?: number | undefined; readonly halfWidth?: number | undefined; readonly halfLength?: number | undefined; readonly halfHeight?: number | undefined }) {
   const center = sampleLane(lane,progress);
   const ahead = sampleLane(lane,progress+(policy?.slow ? 2 : 4));
   // Don't pull a collision-displaced vehicle across sidewalks or medians.
@@ -79,10 +81,16 @@ export function trafficCommand(lane: TrafficLane, progress: number, pose: Point,
   const decision = decideSpeed({
     pose, dir: center,
     halfWidth: policy?.halfWidth ?? .82, halfLength: policy?.halfLength ?? 2.1,
+    ...(policy?.halfHeight !== undefined
+      ? { halfHeight: policy.halfHeight } : {}),
+    // Actual centre path ahead, same swept-corridor obstacle
+    // braking as the city adapter.
+    pathAhead: [0, 3, 6, 9, 12, 15, 18, 21, 24]
+      .map(offset => sampleLane(lane, progress + offset)),
     cruise: Math.min(policy?.speedCap ?? Infinity,
       cruiseSpeed(lane.kind === 'boulevard' ? 11 : 7, policy?.variant ?? 0, !!policy?.slow)),
     progress,
-    stops: [Math.min(lane.length-3.4, policy?.stop ?? Infinity)],
+    stops: [Math.min(lane.length-gateStopOffset(policy?.halfLength ?? 2.1), policy?.stop ?? Infinity)],
     obstacles, dt,
     actualSpeed: Math.max(0, velocity.vx*center.dx + velocity.vz*center.dz),
     ...(policy?.frontClearance !== undefined ? { frontClearance: policy.frontClearance } : {}),

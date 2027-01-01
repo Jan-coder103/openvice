@@ -8,6 +8,7 @@ export type ReactionLane = Readonly<{ length: number; at(metres: number): Direct
 export type ReactionObstacle = Point & {
   readonly halfWidth: number; readonly halfLength: number; readonly honk?: boolean;
   readonly vx?: number; readonly vz?: number;
+  readonly yaw?: number; readonly y?: number; readonly halfHeight?: number;
 };
 export type ReactionSegment = Readonly<{ lane: TrafficLane; reverse: boolean }>;
 export type ReactionPath = Readonly<{ segments: readonly ReactionSegment[]; returnAt: number }>;

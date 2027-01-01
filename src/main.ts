@@ -1787,8 +1787,14 @@ async function start(): Promise<void> {
       min: { x: position.x - radius, z: position.z - radius }, max: { x: position.x + radius, z: position.z + radius } });
     const trafficBlockers = (includeOvernight = true, includeMotion = false) => {
       const player = getPlayerPose().position;
-      return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5, honk: true }]),
-        ...[...driven.values()].map(car => ({ ...drivenPose(car).position, halfWidth: 1.2, halfLength: 2.6, honk: true, ...(includeMotion?physics.getDrivingVelocity(car.body):{}) })),
+      // Oriented footprints with centre height for traffic, same
+      // obstacle contract as Custom Map play; no flattened yaw/y.
+      return [...(taxiPose() || (flight.active() && player.y > 4) ? [] : [{ ...player, halfWidth: .45, halfLength: .5, halfHeight: .9, honk: true }]),
+        ...[...driven.values()].map(car => { const pose = drivenPose(car);
+          return { ...pose.position, y: pose.position.y + car.halfHeight,
+            yaw: yawOf(pose), halfWidth: 1.2, halfLength: 2.6,
+            halfHeight: car.halfHeight, honk: true,
+            ...(includeMotion?physics.getDrivingVelocity(car.body):{}) }; }),
         ...(includeOvernight ? [...overnight.values()].map(({site}) => ({
           x: site.pose.position[0], z: site.pose.position[2],
           halfWidth: (site.bounds.max.x-site.bounds.min.x)/2, halfLength: (site.bounds.max.z-site.bounds.min.z)/2,
@@ -1796,7 +1802,7 @@ async function start(): Promise<void> {
         ...interactiveProps.map(prop => {
           const [x,y,z] = prop.definition.collider.halfExtents;
           const radius = physics.isPropActive(prop.body) ? Math.min(3,2*Math.hypot(x,y,z)) : Math.hypot(x,z);
-          return { ...physics.getPose(prop.body).position, halfWidth: radius, halfLength: radius };
+          return { ...physics.getPose(prop.body).position, halfWidth: radius, halfLength: radius, halfHeight: y };
         })];
     };
     const residentHazards = () => [

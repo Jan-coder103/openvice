@@ -393,7 +393,10 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       return true;
     },
     blockers() {
-      return car ? [{...physics.getPose(car.body).position,halfWidth:HALF.x,halfLength:HALF.z}] : [];
+      if (!car) return [];
+      const pose = physics.getPose(car.body);
+      return [{...pose.position,halfWidth:HALF.x,halfLength:HALF.z,
+        halfHeight:HALF.y,yaw:2*Math.atan2(pose.rotation.y,pose.rotation.w)}];
     },
     protectedPoints(): readonly {point:Point;radius:number}[] {
       if(!car)return [];

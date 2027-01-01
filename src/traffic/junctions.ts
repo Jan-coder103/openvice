@@ -1,5 +1,5 @@
 import { buildTrafficLane, sampleLane } from './lanes.ts';
-import { frontClearanceFor, gateStopOffset, junctionPathClear } from './lane-controller.ts';
+import { frontClearanceFor, gateStopOffset, JUNCTION_STOP_GAP, junctionPathClear } from './lane-controller.ts';
 import type { LaneObstacle } from './lane-controller.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
 import { DEAD_ENDS, surfaceAt } from '../world/island.ts';
@@ -325,7 +325,7 @@ export function junctionExitIsOpen(lane: TrafficLane, gate:JunctionGate,
   // plus room beyond the exit to stop behind a queue with the rear
   // already clear (path end encodes the front-clearance envelope).
   const end=Math.min(lane.length,
-    gate.exit+frontClearanceFor(halfLength)-halfLength);
+    gate.exit+frontClearanceFor(halfLength)+JUNCTION_STOP_GAP);
   const points:Point[]=[];
   for(let s=gate.enter;s<end;s+=2)points.push(sampleLane(lane,s));
   points.push(sampleLane(lane,end));

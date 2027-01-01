@@ -1,7 +1,8 @@
 import { REJOIN_DISTANCE, MANEUVER_RETRY, planBypass, planRejoin,
   reactionLane, reactionCommand, reactionPose, pointGap } from './reactions.ts';
 import { corridorClearAhead, createManeuverBrain, createManeuverBudget, frontBlocker,
-  honkDecision, maneuverBrainStep, passableBlocker } from './lane-controller.ts';
+  gateStopOffset, honkDecision, JUNCTION_STOP_GAP, maneuverBrainStep,
+  passableBlocker } from './lane-controller.ts';
 import type { ManeuverBrain } from './lane-controller.ts';
 import type { ReactionPath, ReactionCursor, ReactionObstacle } from './reactions.ts';
 import { createRejoinIndex, outsideGates } from './rejoin.ts';
@@ -12,7 +13,7 @@ import { downtownPreview, downtownReviewSignal } from '../world/downtown.ts';
 import { routineFor, trafficRoutineOffset } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import type { TrackVehicle } from '../rendering/tracks.ts';
-import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant, SIGNAL_JUNCTIONS } from './signals.ts';
+import { createSignalControl, createSignalHeads, signalMovement, signalIsRelevant } from './signals.ts';
 import { createLaneGraph, sampleLane } from './lanes.ts';
 import { advanceTrafficProgress, createTrafficCandidates, isTrafficDistant, trafficCommand, TRAFFIC_CAP } from './traffic.ts';
 import { createJunctionControl, createJunctionInspection, createJunctionPlans, junctionExitIsOpen, GATE_REQUEST_DISTANCE } from './junctions.ts';
@@ -54,7 +55,7 @@ export function getSignalInspection(region: true | 'downtown' = true) {
     const id=downtownReviewSignal;
     const through=plans.get('boulevard:east:0')!;
     const side=[...plans.values()].find(p=>p.gates.some(g=>g.id===id &&
-      signalMovement(sampleLane(p.lane,g.enter-3.4).dx,sampleLane(p.lane,g.enter-3.4).dz)==='side'))!;
+      signalMovement(sampleLane(p.lane,g.enter-gateStopOffset(2.1)).dx,sampleLane(p.lane,g.enter-gateStopOffset(2.1)).dz)==='side'))!;
     const start=(plan:TrafficPlan,variant:number,approachDistance:number)=>{
       const progress=plan.gates.find(g=>g.id===id)!.enter-approachDistance;
       return {lane:plan.lane,...sampleLane(plan.lane,progress),progress,variant};
@@ -63,7 +64,7 @@ export function getSignalInspection(region: true | 'downtown' = true) {
   }
   const fixture = getJunctionInspection()!;
   const side = [...plans.values()].find(p => p.gates.some(g => g.id === fixture.gate.id &&
-    signalMovement(sampleLane(p.lane,g.enter-3.4).dx,sampleLane(p.lane,g.enter-3.4).dz) === 'side'))!;
+    signalMovement(sampleLane(p.lane,g.enter-gateStopOffset(2.1)).dx,sampleLane(p.lane,g.enter-gateStopOffset(2.1)).dz) === 'side'))!;
   const gate = side.gates.find(g => g.id === fixture.gate.id)!;
   const progress = gate.enter-16, p = sampleLane(side.lane,progress);
   return { player: {x:295,z:sampleIsland(295).spine},
@@ -502,19 +503,24 @@ export function createLocalTraffic(
         active.set(actor.id,actor.progress);
         const plan=actorPlan(actor);
         const obstacles=[...blockers];
+        // Real oriented footprints with centre height, exactly as
+        // the city adapter builds them; no lane-aligned flattening.
         for(const other of poses)if(other.actor!==actor)obstacles.push({...other.pose.position,
-          halfWidth:other.actor.halfWidth,halfLength:other.actor.halfLength,...other.velocity});
+          halfWidth:other.actor.halfWidth,halfLength:other.actor.halfLength,
+          halfHeight:other.actor.halfHeight,yaw:yawOf(other.pose),...other.velocity});
         const gate=(actor.reaction?.active || actor.reaction?.forceRecovery) ? undefined : plan?.gates.find(g=>actor.progress<=g.exit+3);
         actor.gate=gate;
         if(gate&&gate.enter-actor.progress<=GATE_REQUEST_DISTANCE &&
           (!actor.reaction || pointGap(pose.position,sampleLane(actor.site.lane,actor.progress))<=REJOIN_DISTANCE)){
           const line=sampleLane(actor.site.lane,actor.progress);
           const headOfLine=corridorClearAhead(pose.position,line,actor.halfWidth,obstacles,
-            Math.max(0,gate.enter-actor.progress+1));
-          actor.exitOpen=junctionExitIsOpen(actor.site.lane,gate,obstacles);
+            Math.max(0,gate.enter-actor.progress+1),actor.halfHeight);
+          actor.exitOpen=junctionExitIsOpen(actor.site.lane,gate,obstacles,
+            actor.halfWidth,actor.halfLength);
           if(headOfLine)requests.push({actor:actor.id,serial:actor.serial,gate,progress:actor.progress,exitOpen:actor.exitOpen,
-            ...(signals && SIGNAL_JUNCTIONS.some(id=>id===gate.id) ? {commitDistance:3.4} : {}),
-            movement:signalMovement(sampleLane(actor.site.lane,gate.enter-3.4).dx,sampleLane(actor.site.lane,gate.enter-3.4).dz)});
+            commitDistance:gateStopOffset(actor.halfLength),
+            clearance:actor.halfLength+JUNCTION_STOP_GAP,
+            movement:signalMovement(sampleLane(actor.site.lane,gate.enter-gateStopOffset(actor.halfLength)).dx,sampleLane(actor.site.lane,gate.enter-gateStopOffset(actor.halfLength)).dz)});
         }else actor.exitOpen=undefined;
         return {actor,pose,velocity,plan,gate,obstacles};
       });
@@ -524,13 +530,16 @@ export function createLocalTraffic(
         const slow=plan?.slow
           ? plan.slow.some(([start,end])=>actor.progress>=start-9 && actor.progress<=end+3)
           : plan?.turn && actor.progress>=plan.turn.start-9 && actor.progress<=plan.turn.end+3;
-        const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-3.4:undefined;
+        const gateStop=gate&&!control.owns(actor.id,gate.id)?gate.enter-gateStopOffset(actor.halfLength):undefined;
         const taxiStop=actor.taxi?.stop() ?? undefined;
         const busStop=actor.bus?.step(actor.progress,pose.position,Math.hypot(velocity.vx,velocity.vz),dt);
         const nearestStop=Math.min(gateStop??Infinity,taxiStop??Infinity,busStop??Infinity);
         const stop=Number.isFinite(nearestStop)?nearestStop:undefined;
+        const pathAhead=[0,3,6,9,12,15,18,21,24].map(offset=>
+          sampleLane(actor.site.lane,actor.progress+offset));
         const front=frontBlocker(pose.position,
-          sampleLane(actor.site.lane, actor.progress),actor.halfWidth,obstacles);
+          sampleLane(actor.site.lane, actor.progress),actor.halfWidth,obstacles,
+          actor.halfHeight,pathAhead);
         actor.honkBlocked = honkDecision({ front,
           speed: Math.hypot(velocity.vx, velocity.vz),
           stopDistance: stop===undefined?Infinity:stop-actor.progress,
@@ -553,6 +562,7 @@ export function createLocalTraffic(
         physics.setDrivingVelocity(actor.body,trafficCommand(actor.site.lane,actor.progress,pose.position,
           yawOf(pose),velocity,obstacles,dt,{stop,slow,variant:actor.site.variant,
             halfWidth:actor.halfWidth,halfLength:actor.halfLength,
+            halfHeight:actor.halfHeight,
             ...(actor.bus?{frontClearance:actor.halfLength+.75}:{})}));
       }
     },
@@ -696,7 +706,7 @@ export function createLocalTraffic(
       return { limit:TRAFFIC_CAP, spawned:serial, despawned:removed, transferred, junctions:control.snapshot(), signals:signals?.snapshot() ?? [], live:[...actors.values()].map(actor=>({
         id:actor.id, bodyId:actor.body.id, lane:actor.site.lane.id, progress:actor.progress, variant:actor.site.variant, vehicle:TRAFFIC_VEHICLES[actor.site.variant]!.id,
         turn:actorPlan(actor)?.turn, reaction:actor.reaction ? { kind:actor.reaction.active?.kind ?? (actor.reaction.forceRecovery?'waiting-recovery':null), blocked:actor.reaction.blocked, bypasses:actor.reaction.bypasses, recoveries:actor.reaction.recoveries } : undefined, navigation:actor.navigation ? { decisions:actor.navigation.count, travelled:actor.navigation.travelled } : undefined, gate:actor.gate?.id, exitOpen:actor.exitOpen,
-        signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-3.4).dx,sampleLane(actor.site.lane,actor.gate.enter-3.4).dz)) : undefined, taxi:actor.taxi?.snapshot(), ...(actor.bus ? {bus:actor.bus.snapshot()} : {}),
+        signal: actor.gate ? signals?.color(actor.gate.id,signalMovement(sampleLane(actor.site.lane,actor.gate.enter-gateStopOffset(actor.halfLength)).dx,sampleLane(actor.site.lane,actor.gate.enter-gateStopOffset(actor.halfLength)).dz)) : undefined, taxi:actor.taxi?.snapshot(), ...(actor.bus ? {bus:actor.bus.snapshot()} : {}),
         pose:physics.getPose(actor.body), ...physics.getDrivingVelocity(actor.body),
       })) };
     },

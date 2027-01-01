@@ -113,6 +113,10 @@ test('F147 original sites, lanes, solids, map and readiness are indexed data', (
   assert.ok(lanes.vehicle.length > 50 && lanes.foot.length > 20,
     JSON.stringify([lanes.vehicle.length, lanes.foot.length]));
   assert.ok(lanes.vehicle.every(lane => lane.points.length > 1));
+  const laneIds = new Set(lanes.vehicle.map(lane => lane.id));
+  assert.ok(lanes.vehicle.every(lane => lane.next.every(next => laneIds.has(next))));
+  assert.ok(lanes.foot.every(lane => lane.next.length === 0),
+    'authored sidewalk strips invent no junction graph');
   const solids = world.solidsNear(P(-299, 72), 5);
   assert.ok(solids.some(solid => solid.id === 'fuel-station' && solid.building),
     JSON.stringify(solids));
@@ -212,6 +216,13 @@ test('F147 city sites, lanes, map, solids and capability gate', () => {
   assert.equal(world.sitesByRole('hospital').length, 0, 'no original sites on a city');
   const lanes = world.lanes();
   assert.ok(lanes.vehicle.length >= 2, 'bridge lanes both directions');
+  // F148 topology: every declared continuation exists, foot lanes
+  // connect at nodes (turn/crossing), vehicle lanes carry speed.
+  const ids = new Set([...lanes.vehicle, ...lanes.foot].map(lane => lane.id));
+  assert.ok([...lanes.vehicle, ...lanes.foot]
+    .every(lane => lane.next.every(next => ids.has(next))));
+  assert.ok(lanes.foot.some(lane => lane.next.length > 0), 'foot junction continuations');
+  assert.ok(lanes.vehicle.every(lane => lane.speed > 0));
   assert.ok(world.mapLayers().some(layer => layer.kind === 'asphalt'));
   assert.deepEqual(world.landmarks(), [{ x: -60, z: 30, label: 'S' }]);
   assert.deepEqual(world.project(P(0, 0)), { u: .5, v: .5 });

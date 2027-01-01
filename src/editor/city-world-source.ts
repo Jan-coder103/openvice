@@ -120,9 +120,14 @@ export function cityWorldSource(doc: CityDocument,
         lanes = {
           vehicle: graph.lanes.map(lane => ({
             id: lane.id, kind: 'vehicle' as const, points: lane.points,
+            next: (graph.next.get(lane.id) ?? []).map(next => next.id),
+            speed: lane.speed,
           })),
           foot: graph.foot.map(lane => ({
             id: lane.id, kind: 'foot' as const, points: lane.points,
+            next: (graph.walking.get(lane.to) ?? [])
+              .filter(next => next.id !== lane.id).map(next => next.id),
+            speed: lane.speed,
           })),
         };
       }

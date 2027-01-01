@@ -36,7 +36,7 @@ function fixture() {
     points: [P(-80, -70), P(80, -70), P(80, 70), P(-80, 70)] });
   doc.spawn = P(6, 12);
   doc.placements.push(
-    { id: 'parked-1', assetId: 'legacy:minivan', point: P(10, 12), yaw: Math.PI / 2,
+    { id: 'parked-1', assetId: 'legacy:minivan', point: P(8.4, 12), yaw: Math.PI / 2,
       scale: 1, origin: 'manual', parcelId: null, role: 'static' },
     { id: 'house-1', assetId: 'legacy:house', point: P(-24, 22), yaw: Math.PI,
       scale: 1, origin: 'manual', parcelId: null, role: 'static' },
@@ -122,9 +122,11 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     await expect.poll(async () => {
       const current = await diagnostics(page);
       const at = current.position;
-      const near = [...(current.life?.pedestrians?.live ?? []), ...(current.traffic ?? [])]
-        .some(actor => Math.hypot(actor.x - at.x, actor.z - at.z) < 28);
-      return near;
+      const nearPedestrian = (current.life?.pedestrians?.live ?? [])
+        .some(actor => Math.hypot(actor.x - at.x, actor.z - at.z) < 18);
+      const nearTraffic = (current.traffic ?? [])
+        .some(actor => Math.hypot(actor.x - at.x, actor.z - at.z) < 17);
+      return nearPedestrian && nearTraffic;
     }, { timeout: 120000 }).toBe(true);
     await page.screenshot({ path: process.env.F148_SHOTS + '/life-street.png' });
   }
@@ -138,12 +140,15 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   await expect.poll(async () => (await diagnostics(page)).life?.combat?.slot,
     { timeout: 30000 }).toBe('pistol');
   const box = await page.locator('canvas').first().boundingBox();
-  for (let shot = 0; shot < 10; shot++) {
+  // Software rendering stretches simulation time, so clicks inside
+  // the pistol cooldown drop: keep firing until ten shots launched.
+  for (let shot = 0; shot < 80; shot++) {
+    if (((await diagnostics(page)).life?.combat?.launches ?? 0) >= 10) break;
     await page.mouse.click(box.x + box.width * .72, box.y + box.height * .42);
-    await page.waitForTimeout(320);
+    await page.waitForTimeout(500);
   }
   await expect.poll(async () => (await diagnostics(page)).life?.combat?.launches ?? 0,
-    { timeout: 60000 }).toBeGreaterThanOrEqual(10);
+    { timeout: 120000 }).toBeGreaterThanOrEqual(10);
   await expect.poll(async () => (await diagnostics(page)).life?.police?.stars ?? 0,
     { timeout: 60000 }).toBeGreaterThanOrEqual(1);
   state = await diagnostics(page);
@@ -159,10 +164,60 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     { timeout: 360000 }).toBe(true);
   state = await diagnostics(page);
   expect(state.life.police.spawned).toBeGreaterThanOrEqual(1);
+  // Cruiser art must follow its physics body into the city, not stay
+  // at the off-screen spawn point.
+  await expect.poll(async () => {
+    const current = await diagnostics(page);
+    const cruiser = current.life?.police?.cruiser;
+    const art = current.life?.cruiserArt;
+    return cruiser && art ? Math.hypot(art.x - cruiser.position.x,
+      art.z - cruiser.position.z) : Infinity;
+  }, { timeout: 120000 }).toBeLessThan(2);
   if (process.env.F148_SHOTS) {
-    await page.waitForTimeout(1500);
+    // Evidence shot only once the cruiser itself is in frame, not an
+    // ambient service vehicle passing by.
+    await expect.poll(async () => {
+      const current = await diagnostics(page);
+      const cruiser = current.life?.police?.cruiser;
+      if (!cruiser) return false;
+      const dx = cruiser.position.x - current.position.x;
+      const dz = cruiser.position.z - current.position.z;
+      const clear = (current.traffic ?? []).every(car =>
+        Math.hypot(car.x - cruiser.position.x, car.z - cruiser.position.z) > 7);
+      return Math.abs(dx) < 15 && dz > -11 && dz < 11 && clear;
+    }, { timeout: 300000 }).toBe(true);
     await page.screenshot({ path: process.env.F148_SHOTS + '/police.png' });
   }
+
+  // Vehicle interaction under wanted: enter the parked car, drive it
+  // (art follows physics), exit again.
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await diagnostics(page)).driving,
+    { timeout: 30000 }).toBe('parked-1');
+  const driveStart = (await diagnostics(page)).position;
+  await page.keyboard.down('w');
+  await expect.poll(async () => {
+    const current = await diagnostics(page);
+    return Math.hypot(current.position.x - driveStart.x,
+      current.position.z - driveStart.z);
+  }, { timeout: 90000 }).toBeGreaterThan(3);
+  await page.keyboard.up('w');
+  state = await diagnostics(page);
+  expect(state.drivingArt).not.toBeNull();
+  expect(Math.hypot(state.position.x - state.drivingArt.x,
+    state.position.z - state.drivingArt.z)).toBeLessThan(1.5);
+  for (let i = 0; i < 60; i++) {
+    const motion = (await diagnostics(page)).drivingMotion;
+    if (!motion || motion.speed < .65) break;
+    const key = motion.forward >= 0 ? 's' : 'w';
+    await page.keyboard.down(key);
+    await page.waitForTimeout(Math.min(140, Math.max(35, Math.abs(motion.forward) * 70)));
+    await page.keyboard.up(key);
+    await page.waitForTimeout(100);
+  }
+  await page.keyboard.press('e');
+  await expect.poll(async () => (await diagnostics(page)).driving,
+    { timeout: 30000 }).toBeNull();
 
   // Editor Play return: exact document, undo history, original save.
   await B(page, 'Back to editor').click();

@@ -1796,6 +1796,7 @@ export async function playCity(options: Options) {
           markers: markers?.snapshot() ?? null,
           markerSites: markerSites.length,
           police: police?.snapshot() ?? null,
+          cruiserArt: scene.getVehicleArtPose('police:response'),
           combat: combat?.snapshot() ?? null,
           knockdown: knockdown.snapshot(),
           context: lifeContextAt(pose.position),

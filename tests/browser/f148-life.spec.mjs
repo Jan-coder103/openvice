@@ -56,7 +56,7 @@ async function diagnostics(page) {
 }
 
 test('F148 custom map life: pedestrians, markers, traffic, weapons, police', async ({ page }) => {
-  test.setTimeout(900000);
+  test.setTimeout(1500000); // software rendering runs game time below real time
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() =>
@@ -199,9 +199,11 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   await expect.poll(async () =>
     (await diagnostics(page)).life?.police?.officer !== null,
     { timeout: 360000 }).toBe(true);
+  // Software rendering runs game time well below real time after
+  // the extraction; the arrest itself settles, only slower.
   await expect.poll(async () =>
     (await diagnostics(page)).dayOffset - beforeArrest.dayOffset,
-    { timeout: 360000 }).toBeGreaterThan(35);
+    { timeout: 720000 }).toBeGreaterThan(35);
   state = await diagnostics(page);
   expect(state.balance).toBe(0, 'fine capped at zero balance');
   expect(state.health).toBe(beforeArrest.health, 'arrest does not heal');

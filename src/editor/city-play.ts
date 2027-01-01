@@ -25,7 +25,7 @@ import { createPolice } from '../police/index.ts';
 import { createPoliceRoutes } from '../police/routes.ts';
 import { applyArrestSettlement } from '../gameplay/arrest.ts';
 import { ambienceLevels } from '../gameplay/ambience.ts';
-import { TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
+import { TRAFFIC_DRIVER_SEATS, TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
 import { cityActorMarkerSites } from './city-actor-markers.ts';
 import { createCityLifeContext } from './city-life-context.ts';
 import { isSwimmableAt } from '../world/world-source.ts';
@@ -466,12 +466,19 @@ export async function playCity(options: Options) {
         }
         physics.moveKinematicBody(item.body, { x: car.x, y: car.y + item.halfY + .02, z: car.z }, car.yaw);
         scene.moveVehicle('traffic:city-play:' + car.id, [car.x, car.y + .02, car.z], car.yaw);
-        const seatSide = car.variant === 6 ? 0 : -.34;
+        // GLB-measured seat per variant (bus/truck cab at the
+        // front, bicycle saddle behind centre), not one offset.
+        const seat = TRAFFIC_DRIVER_SEATS[car.variant]
+          ?? TRAFFIC_DRIVER_SEATS[0]!;
         item.driver.move({
-          x: car.x + Math.cos(car.yaw) * seatSide + Math.sin(car.yaw) * .15,
-          z: car.z - Math.sin(car.yaw) * seatSide + Math.cos(car.yaw) * .15,
+          x: car.x + Math.cos(car.yaw) * seat.side
+            + Math.sin(car.yaw) * seat.forward,
+          z: car.z - Math.sin(car.yaw) * seat.side
+            + Math.cos(car.yaw) * seat.forward,
           yaw: car.yaw, motion: 'idle', seconds: atmosphereClock.seconds,
-          footY: car.y + .42, shopPose: 'sit',
+          footY: car.y + seat.footY,
+          ...(seat.riding ? { riding: { lean: 0 } }
+            : { shopPose: 'sit' as const }),
         });
       }
     }

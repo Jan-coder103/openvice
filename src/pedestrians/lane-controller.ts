@@ -43,7 +43,7 @@ export function pedestrianTargetCount(
 export type ResidentMotion = 'idle' | 'walk' | 'run';
 export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
 export const DRIVER_PULL_SECONDS = .26;
-export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose } & { ambientScale?: number; ambientPose?: 'keys' | 'picnic' | 'hop' };
+export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose; riding?: { readonly lean: number } } & { ambientScale?: number; ambientPose?: 'keys' | 'picnic' | 'hop' };
 export type ResidentStreetPose = { scold?: boolean; phoneRaise?: number };
 /** Shared witness-phone presentation: raise, hold, lower over 3.6 s. */
 export const phoneRaiseAt = (elapsed: number): number =>

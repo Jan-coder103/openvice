@@ -7,7 +7,7 @@ import { createCity, cityTilesPerSide } from '../src/editor/city.ts';
 import { cityActorMarkerSites } from '../src/editor/city-actor-markers.ts';
 import { createCityLifeContext, cityZoneAt } from '../src/editor/city-life-context.ts';
 import { ambienceLevels } from '../src/gameplay/ambience.ts';
-import { trafficVariant, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
+import { trafficVariant, TRAFFIC_DRIVER_SEATS, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
 import { createWildlife, WILDLIFE, WILDLIFE_CAP } from '../src/wildlife/index.ts';
 import { createPedestrianController } from '../src/pedestrians/lane-controller.ts';
 import { createWildlifeLayer } from '../src/rendering/wildlife.ts';
@@ -46,6 +46,22 @@ test('F148 shared fleet variant policy covers service types', () => {
   assert.deepEqual([...seen].sort(), [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(TRAFFIC_VEHICLES.length, 7);
   assert.ok(TRAFFIC_VEHICLES.every(vehicle => vehicle.model && vehicle.size.length === 3));
+  // GLB-measured driver seats: inside the cabin, head under the
+  // roof, bus/truck cab at the front, bicycle saddle behind centre.
+  assert.equal(TRAFFIC_DRIVER_SEATS.length, 7);
+  TRAFFIC_VEHICLES.forEach((vehicle, variant) => {
+    const seat = TRAFFIC_DRIVER_SEATS[variant];
+    const [width, height, length] = vehicle.size.map(n => n * .84);
+    assert.ok(Math.abs(seat.side) < width / 2, vehicle.id + ' side in cabin');
+    assert.ok(Math.abs(seat.forward) < length / 2, vehicle.id + ' seat in body');
+    if (!seat.riding)
+      assert.ok(seat.footY + 1.19 < height,
+        vehicle.id + ' head under roof: ' + (seat.footY + 1.19) + ' < ' + height);
+  });
+  assert.ok(TRAFFIC_DRIVER_SEATS[4].forward > 3, 'bus driver at the front cab');
+  assert.ok(TRAFFIC_DRIVER_SEATS[3].forward > 2, 'truck driver in the front cab');
+  assert.ok(TRAFFIC_DRIVER_SEATS[6].forward < 0
+    && TRAFFIC_DRIVER_SEATS[6].riding, 'bicycle rider on the saddle');
 });
 
 test('F148 actor markers become patrol sites, static placements do not', () => {

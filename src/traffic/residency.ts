@@ -21,6 +21,7 @@ import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts
 import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
 import { LAND_CARS, TRAFFIC_VEHICLES } from '../world/parking.ts';
+import { TRAFFIC_DRIVER_SEATS } from './fleet.ts';
 import { surfaceAt, sampleIsland } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { PhysicsSimulation, PhysicsBody } from '../physics/index';
@@ -694,8 +695,10 @@ export function createLocalTraffic(
         const pose = physics.getPose(actor.body,alpha);
         scene.moveVehicle(actor.id,[pose.position.x,pose.position.y-actor.halfHeight,pose.position.z],yawOf(pose));
         scene.setVehicleNightState(actor.id,{on:actor.site.variant!==6});
-        actor.rider?.move({x:pose.position.x,z:pose.position.z,yaw:yawOf(pose),motion:'idle',
-          seconds:actor.progress,footY:.55,...({riding:{lean:0}} as object)} as never);
+        const seat=TRAFFIC_DRIVER_SEATS[6]!;
+        actor.rider?.move({x:pose.position.x+Math.sin(yawOf(pose))*seat.forward,
+          z:pose.position.z+Math.cos(yawOf(pose))*seat.forward,yaw:yawOf(pose),motion:'idle',
+          seconds:actor.progress,footY:HEIGHT+seat.footY,riding:{lean:0}});
       }
     },
     hitboxes(alpha: number) {

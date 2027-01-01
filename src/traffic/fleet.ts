@@ -23,6 +23,29 @@ export const SERVICE_VEHICLES = [
 export const TRAFFIC_VEHICLES = [...LAND_CARS, ...SERVICE_VEHICLES] as const;
 
 /**
+ * Visible driver/rider seat per variant, measured from the GLB
+ * cabin/glass geometry (world units at the .84 traffic art scale):
+ * `side` is the left-seat offset, `forward` the seat centre along
+ * the body, `footY` the seated root height so the head sits inside
+ * the glass band under the roof. Bus/truck cabs sit at the front
+ * (glass z +2.2..+3.9 / windshield at +5.5 model units), the
+ * pickup cab amidships, the bicycle saddle behind centre. A single
+ * generic offset put bus/truck drivers in the cargo area and the
+ * minivan head through the roof.
+ */
+export type DriverSeat = { readonly side: number; readonly forward: number;
+  readonly footY: number; readonly riding?: true };
+export const TRAFFIC_DRIVER_SEATS: readonly DriverSeat[] = [
+  { side: -.37, forward: .55, footY: .26 },   // minivan
+  { side: -.34, forward: .08, footY: .30 },   // pickup
+  { side: -.38, forward: 1.30, footY: .50 },  // delivery van
+  { side: -.48, forward: 2.39, footY: .72 },  // garbage truck
+  { side: -.45, forward: 3.82, footY: .78 },  // city bus
+  { side: -.40, forward: 1.30, footY: .55 },  // ambulance
+  { side: 0, forward: -.21, footY: .52, riding: true }, // bicycle
+];
+
+/**
  * Deterministic variant roll shared by both runtimes: service types
  * join the mix, more often in dense areas (downtown / dense zone).
  */

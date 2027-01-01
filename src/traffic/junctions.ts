@@ -1,5 +1,6 @@
 import { buildTrafficLane, sampleLane } from './lanes.ts';
-import { exitIsOpen } from './lane-controller.ts';
+import { frontClearanceFor, gateStopOffset, junctionPathClear } from './lane-controller.ts';
+import type { LaneObstacle } from './lane-controller.ts';
 import type { createLaneGraph, TrafficLane } from './lanes.ts';
 import { DEAD_ENDS, surfaceAt } from '../world/island.ts';
 import type { Point } from '../world/island.ts';
@@ -245,8 +246,12 @@ export type JunctionApproach = {
   readonly progress: number;
   readonly exitOpen: boolean;
   readonly movement?: 'main' | 'side';
-  /** Lit approaches commit at the center stop position, before the front enters. */
+  /** Approaches commit at the centre stop position
+   * (gateStopOffset), before the front enters the footprint. */
   readonly commitDistance?: number;
+  /** Reservation is held until progress passes exit + clearance,
+   * i.e. the complete vehicle has cleared the connector/exit. */
+  readonly clearance?: number;
 };
 
 /**
@@ -267,7 +272,7 @@ export function createJunctionControl(
   function releasePassed(active: ReadonlyMap<string,number>) {
     for(const [id,owner] of owners) {
       const progress=active.get(owner.actor);
-      if(progress===undefined || progress>owner.gate.exit+3) {
+      if(progress===undefined || progress>owner.gate.exit+(owner.clearance ?? 3)) {
         owners.delete(id);
         if(progress!==undefined)cleared++;
       }
@@ -279,14 +284,14 @@ export function createJunctionControl(
      * caller confirms the physical body is clear of the junction. */
     releaseUnentered(actor:string, progress:number) {
       for(const [id,owner] of owners)
-        if(owner.actor===actor&&progress<owner.gate.enter-(owner.commitDistance??2))owners.delete(id);
+        if(owner.actor===actor&&progress<owner.gate.enter-(owner.commitDistance??gateStopOffset(2.1)))owners.delete(id);
     },
     step(approaches:readonly JunctionApproach[], active:ReadonlyMap<string,number>, dt:number) {
       time+=dt;
       releasePassed(active);
       for(const [id,owner] of owners) {
         const progress=active.get(owner.actor);
-        const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? 2)&&
+        const blockedBeforeEntry=progress!==undefined&&progress<owner.gate.enter-(owner.commitDistance ?? gateStopOffset(2.1))&&
           (!keepGrant(owner) || approaches.some(a=>a.actor===owner.actor&&a.gate.id===id&&(!a.exitOpen || !keepGrant(a))));
         if(progress===undefined || progress<owner.gate.enter-(GATE_REQUEST_DISTANCE+12) || blockedBeforeEntry) owners.delete(id);
       }
@@ -315,10 +320,16 @@ export function createJunctionControl(
 }
 
 export function junctionExitIsOpen(lane: TrafficLane, gate:JunctionGate,
-  obstacles:readonly (Point&{halfWidth:number;halfLength:number})[]) {
-  // Check room for a full vehicle beyond the conflict area, not merely its first free point.
-  const exit=sampleLane(lane,gate.exit+2);
-  return exitIsOpen(exit, exit, obstacles);
+  obstacles:readonly LaneObstacle[], halfWidth=.97, halfLength=2.1) {
+  // The whole proposed movement must be clear: conflict footprint
+  // plus room beyond the exit to stop behind a queue with the rear
+  // already clear (path end encodes the front-clearance envelope).
+  const end=Math.min(lane.length,
+    gate.exit+frontClearanceFor(halfLength)-halfLength);
+  const points:Point[]=[];
+  for(let s=gate.enter;s<end;s+=2)points.push(sampleLane(lane,s));
+  points.push(sampleLane(lane,end));
+  return junctionPathClear(points,halfWidth,halfLength,obstacles);
 }
 
 export function createJunctionInspection(plans:ReadonlyMap<string,TrafficPlan>) {

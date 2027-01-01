@@ -34,7 +34,133 @@ export type LaneObstacle = LanePoint & {
   readonly halfWidth: number; readonly halfLength: number;
   readonly yaw?: number; readonly honk?: boolean; readonly small?: boolean;
   readonly vx?: number; readonly vz?: number;
+  /** Centre height and vertical half extent; adapters must not
+   * flatten a bridge deck and the road under it into one plane. */
+  readonly y?: number; readonly halfHeight?: number;
 };
+
+/** Painted stop line sits this far before the conflict entry. */
+export const JUNCTION_STOP_GAP = .5;
+/**
+ * Centre stop position before a gate's conflict entry (`gate.enter`
+ * in both runtimes): the historic 3.4 m for ordinary cars, farther
+ * back for long vehicles so the front bumper stays behind the
+ * painted line instead of inside the junction box.
+ */
+export const gateStopOffset = (halfLength: number) =>
+  Math.max(3.4, halfLength + JUNCTION_STOP_GAP);
+
+/**
+ * Distance from a lane end (approach, sign -1) or lane start (exit,
+ * sign +1) to the edge of the junction conflict footprint: the
+ * farthest point along the lane still inside any crossing road's
+ * carriageway strip. Adapters supply the incident carriageway
+ * strips as data; the geometry is shared. Near-parallel strips are
+ * the own road's continuation and never define the footprint.
+ */
+export function conflictStripDistance(point: LanePoint, dir: LaneDirection,
+    node: LanePoint,
+    strips: readonly { readonly dx: number; readonly dz: number;
+      readonly halfWidth: number }[],
+    sign: -1 | 1): number {
+  let distance = 0;
+  for (const strip of strips) {
+    const cross = strip.dx * dir.dz - strip.dz * dir.dx;
+    if (Math.abs(cross) < .2) continue;
+    const c0 = strip.dx * (point.z - node.z) - strip.dz * (point.x - node.x);
+    const rate = sign * cross;
+    const lo = (-strip.halfWidth - c0) / rate;
+    const hi = (strip.halfWidth - c0) / rate;
+    distance = Math.max(distance, Math.min(lo, hi) < 0 && Math.max(lo, hi) < 0
+      ? 0 : Math.max(lo, hi));
+  }
+  return distance;
+}
+
+/** True when two centre heights cannot physically touch. */
+export function heightSeparated(ownY: number | undefined,
+    ownHalfHeight: number | undefined, obstacle: LaneObstacle): boolean {
+  return ownY !== undefined && obstacle.y !== undefined
+    && Math.abs(ownY - obstacle.y)
+      >= (ownHalfHeight ?? .9) + (obstacle.halfHeight ?? .9) - .02;
+}
+
+export type OrientedBox = LanePoint & {
+  readonly yaw: number; readonly halfWidth: number;
+  readonly halfLength: number;
+  readonly y?: number; readonly halfHeight?: number;
+};
+/**
+ * Exact oriented-footprint penetration (SAT), 0 when separated or
+ * height-separated. `margin` expands the first box. This is the
+ * physical clearance both runtimes validate movement against; a
+ * lane-aligned approximation is never substituted for a real yaw.
+ */
+export function boxPenetration(a: OrientedBox, b: OrientedBox,
+    margin = 0): number {
+  if (heightSeparated(a.y, a.halfHeight, b)) return 0;
+  const axes = [
+    [Math.sin(a.yaw), Math.cos(a.yaw)], [Math.cos(a.yaw), -Math.sin(a.yaw)],
+    [Math.sin(b.yaw), Math.cos(b.yaw)], [Math.cos(b.yaw), -Math.sin(b.yaw)],
+  ] as const;
+  let penetration = Infinity;
+  for (const [ax, az] of axes) {
+    const distance = Math.abs((b.x - a.x) * ax + (b.z - a.z) * az);
+    const reachA = (a.halfLength + margin)
+        * Math.abs(Math.sin(a.yaw) * ax + Math.cos(a.yaw) * az)
+      + (a.halfWidth + margin)
+        * Math.abs(Math.cos(a.yaw) * ax - Math.sin(a.yaw) * az);
+    const reachB = b.halfLength
+        * Math.abs(Math.sin(b.yaw) * ax + Math.cos(b.yaw) * az)
+      + b.halfWidth * Math.abs(Math.cos(b.yaw) * ax - Math.sin(b.yaw) * az);
+    penetration = Math.min(penetration, reachA + reachB - distance);
+    if (penetration <= 0) return 0;
+  }
+  return penetration;
+}
+
+/**
+ * Swept-corridor clearance for a proposed junction movement: the
+ * centre path from stop line through the connector to the exit
+ * clear point, widened by the vehicle footprint, must not touch
+ * any obstacle footprint. Granting a reservation only when this
+ * holds (plus room to stop behind an exit queue, which the caller
+ * encodes in the path end) keeps a stopped queue tail or a car
+ * standing in the box from being driven into.
+ */
+export function junctionPathClear(points: readonly LanePoint[],
+    halfWidth: number, halfLength: number,
+    obstacles: readonly LaneObstacle[], margin = .25,
+    y?: number, halfHeight?: number): boolean {
+  if (!points.length) return true;
+  const segments = points.length === 1 ? [[points[0]!, points[0]!]] as const
+    : points.slice(1).map((point, i) => [points[i]!, point] as const);
+  for (const [from, to] of segments) {
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    const yaw = length > 1e-6 ? Math.atan2(dx, dz) : 0;
+    const corridor: OrientedBox = {
+      x: (from.x + to.x) / 2, z: (from.z + to.z) / 2, yaw,
+      halfWidth, halfLength: length / 2 + halfLength,
+      ...(y !== undefined ? { y } : {}),
+      ...(halfHeight !== undefined ? { halfHeight } : {}),
+    };
+    for (const obstacle of obstacles) {
+      if (boxPenetration(corridor,
+        { ...obstacle, yaw: obstacle.yaw ?? yaw }, margin) > 0) return false;
+    }
+  }
+  return true;
+}
+
+/** @deprecated Adapters use junctionPathClear on the real movement
+ * path; kept only until the city adapter lands in the next commit. */
+export function exitIsOpen(exit: LanePoint, dir: LaneDirection,
+    obstacles: readonly LaneObstacle[]) {
+  return junctionPathClear(
+    [exit, { x: exit.x + dir.dx * 8, z: exit.z + dir.dz * 8 }],
+    .97, 2.1, obstacles, 0);
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const wrapAngle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
@@ -74,8 +200,9 @@ export const frontClearanceFor = (halfLength: number) =>
   Math.max(3.5, halfLength + .75);
 
 /** Oriented footprint frame of an obstacle relative to a driver. */
-export function obstacleFrame(pose: LanePoint, dir: LaneDirection,
-    halfWidth: number, obstacle: LaneObstacle) {
+export function obstacleFrame(pose: LanePoint & { readonly y?: number },
+    dir: LaneDirection,
+    halfWidth: number, obstacle: LaneObstacle, halfHeight?: number) {
   const x = obstacle.x - pose.x, z = obstacle.z - pose.z;
   const longitudinal = x * dir.dx + z * dir.dz;
   const lateral = x * dir.dz - z * dir.dx;
@@ -86,7 +213,8 @@ export function obstacleFrame(pose: LanePoint, dir: LaneDirection,
   const latExtent = obstacle.halfWidth * along + obstacle.halfLength * rel;
   return {
     longitudinal, lateral, fwdExtent, latExtent,
-    inCorridor: Math.abs(lateral) < halfWidth + latExtent + .3,
+    inCorridor: !heightSeparated(pose.y, halfHeight, obstacle)
+      && Math.abs(lateral) < halfWidth + latExtent + .3,
   };
 }
 
@@ -97,11 +225,13 @@ export type FrontBlocker = { obstacle: LaneObstacle; gap: number };
  * only the front car honks or plans a bypass. `gap` is centre to
  * obstacle rear, matching the original honk threshold.
  */
-export function frontBlocker(pose: LanePoint, dir: LaneDirection,
-    halfWidth: number, obstacles: readonly LaneObstacle[]): FrontBlocker | undefined {
+export function frontBlocker(pose: LanePoint & { readonly y?: number },
+    dir: LaneDirection,
+    halfWidth: number, obstacles: readonly LaneObstacle[],
+    halfHeight?: number): FrontBlocker | undefined {
   let nearest: FrontBlocker | undefined;
   for (const obstacle of obstacles) {
-    const frame = obstacleFrame(pose, dir, halfWidth, obstacle);
+    const frame = obstacleFrame(pose, dir, halfWidth, obstacle, halfHeight);
     if (!frame.inCorridor || frame.longitudinal < 0 || frame.longitudinal > 14) continue;
     const gap = frame.longitudinal - frame.fwdExtent;
     if (!nearest || gap < nearest.gap) nearest = { obstacle, gap };
@@ -152,8 +282,8 @@ export type SpeedDecision = {
  * in the corridor.
  */
 export function decideSpeed(input: {
-  pose: LanePoint; dir: LaneDirection;
-  halfWidth: number; halfLength: number;
+  pose: LanePoint & { readonly y?: number }; dir: LaneDirection;
+  halfWidth: number; halfLength: number; halfHeight?: number;
   cruise: number; progress: number;
   stops: readonly number[];
   obstacles: readonly LaneObstacle[];
@@ -165,7 +295,8 @@ export function decideSpeed(input: {
   let target = Math.min(input.cruise, brakingProfile(stopDistance, input.dt));
   const clearance = input.frontClearance ?? frontClearanceFor(input.halfLength);
   for (const obstacle of input.obstacles) {
-    const frame = obstacleFrame(input.pose, input.dir, input.halfWidth, obstacle);
+    const frame = obstacleFrame(input.pose, input.dir, input.halfWidth,
+      obstacle, input.halfHeight);
     if (!frame.inCorridor || frame.longitudinal < -input.halfLength
       || frame.longitudinal > TRAFFIC_DETECTION_DISTANCE) continue;
     target = Math.min(target,
@@ -175,7 +306,8 @@ export function decideSpeed(input: {
     target,
     speed: clampSpeedChange(target, input.actualSpeed, input.dt),
     stopDistance,
-    front: frontBlocker(input.pose, input.dir, input.halfWidth, input.obstacles),
+    front: frontBlocker(input.pose, input.dir, input.halfWidth,
+      input.obstacles, input.halfHeight),
   };
 }
 
@@ -212,10 +344,12 @@ export function projectProgress(
 }
 
 /** Head-of-line check: nothing between this car and its junction gate. */
-export function corridorClearAhead(pose: LanePoint, dir: LaneDirection,
-    halfWidth: number, obstacles: readonly LaneObstacle[], maxAhead: number) {
+export function corridorClearAhead(
+    pose: LanePoint & { readonly y?: number }, dir: LaneDirection,
+    halfWidth: number, obstacles: readonly LaneObstacle[], maxAhead: number,
+    halfHeight?: number) {
   return obstacles.every(obstacle => {
-    const frame = obstacleFrame(pose, dir, halfWidth, obstacle);
+    const frame = obstacleFrame(pose, dir, halfWidth, obstacle, halfHeight);
     return !frame.inCorridor || frame.longitudinal <= 0
       || frame.longitudinal > maxAhead;
   });
@@ -238,16 +372,6 @@ export function advanceTravel(travel: number, remaining: number,
     room = next;
   }
   return { travel: left, remaining: room - left, stopped: false };
-}
-
-/** Room for a full vehicle beyond a junction exit point. */
-export function exitIsOpen(exit: LanePoint, dir: LaneDirection,
-    obstacles: readonly LaneObstacle[]) {
-  return obstacles.every(obstacle => {
-    const frame = obstacleFrame(exit, dir, .97, obstacle);
-    return !frame.inCorridor || frame.longitudinal + obstacle.halfLength < 0
-      || frame.longitudinal - obstacle.halfLength > 8;
-  });
 }
 
 /** Per-car bypass/recovery timing state, owned by the adapter. */

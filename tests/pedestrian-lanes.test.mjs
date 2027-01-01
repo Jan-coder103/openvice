@@ -144,3 +144,59 @@ test('F148 excess density leaves off-screen only', () => {
     'near/in-view actors never vanish');
   pedestrians.dispose();
 });
+
+test('F148 review: blocked crossing waits, no hidden progress or step jump', () => {
+  const lanes = [
+    lane('west', [{ x: -40, z: 0 }, { x: 0, z: 0 }], ['east']),
+    lane('east', [{ x: 8, z: 0 }, { x: 48, z: 0 }], []),
+  ];
+  const pedestrians = controller(lanes);
+  const player = { x: -24, z: 26 };
+  for (let i = 0; i < 30 && !pedestrians.snapshot().live.length; i++) {
+    pedestrians.update(player, view, 1, [], () => true);
+    pedestrians.step(.5, [], () => true);
+  }
+  assert.equal(pedestrians.snapshot().live.length, 1);
+  const hazard = [{ x: 4, z: 0, radius: .8 }];
+  let previous = pedestrians.snapshot().live[0];
+  let blockedAt = null;
+  for (let i = 0; i < 60 * 90; i++) {
+    pedestrians.step(1 / 60, hazard, () => true);
+    const actor = pedestrians.snapshot().live[0];
+    const step = Math.hypot(actor.x - previous.x, actor.z - previous.z);
+    assert.ok(step <= 2.5 / 60 + .01, 'pose step bounded: ' + step);
+    assert.ok(actor.x < 4 - .8, 'never enters/crosses blocker: ' + actor.x);
+    if (actor.motion === 'idle' && actor.x > 0) blockedAt = actor.x;
+    previous = actor;
+  }
+  assert.ok(blockedAt !== null && blockedAt > 1.5,
+    'waits at the blocked crossing, at ' + blockedAt);
+  // Clearing the hazard resumes from the same spot, not beyond it.
+  for (let i = 0; i < 60 * 20; i++) pedestrians.step(1 / 60, [], () => true);
+  assert.ok(pedestrians.snapshot().live[0].x > 8, 'crosses once clear');
+  pedestrians.dispose();
+});
+
+test('F148 review: witness phone is visible in the render payload', () => {
+  const moves = [];
+  const pedestrians = createPedestrianController({
+    lanes: junctionLanes(), supportY: () => 0,
+    attach: () => ({ move: pose => moves.push(pose), dispose() {} }),
+    body, random: () => .5,
+  });
+  for (let i = 0; i < 40; i++) {
+    pedestrians.update({ x: 0, z: 30 }, view, 6, [], () => true);
+    pedestrians.step(.5, [], () => true);
+  }
+  const actor = pedestrians.snapshot().live[0];
+  assert.ok(actor);
+  assert.equal(pedestrians.reportCrash({ x: actor.x + 2, z: actor.z }), true);
+  moves.length = 0;
+  for (let i = 0; i < 60; i++) {
+    pedestrians.step(1 / 60, [], () => true);
+    pedestrians.render(1);
+  }
+  assert.ok(moves.some(pose => (pose.phoneRaise ?? 0) > .9),
+    'phoneRaise reaches the visual');
+  pedestrians.dispose();
+});

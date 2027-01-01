@@ -26,6 +26,9 @@ export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly
 export const DRIVER_PULL_SECONDS = .26;
 export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose } & { ambientScale?: number; ambientPose?: 'keys' | 'picnic' | 'hop' };
 export type ResidentStreetPose = { scold?: boolean; phoneRaise?: number };
+/** Shared witness-phone presentation: raise, hold, lower over 3.6 s. */
+export const phoneRaiseAt = (elapsed: number): number =>
+  Math.max(0, Math.min(1, elapsed / .42, (3.6 - elapsed) / .48));
 export const RESIDENT_RADIUS = .29;
 export const RESIDENT_HALF_HEIGHT = .78;
 export const RESIDENT_FALL_SECONDS = .42;
@@ -422,7 +425,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         }
         const scold=a.scoldSince!==undefined && seconds-a.scoldSince<1.7;
         const phoneElapsed=a.phoneSince===undefined ? 0 : seconds-a.phoneSince;
-        const phoneRaise=a.phoneSince===undefined ? undefined : Math.max(0,Math.min(1,phoneElapsed/.42,(3.6-phoneElapsed)/.48));
+        const phoneRaise=a.phoneSince===undefined ? undefined : phoneRaiseAt(phoneElapsed);
         const hop=(seconds-(a.hopSince??-1))/.4;
         if(hop>=0 && hop<1 && distance(p,q)>.001 && footY===undefined) footY=(q.footY??PAVEMENT_Y)+Math.sin(Math.PI*hop)*.31;
         const stepFootY = footY ?? ((p.footY ?? PAVEMENT_Y)

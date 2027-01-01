@@ -1,6 +1,6 @@
 import {
   RESIDENT_CAP, RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS,
-  RESIDENT_GET_UP_SECONDS, RESIDENT_RADIUS,
+  RESIDENT_GET_UP_SECONDS, RESIDENT_RADIUS, phoneRaiseAt,
 } from './index.ts';
 import type {
   ResidentBody, ResidentPose, ResidentThreats, ResidentVisual,
@@ -127,19 +127,40 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     actor.fleeing = { away, run, until: seconds + (run ? 2.6 : 1.4) };
     actor.cooldown = seconds + (run ? 3 : 1.8);
   }
+  function sweptClear(actor: Actor, next: Point,
+      hazards: readonly (Point & { radius: number })[],
+      ready: (p: Point) => boolean): number | null {
+    // Sample the whole step, not only its end: no hidden progress and
+    // no jumping a blocker, unloaded seam or water edge in one step.
+    const span = distance(actor.position, next);
+    const samples = Math.max(1, Math.ceil(span / .22));
+    let y: number | null = null;
+    for (let i = 1; i <= samples; i++) {
+      const at = {
+        x: actor.position.x + (next.x - actor.position.x) * i / samples,
+        z: actor.position.z + (next.z - actor.position.z) * i / samples,
+      };
+      y = footY(at, actor.position.footY);
+      if (y === null || !ready(at)) return null;
+      if (Math.abs(y - (actor.position.footY ?? y)) > .65) return null;
+      if (hazards.some(hazard => distance(at, hazard) < hazard.radius + .48))
+        return null;
+      if ([...actors.values()].some(other => other !== actor
+        && distance(at, other.position) < 1.0)) return null;
+    }
+    return y;
+  }
   function moveFree(actor: Actor, target: Point, ready: (p: Point) => boolean,
-      speed: number, dt: number): boolean {
+      speed: number, dt: number,
+      hazards: readonly (Point & { radius: number })[] = []): boolean {
     const step = Math.min(speed * dt, distance(actor.position, target));
     const direction = normalized(target.x - actor.position.x, target.z - actor.position.z);
     const next = {
       x: actor.position.x + step * direction.x,
       z: actor.position.z + step * direction.z,
     };
-    const y = footY(next, actor.position.footY);
-    if (step < .001 || y === null || !ready(next)
-      || actor.body?.clear(next) === false
-      || [...actors.values()].some(other => other !== actor
-        && distance(next, other.position) < 2 * RESIDENT_RADIUS)) return false;
+    const y = step < .001 ? null : sweptClear(actor, next, hazards, ready);
+    if (y === null || actor.body?.clear(next) === false) return false;
     actor.position = {
       ...next, yaw: Math.atan2(direction.x, direction.z),
       motion: speed > 2 ? 'run' : 'walk', seconds: seconds + actor.phase, footY: y,
@@ -230,7 +251,7 @@ export function createPedestrianController(options: PedestrianControllerOptions)
         const x = away.x * Math.cos(angle) - away.z * Math.sin(angle);
         const z = away.z * Math.cos(angle) + away.x * Math.sin(angle);
         return moveFree(actor, { x: actor.position.x + x, z: actor.position.z + z },
-          ready, run ? 3.5 : 1.55, dt);
+          ready, run ? 3.5 : 1.55, dt, hazards);
       });
       if (!moved) idle();
       return;
@@ -239,70 +260,84 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     // Return to the lane after fleeing off it.
     const home = poseOn(actor.lane, actor.s, actor.direction);
     if (distance(home, actor.position) > .35 && !actor.turn) {
-      if (!moveFree(actor, home, ready, 1.25, dt)) idle();
+      if (!moveFree(actor, home, ready, 1.25, dt, hazards)) idle();
       return;
     }
     if (seconds < actor.pauseUntil) { idle(); return; }
     const jog = (seconds + actor.phase) % 19 >= 14 && (seconds + actor.phase) % 19 < 17
       && actor.serial % 3 === 0;
     const speed = jog ? 2.45 : 1.28;
+    // Proposed lane/turn/s/pose live in scratch until the swept step
+    // validates; blocked actors wait with zero hidden progress, so a
+    // later clear sample can never teleport them across a blocker.
+    const scratch = {
+      lane: actor.lane, s: actor.s, direction: actor.direction,
+      turn: actor.turn ? { ...actor.turn } : undefined,
+      pauseUntil: actor.pauseUntil,
+    };
     let travel = speed * dt;
     for (let guard = 0; guard < 4 && travel > 0; guard++) {
-      if (actor.turn) {
-        const left = actor.turn.total - actor.turn.s;
-        if (travel < left) { actor.turn.s += travel; travel = 0; break; }
+      if (scratch.turn) {
+        const left = scratch.turn.total - scratch.turn.s;
+        if (travel < left) { scratch.turn.s += travel; travel = 0; break; }
         travel -= left;
-        actor.lane = actor.turn.to;
-        actor.s = 0;
-        actor.direction = 1;
-        actor.turn = undefined;
+        scratch.lane = scratch.turn.to;
+        scratch.s = 0;
+        scratch.direction = 1;
+        scratch.turn = undefined;
         continue;
       }
-      const remaining = actor.direction === 1
-        ? actor.lane.total - actor.s : actor.s;
+      const remaining = scratch.direction === 1
+        ? scratch.lane.total - scratch.s : scratch.s;
       if (travel < remaining) {
-        actor.s += actor.direction * travel;
+        scratch.s += scratch.direction * travel;
         travel = 0;
         break;
       }
       travel -= remaining;
-      actor.s = actor.direction === 1 ? actor.lane.total : 0;
-      const next = actor.direction === 1 ? chooseNext(actor) : null;
+      scratch.s = scratch.direction === 1 ? scratch.lane.total : 0;
+      const next = scratch.direction === 1 ? chooseNext(actor) : null;
       if (!next) {
         // Dead end: pause, turn around, walk back. Never invent a turn.
-        actor.direction = actor.direction === 1 ? -1 : 1;
-        actor.pauseUntil = seconds + .8;
+        scratch.direction = scratch.direction === 1 ? -1 : 1;
+        scratch.pauseUntil = seconds + .8;
         break;
       }
-      const from = poseOn(actor.lane, actor.s, 1);
+      const from = poseOn(scratch.lane, scratch.s, 1);
       const to = next.points[0]!;
       const total = distance(from, to);
       if (total < .05) {
-        actor.lane = next; actor.s = 0; actor.direction = 1;
+        scratch.lane = next; scratch.s = 0; scratch.direction = 1;
         continue;
       }
-      actor.turn = { to: next, from: { x: from.x, z: from.z }, s: 0, total };
+      // Junction connector: the declared next-lane link, swept-checked
+      // below like every other step (support, readiness, hazards).
+      scratch.turn = { to: next, from: { x: from.x, z: from.z }, s: 0, total };
     }
     let pose: Point & { yaw: number };
-    if (actor.turn) {
-      const to = actor.turn.to.points[0]!;
-      const t = Math.min(1, actor.turn.s / actor.turn.total);
+    if (scratch.turn) {
+      const to = scratch.turn.to.points[0]!;
+      const t = Math.min(1, scratch.turn.s / scratch.turn.total);
       pose = {
-        x: actor.turn.from.x + (to.x - actor.turn.from.x) * t,
-        z: actor.turn.from.z + (to.z - actor.turn.from.z) * t,
-        yaw: Math.atan2(to.x - actor.turn.from.x, to.z - actor.turn.from.z),
+        x: scratch.turn.from.x + (to.x - scratch.turn.from.x) * t,
+        z: scratch.turn.from.z + (to.z - scratch.turn.from.z) * t,
+        yaw: Math.atan2(to.x - scratch.turn.from.x, to.z - scratch.turn.from.z),
       };
-    } else pose = poseOn(actor.lane, actor.s, actor.direction);
-    const y = footY(pose, actor.position.footY);
-    const blocked = hazards.some(hazard => distance(pose, hazard) < hazard.radius + .48)
-      || [...actors.values()].some(other => other !== actor
-        && distance(pose, other.position) < 1.15);
-    if (y === null || !ready(pose) || blocked || actor.body?.clear(pose) === false) {
+    } else pose = poseOn(scratch.lane, scratch.s, scratch.direction);
+    // A lane-end pause/turn-around proposes no movement; commit it.
+    const still = distance(pose, actor.position) < .001;
+    const y = still ? actor.position.footY ?? footY(pose, actor.position.footY)
+      : sweptClear(actor, pose, hazards, ready);
+    if (y === null || y === undefined
+      || (!still && actor.body?.clear(pose) === false)) {
       idle();
       return;
     }
+    actor.lane = scratch.lane; actor.s = scratch.s;
+    actor.direction = scratch.direction; actor.turn = scratch.turn;
+    actor.pauseUntil = scratch.pauseUntil;
     actor.position = {
-      ...pose, motion: jog ? 'run' : 'walk',
+      ...pose, motion: still ? 'idle' : jog ? 'run' : 'walk',
       seconds: seconds + actor.phase, footY: y,
     };
   }
@@ -404,6 +439,8 @@ export function createPedestrianController(options: PedestrianControllerOptions)
           seconds: p.seconds + (q.seconds - p.seconds) * alpha,
           ...(actor.scoldSince !== undefined && seconds - actor.scoldSince < 1.7
             ? { scold: true } : {}),
+          ...(actor.phoneSince !== undefined
+            ? { phoneRaise: phoneRaiseAt(seconds - actor.phoneSince) } : {}),
           ...(reactionPose ? { reaction: reactionPose } : {}),
         });
       }

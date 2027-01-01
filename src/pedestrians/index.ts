@@ -1,10 +1,26 @@
-import { civicPlazaRoutineArea, civicVisitWalks, residentRoutineOffset, routineDirection, routineFor } from '../gameplay/daily-routines.ts';
+import { civicPlazaRoutineArea, civicVisitWalks, residentRoutineOffset, routineDirection } from '../gameplay/daily-routines.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import type { TrackWalker } from '../rendering/tracks.ts';
 import { approachCurbLift, curbHeightAt, PAVEMENT_Y, samplePedestrianWalks, surfaceAt } from '../world/island.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
 export const RESIDENT_CAP = 15;
+/**
+ * F148 shared ambient density policy: day phase, rain and zone
+ * density (1..3). Zone density 2 without rain is the original-world
+ * baseline (day 15, dawn/dusk 10, night 5); sparse zones and rain
+ * thin out, dense zones never exceed the resident cap. Both runtimes
+ * consume this; city play passes its zone/rain, the original its
+ * routine phase.
+ */
+export function pedestrianTargetCount(
+  phase: LightPhase, raining: boolean, zoneDensity = 2,
+): number {
+  const base = { dawn: 10, day: 15, dusk: 10, night: 5 }[phase];
+  const zone = zoneDensity <= 1 ? .55 : 1;
+  const rain = raining ? .45 : 1;
+  return Math.max(0, Math.min(RESIDENT_CAP, Math.round(base * zone * rain)));
+}
 export type ResidentMotion = 'idle' | 'walk' | 'run';
 export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
 export const DRIVER_PULL_SECONDS = .26;
@@ -305,7 +321,7 @@ export function createResidents(attach: (id:string)=>ResidentVisual, options: Re
         }
         return;
       }
-      if([...actors.values()].filter(a=>a.path).length>=(phase ? Math.min(RESIDENT_CAP,routineFor(phase).residents) : RESIDENT_CAP) || seconds<nextSpawn) return;
+      if([...actors.values()].filter(a=>a.path).length>=(phase ? pedestrianTargetCount(phase,false) : RESIDENT_CAP) || seconds<nextSpawn) return;
       nextSpawn=seconds+.32;
       const eligible:{site:Site; rank:number}[]=[];
       for(let x=cell(player.x-65);x<=cell(player.x+65);x++) for(let z=cell(player.z-65);z<=cell(player.z+65);z++){

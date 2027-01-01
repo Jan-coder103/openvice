@@ -187,6 +187,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/pedestrians/index.ts | Simulates bounded sidewalk residents |
+| src/pedestrians/lane-controller.ts | Walks pedestrians along lanes |
 
 ## Source: physics
 
@@ -571,6 +572,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/occlusion-bubble.test.mjs | Checks bubble trigger mask |
 | tests/original-models.test.mjs | Validates original exported geometry |
 | tests/parking.test.mjs | Verifies clear parking footprints |
+| tests/pedestrian-lanes.test.mjs | Verifies lane pedestrian controller |
 | tests/performance-trace.test.mjs | Verifies bounded trace recording |
 | tests/physics.test.mjs | Verifies physics timing ownership |
 | tests/plane.test.mjs | Verifies arcade plane motion |

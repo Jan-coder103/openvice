@@ -382,6 +382,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/vehicles/boating.ts | Models separate water dynamics |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
+| src/vehicles/controller.ts | Steps shared vehicle controller |
+| src/vehicles/definitions.ts | Defines every vehicle kind |
 | src/vehicles/driving.ts | Models arcade driving motion |
 | src/vehicles/flight-session.ts | Manages resident aircraft ownership |
 | src/vehicles/index.ts | Owns shared vehicle state |
@@ -639,8 +641,10 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/transfer-art.test.mjs | Verifies procedural boarding poses |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
+| tests/vehicle-controller.test.mjs | Verifies shared controller parity |
 | tests/vehicle-damage-rendering.test.mjs | Verifies damage effect ownership |
 | tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |
+| tests/vehicle-definitions.test.mjs | Verifies complete definition table |
 | tests/vehicle-entry.test.mjs | Verifies safe vehicle exits |
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
 | tests/vehicle-stress.test.mjs | Guards fleet composition spacing |

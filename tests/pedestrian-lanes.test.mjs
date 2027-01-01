@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPedestrianController } from '../src/pedestrians/lane-controller.ts';
-import { pedestrianTargetCount } from '../src/pedestrians/index.ts';
+import {
+  createPedestrianController, createPedestrianCore,
+} from '../src/pedestrians/lane-controller.ts';
+import {
+  approachingVehicle, getResidentReactionInspection, pedestrianTargetCount,
+} from '../src/pedestrians/index.ts';
 
 // Cross junction: east-west foot lanes both sides, north-south both
 // sides, every lane declares every continuation at its end node.
@@ -199,4 +203,107 @@ test('F148 review: witness phone is visible in the render payload', () => {
   assert.ok(moves.some(pose => (pose.phoneRaise ?? 0) > .9),
     'phoneRaise reaches the visual');
   pedestrians.dispose();
+});
+
+test('F148 parity: custom and original adapter configs behave identically', () => {
+  // Same lane (a real original sidewalk strip, so the original
+  // surface threat filter applies), same support, same spawn
+  // geometry; only the adapter hooks differ, exactly as
+  // createPedestrianController and createResidents configure the
+  // shared core. The whole scenario trace must match.
+  const fixture = getResidentReactionInspection();
+  const lanes = [{ id: 'path', points: fixture.path.points }];
+  const view = {
+    min: { x: fixture.player.x - 2, z: fixture.player.z - 2 },
+    max: { x: fixture.player.x + 2, z: fixture.player.z + 2 },
+  };
+  const dt = 1 / 60;
+  function run(original) {
+    const state = { touch: false, moves: [] };
+    const token = { id: 7 };
+    const shared = {
+      lanes, supportY: () => .172, random: () => .5,
+      attach: () => ({ move: pose => state.moves.push(pose), dispose() {} }),
+      body: () => ({
+        token, move() {}, clear: () => true,
+        touchesPlayer: () => state.touch, dispose() {},
+      }),
+    };
+    const pedestrians = createPedestrianCore(original ? {
+      ...shared, idPrefix: 'resident:', uniqueLaneSpawn: true,
+      tryAllSpawnCandidates: true, threatFilter: approachingVehicle,
+      hopOnPlayerVehicle: true, walkSpacing: 1.15, freeSpacing: .58,
+      freeMoveHazards: false, witnessY: () => 1.32,
+      driverReserve: 2, driverPullBaseY: .032,
+      describe: view => ({ path: view.laneId }),
+    } : {
+      ...shared, cullExcess: true,
+      describe: view => ({ lane: view.laneId }),
+    });
+    const trace = [], events = [];
+    const actor = () => pedestrians.snapshot().live[0];
+    const step = (count, hazards = [], threats = {}) => {
+      for (let i = 0; i < count; i++) {
+        pedestrians.step(dt, hazards, () => true, threats);
+        const a = actor();
+        trace.push([a.motion, a.reaction?.stage ?? '',
+          Math.round(a.x * 1e4) / 1e4, Math.round(a.z * 1e4) / 1e4]);
+      }
+    };
+    pedestrians.update(fixture.player, view, 1, [], () => true);
+    events.push(['spawned', pedestrians.snapshot().live.length]);
+    step(120); // walk
+    const blockedAt = actor();
+    step(60, [{ x: blockedAt.x, z: blockedAt.z, radius: 1 }]); // blocker
+    events.push(['blocked-idle', actor().motion,
+      actor().x === blockedAt.x && actor().z === blockedAt.z]);
+    step(60); // clear, walk again
+    const heading = () => ({
+      dx: Math.sin(actor().yaw), dz: Math.cos(actor().yaw),
+    });
+    state.touch = true;
+    const h = heading();
+    step(1, [], { walker: {
+      x: actor().x - h.dx, z: actor().z - h.dz, ...h, sprint: false,
+    } }); // flee from walker
+    state.touch = false;
+    events.push(['flee-motion', actor().motion]);
+    step(240); // flee, return to lane, walk
+    events.push(['witnesses', pedestrians.witnesses().length]);
+    events.push(['crash', pedestrians.reportCrash(actor()),
+      pedestrians.reportCrash(actor())]); // witness phone, cooldown
+    step(30);
+    state.moves.length = 0;
+    pedestrians.render(1);
+    events.push(['phoneRaise', state.moves.at(-1).phoneRaise]);
+    step(240); // phone lowers, walk resumes
+    events.push(['knockdown',
+      pedestrians.roadKnockdown([token], { x: actor().x - 1, z: actor().z }),
+      actor().reaction?.stage]);
+    step(180); // fall, down, get up, run away
+    events.push(['recovered', actor().reaction === undefined]);
+    step(240); // return, walk, cooldowns expire
+    const v = heading(), a = actor();
+    step(1, [], { vehicles: [{
+      x: a.x - 4 * v.dx, z: a.z - 4 * v.dz,
+      vx: 4 * v.dx, vz: 4 * v.dz, halfWidth: .85, halfLength: 2,
+      player: true,
+    }] }); // flee player vehicle
+    events.push(['vehicle-flee-motion', actor().motion]);
+    step(8);
+    state.moves.length = 0;
+    pedestrians.render(1);
+    events.push(['scold', state.moves.at(-1).scold]);
+    const hopFootY = state.moves.at(-1).footY;
+    step(240);
+    pedestrians.dispose();
+    return { trace, events, hopFootY };
+  }
+  const custom = run(false), original = run(true);
+  assert.deepEqual(original.events, custom.events);
+  assert.deepEqual(original.trace, custom.trace);
+  // The one documented adapter difference in this scenario: only the
+  // original hops when fleeing the player's vehicle.
+  assert.ok(original.hopFootY > custom.hopFootY + .1,
+    `hop ${original.hopFootY} vs ${custom.hopFootY}`);
 });

@@ -1,39 +1,190 @@
-import {
-  RESIDENT_CAP, RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS,
-  RESIDENT_GET_UP_SECONDS, phoneRaiseAt,
-} from './index.ts';
-import type {
-  ResidentBody, ResidentPose, ResidentThreats, ResidentVisual,
-} from './index.ts';
+import type { LightPhase } from '../rendering/day-night.ts';
 import type { Bounds, Point } from '../world/island.ts';
 import type { WorldLane } from '../world/world-source.ts';
 
 /**
- * F148 shared pedestrian controller (D-203 hard gate). One lane-walking
- * implementation over the WorldSource foot-lane contract: junction
- * turns and crossings follow the adapter's declared `next` topology,
- * foot height follows the adapter's support query (terrain, bridge
- * deck, sidewalk), and reactions (avoid, flee, witness, knockdown)
- * share the original resident timings. The original world keeps its
- * authored sidewalk strips and routines in `createResidents`; both
- * runtimes share this controller's density policy and reaction
- * timings, and city play runs the full lane walker. No original
- * coordinate is consulted here.
+ * F148 shared pedestrian controller (D-203 hard gate, Jan's parity
+ * rule): ONE neutral lane-walking implementation serves the original
+ * world and custom maps; nothing is implemented twice. Spawn/despawn,
+ * lane walking with junction turns/crossings over the declared `next`
+ * topology, scratch-commit swept step validation, reactions (avoid,
+ * flee, witness phone, knockdown, driver pull), render interpolation
+ * and snapshots all live here exactly once.
+ *
+ * Everything world-specific arrives through adapter options/hooks:
+ * the lane set (original sidewalk strips vs. WorldSource foot lanes),
+ * the support-height query (curb/surface vs. terrain/bridge deck),
+ * spawn ranking/direction/eligibility (daily routines, plaza visits),
+ * the vehicle-threat filter (original sidewalk-encroachment surface
+ * check vs. plain geometry), dwell areas (civic plaza), foot-height
+ * smoothing (curb lift), hop-on-player-vehicle, spacing and the
+ * snapshot description shape. `createPedestrianController` below is
+ * the custom-map adapter; `createResidents` in `./index.ts` is the
+ * original-world adapter over this same core.
  */
+
+export const RESIDENT_CAP = 15;
+/**
+ * Shared ambient density policy: day phase, rain and zone density
+ * (1..3). Zone density 2 without rain is the original-world baseline
+ * (day 15, dawn/dusk 10, night 5); sparse zones and rain thin out,
+ * dense zones never exceed the resident cap. Both runtimes consume
+ * this; city play passes its zone/rain, the original its routine
+ * phase.
+ */
+export function pedestrianTargetCount(
+  phase: LightPhase, raining: boolean, zoneDensity = 2,
+): number {
+  const base = { dawn: 10, day: 15, dusk: 10, night: 5 }[phase];
+  const zone = zoneDensity <= 1 ? .55 : 1;
+  const rain = raining ? .45 : 1;
+  return Math.max(0, Math.min(RESIDENT_CAP, Math.round(base * zone * rain)));
+}
+export type ResidentMotion = 'idle' | 'walk' | 'run';
+export type ResidentReactionPose = { readonly stage: 'fall' | 'get-up'; readonly progress: number };
+export const DRIVER_PULL_SECONDS = .26;
+export type ResidentPose = Point & { yaw: number; motion: ResidentMotion; seconds: number; footY?: number; eventBend?: number; fishingLift?: number; retailDrink?: boolean; shopPose?: 'sit' | 'serve' | 'order'; reaction?: ResidentReactionPose } & { ambientScale?: number; ambientPose?: 'keys' | 'picnic' | 'hop' };
+export type ResidentStreetPose = { scold?: boolean; phoneRaise?: number };
+/** Shared witness-phone presentation: raise, hold, lower over 3.6 s. */
+export const phoneRaiseAt = (elapsed: number): number =>
+  Math.max(0, Math.min(1, elapsed / .42, (3.6 - elapsed) / .48));
+export const RESIDENT_RADIUS = .29;
+export const RESIDENT_HALF_HEIGHT = .78;
+export const RESIDENT_FALL_SECONDS = .42;
+export const RESIDENT_DOWN_SECONDS = .33;
+export const RESIDENT_GET_UP_SECONDS = .66;
+
+export interface ResidentBody {
+  readonly token?: Readonly<{ id: number }>;
+  move(pose: ResidentPose): void;
+  clear(point: Point): boolean;
+  touchesPlayer(): boolean;
+  dispose(): void;
+}
+export interface ResidentVehicleHazard extends Point {
+  readonly player?: boolean; readonly vx: number; readonly vz: number;
+  readonly halfWidth: number; readonly halfLength: number;
+}
+export interface ResidentThreats {
+  readonly walker?: Point & { readonly dx: number; readonly dz: number; readonly sprint: boolean };
+  readonly vehicles?: readonly ResidentVehicleHazard[];
+}
+export interface ResidentVisual {
+  move(pose: ResidentPose & ResidentStreetPose): void;
+  dispose(): void;
+}
+
+/** One walkable lane as an adapter declares it. `next` lists the
+ * lanes continuing at this lane's end node (junction topology);
+ * lanes without continuations dead-end and turn around. */
+export type PedestrianLaneInput = {
+  readonly id: string;
+  readonly points: readonly Point[];
+  readonly next?: readonly string[];
+  /** Original civic-plaza visit lane (spawn eligibility hook input). */
+  readonly plazaVisit?: boolean;
+  /** Id reported in snapshots when it differs from the lane id. */
+  readonly snapshotId?: string | number;
+};
+export type PedestrianUpdateContext = { readonly phase?: LightPhase };
+export type PedestrianSpawnSite = {
+  readonly lane: {
+    readonly id: string; readonly total: number;
+    readonly plazaVisit: boolean; readonly snapshotId?: string | number;
+  };
+  readonly s: number; readonly x: number; readonly z: number;
+};
+/** Read-only actor view handed to the snapshot `describe` hook. */
+export type PedestrianActorView = {
+  readonly id: string;
+  readonly laneId: string | null;
+  readonly snapshotId?: string | number;
+  readonly driver: boolean;
+  readonly pulling: boolean;
+  readonly scolding: boolean;
+  readonly phone: boolean;
+  readonly fixture: boolean;
+};
+
+export type PedestrianCoreOptions<Describe extends object = {}> = {
+  readonly lanes: readonly PedestrianLaneInput[];
+  /** Support height at the actor's level, null where nobody may stand
+   * (water, carriageway for non-drivers, ...). `driver` marks an
+   * ejected driver, who may stand on asphalt in the original world. */
+  readonly supportY: (point: Point, actorY?: number,
+    context?: { readonly driver: boolean }) => number | null;
+  readonly attach: (id: string) => ResidentVisual;
+  readonly body?: (position: Point) => ResidentBody | null;
+  readonly random?: () => number;
+  readonly idPrefix?: string;
+  /** Lanes shorter than this never spawn/walk (custom maps: 6). */
+  readonly minLaneLength?: number;
+  readonly spawnCellSize?: number;
+  readonly spawnSiteStep?: number;
+  readonly spawnSiteInset?: number;
+  /** At most one actor per lane (original sidewalk strips). */
+  readonly uniqueLaneSpawn?: boolean;
+  /** Keep trying ranked spawn sites until one spawns (original). */
+  readonly tryAllSpawnCandidates?: boolean;
+  /** Excess over the density target leaves off-screen (custom maps);
+   * the original keeps visible residents across phase changes. */
+  readonly cullExcess?: boolean;
+  readonly siteEligible?: (site: PedestrianSpawnSite,
+    context: PedestrianUpdateContext) => boolean;
+  readonly siteRank?: (site: PedestrianSpawnSite, player: Point,
+    context: PedestrianUpdateContext) => number;
+  readonly spawnDirection?: (site: PedestrianSpawnSite, player: Point,
+    context: PedestrianUpdateContext) => 1 | -1;
+  /** Whether a moving vehicle threatens an actor at `point`. Default:
+   * plain approach geometry. The original injects its sidewalk
+   * surface-encroachment check (`approachingVehicle`). */
+  readonly threatFilter?: (point: Point, vehicle: ResidentVehicleHazard) => boolean;
+  /** Brief hop when fleeing the player's vehicle (original). */
+  readonly hopOnPlayerVehicle?: boolean;
+  /** Actor spacing kept while lane-walking / moving freely. */
+  readonly walkSpacing?: number;
+  readonly freeSpacing?: number;
+  /** Free movement (flee/return) also avoids hazards (custom maps);
+   * the original flees across hazard footprints. */
+  readonly freeMoveHazards?: boolean;
+  /** Dwell area: actors inside periodically pause (civic plaza at
+   * dusk) and never jog there. Timings are the shared original ones. */
+  readonly dwell?: {
+    readonly area: (point: Point, context: PedestrianUpdateContext) => boolean;
+  };
+  /** Smooth the visual/body foot height after each step (curb lift);
+   * returns the carried lift state and the foot height to publish. */
+  readonly smoothFootY?: (lift: number | undefined, position: Point,
+    dt: number) => { readonly lift: number; readonly footY: number };
+  /** Witness eye height for a given foot height. */
+  readonly witnessY?: (footY: number) => number;
+  /** Ejected-driver reserve (original: 2, custom maps: 0). */
+  readonly driverReserve?: number;
+  /** Foot height a driver pull starts from (original pavement datum). */
+  readonly driverPullBaseY?: number;
+  /** Inspection fixture: spawn exactly one stationary actor here. */
+  readonly fixture?: { readonly laneId: string; readonly s: number };
+  /** Extra snapshot fields per actor (adapter snapshot shape). */
+  readonly describe?: (view: PedestrianActorView) => Describe;
+};
 
 type Lane = {
   id: string; points: readonly Point[]; at: number[]; total: number;
-  next: readonly string[];
+  next: readonly string[]; plazaVisit: boolean;
+  snapshotId?: string | number;
 };
 type Actor = {
-  id: string; lane: Lane; s: number; direction: 1 | -1;
+  id: string; lane: Lane | null; s: number; direction: 1 | -1;
   position: ResidentPose; previous: ResidentPose; phase: number;
-  visual: ResidentVisual; body?: ResidentBody;
+  canJog: boolean; visual: ResidentVisual; body?: ResidentBody;
   turn?: { to: Lane; from: Point; s: number; total: number } | undefined;
-  pauseUntil: number;
+  pauseUntil: number; fixture: boolean; returning: boolean;
   recovering?: { since: number; away: Point };
   fleeing?: { until: number; away: Point; run: boolean };
-  cooldown: number; phoneSince?: number; scoldSince?: number; serial: number;
+  cooldown: number; phoneSince?: number; scoldSince?: number;
+  hopSince?: number; dwellUntil?: number; nextDwell?: number;
+  pull?: { from: Point & { footY: number }; since: number };
+  footLift?: number;
 };
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -45,46 +196,74 @@ const normalized = (dx: number, dz: number): Point => {
   return n > .001 ? { x: dx / n, z: dz / n } : { x: 0, z: 1 };
 };
 
-function poseOn(lane: Lane, s: number, direction: 1 | -1): Point & { yaw: number } {
-  const clamped = Math.max(0, Math.min(lane.total, s));
-  let i = 1;
-  while (i < lane.at.length - 1 && lane.at[i]! < clamped) i++;
-  const a = lane.points[i - 1]!, b = lane.points[i]!;
-  const span = Math.max(1e-6, lane.at[i]! - lane.at[i - 1]!);
-  const t = (clamped - lane.at[i - 1]!) / span;
+/** Pose at arc length `s` along a lane polyline; the one sampling
+ * implementation both adapters (and `sampleResident`) share. */
+export function samplePedestrianLane(points: readonly Point[],
+    at: readonly number[], total: number, s: number,
+    direction: number): Point & { yaw: number } {
+  const clamped = Math.max(0, Math.min(total, s));
+  let lo = 1, hi = at.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (at[mid]! < clamped) lo = mid + 1; else hi = mid;
+  }
+  const a = points[lo - 1]!, b = points[lo]!;
+  const span = Math.max(1e-6, at[lo]! - at[lo - 1]!);
+  const t = Math.max(0, Math.min(1, (clamped - at[lo - 1]!) / span));
   return {
     x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t,
     yaw: Math.atan2(direction * (b.x - a.x), direction * (b.z - a.z)),
   };
 }
+const poseOn = (lane: Lane, s: number, direction: 1 | -1) =>
+  samplePedestrianLane(lane.points, lane.at, lane.total, s, direction);
 
-export type PedestrianControllerOptions = {
-  readonly lanes: readonly WorldLane[];
-  /** Support height at the actor's level, null in/on water. */
-  readonly supportY: (point: Point, actorY?: number) => number | null;
-  readonly attach: (id: string) => ResidentVisual;
-  readonly body?: (position: Point) => ResidentBody | null;
-  readonly random?: () => number;
-};
+/** Plain approach geometry: the custom-map vehicle threat filter and
+ * the geometric half of the original's surface-checked filter. */
+export function vehicleApproaches(point: Point,
+    car: ResidentVehicleHazard): boolean {
+  const speed = Math.hypot(car.vx, car.vz);
+  if (speed < 1.5) return false;
+  const dx = car.vx / speed, dz = car.vz / speed;
+  const x = point.x - car.x, z = point.z - car.z;
+  const forward = x * dx + z * dz;
+  return forward >= .15
+    && forward <= car.halfLength + Math.min(7, speed * 1.05)
+    && Math.abs(x * dz - z * dx) <= car.halfWidth + .55;
+}
 
-export function createPedestrianController(options: PedestrianControllerOptions) {
+export function createPedestrianCore<Describe extends object = {}>(
+  options: PedestrianCoreOptions<Describe>,
+) {
   const random = options.random ?? Math.random;
+  const idPrefix = options.idPrefix ?? 'pedestrian:';
+  const walkSpacing = options.walkSpacing ?? 1.0;
+  const freeSpacing = options.freeSpacing ?? 1.0;
+  const driverReserve = options.driverReserve ?? 0;
+  const driverPullBaseY = options.driverPullBaseY ?? 0;
+  const threatFilter = options.threatFilter ?? vehicleApproaches;
   const lanes = new Map<string, Lane>();
   for (const lane of options.lanes) {
     if (lane.points.length < 2) continue;
     const at = [0];
     for (let i = 1; i < lane.points.length; i++)
       at.push(at[i - 1]! + distance(lane.points[i]!, lane.points[i - 1]!));
-    if (at.at(-1)! < 6) continue;
-    lanes.set(lane.id, { id: lane.id, points: lane.points, at, total: at.at(-1)!, next: lane.next });
+    if (at.at(-1)! < (options.minLaneLength ?? 6)) continue;
+    lanes.set(lane.id, {
+      id: lane.id, points: lane.points, at, total: at.at(-1)!,
+      next: lane.next ?? [], plazaVisit: lane.plazaVisit ?? false,
+      ...(lane.snapshotId !== undefined ? { snapshotId: lane.snapshotId } : {}),
+    });
   }
   // Spatial spawn-candidate index: spawn windows scan only cells
-  // near the player, never every foot lane in the document.
+  // near the player, never every lane in the world.
+  const cellSize = options.spawnCellSize ?? 32;
   const spawnIndex = new Map<string, { lane: Lane; s: number; x: number; z: number }[]>();
   for (const lane of lanes.values()) {
-    for (let s = 3; s < lane.total - 3; s += 7) {
+    const inset = options.spawnSiteInset ?? 3;
+    for (let s = inset; s < lane.total - inset; s += options.spawnSiteStep ?? 7) {
       const pose = poseOn(lane, s, 1);
-      const key = Math.floor(pose.x / 32) + ':' + Math.floor(pose.z / 32);
+      const key = Math.floor(pose.x / cellSize) + ':' + Math.floor(pose.z / cellSize);
       const list = spawnIndex.get(key) ?? [];
       list.push({ lane, s, x: pose.x, z: pose.z });
       spawnIndex.set(key, list);
@@ -92,31 +271,40 @@ export function createPedestrianController(options: PedestrianControllerOptions)
   }
   const actors = new Map<string, Actor>();
   let serial = 0, removed = 0, seconds = 0, nextSpawn = 0;
-  let nextScold = 0, nextCrashWitness = 0;
+  let nextScold = 0, nextCrashWitness = 0, fixtureSpawned = false;
+  let updateContext: PedestrianUpdateContext = {};
 
   function release(actor: Actor) {
     actors.delete(actor.id);
     try { actor.body?.dispose(); } finally { actor.visual.dispose(); }
     removed++;
   }
-  function footY(point: Point, actorY?: number): number | null {
-    return options.supportY(point, actorY);
+  function blocked(p: Point, hazards: readonly (Point & { radius: number })[],
+      ignore?: Actor) {
+    return hazards.some(h => distance(p, h) < h.radius + .48)
+      || [...actors.values()].some(a => a !== ignore
+        && distance(p, a.position) < walkSpacing);
   }
-  function spawn(lane: Lane, s: number, direction: 1 | -1): Actor | null {
-    const pose = poseOn(lane, s, direction);
-    const y = footY(pose);
-    if (y === null) return null;
+  function spawn(lane: Lane | null, s: number, direction: 1 | -1,
+      pose: { x: number; z: number; yaw: number; seconds: number },
+      fixture = false): Actor | null {
+    const driver = lane === null;
+    const y = options.supportY(pose, undefined, { driver });
+    // Lane actors need support; the fixture and an ejected driver
+    // spawn where the adapter placed them regardless.
+    if (y === null && lane && !fixture) return null;
     const body = options.body?.(pose);
     if (options.body && !body) return null;
-    const id = 'pedestrian:' + (serial + 1);
+    const id = idPrefix + (serial + 1);
     try {
       const visual = options.attach(id);
       const position: ResidentPose = {
-        ...pose, motion: 'idle', seconds: (serial * 3.71) % 19, footY: y,
+        ...pose, motion: 'idle', footY: y ?? driverPullBaseY,
       };
       const actor: Actor = {
         id, lane, s, direction, position, previous: position,
-        phase: position.seconds, visual, pauseUntil: 0, cooldown: 0, serial,
+        phase: pose.seconds, canJog: (serial + 1) % 3 === 0, visual,
+        pauseUntil: 0, cooldown: 0, fixture, returning: false,
         ...(body ? { body } : {}),
       };
       try { visual.move(position); } catch (error) { visual.dispose(); throw error; }
@@ -125,8 +313,9 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       return actor;
     } catch (error) { body?.dispose(); throw error; }
   }
+  const gaitOffset = () => ((serial + 1) * 3.71) % 19;
   function reaction(actor: Actor, away: Point) {
-    delete actor.phoneSince; delete actor.scoldSince;
+    delete actor.phoneSince; delete actor.scoldSince; delete actor.hopSince;
     actor.recovering = { since: seconds, away };
     delete actor.fleeing;
     actor.position = {
@@ -137,11 +326,12 @@ export function createPedestrianController(options: PedestrianControllerOptions)
   function flee(actor: Actor, away: Point, run: boolean) {
     delete actor.phoneSince;
     actor.fleeing = { away, run, until: seconds + (run ? 2.6 : 1.4) };
+    actor.returning = true;
     actor.cooldown = seconds + (run ? 3 : 1.8);
   }
   function sweptClear(actor: Actor, next: Point,
       hazards: readonly (Point & { radius: number })[],
-      ready: (p: Point) => boolean): number | null {
+      ready: (p: Point) => boolean, spacing: number): number | null {
     // Sample the whole step, not only its end: no hidden progress and
     // no jumping a blocker, unloaded seam or water edge in one step.
     const span = distance(actor.position, next);
@@ -152,47 +342,50 @@ export function createPedestrianController(options: PedestrianControllerOptions)
         x: actor.position.x + (next.x - actor.position.x) * i / samples,
         z: actor.position.z + (next.z - actor.position.z) * i / samples,
       };
-      y = footY(at, actor.position.footY);
+      y = options.supportY(at, actor.position.footY, { driver: !actor.lane });
       if (y === null || !ready(at)) return null;
       if (Math.abs(y - (actor.position.footY ?? y)) > .65) return null;
       if (hazards.some(hazard => distance(at, hazard) < hazard.radius + .48))
         return null;
       if ([...actors.values()].some(other => other !== actor
-        && distance(at, other.position) < 1.0)) return null;
+        && distance(at, other.position) < spacing)) return null;
     }
     return y;
   }
   function moveFree(actor: Actor, target: Point, ready: (p: Point) => boolean,
       speed: number, dt: number,
-      hazards: readonly (Point & { radius: number })[] = []): boolean {
+      hazards: readonly (Point & { radius: number })[]): boolean {
     const step = Math.min(speed * dt, distance(actor.position, target));
-    const direction = normalized(target.x - actor.position.x, target.z - actor.position.z);
+    const direction = normalized(target.x - actor.position.x,
+      target.z - actor.position.z);
     const next = {
       x: actor.position.x + step * direction.x,
       z: actor.position.z + step * direction.z,
     };
-    const y = step < .001 ? null : sweptClear(actor, next, hazards, ready);
+    const y = step < .001 ? null : sweptClear(actor, next,
+      options.freeMoveHazards === false ? [] : hazards, ready, freeSpacing);
     if (y === null || actor.body?.clear(next) === false) return false;
     actor.position = {
       ...next, yaw: Math.atan2(direction.x, direction.z),
-      motion: speed > 2 ? 'run' : 'walk', seconds: seconds + actor.phase, footY: y,
+      motion: speed > 2 ? 'run' : 'walk', seconds: seconds + actor.phase,
+      footY: y,
     };
     return true;
   }
-  function chooseNext(actor: Actor): Lane | null {
-    const candidates = actor.lane.next
-      .map(id => lanes.get(id)).filter((lane): lane is Lane => !!lane);
+  function chooseNext(lane: Lane, actor: Actor): Lane | null {
+    const candidates = lane.next
+      .map(id => lanes.get(id)).filter((entry): entry is Lane => !!entry);
     if (!candidates.length) return null;
     // Prefer continuing roughly straight; crossings and turns stay
     // possible, U-turns onto the opposite sidewalk included.
     const heading = {
       x: Math.sin(actor.position.yaw), z: Math.cos(actor.position.yaw),
     };
-    const scored = candidates.map(lane => {
-      const pose = poseOn(lane, Math.min(4, lane.total), 1);
-      const start = lane.points[0]!;
+    const scored = candidates.map(candidate => {
+      const pose = poseOn(candidate, Math.min(4, candidate.total), 1);
+      const start = candidate.points[0]!;
       const dir = normalized(pose.x - start.x, pose.z - start.z);
-      return { lane, score: dir.x * heading.x + dir.z * heading.z + random() * .9 };
+      return { lane: candidate, score: dir.x * heading.x + dir.z * heading.z + random() * .9 };
     }).sort((a, b) => b.score - a.score);
     return scored[0]!.lane;
   }
@@ -216,8 +409,24 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       }
       const up = (elapsed - RESIDENT_FALL_SECONDS - RESIDENT_DOWN_SECONDS)
         / RESIDENT_GET_UP_SECONDS;
-      if (up < 1) { key('get-up', Math.min(.85, up)); return; }
       const { away } = actor.recovering;
+      if (up < .85) { key('get-up', up); return; }
+      // A walker can stop exactly where the tall capsules touched.
+      // Leave a little room on supported ground before standing
+      // rather than getting stuck on that contact.
+      if (actor.body?.clear(actor.position) === false) {
+        const clear = [.12, .24, .36]
+          .map(offset => ({
+            x: actor.position.x + away.x * offset,
+            z: actor.position.z + away.z * offset,
+          }))
+          .find(point => options.supportY(point, actor.position.footY,
+              { driver: !actor.lane }) !== null
+            && ready(point) && actor.body!.clear(point));
+        if (!clear) { key('get-up', .85); return; }
+        actor.position = { ...actor.position, ...clear };
+      }
+      if (up < 1) { key('get-up', up); return; }
       delete actor.recovering;
       idle();
       flee(actor, away, true);
@@ -227,28 +436,24 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       if (walker && actor.body?.touchesPlayer()
         && (actor.position.x - walker.x) * walker.dx
           + (actor.position.z - walker.z) * walker.dz > .015) {
-        const away = normalized(actor.position.x - walker.x, actor.position.z - walker.z);
+        const away = normalized(actor.position.x - walker.x,
+          actor.position.z - walker.z);
         if (walker.sprint) { reaction(actor, away); return; }
         flee(actor, away, false);
       } else {
-        const car = threats.vehicles?.find(vehicle => {
-          const speed = Math.hypot(vehicle.vx, vehicle.vz);
-          if (speed < 1.5) return false;
-          const dx = vehicle.vx / speed, dz = vehicle.vz / speed;
-          const x = actor.position.x - vehicle.x, z = actor.position.z - vehicle.z;
-          const forward = x * dx + z * dz;
-          return forward > .15
-            && forward < vehicle.halfLength + Math.min(7, speed * 1.05)
-            && Math.abs(x * dz - z * dx) < vehicle.halfWidth + .55;
-        });
+        const car = threats.vehicles?.find(vehicle =>
+          threatFilter(actor.position, vehicle));
         if (car) {
           const cross = (actor.position.x - car.x) * car.vz
             - (actor.position.z - car.z) * car.vx;
           const sign = cross >= 0 ? 1 : -1;
           flee(actor, normalized(sign * car.vz, -sign * car.vx), true);
-          if (car.player && seconds >= nextScold) {
-            nextScold = seconds + 3;
-            actor.scoldSince = seconds;
+          if (car.player) {
+            if (options.hopOnPlayerVehicle) actor.hopSince = seconds;
+            if (seconds >= nextScold) {
+              nextScold = seconds + 3;
+              actor.scoldSince = seconds;
+            }
           }
         }
       }
@@ -269,15 +474,39 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       return;
     }
     delete actor.fleeing;
-    // Return to the lane after fleeing off it.
-    const home = poseOn(actor.lane, actor.s, actor.direction);
-    if (distance(home, actor.position) > .35 && !actor.turn) {
-      if (!moveFree(actor, home, ready, 1.25, dt, hazards)) idle();
-      return;
+    if (!actor.lane || actor.fixture) { idle(); return; }
+    // Return to the lane after fleeing off it. Walk all the way
+    // home: resuming lane walking from an offset would snap the
+    // actor onto the lane pose in one step.
+    if (actor.returning) {
+      const home = actor.turn
+        ? actor.turn.from
+        : poseOn(actor.lane, actor.s, actor.direction);
+      if (distance(home, actor.position) > .01) {
+        if (!moveFree(actor, home, ready, 1.25, dt, hazards)) idle();
+        return;
+      }
+      actor.returning = false;
+      if (actor.turn) actor.turn.s = 0;
+    }
+    const inDwell = options.dwell?.area(actor.position, updateContext) ?? false;
+    if (inDwell) {
+      actor.nextDwell ??= seconds + 2.8 + actor.phase % 3;
+      if (actor.dwellUntil !== undefined && seconds < actor.dwellUntil
+        && !blocked(actor.position, hazards, actor)) { idle(); return; }
+      if (seconds >= actor.nextDwell && !blocked(actor.position, hazards, actor)) {
+        actor.dwellUntil = seconds + 2.4 + actor.phase % 2;
+        actor.nextDwell = seconds + 19 + actor.phase % 7;
+        idle();
+        return;
+      }
+    } else {
+      delete actor.dwellUntil;
+      delete actor.nextDwell;
     }
     if (seconds < actor.pauseUntil) { idle(); return; }
-    const jog = (seconds + actor.phase) % 19 >= 14 && (seconds + actor.phase) % 19 < 17
-      && actor.serial % 3 === 0;
+    const jog = !inDwell && actor.canJog
+      && (seconds + actor.phase) % 19 >= 14 && (seconds + actor.phase) % 19 < 17;
     const speed = jog ? 2.45 : 1.28;
     // Proposed lane/turn/s/pose live in scratch until the swept step
     // validates; blocked actors wait with zero hidden progress, so a
@@ -308,7 +537,8 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       }
       travel -= remaining;
       scratch.s = scratch.direction === 1 ? scratch.lane.total : 0;
-      const next = scratch.direction === 1 ? chooseNext(actor) : null;
+      const next = scratch.direction === 1
+        ? chooseNext(scratch.lane, actor) : null;
       if (!next) {
         // Dead end: pause, turn around, walk back. Never invent a turn.
         scratch.direction = scratch.direction === 1 ? -1 : 1;
@@ -338,8 +568,10 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     } else pose = poseOn(scratch.lane, scratch.s, scratch.direction);
     // A lane-end pause/turn-around proposes no movement; commit it.
     const still = distance(pose, actor.position) < .001;
-    const y = still ? actor.position.footY ?? footY(pose, actor.position.footY)
-      : sweptClear(actor, pose, hazards, ready);
+    const y = still
+      ? actor.position.footY
+        ?? options.supportY(pose, actor.position.footY, { driver: false })
+      : sweptClear(actor, pose, hazards, ready, walkSpacing);
     if (y === null || y === undefined
       || (!still && actor.body?.clear(pose) === false)) {
       idle();
@@ -358,41 +590,79 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     /**
      * Spawn/despawn around the player. `target` is the density-policy
      * count for the current phase/rain/zone; excess actors only leave
-     * off-screen, never in view.
+     * off-screen where the adapter culls, never in view.
      */
     update(player: Point, view: Bounds, target: number,
         hazards: readonly (Point & { radius: number })[],
-        ready: (p: Point) => boolean) {
+        ready: (p: Point) => boolean,
+        context: PedestrianUpdateContext = {}) {
+      updateContext = context;
       for (const actor of actors.values())
         if ([actor.position, actor.previous].every(p =>
           distance(player, p) > 87 && !inside(p, view, 10))) release(actor);
-      if (actors.size > target) {
+      if (options.fixture) {
+        const lane = lanes.get(options.fixture.laneId);
+        if (lane && !fixtureSpawned) {
+          const pose = poseOn(lane, options.fixture.s, 1);
+          if (ready(pose))
+            fixtureSpawned = Boolean(spawn(lane, options.fixture.s, 1,
+              { ...pose, seconds: 0 }, true));
+        }
+        return;
+      }
+      if (options.cullExcess && actors.size > target) {
         for (const actor of actors.values()) {
           if (actors.size <= target) break;
           if (distance(player, actor.position) > 40
             && !inside(actor.position, view, 2)) release(actor);
         }
       }
-      if (actors.size >= Math.min(RESIDENT_CAP, target) || seconds < nextSpawn) return;
+      const laneActors = [...actors.values()].filter(a => a.lane).length;
+      if (laneActors >= Math.min(RESIDENT_CAP, target)
+        || seconds < nextSpawn) return;
       nextSpawn = seconds + .32;
-      const eligible: { lane: Lane; s: number; rank: number }[] = [];
-      const reach = Math.ceil(65 / 32);
-      const cx = Math.floor(player.x / 32), cz = Math.floor(player.z / 32);
+      const eligible: { site: PedestrianSpawnSite; lane: Lane; rank: number }[] = [];
+      const reach = Math.ceil(65 / cellSize);
+      const cx = Math.floor(player.x / cellSize);
+      const cz = Math.floor(player.z / cellSize);
       for (let ix = cx - reach; ix <= cx + reach; ix++)
         for (let iz = cz - reach; iz <= cz + reach; iz++)
           for (const candidate of spawnIndex.get(ix + ':' + iz) ?? []) {
             const { lane, s } = candidate;
-            const pose = candidate;
-            const d = distance(player, pose);
-            if (d > 65 || d < 13 || inside(pose, view, 2) || !ready(pose)) continue;
-            if (hazards.some(hazard => distance(pose, hazard) < hazard.radius + .48)) continue;
-            if ([...actors.values()].some(actor => distance(actor.position, pose) < 8)) continue;
-            if (footY(pose) === null) continue;
-            eligible.push({ lane, s, rank: d + random() * 18 });
+            const site: PedestrianSpawnSite = {
+              lane: {
+                id: lane.id, total: lane.total, plazaVisit: lane.plazaVisit,
+                ...(lane.snapshotId !== undefined
+                  ? { snapshotId: lane.snapshotId } : {}),
+              },
+              s, x: candidate.x, z: candidate.z,
+            };
+            if (options.siteEligible && !options.siteEligible(site, context))
+              continue;
+            const d = distance(player, candidate);
+            if (d > 65 || d < 13 || inside(candidate, view, 2)
+              || !ready(candidate) || blocked(candidate, hazards)) continue;
+            if ([...actors.values()].some(a =>
+              distance(a.position, candidate) < 8
+              || (options.uniqueLaneSpawn && a.lane?.id === lane.id))) continue;
+            if (options.supportY(candidate, undefined, { driver: false }) === null)
+              continue;
+            eligible.push({
+              site, lane,
+              rank: options.siteRank
+                ? options.siteRank(site, player, context)
+                : d + random() * 18,
+            });
           }
       eligible.sort((a, b) => a.rank - b.rank);
-      const choice = eligible[0];
-      if (choice) spawn(choice.lane, choice.s, 1);
+      for (const { site, lane } of eligible) {
+        const direction = options.spawnDirection
+          ? options.spawnDirection(site, player, context) : 1;
+        const pose = poseOn(lane, site.s, direction);
+        if (spawn(lane, site.s, direction,
+          { ...pose, seconds: gaitOffset() })) break;
+        if (!options.tryAllSpawnCandidates) break;
+      }
     },
     step(dt: number, hazards: readonly (Point & { radius: number })[],
         ready: (point: Point) => boolean, threats: ResidentThreats = {}) {
@@ -400,6 +670,14 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       for (const actor of actors.values()) {
         actor.previous = actor.position;
         advance(actor, dt, hazards, ready, threats);
+        if (options.smoothFootY) {
+          // Step onto/off raised sidewalks: visual footY and the body
+          // floor (the adapter reads footY) share this smoothed lift.
+          const smoothed = options.smoothFootY(actor.footLift,
+            actor.position, dt);
+          actor.footLift = smoothed.lift;
+          actor.position = { ...actor.position, footY: smoothed.footY };
+        }
         actor.body?.move(actor.position);
       }
     },
@@ -408,7 +686,8 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       for (const actor of actors.values()) {
         if (actor.recovering || !actor.body?.token
           || !bodies.includes(actor.body.token)) continue;
-        reaction(actor, normalized(actor.position.x - source.x, actor.position.z - source.z));
+        reaction(actor, normalized(actor.position.x - source.x,
+          actor.position.z - source.z));
         actor.previous = actor.position;
         struck = true;
       }
@@ -418,7 +697,8 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       if (seconds < nextCrashWitness) return false;
       let nearest: Actor | undefined, nearestDistance = 12;
       for (const actor of actors.values()) {
-        if (actor.recovering || actor.fleeing || actor.phoneSince !== undefined
+        if (!actor.lane || actor.recovering || actor.fleeing
+          || actor.phoneSince !== undefined
           || (actor.body?.token && struck.includes(actor.body.token))) continue;
         const d = distance(actor.position, source);
         if (d > nearestDistance) continue;
@@ -429,38 +709,99 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       nearest.phoneSince = seconds;
       nearest.position = {
         ...nearest.position,
-        yaw: Math.atan2(source.x - nearest.position.x, source.z - nearest.position.z),
+        yaw: Math.atan2(source.x - nearest.position.x,
+          source.z - nearest.position.z),
         motion: 'idle',
       };
       return true;
     },
     witnesses() {
       return [...actors.values()].flatMap(actor =>
-        !actor.recovering && actor.body?.token
-          ? [{ point: { x: actor.position.x, y: (actor.position.footY ?? 0) + 1.32, z: actor.position.z }, body: actor.body.token }]
+        actor.lane && !actor.recovering && actor.body?.token
+          ? [{
+              point: {
+                x: actor.position.x,
+                y: options.witnessY
+                  ? options.witnessY(actor.position.footY ?? 0)
+                  : (actor.position.footY ?? 0) + 1.32,
+                z: actor.position.z,
+              },
+              body: actor.body.token,
+            }]
           : []);
+    },
+    canEjectDriver() {
+      return [...actors.values()].filter(a => !a.lane).length < driverReserve;
+    },
+    prepareDriver(point: Point, awayFrom: Point,
+        seat: Point & { footY: number }) {
+      if ([...actors.values()].filter(a => !a.lane).length >= driverReserve)
+        return null;
+      const actor = spawn(null, 0, 1, { ...point, yaw: 0, seconds });
+      if (!actor) return null;
+      return {
+        start() {
+          reaction(actor, normalized(point.x - awayFrom.x,
+            point.z - awayFrom.z));
+          actor.recovering!.since += DRIVER_PULL_SECONDS * .75;
+          actor.pull = { from: seat, since: seconds };
+          actor.previous = actor.position;
+          actor.body?.move(actor.position);
+        },
+        dispose() { release(actor); },
+      };
     },
     render(alpha: number) {
       for (const actor of actors.values()) {
         const p = actor.previous, q = actor.position;
-        const reactionPose = p.reaction?.stage === q.reaction?.stage && p.reaction && q.reaction
-          ? { ...q.reaction, progress: p.reaction.progress + (q.reaction.progress - p.reaction.progress) * alpha }
+        const reactionPose = p.reaction?.stage === q.reaction?.stage
+          && p.reaction && q.reaction
+          ? {
+              ...q.reaction,
+              progress: p.reaction.progress
+                + (q.reaction.progress - p.reaction.progress) * alpha,
+            }
           : q.reaction;
+        let x = p.x + (q.x - p.x) * alpha, z = p.z + (q.z - p.z) * alpha;
+        let footY: number | undefined;
+        if (actor.pull) {
+          const elapsed = seconds - actor.pull.since
+            - (q.seconds - p.seconds) * (1 - alpha);
+          const t = Math.max(0, Math.min(1, elapsed / DRIVER_PULL_SECONDS));
+          if (t === 1) delete actor.pull;
+          else {
+            const eased = t * t * (3 - 2 * t);
+            x = actor.pull.from.x + (x - actor.pull.from.x) * eased;
+            z = actor.pull.from.z + (z - actor.pull.from.z) * eased;
+            footY = driverPullBaseY
+              + (actor.pull.from.footY - driverPullBaseY) * (1 - eased);
+          }
+        }
+        const hop = (seconds - (actor.hopSince ?? -1)) / .4;
+        if (hop >= 0 && hop < 1 && distance(p, q) > .001
+          && footY === undefined)
+          footY = (q.footY ?? driverPullBaseY) + Math.sin(Math.PI * hop) * .31;
+        const stepFootY = footY ?? ((p.footY ?? q.footY ?? 0)
+          + ((q.footY ?? 0) - (p.footY ?? q.footY ?? 0)) * alpha);
         actor.visual.move({
-          ...q,
-          x: p.x + (q.x - p.x) * alpha,
-          z: p.z + (q.z - p.z) * alpha,
-          footY: (p.footY ?? q.footY ?? 0) + ((q.footY ?? 0) - (p.footY ?? 0)) * alpha,
-          seconds: p.seconds + (q.seconds - p.seconds) * alpha,
-          ...(actor.scoldSince !== undefined && seconds - actor.scoldSince < 1.7
-            ? { scold: true } : {}),
+          ...q, x, z,
+          scold: actor.scoldSince !== undefined
+            && seconds - actor.scoldSince < 1.7,
           ...(actor.phoneSince !== undefined
             ? { phoneRaise: phoneRaiseAt(seconds - actor.phoneSince) } : {}),
+          seconds: p.seconds + (q.seconds - p.seconds) * alpha,
+          footY: stepFootY,
           ...(reactionPose ? { reaction: reactionPose } : {}),
         });
       }
     },
-    appendTrackSources(out: { id: string; x: number; z: number; yaw: number; motion: string }[]) {
+    collisionActors: () => [...actors.values()].map(actor => ({
+      point: actor.position, release: () => release(actor),
+    })),
+    /** Narrow, synchronous ground-track feed; no diagnostic snapshot. */
+    appendTrackSources(out: {
+      id: string; x: number; z: number; yaw: number; motion: ResidentMotion;
+    }[]) {
       for (const actor of actors.values()) out.push({
         id: `npc:${actor.id}`, x: actor.position.x, z: actor.position.z,
         yaw: actor.position.yaw, motion: actor.position.motion,
@@ -470,12 +811,55 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       return {
         cap: RESIDENT_CAP, spawned: serial, despawned: removed,
         live: [...actors.values()].map(actor => ({
-          id: actor.id, lane: actor.lane.id, solid: actor.body !== undefined,
+          id: actor.id,
+          ...(options.describe ? options.describe({
+            id: actor.id,
+            laneId: actor.lane?.id ?? null,
+            ...(actor.lane?.snapshotId !== undefined
+              ? { snapshotId: actor.lane.snapshotId } : {}),
+            driver: !actor.lane,
+            pulling: actor.pull !== undefined,
+            scolding: actor.scoldSince !== undefined
+              && seconds - actor.scoldSince < 1.7,
+            phone: actor.phoneSince !== undefined,
+            fixture: actor.fixture,
+          }) : {} as Describe),
+          solid: actor.body !== undefined,
           ...actor.position,
         })),
       };
     },
     dispose() { for (const actor of actors.values()) release(actor); },
   };
+}
+export type PedestrianCore = ReturnType<typeof createPedestrianCore>;
+
+export type PedestrianControllerOptions = {
+  readonly lanes: readonly WorldLane[];
+  /** Support height at the actor's level, null in/on water. */
+  readonly supportY: (point: Point, actorY?: number) => number | null;
+  readonly attach: (id: string) => ResidentVisual;
+  readonly body?: (position: Point) => ResidentBody | null;
+  readonly random?: () => number;
+};
+
+/**
+ * Custom-map adapter over the shared core: WorldSource foot lanes
+ * with declared junction topology, support-height foot placement,
+ * density-target culling off-screen, plain-geometry vehicle threats.
+ * No original coordinate is consulted here.
+ */
+export function createPedestrianController(options: PedestrianControllerOptions) {
+  return createPedestrianCore({
+    lanes: options.lanes.map(lane => ({
+      id: lane.id, points: lane.points, next: lane.next,
+    })),
+    supportY: (point, actorY) => options.supportY(point, actorY),
+    attach: options.attach,
+    ...(options.body ? { body: options.body } : {}),
+    ...(options.random ? { random: options.random } : {}),
+    cullExcess: true,
+    describe: view => ({ lane: view.laneId }),
+  });
 }
 export type PedestrianController = ReturnType<typeof createPedestrianController>;

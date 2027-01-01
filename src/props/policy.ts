@@ -96,6 +96,21 @@ export function propLampOn(
   return Math.abs(rotation.x) < .35 && Math.abs(rotation.z) < .35;
 }
 
+/**
+ * Collision record for the prop impact sound, or null when the driven
+ * body has none to query. City water/air kinds ride kinematic bodies,
+ * not driving chassis: physics.getDrivingImpact throws for them
+ * ("Body is not a driving chassis"), which stopped the frame loop on
+ * the first step after boarding a boat/jet-ski/helicopter. Kinematic
+ * hulls still knock props over; the activation edge then sounds via
+ * the remote-knock speed (ownHit false) instead of a collision record.
+ */
+export function propImpactCollision<T>(
+  kinematic: boolean, query: () => T,
+): T | null {
+  return kinematic ? null : query();
+}
+
 /** Impact sound on the activation edge only; the player's own hit
  * reports its collision speed (floored), a remote knock a fixed one. */
 export function propImpactSoundSpeed(state: {

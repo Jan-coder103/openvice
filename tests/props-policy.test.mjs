@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createAssetRegistry } from '../src/assets/index.ts';
 import { createPropRegistry } from '../src/props/index.ts';
 import {
-  CITY_PROP_CAP, propHomeOccupied, propImpactSoundSpeed, propLampOn,
-  propPlacementDefinition,
+  CITY_PROP_CAP, propHomeOccupied, propImpactCollision,
+  propImpactSoundSpeed, propLampOn, propPlacementDefinition,
 } from '../src/props/policy.ts';
 
 const registry = createPropRegistry(createAssetRegistry(JSON.parse(
@@ -56,4 +56,16 @@ test('F149 prop home occupancy, lamp gate and impact sound policy', () => {
     { wasActive: true, active: true, ownHit: true, collisionSpeed: 7 }), null);
   assert.equal(propImpactSoundSpeed(
     { wasActive: false, active: false, ownHit: true, collisionSpeed: 7 }), null);
+});
+
+test('F149 prop collision query never runs for kinematic water/air hulls', () => {
+  // Regression: the city prop-audio step queried getDrivingImpact for
+  // every driven vehicle; boat/jet-ski/helicopter bodies are kinematic,
+  // so physics threw "Body is not a driving chassis" on the first step
+  // after boarding and the frame loop stopped with the enter prompt
+  // still up. The query must not run at all for kinematic hulls.
+  const chassisQuery = () => { throw new Error('Body is not a driving chassis.'); };
+  assert.equal(propImpactCollision(true, chassisQuery), null);
+  const record = { speed: 6, bodies: ['bin-1'] };
+  assert.equal(propImpactCollision(false, () => record), record);
 });

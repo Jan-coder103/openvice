@@ -41,7 +41,8 @@ import { createPropRegistry } from '../props/index.ts';
 import type { PropDefinition } from '../props/index.ts';
 import {
   canEvictProp, CITY_PROP_CAP, isPropInView, propHomeOccupied,
-  propImpactSoundSpeed, propLampOn, propPlacementDefinition, wantsProp,
+  propImpactCollision, propImpactSoundSpeed, propLampOn,
+  propPlacementDefinition, wantsProp,
 } from '../props/policy.ts';
 import type { FootstepSurface } from '../audio/index.ts';
 import type { SavedAudio } from '../gameplay/local-save.ts';
@@ -2384,8 +2385,12 @@ export async function playCity(options: Options) {
       // Knockable-prop impact audio on the activation edge (shared
       // policy/material, original speeds).
       {
-        const collision = driving
-          ? physics.getDrivingImpact(driving.body) : null;
+        // Water/air kinds are kinematic, not driving chassis: no
+        // impact record exists to query for them (see policy).
+        const driven = driving;
+        const collision = driven
+          ? propImpactCollision(driven.kinematic,
+            () => physics.getDrivingImpact(driven.body)) : null;
         for (const prop of cityProps.values()) {
           const active = physics.isPropActive(prop.body);
           const speed = propImpactSoundSpeed({

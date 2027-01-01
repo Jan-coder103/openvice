@@ -1,7 +1,7 @@
 import './city-editor.css';
-import { CITY_BYTE_LIMIT, CITY_PRESETS, cityJSON, createCity, createCityHistory, migrateIslandDraft } from './city.ts';
+import { CITY_BYTE_LIMIT, CITY_PRESETS, cityJSON, createCity, createCityHistory, migrateIslandDraft, newCityId } from './city.ts';
 import type { CityDocument, CityOp, Placement } from './city.ts';
-import { browserCityRepository } from './city-store.ts';
+import { browserCityRepository, isCityConflict } from './city-store.ts';
 import { createCityStage } from './city-stage.ts';
 import type { CityStage } from './city-stage.ts';
 import { cityGround } from './city-view-data.ts';
@@ -90,6 +90,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
   let snapGrid=true,snapAngle=false,lineAnchor:Point|null=null,areaRadius=24;
   let stopMotion=()=>{},startRotation:(key:string)=>void=()=>{};
   let saveTimer=0,saveQueue=Promise.resolve(),savedRevision=0,queuedRevision=0,saveFailed=false,stageToken=0;
+  // Save safety: CAS conflict stops autosave until reopen/copy;
+  // recoveredPrimaryRevision routes the first save through repair.
+  let saveConflict=false,recoveredPrimaryRevision:number|null=null;
   const brush:Brush={mode:'land',radius:32,strength:.65,falloff:'soft',material:'sand',target:.25,slope:10,direction:0};
   let sampleReturn:TerrainMode='level',stroke:ReturnType<typeof createTerrainStroke>|undefined,strokeFrame=0;
   let opening:Promise<void>|undefined;
@@ -314,18 +317,60 @@ export function openCityEditor(host:HTMLElement,options:Options){
   const saveLabel=el('small','No city');saveLabel.className='city-editor__save-label';
   function queueSave(){
     window.clearTimeout(saveTimer);
-    if(!doc||doc.revision===queuedRevision&&!saveFailed)return saveQueue;
-    const snapshot=structuredClone(doc);queuedRevision=snapshot.revision;saveFailed=false;
+    if(!doc)return saveQueue;
+    // Conflicted: autosave/explicit save write nothing until the city
+    // is reopened or saved as a copy. Resolve so leave/open can proceed.
+    if(saveConflict)return Promise.resolve();
+    const repairRevision=recoveredPrimaryRevision;
+    if(repairRevision===null&&doc.revision===queuedRevision&&!saveFailed)return saveQueue;
+    const snapshot=structuredClone(doc),expectedAtQueue=queuedRevision;
+    queuedRevision=snapshot.revision;saveFailed=false;
+    if(repairRevision!==null)recoveredPrimaryRevision=null;
     saveQueue=saveQueue.catch(()=>{}).then(async()=>{
-      try{await repo.save(snapshot,savedRevision);if(doc?.id===snapshot.id){savedRevision=snapshot.revision;saveFailed=false;saveLabel.textContent=savedRevision===doc.revision?'Saved · rev '+savedRevision:'Saving…';}}
-      catch(error){if(doc?.id===snapshot.id&&queuedRevision===snapshot.revision)queuedRevision=savedRevision;saveFailed=true;saveLabel.textContent='Save failed';fail(error);throw error;}
+      try{
+        const saved=repairRevision!==null
+          ?await repo.saveRecovered(snapshot,repairRevision)
+          :await repo.save(snapshot,doc?.id===snapshot.id?savedRevision:expectedAtQueue);
+        if(doc?.id===snapshot.id){
+          savedRevision=saved.revision;saveFailed=false;
+          if(repairRevision!==null){
+            if(doc.revision===snapshot.revision){
+              doc.revision=saved.revision;queuedRevision=saved.revision;
+            }else{
+              // Edited while repairing: stay ahead of the repair
+              // revision and save the newer state on top of it.
+              doc.revision=Math.max(doc.revision,saved.revision+1);
+              void queueSave();
+            }
+          }
+          saveLabel.textContent=savedRevision===doc.revision
+            ?'Saved · rev '+savedRevision:'Saving…';
+        }
+      }catch(error){
+        if(isCityConflict(error)&&doc?.id===snapshot.id){
+          saveConflict=true;window.clearTimeout(saveTimer);
+          saveLabel.textContent='Changed in another tab — reopen';
+          saveAsCopy.hidden=false;
+          note('This city was changed in another tab. Autosave stopped — reopen it, or use Save as copy to keep this version.',true);
+          return;
+        }
+        if(doc?.id===snapshot.id&&queuedRevision===snapshot.revision)queuedRevision=savedRevision;
+        if(repairRevision!==null&&doc?.id===snapshot.id&&recoveredPrimaryRevision===null)
+          recoveredPrimaryRevision=repairRevision;
+        saveFailed=true;saveLabel.textContent='Save failed';fail(error);throw error;
+      }
     });
     // Report here, but retain the rejection for explicit save/open/leave.
     void saveQueue.catch(()=>{});
     return saveQueue;
   }
-  function autosave(){saveLabel.textContent='Unsaved changes';window.clearTimeout(saveTimer);
-    saveTimer=window.setTimeout(()=>{void queueSave().catch(()=>{});},400);}
+  function autosave(){
+    if(saveConflict){saveLabel.textContent='Changed in another tab — reopen';return;}
+    saveLabel.textContent=recoveredPrimaryRevision!==null
+      ?'Recovered from backup — Save to repair':'Unsaved changes';
+    window.clearTimeout(saveTimer);
+    saveTimer=window.setTimeout(()=>{void queueSave().catch(()=>{});},400);
+  }
   let validatedDoc:CityDocument|undefined,validatedRevision=-1,validatedSpawn:ReturnType<typeof validateCitySpawn>|null=null;
   function refresh(){
     if(!doc)return;
@@ -368,7 +413,23 @@ export function openCityEditor(host:HTMLElement,options:Options){
   }
   const undo=button('Undo',()=>restore('undo')),redo=button('Redo',()=>restore('redo'));
   undo.disabled=redo.disabled=true;
-  const save=button('Save',async()=>{await queueSave();note('City saved in this browser.');});
+  const save=button('Save',async()=>{
+    if(saveConflict){note('Changed in another tab — reopen it, or use Save as copy to keep this version.',true);return;}
+    const repairing=recoveredPrimaryRevision!==null;
+    await queueSave();
+    if(saveConflict)return;
+    note(repairing?'Recovered city repaired and saved. Backup kept.':'City saved in this browser.');
+  });
+  const saveAsCopy=button('Save as copy',async()=>{
+    if(!doc||busy)return;
+    const copy=structuredClone(doc);
+    copy.id=newCityId(copy.seed);copy.name=(copy.name+' copy').slice(0,64);copy.revision=1;
+    const created=await repo.create(copy);
+    saveConflict=false;saveAsCopy.hidden=true;
+    await open(created);
+    note('Saved as a copy. The other tab version is untouched.');
+  });
+  saveAsCopy.hidden=true;
   const backup=button('Export',()=>{
     if(!doc)return;const url=URL.createObjectURL(new Blob([cityJSON(doc)],{type:'application/json'})),a=el('a');
     a.href=url;a.download=(doc.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')||'city')+'.city.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
@@ -418,7 +479,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
   const topView=button('Top down',()=>{abortBrush();stage?.top();stage?.canvas.focus();});
   save.disabled=backup.disabled=preview.disabled=play.disabled=trafficToggle.disabled=true;
   name.addEventListener('change',()=>{if(!doc)return;const value=name.value.trim()||'New city';if(value!==doc.name)commit([{kind:'meta',name:value,settings:doc.settings}]);});
-  top.append(brand,title,name,saveLabel,cities,save,backup,undo,redo,overview,topView,trafficToggle,collisionLabel,fps,preview,play,leave);
+  top.append(brand,title,name,saveLabel,cities,save,saveAsCopy,backup,undo,redo,overview,topView,trafficToggle,collisionLabel,fps,preview,play,leave);
   const newName=el('input');newName.placeholder='City name';newName.maxLength=64;newName.setAttribute('aria-label','New city name');
   const size=el('select');size.setAttribute('aria-label','City size');
   for(const extent of CITY_PRESETS){const opt=el('option',extent+' × '+extent+' m');opt.value=String(extent);size.append(opt);}
@@ -465,8 +526,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
     rows.replaceChildren(...cities.map(savedCity=>{
       const city=doc?.id===savedCity.id?{...savedCity,name:doc.name,revision:doc.revision}:savedCity;
       const row=el('div');row.className='city-editor__new';
-      const openCity=button(city.name+' · '+city.extent+' m',async()=>{if(busy)return;await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
-        await open(loaded.doc);if(loaded.recovered)note('Recovered from the previous saved revision.');});
+      const openCity=button(city.name+' · '+city.extent+' m'+(city.recovered?' · recovered':city.corrupt?' · corrupt':''),async()=>{if(busy)return;await queueSave();const loaded=await repo.load(city.id);if(!loaded)throw Error('City not found.');
+        await open(loaded.doc,loaded.recovered?loaded.primaryRevision:null);
+        if(loaded.recovered)note('Recovered from the previous saved revision — Save repairs the stored map, backup kept.',true);});
       const copy=button('Copy',async()=>{
         if(busy)return;busy=true;
         try{await queueSave();const next=await repo.copy(city.id);busy=false;await open(next);}
@@ -488,6 +550,9 @@ export function openCityEditor(host:HTMLElement,options:Options){
         if(busy)return;const label=window.prompt('City name',city.name);if(label===null)return;
         busy=true;
         try{
+          if(doc?.id===city.id&&saveConflict){
+            note('Changed in another tab — reopen it before renaming.',true);return;
+          }
           if(doc?.id===city.id){
             const name=label.trim().slice(0,64)||doc.name;
             if(name!==doc.name)commit([{kind:'meta',name,settings:doc.settings}]);
@@ -505,7 +570,8 @@ export function openCityEditor(host:HTMLElement,options:Options){
           if(doc?.id===city.id){
             abortBrush();abortRoad();abortZone();stageToken++;
             for(const remove of eventCleanups.splice(0))remove();
-            doc=undefined;const previous=stage;stage=undefined;note('Closing deleted city…');await previous?.dispose();
+            doc=undefined;saveConflict=false;recoveredPrimaryRevision=null;saveAsCopy.hidden=true;
+            const previous=stage;stage=undefined;note('Closing deleted city…');await previous?.dispose();
             history=createCityHistory();name.value='';name.disabled=true;saveLabel.textContent='No city';
             save.disabled=backup.disabled=preview.disabled=play.disabled=trafficToggle.disabled=undo.disabled=redo.disabled=true;
             info.textContent='Choose or create a city';stats.textContent='';selected=null;category=null;tool='select';
@@ -515,6 +581,17 @@ export function openCityEditor(host:HTMLElement,options:Options){
         }finally{busy=false;refresh();}
       });
       removeCity.setAttribute('aria-label','Delete '+city.name);
+      if(city.corrupt){
+        const raw=button('Export raw',async()=>{
+          const text=await repo.exportRaw(city.id);
+          const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=el('a');
+          a.href=url;a.download=city.id+'.raw.json';a.click();
+          window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
+          note('Raw stored data exported. Delete the city if it cannot be salvaged.',true);
+        });
+        raw.setAttribute('aria-label','Export raw '+city.name);
+        row.append(openCity,raw,removeCity);return row;
+      }
       row.append(openCity,copy,rename,compile,removeCity);return row;
     }));
     if(!cities.length)rows.append(el('p','No cities yet.'));
@@ -1077,7 +1154,7 @@ export function openCityEditor(host:HTMLElement,options:Options){
       }
     });
   }
-  function open(next:CityDocument){
+  function open(next:CityDocument,recoveredPrimary:number|null=null){
     if(dead||busy)return Promise.resolve();abortBrush();abortRoad();abortZone();busy=true;const token=++stageToken;
     opening=(async()=>{
     try{
@@ -1085,7 +1162,11 @@ export function openCityEditor(host:HTMLElement,options:Options){
       for(const remove of eventCleanups.splice(0))remove();
       await stage?.dispose();stage=undefined;
       if(dead||token!==stageToken)return;
-      doc=next;savedRevision=queuedRevision=next.revision;saveFailed=false;history=createCityHistory();saveLabel.textContent='Saved · rev '+savedRevision;
+      doc=next;savedRevision=queuedRevision=next.revision;saveFailed=false;saveConflict=false;
+      recoveredPrimaryRevision=recoveredPrimary;saveAsCopy.hidden=true;
+      history=createCityHistory();
+      saveLabel.textContent=recoveredPrimary!==null
+        ?'Recovered from backup — Save to repair':'Saved · rev '+savedRevision;
       category=null;tool='select';selected=null;hover=null;zoneOverlay=false;
       if(!await mountStage(undefined,token))return;
       note('City open. Select a tool or move the free camera.');

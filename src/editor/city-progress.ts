@@ -304,8 +304,10 @@ export function createCityProgressWriter(
 ) {
   let owned = false, disposed = false, resetting = false;
   let seq = 0, confirmedSeq = 0;
-  let pending: { snapshot: CityProgress; seq: number } | null = null;
+  let pending: { snapshot: CityProgress; seq: number; epoch: number } | null = null;
+  let epoch = 0;
   let inFlight: Promise<boolean> | null = null;
+  let resetPromise: Promise<boolean> | null = null;
   const notify = () => { if (store) onStatus(store.status()); };
   function pump(): Promise<boolean> {
     if (inFlight) return inFlight;
@@ -327,6 +329,7 @@ export function createCityProgressWriter(
   }
   async function drain(): Promise<void> {
     while (inFlight || pending) {
+      if (resetting && resetPromise) { await resetPromise.catch(() => false); continue; }
       const before = inFlight;
       await pump();
       // A failed attempt with nothing newer pending ends the drain;
@@ -344,7 +347,7 @@ export function createCityProgressWriter(
     async request(snapshot: CityProgress): Promise<boolean> {
       if (!store || !owned || disposed) return false;
       const mySeq = ++seq;
-      pending = { snapshot, seq: mySeq };
+      pending = { snapshot, seq: mySeq, epoch };
       await drain();
       return confirmedSeq >= mySeq;
     },
@@ -353,7 +356,7 @@ export function createCityProgressWriter(
       if (!store || !owned || disposed) return false;
       if (snapshot) {
         const mySeq = ++seq;
-        pending = { snapshot, seq: mySeq };
+        pending = { snapshot, seq: mySeq, epoch };
         await drain();
         return confirmedSeq >= mySeq;
       }
@@ -368,15 +371,22 @@ export function createCityProgressWriter(
     async reset(fresh: CityProgress, applyFresh: () => void): Promise<boolean> {
       if (!store || !owned || disposed) return false;
       resetting = true;
-      try {
+      resetPromise = (async () => {
         if (inFlight) await inFlight.catch(() => false);
         pending = null;
         const ok = await resetCityProgress(store as CityProgressStore, fresh, applyFresh);
         if (ok) confirmedSeq = seq;
         notify();
         return ok;
-      } finally {
+      })();
+      try { return await resetPromise; }
+      finally {
         resetting = false;
+        resetPromise = null;
+        // Snapshots requested before/during the reset carry pre-reset
+        // state; writing them would resurrect what reset just cleared.
+        epoch++;
+        if (pending && pending.epoch < epoch) pending = null;
         if (pending) void pump();
       }
     },

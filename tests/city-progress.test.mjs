@@ -369,3 +369,25 @@ test('F147 writer reset discards pre-reset pending snapshot', async () => {
   assert.equal(await writer.flush(progress('city-a', 10)), true,
     'session adopts reset generation and keeps saving');
 });
+
+test('F147 writer discards snapshots requested during reset', async () => {
+  const { createCityProgressWriter } = await import('../src/editor/city-progress.ts');
+  const writes = [];
+  let releaseReset;
+  const gate = new Promise(resolve => { releaseReset = resolve; });
+  const store = {
+    status: () => 'ready',
+    async write(cp) { writes.push(cp.balance); return true; },
+    async reset() { await gate; return true; },
+  };
+  const writer = createCityProgressWriter(store);
+  writer.activate();
+  const resetting = writer.reset(fresh('city-a'), () => {});
+  const during = writer.request(progress('city-a', 999));
+  releaseReset();
+  assert.equal(await resetting, true);
+  await during;
+  assert.deepEqual(writes, [], 'pre-reset snapshot never written after reset');
+  assert.equal(await writer.flush(progress('city-a', 10)), true);
+  assert.deepEqual(writes, [10], 'post-reset snapshots write normally');
+});

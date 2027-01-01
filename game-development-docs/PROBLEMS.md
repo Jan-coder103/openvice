@@ -6,7 +6,7 @@
 
 ## F147 architecture gate remaining boundary
 
-- Layer-relative WorldSource + shared atmosphere/pause controllers landed (review point 6); composition/session lifecycles, teleport orchestration (city pre-validate vs original move-then-validate), progress schemas, residency/streaming and occlusion/LOS solid detail remain runtime-specific. Expected: F148/F149 consume sites/lanes/capabilities from the contract without original-coordinate paths. Next action: only on assignment, unify composition or extend contract per system; verify with contract fixtures + both-runtime consumers. Pixel acceptance open; browser spec not run in VM (no Chrome/Firefox installed).
+- Layer-relative WorldSource + shared atmosphere/pause/settings-panel controllers landed (review point 6 + re-review); transitional exception (D-203 addendum): composition/session shells and pause shells remain separate, as do teleport orchestration (city pre-validate vs original move-then-validate), progress schemas/namespaces, residency/streaming and occlusion/LOS solid detail. Hard gate before F148/F149: every new system first as a shared controller consumed by both runtimes over lanes/sites/capabilities — F148 pedestrian/traffic/police/wanted/weapons/knockdown controllers (city traffic kinematic `roadImpact` body type behind the traffic controller), F149 vehicle controller (wheel/damage/fuel) replacing `stepDriving`. A new system copied into `city-play.ts` or `main.ts` is a blocker, not an assignment-discretion item; verify with contract fixtures + both-runtime consumers. Pixel acceptance open.
 
 ## F147 save safety residual limits (review points 2/3/5)
 

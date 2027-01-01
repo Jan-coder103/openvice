@@ -1,6 +1,8 @@
-// Minimal IndexedDB fake for city-store tests: versioned open/upgrade,
-// cursors, transaction completion/abort with rollback, blocked upgrades.
-// Only the surface src/editor/city-store.ts uses is implemented.
+// Minimal IndexedDB fake for city-store tests: versioned open/upgrade
+// (incl. VersionError on downgrade), add() constraints, cursors,
+// serialized transactions (one at a time per database, like overlapping
+// readwrite scopes in a real browser) with completion/abort rollback,
+// blocked upgrades. Only the surface src/editor/city-store.ts uses.
 export function createFakeIndexedDb() {
   const databases = new Map();
   const stats = { storeReads: {}, transactions: 0 };
@@ -23,6 +25,14 @@ export function createFakeIndexedDb() {
     };
     return {
       put: value => request(() => { store.rows.set(keyOf(store, value), structuredClone(value)); return keyOf(store, value); }),
+      add: value => request(() => {
+        const key = keyOf(store, value);
+        if (store.rows.has(key)) {
+          const error = Error('ConstraintError: key already exists: ' + key);
+          error.name = 'ConstraintError'; throw error;
+        }
+        store.rows.set(key, structuredClone(value)); return key;
+      }),
       delete: key => request(() => { store.rows.delete(key); return undefined; }),
       get: key => request(() => {
         stats.storeReads[name] = (stats.storeReads[name] ?? 0) + 1;
@@ -51,37 +61,78 @@ export function createFakeIndexedDb() {
 
   function makeTransaction(db, names, mode) {
     stats.transactions++;
-    const snapshot = new Map(names.map(name => [name,
-      new Map([...db.stores.get(name).rows].map(([k, v]) => [k, structuredClone(v)]))]));
     const queue = [];
-    let running = false, finished = false, failure = null;
+    let started = false, running = false, finished = false, failure = null;
+    let snapshot = null, finishTimer = null;
     const tx = {
       mode, error: null, oncomplete: null, onabort: null, onerror: null,
       objectStore: name => makeStore(db, tx, name),
       enqueue(job) { queue.push(job); pump(); },
       fail(error) { failure ??= error; },
+      abort() {
+        if (finished) return;
+        // Roll back even if requests already succeeded, like a real abort.
+        finish(failure ?? Error('AbortError: transaction aborted'));
+      },
     };
+    function finish(error) {
+      if (finished) return;
+      finished = true;
+      if (finishTimer !== null) clearTimeout(finishTimer);
+      // Release the serialization slot before callbacks so a follow-up
+      // transaction created from oncomplete/onabort can start.
+      if (db.activeTx === tx) {
+        db.activeTx = null;
+        const next = db.txQueue.shift();
+        if (next) queueMicrotask(next);
+      } else {
+        const queued = db.txQueue.indexOf(start);
+        if (queued >= 0) db.txQueue.splice(queued, 1);
+      }
+      if (error) {
+        if (snapshot) for (const [name, rows] of snapshot)
+          if (db.stores.has(name)) db.stores.get(name).rows = rows;
+        tx.error = error;
+        tx.onerror?.();
+        tx.onabort?.();
+      } else tx.oncomplete?.();
+    }
     function pump() {
-      if (running || finished) return;
+      if (!started || running || finished) return;
       running = true;
       queueMicrotask(() => {
         while (queue.length && !finished) queue.shift()();
         running = false;
-        if (finished) return;
-        // Requests drained: commit, unless a failure/abort was injected.
-        finished = true;
-        const injected = mode === 'readwrite' ? abortNext : null;
-        if (injected) abortNext = null;
-        const error = failure ?? injected;
-        if (error) {
-          for (const [name, rows] of snapshot) db.stores.get(name).rows = rows;
-          tx.error = error;
-          tx.onerror?.();
-          tx.onabort?.();
-        } else tx.oncomplete?.();
+        if (finished || queue.length) return;
+        // Requests drained. A real transaction stays alive across the
+        // microtask that awaits a request and issues the next one, so
+        // commit on the next macrotask: async transaction bodies that
+        // only await their own requests keep the transaction open,
+        // exactly like IndexedDB auto-commit.
+        finishTimer = setTimeout(() => {
+          finishTimer = null;
+          if (finished || queue.length) { pump(); return; }
+          const injected = mode === 'readwrite' ? abortNext : null;
+          if (injected) abortNext = null;
+          finish(failure ?? injected);
+        }, 0);
       });
     }
-    pump();
+    // Serialized: this transaction's requests run only after every
+    // earlier transaction on the database finished, so read-modify-write
+    // bodies observe the previous commit (CAS semantics of overlapping
+    // readwrite transactions in a real browser).
+    const start = () => {
+      started = true;
+      db.activeTx = tx;
+      snapshot = new Map([...db.stores].map(([name, store]) =>
+        [name, new Map([...store.rows].map(([k, v]) => [k, structuredClone(v)]))]));
+      pump();
+    };
+    // Reserve the slot synchronously: a second transaction created in
+    // the same tick must queue behind this one, not also start.
+    if (db.activeTx) db.txQueue.push(start);
+    else { db.activeTx = tx; queueMicrotask(start); }
     return tx;
   }
 
@@ -112,15 +163,24 @@ export function createFakeIndexedDb() {
     stats,
     abortNextTransaction(error = Error('AbortError: injected')) { abortNext = error; },
     failOpen(error) { openError = error; },
-    open(name, version = 1) {
+    open(name, version) {
       const req = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
       queueMicrotask(() => {
         if (openError) { req.error = openError; req.onerror?.(); return; }
         let db = databases.get(name);
         if (!db) {
-          db = { name, version: 0, stores: new Map(), connections: new Set(), pending: [] };
+          db = { name, version: 0, stores: new Map(), connections: new Set(), pending: [], activeTx: null, txQueue: [] };
           databases.set(name, db);
         }
+        // Downgrade open: a real browser rejects with VersionError and
+        // leaves every store untouched. No version = current version.
+        if (version !== undefined && version < db.version) {
+          const error = Error('VersionError: requested version ' + version +
+            ' is less than the existing version ' + db.version);
+          error.name = 'VersionError';
+          req.error = error; req.onerror?.(); return;
+        }
+        version ??= db.version || 1;
         const start = () => {
           const handle = makeDbHandle(db);
           req.result = handle;

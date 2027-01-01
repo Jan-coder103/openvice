@@ -1,6 +1,7 @@
 import { cityJSON, citySpawnStatus, newCityId, readCityDocument, readCityJSON } from './city.ts';
-import { removeCityProgress } from './city-progress.ts';
 import type { CityDocument } from './city.ts';
+import { removeCityProgress } from './city-progress.ts';
+import type { CityProgress } from './city-progress.ts';
 
 /**
  * F133 city storage. Documents live in IndexedDB (a 2 km city far exceeds
@@ -26,27 +27,117 @@ type StoredCity = { summary: CitySummary; json: string; backup: string | null };
 export type CitySpawnValidator = (doc: CityDocument) =>
   { ok: true } | { ok: false; error: string };
 
+/**
+ * F147 save safety (review points 2/3): every multi-store read-modify-
+ * write runs as ONE transaction through this primitive, so compare-and-
+ * swap checks (city revision, progress generation) cannot be raced by
+ * another tab between a separate read and write. The memory backend
+ * serializes transactions and rolls back on throw, identically to
+ * IndexedDB. Transaction bodies must only await their own requests:
+ * awaiting anything else lets a real IndexedDB transaction auto-commit.
+ */
+export type CityStoreName = 'cities' | 'summaries' | 'progress';
+export interface CityTx {
+  get<T>(store: CityStoreName, key: string): Promise<T | undefined>;
+  getAll<T>(store: CityStoreName): Promise<T[]>;
+  put(store: CityStoreName, value: unknown): Promise<void>;
+  /** Insert only; rejects with ConstraintError when the key exists. */
+  add(store: CityStoreName, value: unknown): Promise<void>;
+  delete(store: CityStoreName, key: string): Promise<void>;
+}
+/**
+ * Per-city progress row (DB v4). `generation` is the CAS counter every
+ * progress write/reset/delete must match; a deleted city keeps a
+ * tombstone (`deleted: true`, checkpoint null) so a stale play session
+ * can never resurrect its progress. Checkpoint shape is unchanged.
+ */
+export type CityProgressRecord = {
+  cityId: string; generation: number;
+  checkpoint: CityProgress | null; deleted?: boolean; updatedAt: number;
+};
 export interface CityBackend {
+  transact<T>(stores: CityStoreName[], mode: 'readonly' | 'readwrite',
+    body: (tx: CityTx) => Promise<T>): Promise<T>;
   list(): Promise<CitySummary[]>;
   read(id: string): Promise<StoredCity | null>;
-  write(record: StoredCity): Promise<void>;
-  writeSummary(summary: CitySummary): Promise<void>;
-  remove(id: string): Promise<void>;
+  readProgress(id: string): Promise<CityProgressRecord | null>;
 }
 
-export function createMemoryCityBackend(): CityBackend & { records: Map<string, StoredCity> } {
-  const records = new Map<string, StoredCity>();
-  const summaries = new Map<string, CitySummary>();
-  return {
-    records,
-    async list() { return [...summaries.values()].map(r => ({ ...r })); },
-    async read(id) {
-      const record = records.get(id);
-      return record ? structuredClone(record) : null;
+const KEY_PATHS: Record<CityStoreName, string> = {
+  cities: 'summary.id', summaries: 'id', progress: 'cityId',
+};
+const keyOf = (store: CityStoreName, value: unknown): string =>
+  KEY_PATHS[store].split('.').reduce<unknown>(
+    (v, part) => (v as Record<string, unknown> | null)?.[part], value) as string;
+const constraintError = (key: string) => {
+  const error = new Error('ConstraintError: key already exists: ' + key);
+  error.name = 'ConstraintError';
+  return error;
+};
+
+export function createMemoryCityBackend(): CityBackend & {
+  records: Map<string, StoredCity>;
+  summaries: Map<string, CitySummary>;
+  progress: Map<string, CityProgressRecord>;
+} {
+  const stores: Record<CityStoreName, Map<string, unknown>> = {
+    cities: new Map(), summaries: new Map(), progress: new Map(),
+  };
+  // Serialized like overlapping IndexedDB readwrite transactions: a
+  // transaction body observes every earlier commit, never a half-write.
+  let queue: Promise<unknown> = Promise.resolve();
+  const backend: CityBackend = {
+    transact<T>(_stores: CityStoreName[], _mode: 'readonly' | 'readwrite',
+        body: (tx: CityTx) => Promise<T>): Promise<T> {
+      const run = queue.then(async () => {
+        const snapshot = new Map(Object.entries(stores).map(([name, rows]) =>
+          [name, new Map([...rows].map(([k, v]) => [k, structuredClone(v)]))]));
+        const tx: CityTx = {
+          async get(store, key) {
+            const row = stores[store].get(key);
+            return row === undefined ? undefined : structuredClone(row) as never;
+          },
+          async getAll(store) {
+            return [...stores[store].values()].map(row => structuredClone(row)) as never;
+          },
+          async put(store, value) { stores[store].set(keyOf(store, value), structuredClone(value)); },
+          async add(store, value) {
+            const key = keyOf(store, value);
+            if (stores[store].has(key)) throw constraintError(key);
+            stores[store].set(key, structuredClone(value));
+          },
+          async delete(store, key) { stores[store].delete(key); },
+        };
+        try { return await body(tx); }
+        catch (error) {
+          // Roll back in place so exposed maps keep their identity.
+          for (const [name, rows] of snapshot) {
+            const live = stores[name as CityStoreName];
+            live.clear();
+            for (const [k, v] of rows) live.set(k, v);
+          }
+          throw error;
+        }
+      });
+      queue = run.catch(() => undefined);
+      return run;
     },
-    async write(record) { records.set(record.summary.id, structuredClone(record)); summaries.set(record.summary.id, { ...record.summary }); },
-    async writeSummary(summary) { summaries.set(summary.id, { ...summary }); },
-    async remove(id) { records.delete(id); summaries.delete(id); },
+    list: () => backend.transact(['summaries'], 'readonly',
+      tx => tx.getAll<CitySummary>('summaries')),
+    async read(id) {
+      return await backend.transact(['cities'], 'readonly',
+        tx => tx.get<StoredCity>('cities', id)) ?? null;
+    },
+    async readProgress(id) {
+      return await backend.transact(['progress'], 'readonly',
+        tx => tx.get<CityProgressRecord>('progress', id)) ?? null;
+    },
+  };
+  return {
+    ...backend,
+    records: stores.cities as Map<string, StoredCity>,
+    summaries: stores.summaries as Map<string, CitySummary>,
+    progress: stores.progress as Map<string, CityProgressRecord>,
   };
 }
 
@@ -104,7 +195,8 @@ export function summarizeStoredCity(record: StoredCity): CitySummary {
 const DB_NAME = 'openvice-cities';
 const STORE = 'cities';
 const SUMMARIES = 'summaries';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
+const PROGRESS = 'progress';
 export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): CityBackend {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
     let settled = false;
@@ -116,16 +208,25 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
     let request: IDBOpenDBRequest;
     try { request = factory.open(DB_NAME, DB_VERSION); }
     catch (error) { fail(error); return; }
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = event => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE))
         db.createObjectStore(STORE, { keyPath: 'summary.id' });
       if (!db.objectStoreNames.contains(SUMMARIES))
         db.createObjectStore(SUMMARIES, { keyPath: 'id' });
+      // F147 save safety (v4): per-city progress moves from localStorage
+      // into IndexedDB so progress writes/deletes share one transaction
+      // (and one CAS generation) with the city document. Existing
+      // localStorage checkpoints migrate lazily on first load.
+      if (!db.objectStoreNames.contains(PROGRESS))
+        db.createObjectStore(PROGRESS, { keyPath: 'cityId' });
+      if (event.oldVersion >= 3) return;
       // F147 migration (v1/v2 -> v3): backfill summaries by validating
       // each stored primary/backup once, so the Play menu list never
       // has to load every city JSON again. v2 summaries written by the
       // first F147 build marked every legacy map 'missing'; recompute.
+      // Later upgrades must not recompute: exact validator summaries
+      // would silently downgrade to 'unknown'.
       const summaries = request.transaction!.objectStore(SUMMARIES);
       const cursor = request.transaction!.objectStore(STORE).openCursor();
       cursor.onsuccess = () => {
@@ -150,54 +251,68 @@ export function createIndexedDbCityBackend(factory: IDBFactory = indexedDB): Cit
     };
     request.onerror = () => fail(request.error ?? new Error('City storage unavailable.'));
   });
-  const run = async <T>(mode: IDBTransactionMode, stores: string[],
-    action: (tx: IDBTransaction) => IDBRequest<T>): Promise<T> => {
-    const db = await open();
-    try {
-      return await new Promise<T>((resolve, reject) => {
-        // Resolve on transaction completion, not request success: a
-        // later abort (quota, constraint) must not report saved/deleted
-        // for a write that was rolled back.
-        const tx = db.transaction(stores, mode);
-        let result: T;
-        let requestError: unknown = null;
-        const request = action(tx);
-        request.onsuccess = () => { result = request.result; };
-        request.onerror = () => { requestError = request.error; };
-        tx.oncomplete = () => resolve(result);
-        tx.onabort = () => reject(tx.error ?? requestError
-          ?? new Error('City storage transaction aborted.'));
-        tx.onerror = () => { requestError ??= tx.error; };
-      });
-    } finally { db.close(); }
-  };
-  return {
-    async list() {
-      // Summary store only: no city JSON or backup is read for the menu.
-      return run<CitySummary[]>('readonly', [SUMMARIES],
-        tx => tx.objectStore(SUMMARIES).getAll() as IDBRequest<CitySummary[]>);
+  const backend: CityBackend = {
+    async transact<T>(stores: CityStoreName[], mode: 'readonly' | 'readwrite',
+        body: (tx: CityTx) => Promise<T>): Promise<T> {
+      const db = await open();
+      try {
+        return await new Promise<T>((resolve, reject) => {
+          // Resolve on transaction completion, not request/body success:
+          // a later abort (quota, constraint) must not report saved for
+          // a write that was rolled back. A body that throws (CAS
+          // conflict) aborts, rolling back any requests it already made.
+          const tx = db.transaction(stores, mode);
+          let result: T, bodyError: unknown = null, settled = false;
+          const request = <R>(req: IDBRequest<R>) => new Promise<R>((res, rej) => {
+            req.onsuccess = () => res(req.result);
+            req.onerror = () => rej(req.error);
+          });
+          const api: CityTx = {
+            get: (store, key) => request(tx.objectStore(store).get(key)),
+            getAll: store => request(tx.objectStore(store).getAll()),
+            put: async (store, value) => { await request(tx.objectStore(store).put(value)); },
+            add: async (store, value) => { await request(tx.objectStore(store).add(value)); },
+            delete: async (store, key) => { await request(tx.objectStore(store).delete(key)); },
+          };
+          tx.oncomplete = () => {
+            if (settled) return;
+            settled = true;
+            if (bodyError) reject(bodyError); else resolve(result);
+          };
+          tx.onabort = () => {
+            if (settled) return;
+            settled = true;
+            reject(bodyError ?? tx.error
+              ?? new Error('City storage transaction aborted.'));
+          };
+          tx.onerror = () => { /* request promises carry the error */ };
+          Promise.resolve().then(() => body(api)).then(
+            value => { result = value; },
+            error => {
+              bodyError = error;
+              try { tx.abort(); }
+              catch {
+                // Already committed (body awaited non-transaction work):
+                // surface the body error; callers must not do that.
+                if (!settled) { settled = true; reject(error); }
+              }
+            });
+        });
+      } finally { db.close(); }
     },
+    // Summary store only: no city JSON or backup is read for the menu.
+    list: () => backend.transact(['summaries'], 'readonly',
+      tx => tx.getAll<CitySummary>('summaries')),
     async read(id) {
-      const record = await run<StoredCity | undefined>('readonly', [STORE],
-        tx => tx.objectStore(STORE).get(id) as IDBRequest<StoredCity | undefined>);
-      return record ?? null;
+      return await backend.transact(['cities'], 'readonly',
+        tx => tx.get<StoredCity>('cities', id)) ?? null;
     },
-    async write(record) {
-      await run('readwrite', [STORE, SUMMARIES], tx => {
-        tx.objectStore(SUMMARIES).put(record.summary);
-        return tx.objectStore(STORE).put(record);
-      });
-    },
-    async writeSummary(summary) {
-      await run('readwrite', [SUMMARIES], tx => tx.objectStore(SUMMARIES).put(summary));
-    },
-    async remove(id) {
-      await run('readwrite', [STORE, SUMMARIES], tx => {
-        tx.objectStore(SUMMARIES).delete(id);
-        return tx.objectStore(STORE).delete(id);
-      });
+    async readProgress(id) {
+      return await backend.transact(['progress'], 'readonly',
+        tx => tx.get<CityProgressRecord>('progress', id)) ?? null;
     },
   };
+  return backend;
 }
 
 export function createCityRepository(backend: CityBackend, now: () => number = Date.now,
@@ -205,7 +320,11 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
   const summaryOf = (doc: CityDocument): CitySummary => summarizeCity(doc, now(), validateSpawn);
   async function persist(doc: CityDocument, backup: string | null) {
     const checked = readCityDocument(doc);
-    await backend.write({ summary: summaryOf(checked), json: cityJSON(checked), backup });
+    const record = { summary: summaryOf(checked), json: cityJSON(checked), backup };
+    await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+      await tx.put('summaries', record.summary);
+      await tx.put('cities', record);
+    });
     return checked;
   }
   return {
@@ -226,7 +345,8 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
           } catch {
             refreshed = summarizeStoredCity(record);
           }
-          await backend.writeSummary(refreshed);
+          await backend.transact(['summaries'], 'readwrite',
+            tx => tx.put('summaries', refreshed));
           return refreshed;
         }));
       }
@@ -276,7 +396,10 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
       return this.save(doc);
     },
     async remove(id: string): Promise<void> {
-      await backend.remove(id);
+      await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+        await tx.delete('summaries', id);
+        await tx.delete('cities', id);
+      });
       // F147: progress dies with the city; no silent reuse by a later id.
       if (typeof localStorage !== 'undefined') removeCityProgress(() => localStorage, id);
     },
@@ -300,6 +423,10 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
 }
 export type CityRepository = ReturnType<typeof createCityRepository>;
 
+export function browserCityBackend(): CityBackend {
+  return createIndexedDbCityBackend();
+}
+
 export function browserCityRepository(validateSpawn?: CitySpawnValidator): CityRepository {
-  return createCityRepository(createIndexedDbCityBackend(), Date.now, validateSpawn);
+  return createCityRepository(browserCityBackend(), Date.now, validateSpawn);
 }

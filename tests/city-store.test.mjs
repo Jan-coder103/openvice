@@ -174,3 +174,32 @@ test('F147 IndexedDB writes resolve on transaction completion, not request succe
   assert.equal(await backend.read('tx-city'), null);
   assert.equal((await repo.list()).length, 0);
 });
+
+test('F147 backend transact: serialized read-modify-write, add constraint, rollback', async () => {
+  for (const backend of [createMemoryCityBackend(),
+    createIndexedDbCityBackend(createFakeIndexedDb())]) {
+    await backend.transact(['progress'], 'readwrite', tx =>
+      tx.put('progress', { cityId: 'c', generation: 1, checkpoint: null, updatedAt: 1 }));
+    // Two interleaved CAS bodies: the second must observe the first
+    // commit and lose, never read the stale generation.
+    const cas = expected => backend.transact(['progress'], 'readwrite', async tx => {
+      const row = await tx.get('progress', 'c');
+      if (row.generation !== expected) return 'conflict';
+      await tx.put('progress', { ...row, generation: expected + 1 });
+      return 'won';
+    });
+    assert.deepEqual(await Promise.all([cas(1), cas(1)]), ['won', 'conflict']);
+    assert.equal((await backend.readProgress('c')).generation, 2);
+    // add() inserts only.
+    await assert.rejects(backend.transact(['progress'], 'readwrite', tx =>
+      tx.add('progress', { cityId: 'c', generation: 9, checkpoint: null, updatedAt: 2 })),
+      /ConstraintError/);
+    assert.equal((await backend.readProgress('c')).generation, 2, 'failed add rolled back');
+    // A throwing body rolls back its earlier writes.
+    await assert.rejects(backend.transact(['progress'], 'readwrite', async tx => {
+      await tx.put('progress', { cityId: 'c', generation: 99, checkpoint: null, updatedAt: 3 });
+      throw Error('body failed');
+    }), /body failed/);
+    assert.equal((await backend.readProgress('c')).generation, 2);
+  }
+});

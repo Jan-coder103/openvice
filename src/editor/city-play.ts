@@ -1007,7 +1007,10 @@ export async function playCity(options: Options) {
     const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
       : pendingRespawn ? 'Respawning…'
       : bench.active() ? 'Stand up from the bench to teleport'
-      : knockdown.active() ? 'Get up before teleporting' : null;
+      : knockdown.active() ? 'Get up before teleporting'
+      // F146 parity: aircraft are excluded from map teleport.
+      : driving?.definition.kind === 'helicopter'
+        ? 'Land and exit the helicopter to teleport' : null;
     let teleportFrame = 0;
     cleanups.push(() => cancelAnimationFrame(teleportFrame));
     function selectTeleport(click: Point): boolean {

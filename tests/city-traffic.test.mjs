@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createAssetRegistry } from '../src/assets/index.ts';
 import { createEditorCatalog } from '../src/assets/catalog.ts';
 import { createCity, createCityHistory, cityJSON, cityTilesPerSide } from '../src/editor/city.ts';
-import { planRoads, cityLaneGraph } from '../src/editor/city-road-network.ts';
+import { planRoads, planRoundabout, cityLaneGraph } from '../src/editor/city-road-network.ts';
 import {
   createCityTraffic, createCityStandingValidator, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS, trafficHalfExtents,
 } from '../src/editor/city-traffic.ts';
@@ -428,7 +428,9 @@ test('F148 review: signal heads light existing placements, no extra poles', () =
     assert.ok(Math.abs(head.x) > 4.5 || Math.abs(head.z) > 4.5,
       'pole outside the junction box: ' + head.x + ',' + head.z);
     for (const stop of head.stops)
-      assert.ok(Math.hypot(stop.x, stop.z) > 4,
+      // Footprint edge of the crossing road plus the shared gap:
+      // avenue approach over the local street paints at 3.5 m.
+      assert.ok(Math.hypot(stop.x, stop.z) > 3.4,
         'stop line outside crossing geometry');
   }
   // Suppressing one placement removes exactly its head.
@@ -440,5 +442,105 @@ test('F148 review: signal heads light existing placements, no extra poles', () =
   const after = sim.signalVisuals(P(0, 0), view);
   assert.equal(after.length, placements.length - 1);
   assert.ok(!after.some(h => h.id === removed.id), 'suppressed head not recreated');
+  sim.dispose();
+});
+
+// F148 review P1: deterministic dense Play fixture from the review.
+// SAT penetration of every same-height NPC pair with real variant
+// half extents; no persistent physical overlap and legal flow.
+function penetration(a, b) {
+  const ea = trafficHalfExtents(a.variant), eb = trafficHalfExtents(b.variant);
+  const axes = [[Math.sin(a.yaw), Math.cos(a.yaw)], [Math.cos(a.yaw), -Math.sin(a.yaw)],
+    [Math.sin(b.yaw), Math.cos(b.yaw)], [Math.cos(b.yaw), -Math.sin(b.yaw)]];
+  let min = Infinity;
+  for (const [ax, az] of axes) {
+    const d = Math.abs((b.x - a.x) * ax + (b.z - a.z) * az);
+    const ra = ea.halfLength * Math.abs(Math.sin(a.yaw) * ax + Math.cos(a.yaw) * az)
+      + ea.halfWidth * Math.abs(Math.cos(a.yaw) * ax - Math.sin(a.yaw) * az);
+    const rb = eb.halfLength * Math.abs(Math.sin(b.yaw) * ax + Math.cos(b.yaw) * az)
+      + eb.halfWidth * Math.abs(Math.cos(b.yaw) * ax - Math.sin(b.yaw) * az);
+    if (ra + rb - d <= 0) return 0;
+    min = Math.min(min, ra + rb - d);
+  }
+  return min;
+}
+function runPlayFixture(sim, steps) {
+  const player = P(0, 0), view = { min: P(-15, -15), max: P(15, 15) };
+  let overlapSteps = 0, maxPenetration = 0, travel = 0, laneChanges = 0;
+  const previous = new Map(), previousLane = new Map();
+  for (let i = 0; i < steps; i++) {
+    sim.update(player, view, true, { ready: () => true });
+    sim.step(1 / 60);
+    const cars = sim.snapshot();
+    let stepMax = 0;
+    for (let a = 0; a < cars.length; a++)
+      for (let b = a + 1; b < cars.length; b++) {
+        if (Math.abs(cars[a].y - cars[b].y) > 1) continue;
+        stepMax = Math.max(stepMax, penetration(cars[a], cars[b]));
+      }
+    if (stepMax > .05) overlapSteps++;
+    maxPenetration = Math.max(maxPenetration, stepMax);
+    for (const car of cars) {
+      const before = previous.get(car.id);
+      if (before) travel += Math.hypot(car.x - before.x, car.z - before.z);
+      if (previousLane.has(car.id) && previousLane.get(car.id) !== car.laneId)
+        laneChanges++;
+      previous.set(car.id, car);
+      previousLane.set(car.id, car.laneId);
+    }
+  }
+  return { overlapSteps, maxPenetration, travel, laneChanges };
+}
+
+test('F148 review P1: avenue X/T fixture has no overlap and keeps flowing', () => {
+  const doc = flatCity('ReviewP1'), history = createCityHistory();
+  addRoad(doc, history, [P(-100, 0), P(100, 0)], 'avenue');
+  addRoad(doc, history, [P(0, -100), P(0, 100)], 'avenue');
+  addRoad(doc, history, [P(-100, 45), P(100, 45)], 'avenue');
+  doc.spawn = P(0, 0);
+  const sim = createCityTraffic(doc, { mode: 'play' });
+  // Painted stop lines use the footprint geometry: avenue carriage
+  // half 6.5 m plus the shared .5 m gap before the node.
+  const heads = sim.signalVisuals(P(0, 0), { min: P(-15, -15), max: P(15, 15) });
+  assert.ok(heads.length > 0);
+  const nearStops = heads.flatMap(head => head.stops)
+    .filter(stop => Math.hypot(stop.x, stop.z) < 15);
+  assert.ok(nearStops.length > 0);
+  for (const stop of nearStops) {
+    const distance = Math.hypot(stop.x, stop.z);
+    assert.ok(distance > 6.9 && distance < 8.6,
+      'painted stop at footprint edge: ' + distance.toFixed(2));
+  }
+  const result = runPlayFixture(sim, 7200);
+  assert.equal(result.overlapSteps, 0,
+    'no step with penetration >5 cm, max ' + result.maxPenetration.toFixed(3));
+  assert.ok(result.maxPenetration <= .05);
+  assert.ok(result.travel > 3000,
+    'legal flow continues: ' + result.travel.toFixed(0) + ' m in 120 s');
+  assert.ok(result.laneChanges >= 20,
+    'cars traverse junctions: ' + result.laneChanges);
+  sim.dispose();
+});
+
+test('F148 review P1: roundabout fixture has no overlap and keeps flowing', () => {
+  const doc = flatCity('ReviewRoundabout'), history = createCityHistory();
+  const ring = planRoundabout(doc, P(0, 0), 18);
+  assert.equal(ring.error, null, ring.error);
+  doc.nextId = Math.max(doc.nextId, ring.nextId);
+  history.commit(doc, ring.ops);
+  addRoad(doc, history, [P(18, 0), P(100, 0)], 'avenue');
+  addRoad(doc, history, [P(-18, 0), P(-100, 0)], 'avenue');
+  addRoad(doc, history, [P(0, 18), P(0, 100)], 'avenue');
+  addRoad(doc, history, [P(0, -18), P(0, -100)], 'avenue');
+  doc.spawn = P(0, 0);
+  const sim = createCityTraffic(doc, { mode: 'play' });
+  const result = runPlayFixture(sim, 3600);
+  assert.equal(result.overlapSteps, 0,
+    'no step with penetration >5 cm, max ' + result.maxPenetration.toFixed(3));
+  assert.ok(result.maxPenetration <= .05);
+  assert.ok(result.travel > 1500,
+    'legal flow continues: ' + result.travel.toFixed(0) + ' m in 60 s');
+  assert.ok(result.laneChanges >= 20,
+    'cars enter, circulate and exit: ' + result.laneChanges);
   sim.dispose();
 });

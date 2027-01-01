@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createLaneGraph,sampleLane} from '../src/traffic/lanes.ts';
 import {createJunctionPlans,createJunctionControl,createJunctionInspection,junctionExitIsOpen,GATE_REQUEST_DISTANCE} from '../src/traffic/junctions.ts';
 import {surfaceAt} from '../src/world/island.ts';
+import {boxPenetration,conflictStripDistance,gateStopOffset,obstaclePathGap} from '../src/traffic/lane-controller.ts';
 
 test('F037 planned trips make paved right turns and share conflict gates with through cars',()=>{
  const plans=createJunctionPlans(createLaneGraph());
@@ -127,4 +128,42 @@ test('gate requests start 28 m out so normal braking can reach the stop line',()
  const near=createJunctionControl();active.set('a',gate.enter-28);
  near.step([request('a',1,1,gate.enter-28)],active,1/60);
  assert(near.owns('a','junction'));
+});
+
+test('F148 shared junction geometry: footprint edge, vehicle-size stop, height',()=>{
+ // Avenue carriage half 6.5 m: conflict entry/exit 6.5 m from node.
+ const strips=[{dx:0,dz:1,halfWidth:6.5}];
+ assert.equal(conflictStripDistance({x:0,z:-4.875},{dx:-1,dz:0},{x:0,z:0},strips,-1),6.5);
+ assert.equal(conflictStripDistance({x:0,z:-4.875},{dx:-1,dz:0},{x:0,z:0},strips,1),6.5);
+ // Ordinary car keeps 3.4 m centre stop; a bus stops farther back
+ // so its front stays behind the painted line (entry - .5 m).
+ assert.equal(gateStopOffset(2.1),3.4);
+ assert.ok(Math.abs(gateStopOffset(4.62)-5.12)<1e-9);
+ // Oriented footprints: perpendicular overlap is real, a deck
+ // 4 m above the road underneath is height-separated.
+ const car={x:0,z:0,yaw:Math.PI/2,halfWidth:.9,halfLength:2.1,y:1,halfHeight:.8};
+ const cross={x:2,z:0,yaw:0,halfWidth:.9,halfLength:2.1,y:1,halfHeight:.8};
+ assert.ok(boxPenetration(car,cross)>0);
+ assert.equal(boxPenetration(car,{...cross,y:5}),0);
+ // Path corridor: an oncoming queue beside the turning path is no
+ // front blocker; a car in the own lane ahead is.
+ const turnPath=[{x:0,z:-1.6},{x:-4.9,z:-1.6},{x:-4.9,z:6}];
+ const oncoming={x:-9.9,z:1.6,yaw:Math.PI/2,halfWidth:1,halfLength:2.1};
+ assert.equal(obstaclePathGap(turnPath,.9,oncoming),undefined);
+ const ahead={x:-9.9,z:-1.6,yaw:-Math.PI/2,halfWidth:1,halfLength:2.1};
+ assert.ok(obstaclePathGap([{x:0,z:-1.6},{x:-20,z:-1.6}],.9,ahead)>7);
+});
+
+test('F148 reservation held until the complete vehicle clears the exit',()=>{
+ const c=createJunctionControl(),active=new Map([['bus',15],['next',15]]);
+ const bus={actor:'bus',serial:1,gate:{...gate,priority:2},progress:15,
+   exitOpen:true,commitDistance:gateStopOffset(4.62),clearance:4.62+.5};
+ c.step([bus],active,1/60);
+ assert(c.owns('bus','junction'));
+ active.set('bus',gate.exit+4);
+ c.step([request('next',2,1)],active,1/60);
+ assert(c.owns('bus','junction'),'rear still in footprint at exit+4');
+ active.set('bus',gate.exit+5.2);
+ c.step([request('next',2,1)],active,1/60);
+ assert(c.owns('next','junction'),'released after full clearance');
 });

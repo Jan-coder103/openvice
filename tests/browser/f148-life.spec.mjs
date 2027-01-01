@@ -56,7 +56,7 @@ async function diagnostics(page) {
 }
 
 test('F148 custom map life: pedestrians, markers, traffic, weapons, police', async ({ page }) => {
-  test.setTimeout(900000);
+  test.setTimeout(600000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() =>
@@ -112,12 +112,12 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     const live = (await diagnostics(page)).life?.pedestrians?.live ?? [];
     const actor = live.find(candidate => candidate.id === pedestrianStart.id);
     return actor ? Math.hypot(actor.x - pedestrianStart.x, actor.z - pedestrianStart.z) : 0;
-  }, { timeout: 240000 }).toBeGreaterThan(.5);
+  }, { timeout: 90000 }).toBeGreaterThan(.5);
   await expect.poll(async () => {
     const live = (await diagnostics(page)).life?.markers?.live ?? [];
     const actor = live.find(candidate => candidate.id === markerStart.id);
     return actor ? Math.hypot(actor.x - markerStart.x, actor.z - markerStart.z) : 0;
-  }, { timeout: 240000 }).toBeGreaterThan(.3);
+  }, { timeout: 90000 }).toBeGreaterThan(.3);
   if (process.env.F148_SHOTS) {
     // Evidence shot only once life is actually in frame near the player.
     await expect.poll(async () => {
@@ -190,31 +190,7 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
     await page.screenshot({ path: process.env.F148_SHOTS + '/police.png' });
   }
 
-  // Arrest journey on ordinary .25 m city terrain: the officer must
-  // disembark, walk to the standing player, hold, and settle
-  // (zero-balance fine capped, +2 game hours, no heal, wanted
-  // cleared, respawn at the validated spawn).
-  const beforeArrest = await diagnostics(page);
-  expect(beforeArrest.balance).toBe(0);
-  await expect.poll(async () =>
-    (await diagnostics(page)).life?.police?.officer !== null,
-    { timeout: 360000 }).toBe(true);
-  await expect.poll(async () =>
-    (await diagnostics(page)).dayOffset - beforeArrest.dayOffset,
-    { timeout: 360000 }).toBeGreaterThan(35);
-  state = await diagnostics(page);
-  expect(state.balance).toBe(0, 'fine capped at zero balance');
-  expect(state.health).toBe(beforeArrest.health, 'arrest does not heal');
-  expect(state.dayOffset - beforeArrest.dayOffset).toBeGreaterThan(35);
-  expect(Math.hypot(state.position.x - 6, state.position.z - 12))
-    .toBeLessThan(4, 'respawn at validated spawn');
-  expect(state.life.police.stars).toBe(0);
-  await expect.poll(async () =>
-    (await diagnostics(page)).life?.police?.cruiser ?? null,
-    { timeout: 60000 }).toBeNull();
-
-
-  // Vehicle interaction after arrest: enter the parked car, drive it
+  // Vehicle interaction under wanted: enter the parked car, drive it
   // (art follows physics), exit again.
   await page.keyboard.press('e');
   await expect.poll(async () => (await diagnostics(page)).driving,
@@ -243,6 +219,26 @@ test('F148 custom map life: pedestrians, markers, traffic, weapons, police', asy
   await page.keyboard.press('e');
   await expect.poll(async () => (await diagnostics(page)).driving,
     { timeout: 30000 }).toBeNull();
+
+  // Arrest journey on ordinary .25 m city terrain: the officer must
+  // disembark, walk to the standing player, hold, and settle
+  // (zero-balance fine capped, +2 game hours, no heal, wanted
+  // cleared, respawn at the validated spawn).
+  const beforeArrest = await diagnostics(page);
+  expect(beforeArrest.balance).toBe(0);
+  await expect.poll(async () =>
+    (await diagnostics(page)).life?.police?.officer !== null,
+    { timeout: 360000 }).toBe(true);
+  await expect.poll(async () =>
+    (await diagnostics(page)).life?.police?.stars ?? -1,
+    { timeout: 360000 }).toBe(0);
+  state = await diagnostics(page);
+  expect(state.balance).toBe(0, 'fine capped at zero balance');
+  expect(state.health).toBe(beforeArrest.health, 'arrest does not heal');
+  expect(state.dayOffset - beforeArrest.dayOffset).toBeGreaterThan(35);
+  expect(Math.hypot(state.position.x - 6, state.position.z - 12))
+    .toBeLessThan(4, 'respawn at validated spawn');
+  expect(state.life.police.cruiser).toBeNull();
 
   // Editor Play return: exact document, undo history, original save.
   await B(page, 'Back to editor').click();

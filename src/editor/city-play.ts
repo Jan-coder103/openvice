@@ -348,6 +348,14 @@ export async function playCity(options: Options) {
     const captureVehicle = (drive: Drive): void => {
       if (drive.adopted || drive.controller.damage.exploded) return;
       const pose = physics.getPose(drive.body);
+      // Never store a pose restore would reject (death/arrest mid-air,
+      // sunk land vehicle, beached boat): the last valid home stands.
+      if (drive.definition.kind === 'helicopter'
+          && !drive.controller.grounded) return;
+      if (drive.definition.medium === 'land'
+          && source.waterAt(pose.position)) return;
+      if (drive.definition.medium === 'water'
+          && !source.waterAt(pose.position)) return;
       const datumY = pose.position.y - drive.halfY;
       lastVehicle = {
         placementId: drive.placement.id,
@@ -833,6 +841,9 @@ export async function playCity(options: Options) {
         events: readonly VehicleControllerEvent[]): void {
       for (const event of events) {
         if (event === 'exploded') {
+          // A wreck is never restored: forget it as the saved vehicle
+          // now, not only when the wreck despawns.
+          clearVehicleHome(drive.placement.id);
           const at = drivePose(drive), focus = focusPoint();
           const distance = Math.hypot(at.x - focus.x, at.z - focus.z);
           audio.playExplosion(distance);
@@ -1198,8 +1209,7 @@ export async function playCity(options: Options) {
     else if (checkpointFellBack)
       showNotice('Your saved place is no longer safe — back at the start');
     else if (vehicleFellBack)
-      showNotice('Your saved vehicle could not be restored — '
-        + 'it is back at its placed spot');
+      showNotice('Your saved vehicle could not be restored there');
     const trafficButton = document.createElement('button');
     trafficButton.type = 'button';
     trafficButton.addEventListener('click', () => setTraffic(!traffic));

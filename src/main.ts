@@ -4097,6 +4097,8 @@ async function start(): Promise<void> {
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat'
           : boardingBoat.site.id === RESERVOIR_BOAT_ID ? 'Board reservoir boat' : 'Board boat';
         else if (mounted || advanced || flying) label = 'Exit vehicle';
+        else if (message.includes('Enter helicopter')) label = 'Enter helicopter';
+        else if (message.includes('Enter plane')) label = 'Enter plane';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
         touch.update(flying ? 'flight' : advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);

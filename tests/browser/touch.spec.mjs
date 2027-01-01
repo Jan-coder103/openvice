@@ -392,7 +392,7 @@ test('F149 touch boards the helicopter and flies with the Lift row', async ({pag
   const {advance, read, errors} = await setup(page, 'start=helicopter');
   const controls = page.getByRole('region', {name: 'Touch controls'});
   await expect(page.locator('#vehicle-hint')).toContainText('Enter helicopter');
-  await controls.getByRole('button', {name: 'Interact'}).tap();
+  await controls.getByRole('button', {name: 'Enter helicopter'}).tap();
   await advance(2);
   expect((await read()).interaction.mounted).toBe('air:helicopter');
   await expect(controls).toHaveAttribute('data-mode', 'flight');

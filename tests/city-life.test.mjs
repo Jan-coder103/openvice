@@ -10,6 +10,8 @@ import { ambienceLevels } from '../src/gameplay/ambience.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
 import { createWildlife, WILDLIFE, WILDLIFE_CAP } from '../src/wildlife/index.ts';
 import { createPedestrianController } from '../src/pedestrians/lane-controller.ts';
+import { createWildlifeLayer } from '../src/rendering/wildlife.ts';
+import { Group } from 'three/webgpu';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
 const catalog = createEditorCatalog(createAssetRegistry(manifest));
@@ -172,6 +174,46 @@ test('F148 review P2b: 200 markers, time-budgeted admission, static overflow', (
   wildlife.update({ x: 0, z: 0 }, view, () => true);
   assert.equal(wildlife.snapshot().live.length, 10, 'demoted to cap');
   wildlife.dispose();
+});
+
+test('F148 review P2b: static overflow renders as baked instanced pools', async () => {
+  const glb = await readFile(new URL(
+    '../public/models/wildlife/arched-black-cat-407cf6.glb', import.meta.url));
+  const assets = {
+    getModel: () => ({ category: 'wildlife' }),
+    getModelUrl: () => 'data:application/octet-stream;base64,'
+      + glb.toString('base64'),
+  };
+  const parent = new Group();
+  const layer = createWildlifeLayer(parent, assets);
+  const site = i => ({ id: 'cat-' + i, model: 'arched-black-cat-407cf6',
+    clip: 'Walk', scale: 1, speed: 1, pause: 4, radius: .4,
+    path: [{ x: i, z: 0, y: .25 }, { x: i + 1, z: 0, y: .25 }] });
+  const visuals = [];
+  for (let i = 0; i < 24; i++) visuals.push(layer.add(site(i), 'live'));
+  for (let i = 24; i < 200; i++) {
+    const visual = layer.add(site(i), 'static');
+    visual.move({ x: i % 20 - 10, y: .25, z: Math.floor(i / 20),
+      yaw: 0, moving: false, seconds: 0 });
+    visuals.push(visual);
+  }
+  // Source load is async; poll until rigs/pools install.
+  for (let i = 0; i < 200 && layer.snapshot().rigs.length < 24; i++)
+    await new Promise(resolve => setTimeout(resolve, 25));
+  const snapshot = layer.snapshot();
+  assert.equal(snapshot.rigs.length, 24, 'only live actors own rigs/mixers');
+  assert.equal(snapshot.statics.actors, 176);
+  assert.equal(snapshot.statics.instances, 176,
+    'one instance matrix per overflow actor (cat = 1 part)');
+  assert.equal(snapshot.statics.drawCalls, snapshot.statics.pools);
+  assert.ok(snapshot.statics.drawCalls <= 2,
+    'draw calls at part count, not actor count: '
+      + snapshot.statics.drawCalls);
+  // Removing a static swaps the last instance in, count stays exact.
+  visuals[100].dispose();
+  assert.equal(layer.snapshot().statics.instances, 175);
+  layer.dispose();
+  assert.equal(layer.snapshot().statics.instances, 0);
 });
 
 const authoredFixture = (authored, extra = {}) => {

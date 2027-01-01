@@ -1272,7 +1272,7 @@ export async function createMainScene(
         if (!wildlifeLayer || disposed) throw Error('Wildlife layer unavailable.');
         return wildlifeLayer.add(site, mode);
       },
-      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[]},
+      wildlifeArt:()=>wildlifeLayer?.snapshot()??{models:{},rigs:[],statics:{actors:0,pools:0,instances:0,drawCalls:0}},
       addDecorations(placements) {
         return scenery?.addTile(placements, noFallbacks) ?? { dispose() {} };
       },

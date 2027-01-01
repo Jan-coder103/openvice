@@ -65,8 +65,8 @@ test('F148 actor markers become patrol sites, static placements do not', () => {
   assert.equal(sites.length, 1, 'only supported actor markers seed life');
   assert.equal(sites[0].id, 'actor-marker:cat-1');
   assert.equal(sites[0].model, 'arched-black-cat-407cf6');
-  assert.ok(sites[0].path.length === 4);
-  assert.ok(sites[0].path.every(point => point.y === 1.5), 'support height per corner');
+  assert.ok(sites[0].path.length >= 4, 'support sampled along loop');
+  assert.ok(sites[0].path.every(point => point.y === 1.5), 'support height along loop');
   assert.ok(sites[0].path.some(point => Math.hypot(point.x - 10, point.z - 10) > 3),
     'patrol loop around the marker');
 });
@@ -118,4 +118,46 @@ test('F148 wildlife cap: original pool unchanged, marker sites own cap', () => {
     'original runtime keeps its pre-F148 cap');
   assert.equal(createWildlife(visual, undefined, [], 0).snapshot().cap, 0,
     'city markers pass their own cap explicitly');
+});
+
+test('F148 review: marker at water edge never patrols over water', () => {
+  const doc = createCity(512, 'Shore', 7, 'city-shore-1');
+  const cat = catalog.entries.find(entry => entry.id === 'arched-black-cat-407cf6');
+  doc.placements.push({ id: 'cat-shore', assetId: cat.id,
+    point: { x: -1, z: 0 }, yaw: 0, scale: 1,
+    origin: 'manual', parcelId: null, role: 'actor-marker' });
+  // Dry west of x=0.5, water east: the old rectangle reached x=2.6.
+  const sites = cityActorMarkerSites(doc, catalog,
+    point => point.x < .5 ? 1 : null);
+  assert.equal(sites.length, 1, 'marker stays visible');
+  for (const point of sites[0].path)
+    assert.ok(point.x < .5, 'patrol point dry: ' + point.x);
+  // Fully blocked surroundings: stationary fallback at home.
+  const blocked = cityActorMarkerSites(doc, catalog,
+    point => point.x < .5 ? 1 : null, () => false);
+  assert.ok(blocked[0].path.every(point =>
+    point.x === -1 && point.z === 0), 'stationary fallback, not hidden');
+});
+
+test('F148 review: 200 markers admit budgeted, capped, static overflow', () => {
+  const sites = Array.from({ length: 200 }, (_, i) => ({
+    id: 'marker-' + i, model: 'arched-black-cat-407cf6', clip: 'Walk',
+    scale: 1, speed: 1, pause: 4, radius: .4,
+    path: [{ x: (i % 20) * 2 - 20, z: Math.floor(i / 20) * 2 - 10, y: .25 },
+      { x: (i % 20) * 2 - 19, z: Math.floor(i / 20) * 2 - 10, y: .25 }],
+  }));
+  let attached = 0;
+  const visual = () => { attached++; return { move() {}, dispose() {} }; };
+  const wildlife = createWildlife(visual, undefined, sites, 24,
+    { budgetPerUpdate: 2 });
+  const view = { min: { x: -30, z: -30 }, max: { x: 30, z: 30 } };
+  wildlife.update({ x: 0, z: 0 }, view, () => true);
+  assert.ok(attached <= 2, 'one update admits at most the budget: ' + attached);
+  for (let i = 0; i < 300; i++) wildlife.update({ x: 0, z: 0 }, view, () => true);
+  const snapshot = wildlife.snapshot();
+  assert.ok(snapshot.live.length <= 24, 'active cap holds: ' + snapshot.live.length);
+  assert.ok(snapshot.staticCount > 0, 'overflow visible as static art');
+  assert.ok(snapshot.live.length + snapshot.staticCount >= 100,
+    'nearby markers not missing');
+  wildlife.dispose();
 });

@@ -16,6 +16,8 @@ type PathSite = {
   readonly path: readonly WildlifePoint[];
   /** Rare visitors: present only `active` seconds of every `period`. */
   readonly duty?: { readonly period: number; readonly active: number };
+  /** Human marker: play gives it a collision/witness body. */
+  readonly living?: true;
 };
 export type WildlifeSite = CoastSite | PathSite;
 
@@ -149,14 +151,26 @@ export type WildlifeConditions = Readonly<{ phase?: string; raining?: boolean }>
 export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
   prepare?: (site: WildlifeSite) => Promise<void> | undefined,
   sites: readonly WildlifeSite[] = WILDLIFE,
-  cap: number = WILDLIFE_CAP) {
+  cap: number = WILDLIFE_CAP,
+  options: { budgetPerUpdate?: number } = {}) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
+  // Nearby sites beyond the active cap stay visible as static art
+  // (never suddenly missing), promoted when a slot frees.
+  const statics = new Map<WildlifeSite['id'],{site:WildlifeSite;visual:WildlifeVisual;pose:WildlifePose}>();
   let released = 0;
   const catalog = sites.map(site => ({site,home:sampleWildlife(site,0)}));
+  // Spatial index over site homes: admission scans only nearby cells,
+  // however many markers the document contains.
+  const cell = 64;
+  const index = new Map<string, typeof catalog>();
+  for (const entry of catalog) {
+    const key = Math.floor(entry.home.x / cell) + ':' + Math.floor(entry.home.z / cell);
+    const list = index.get(key) ?? [];
+    list.push(entry); index.set(key, list);
+  }
+  const budget = Math.max(1, options.budgetPerUpdate ?? 2);
   const rats = catalog.filter(({site})=>site.model===RAT_MODEL_ID);
-  // Begin preparation well before the normal 50 m admission radius. This
-  // does not change tile relevance, the population cap or any patrol state.
   let ratPreparation: Promise<void> | undefined;
   function prepareNearby(player: Point) {
     if (!ratPreparation && prepare && rats.some(({home})=>distance(player,home)<90)) {
@@ -169,25 +183,58 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
     actor.visual.dispose();
     released++;
   }
+  function releaseStatic(id: WildlifeSite['id']) {
+    const entry = statics.get(id);
+    if (!entry) return;
+    statics.delete(id);
+    entry.visual.dispose();
+    released++;
+  }
   return {
     prepareNearby,
     update(player: Point,view: Bounds,ready: (p: Point,radius: number)=>boolean,
       conditions?: WildlifeConditions) {
       void prepareNearby(player);
-      for (const {site,home} of catalog) {
-        const actor = actors.get(site.id);
-        // F111/F090 rhythm: daylight duty ends at night and in rain.
-        if ('daylight' in site && site.daylight
+      const homeOf = new Map(catalog.map(entry => [entry.site.id, entry.home]));
+      for (const actor of [...actors.values()]) {
+        const home = homeOf.get(actor.site.id)!;
+        if ('daylight' in actor.site && actor.site.daylight
           && (conditions?.phase === 'night' || conditions?.raining)) {
-          if (actor) release(actor);
-          continue;
+          release(actor); continue;
         }
-        if (actor) {
-          if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10))) release(actor);
-        } else if (actors.size<cap && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
+        if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10)))
+          release(actor);
+      }
+      for (const entry of [...statics.values()]) {
+        if (distance(player,entry.pose)>EVICT_RADIUS && !inView(entry.pose,view,10))
+          releaseStatic(entry.site.id);
+      }
+      // Nearby candidates from the spatial index, nearest first.
+      const reach = Math.ceil(SPAWN_RADIUS / cell);
+      const cx = Math.floor(player.x / cell), cz = Math.floor(player.z / cell);
+      const nearby: typeof catalog = [];
+      for (let ix = cx - reach; ix <= cx + reach; ix++)
+        for (let iz = cz - reach; iz <= cz + reach; iz++)
+          nearby.push(...(index.get(ix + ':' + iz) ?? []));
+      nearby.sort((a,b)=>distance(player,a.home)-distance(player,b.home));
+      let admitted = 0;
+      for (const {site,home} of nearby) {
+        if (admitted >= budget) break;
+        if (actors.has(site.id)) continue;
+        if ('daylight' in site && site.daylight
+          && (conditions?.phase === 'night' || conditions?.raining)) continue;
+        if (distance(player,home)>=SPAWN_RADIUS || !ready(home,site.radius)) continue;
+        if (actors.size < cap) {
+          releaseStatic(site.id);
           const visual = attach(site);
           visual.move(home);
           actors.set(site.id,{site,visual,pose:home,previous:home,pathSeconds:0});
+          admitted++;
+        } else if (!statics.has(site.id)) {
+          const visual = attach(site);
+          visual.move(home);
+          statics.set(site.id,{site,visual,pose:home});
+          admitted++;
         }
       }
     },
@@ -208,7 +255,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
         visual.move({...a,x:mix(b.x,a.x,alpha),z:mix(b.z,a.z,alpha),y:mix(b.y,a.y,alpha),yaw:b.yaw+turn*alpha,seconds:mix(b.seconds,a.seconds,alpha)});
       }
     },
-    snapshot: () => ({cap,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),
-    dispose() { for (const actor of actors.values()) release(actor); },
+    snapshot: () => ({cap,released,staticCount:statics.size,live:[...actors.values()].map(({site,pose})=>({id:site.id,...('living' in site && site.living?{living:true}:{}),...pose}))}),
+    dispose() { for (const actor of actors.values()) release(actor); for (const id of [...statics.keys()]) releaseStatic(id); },
   };
 }

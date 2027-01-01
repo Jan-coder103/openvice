@@ -945,9 +945,32 @@ export async function playCity(options: Options) {
       },
     }) : null;
     const markerSites = lifeEnabled
-      ? cityActorMarkerSites(doc, catalog, point => source.supportY(point)) : [];
+      ? cityActorMarkerSites(doc, catalog,
+          (point, nearY) => source.supportY(point, nearY),
+          (point, radius, y, ignoreId) =>
+            !standing.footprintBlocked(point, radius, y, y + 1.8, ignoreId)) : [];
+    // Active patrol/animation ceiling independent of document marker
+    // count; overflow markers stay visible as static art.
     const markers = lifeEnabled
-      ? createWildlife(scene.addWildlife, scene.prepareWildlife, markerSites, markerSites.length) : null;
+      ? createWildlife(scene.addWildlife, scene.prepareWildlife, markerSites,
+          Math.min(24, markerSites.length), { budgetPerUpdate: 2 }) : null;
+    // Living human markers get a collision/witness body following
+    // their patrol pose; animals stay decorative.
+    const markerBodies = new Map<string, PhysicsBody>();
+    const syncMarkerBodies = () => {
+      const live = markers?.snapshot().live ?? [];
+      const wanted = new Set(live.filter(actor => actor.living).map(a => a.id));
+      for (const [id, body] of markerBodies)
+        if (!wanted.has(id)) { physics.removeBody(body); markerBodies.delete(id); }
+      for (const actor of live) {
+        if (!actor.living) continue;
+        const centre = { x: actor.x, y: actor.y + RESIDENT_HALF_HEIGHT, z: actor.z };
+        const body = markerBodies.get(actor.id);
+        if (body) physics.moveResidentBody(body, centre, false);
+        else markerBodies.set(actor.id,
+          physics.createResidentBody(centre, RESIDENT_RADIUS, RESIDENT_HALF_HEIGHT));
+      }
+    };
     const police = lifeEnabled ? createPolice(physics, scene, Math.random, {
       routes: createPoliceRoutes(source.lanes().vehicle, {
         surfaceOk: point => source.supportY(point) !== null && !source.isWater(point),
@@ -1000,6 +1023,11 @@ export async function playCity(options: Options) {
         && !physics.traceSight(point, { ...position, y: position.y + .4 }, [body, playerBody]);
       if (pedestrians?.witnesses().some(({ point, body }) => seen(point, body as PhysicsBody)))
         return true;
+      const livingMarkers = (markers?.snapshot().live ?? [])
+        .filter(actor => actor.living && markerBodies.has(actor.id));
+      if (livingMarkers.some(actor => seen(
+        { x: actor.x, y: actor.y + 1.32, z: actor.z },
+        markerBodies.get(actor.id)!))) return true;
       const officer = police.officerPoint();
       // Same eligibility as pedestrian witnesses: standing officer
       // (officerPoint is null while down) with clear line of sight.
@@ -1014,6 +1042,8 @@ export async function playCity(options: Options) {
     };
     cleanups.push(() => {
       pedestrians?.dispose(); markers?.dispose(); police?.dispose();
+      for (const body of markerBodies.values()) physics.removeBody(body);
+      markerBodies.clear();
       combat?.dispose(); combatView?.dispose(); combatInput?.dispose();
       wantedView?.dispose(); audio.updateSiren(null); audio.setIndustrialHum(0);
       for (const key of ['ambience:traffic', 'ambience:waves', 'ambience:seagulls'])
@@ -1492,7 +1522,9 @@ export async function playCity(options: Options) {
         source.readinessAt(point, radius).ready,
         { ...(phase ? { phase } : {}),
           raining: atmosphereClock.weather.precipitation > .015 });
-      markers?.step(dt, (point, radius) => source.readinessAt(point, radius).ready);
+      markers?.step(dt, (point, radius) => source.readinessAt(point, radius).ready
+        && source.supportY(point, (point as { y?: number }).y) !== null);
+      syncMarkerBodies();
       police?.update(focus, view, (point, radius) =>
         source.readinessAt(point, radius).ready);
       police?.beforeStep(dt, (point, radius) =>

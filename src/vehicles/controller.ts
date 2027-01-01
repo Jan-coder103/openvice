@@ -43,6 +43,11 @@ export interface VehicleControllerEnvironment {
   readonly integratePosition?: boolean;
   /** Resolved metres to charge fuel for, overriding integrated travel. */
   readonly fuelMetres?: number;
+  /** Skip the damage countdown in this step; the adapter runs
+   * stepVehicleDamageCountdown itself after its physics step. The
+   * original world explodes after contacts resolve, so the motion
+   * step still uses the pre-explosion power exactly as before. */
+  readonly deferDamageCountdown?: boolean;
 }
 
 export type VehicleControllerEvent = 'exploded' | 'wreck-expired';
@@ -77,7 +82,12 @@ const FLAT_ASPHALT: WheelSampler = () => ({ traction: { longitudinal: 1, lateral
 export function createVehicleController(
   definitionOrId: VehicleKindDefinition | string,
   pose: VehicleControllerPose,
-  options: { readonly fuel?: number; readonly integrity?: number } = {},
+  options: { readonly fuel?: number; readonly integrity?: number;
+    /** Adapter site geometry (original parked scale .84, traffic
+     * takeover scale, authored placement scale): wheelbase/track of
+     * the actual body, overriding the definition's nominal values so
+     * the original handling is reproduced exactly. */
+    readonly wheelbase?: number; readonly track?: number } = {},
 ): VehicleControllerState {
   const definition = typeof definitionOrId === 'string'
     ? vehicleDefinitionFor(definitionOrId) : definitionOrId;
@@ -86,8 +96,10 @@ export function createVehicleController(
     throw new Error(`${definition.id} is unavailable: ${definition.unavailableReason ?? ''}`);
   const wheels = definition.wheelProfile
     ? createWheelVehicle(definition.wheelProfile,
-      { massKg: definition.massKg, wheelbase: definition.tuning.wheelbase },
-      definition.tuning.track, { twoWheel: definition.twoWheel })
+      { massKg: definition.massKg,
+        wheelbase: options.wheelbase ?? definition.tuning.wheelbase },
+      options.track ?? definition.tuning.track,
+      { twoWheel: definition.twoWheel })
     : null;
   const state: VehicleControllerState = {
     definition,
@@ -147,6 +159,65 @@ export function setVehicleControllerFuel(
   return state;
 }
 
+/** Entry reset: adopt the body's motion, clear steer/visual springs,
+ * exactly the original resetWheelVehicle on boarding. */
+export function resetVehicleControllerMotion(
+  state: VehicleControllerState,
+  velocity: { readonly vx: number; readonly vz: number;
+    readonly yawRate: number }, yaw: number,
+): VehicleControllerState {
+  state.vx = velocity.vx; state.vz = velocity.vz;
+  state.yawRate = velocity.yawRate; state.yaw = yaw; state.steer = 0;
+  if (state.wheels) resetWheelVehicle(state.wheels, velocity, yaw);
+  return state;
+}
+
+/** Charge fuel for resolved metres after the adapter's physics step
+ * (the original order: power from pre-step fuel, charge afterwards
+ * for the exact resolved distance). stepVehicleController's own
+ * fuelMetres path is this same function. */
+export function chargeVehicleControllerFuel(
+  state: VehicleControllerState, metres: number, fuelEnabled = true,
+): VehicleControllerState {
+  if (fuelEnabled && state.definition.fuelTankLitres > 0)
+    state.fuel = consumeFuel(state.fuel, metres);
+  return state;
+}
+
+/** Damage countdown alone: smoking explodes once after
+ * DAMAGE_TUNING.explosionDelaySeconds, the wreck then expires once
+ * WRECK_DESPAWN_SECONDS later. Repair above the smoke threshold
+ * cancels; impacts never restart it. Parked vehicles and adapters
+ * that defer the countdown past their physics step call this;
+ * stepVehicleController runs it first unless deferred. */
+export function stepVehicleDamageCountdown(
+  state: VehicleControllerState, dt: number,
+): readonly VehicleControllerEvent[] {
+  if (!Number.isFinite(dt) || dt <= 0 || dt > .1) return [];
+  const events: VehicleControllerEvent[] = [];
+  if (state.definition.damageable && !state.damage.exploded) {
+    if (state.damage.smoking) {
+      state.smokingSeconds += dt;
+      if (state.smokingSeconds >= DAMAGE_TUNING.explosionDelaySeconds - 1e-9) {
+        state.damage = vehicleDamageAt(0, true);
+        state.wreckSeconds = 0;
+        events.push('exploded');
+      }
+    } else state.smokingSeconds = 0;
+  }
+  // The explosion step itself does not count toward the wreck timer:
+  // the original despawns exactly WRECK_DESPAWN_SECONDS after it.
+  if (!events.includes('exploded') && state.damage.exploded
+      && state.wreckSeconds < WRECK_DESPAWN_SECONDS) {
+    state.wreckSeconds += dt;
+    if (state.wreckSeconds >= WRECK_DESPAWN_SECONDS - 1e-9) {
+      state.wreckSeconds = WRECK_DESPAWN_SECONDS;
+      events.push('wreck-expired');
+    }
+  }
+  return events;
+}
+
 const clamp01 = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 export function stepVehicleController(
@@ -157,22 +228,8 @@ export function stepVehicleController(
   const { definition } = state;
   const events: VehicleControllerEvent[] = [];
 
-  // Damage countdown: smoking explodes once, the wreck then expires once.
-  // Repair above the smoke threshold cancels; impacts never restart it.
-  if (definition.damageable && !state.damage.exploded) {
-    if (state.damage.smoking) {
-      state.smokingSeconds += dt;
-      if (state.smokingSeconds >= DAMAGE_TUNING.explosionDelaySeconds) {
-        state.damage = vehicleDamageAt(0, true);
-        state.wreckSeconds = 0;
-        events.push('exploded');
-      }
-    } else state.smokingSeconds = 0;
-  }
-  if (state.damage.exploded && state.wreckSeconds < WRECK_DESPAWN_SECONDS) {
-    state.wreckSeconds += dt;
-    if (state.wreckSeconds >= WRECK_DESPAWN_SECONDS) events.push('wreck-expired');
-  }
+  if (!env.deferDamageCountdown)
+    events.push(...stepVehicleDamageCountdown(state, dt));
 
   const speed = Math.hypot(state.vx, state.vz);
   const fuelScale = env.fuelEnabled === false || definition.fuelTankLitres === 0
@@ -217,11 +274,8 @@ export function stepVehicleController(
     state.steer = clamp01(Math.abs(input.steer)) * Math.sign(input.steer || 0);
   }
 
-  if (env.fuelEnabled !== false && definition.fuelTankLitres > 0) {
-    const metres = env.fuelMetres ?? (integrate
-      ? Math.hypot(state.x - startX, state.z - startZ)
-      : Math.hypot(state.vx, state.vz) * dt);
-    state.fuel = consumeFuel(state.fuel, metres);
-  }
+  chargeVehicleControllerFuel(state, env.fuelMetres ?? (integrate
+    ? Math.hypot(state.x - startX, state.z - startZ)
+    : Math.hypot(state.vx, state.vz) * dt), env.fuelEnabled !== false);
   return events;
 }

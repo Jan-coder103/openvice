@@ -122,3 +122,119 @@ test('original damage countdown: explosion on step 1200, wreck 360 steps', () =>
     assert.equal(repaired.stepDamage(dt), null);
   assert.equal(repaired.smokingSeconds(), 0);
 });
+
+// --- After the rewiring: the shared controller, driven the way the
+// original adapter drives it, must reproduce the pinned sequences. ---
+import {
+  chargeVehicleControllerFuel, createVehicleController,
+  resetVehicleControllerMotion, stepVehicleController,
+  syncVehicleController,
+} from '../src/vehicles/controller.ts';
+
+test('F149 original adapter sequence equals the pinned land step', () => {
+  const sampler = (x, z) => sampleWheelGround({ x, z }, [],
+    () => 'asphalt', () => 0, 0);
+  // Direct pre-controller sequence.
+  const wheels = createWheelVehicle('minivan',
+    { massKg: 1750, wheelbase: 5 * .84 * .58 }, 2.415 * .84 * .82);
+  resetWheelVehicle(wheels, { vx: 0, vz: 0, yawRate: 0 }, .3);
+  // Controller with the same site geometry, integrity .8, fuel .18.
+  const car = createVehicleController('minivan',
+    { x: 10, z: -4, yaw: .3 },
+    { integrity: .8, fuel: .18,
+      wheelbase: 5 * .84 * .58, track: 2.415 * .84 * .82 });
+  resetVehicleControllerMotion(car, { vx: 0, vz: 0, yawRate: 0 }, .3);
+  let x = 10, z = -4, yaw = .3, fuel = .18;
+  let vx = 0, vz = 0, yawRate = 0;
+  for (let i = 0; i < 600; i++) {
+    const input = { throttle: i < 300 ? 1 : 0, brake: i >= 480 ? 1 : 0,
+      steer: Math.sin(i / 90) * .8 };
+    wheels.vx = vx; wheels.vz = vz; wheels.yawRate = yawRate; wheels.yaw = yaw;
+    const motion = stepWheelVehicle(wheels, input, dt, { x, z }, sampler,
+      .8 * fuelPower(fuel, Math.hypot(vx, vz)));
+    const fuelOrigin = fuel > 0 ? { x, z } : null;
+    const nx = x + motion.vx * dt, nz = z + motion.vz * dt;
+    if (fuelOrigin && fuel > 0)
+      fuel = consumeFuel(fuel, Math.hypot(nx - x, nz - z));
+    // Controller adapter sequence: sync, step (fuel deferred), charge.
+    syncVehicleController(car, { x, y: 0, z, yaw, vx, vz, yawRate });
+    const events = stepVehicleController(car, input, dt, {
+      integratePosition: false, fuelEnabled: true, fuelMetres: 0,
+      deferDamageCountdown: true, sampleWheel: sampler,
+    });
+    assert.deepEqual(events, []);
+    if (fuelOrigin && car.fuel > 0)
+      chargeVehicleControllerFuel(car, Math.hypot(nx - x, nz - z), true);
+    assert.equal(car.vx, motion.vx, `vx step ${i}`);
+    assert.equal(car.vz, motion.vz, `vz step ${i}`);
+    assert.equal(car.yaw, motion.yaw, `yaw step ${i}`);
+    assert.equal(car.yawRate, motion.yawRate, `yawRate step ${i}`);
+    assert.equal(car.steer, motion.steer, `steer step ${i}`);
+    assert.equal(car.fuel, fuel, `fuel step ${i}`);
+    x = nx; z = nz; yaw = motion.yaw;
+    vx = motion.vx; vz = motion.vz; yawRate = motion.yawRate;
+  }
+});
+
+test('F149 original boat/heli adapter sequence equals the raw steps', () => {
+  for (const [id, tuning] of [['fishing-boat', BOAT_TUNING],
+      ['jet-ski', JET_SKI_TUNING]]) {
+    const craft = createVehicleController(id, { x: 0, z: 0, yaw: 0 });
+    resetVehicleControllerMotion(craft, { vx: 0, vz: 0, yawRate: 0 }, 0);
+    let motor = { vx: 0, vz: 0, yaw: 0, yawRate: 0, steer: 0 };
+    for (let i = 0; i < 600; i++) {
+      const input = { throttle: 1, brake: 0, steer: Math.sin(i / 120) * .5 };
+      motor = stepBoating(motor, input, dt, tuning);
+      syncVehicleController(craft, { x: craft.x, z: craft.z,
+        yaw: craft.yaw, vx: craft.vx, vz: craft.vz,
+        yawRate: craft.yawRate });
+      stepVehicleController(craft, input, dt, {
+        integratePosition: false, fuelEnabled: false,
+        deferDamageCountdown: true,
+      });
+      assert.equal(craft.vx, motor.vx);
+      assert.equal(craft.vz, motor.vz);
+      assert.equal(craft.yaw, motor.yaw);
+      assert.equal(craft.steer, motor.steer);
+      assert.equal(craft.fuel, 1, 'original craft burn no fuel');
+    }
+  }
+  const env = { landingAt: () => .08, canMoveTo: () => true };
+  const heli = createVehicleController('helicopter',
+    { x: 0, y: .08, z: 0, yaw: 0 });
+  heli.grounded = true;
+  let s = { x: 0, y: .08, z: 0, yaw: 0, speed: 0, verticalSpeed: 0,
+    grounded: true };
+  for (let i = 0; i < 1800; i++) {
+    const lift = i < 900 ? 1 : -1;
+    const throttle = i % 300 < 150 ? .7 : -.4;
+    s = stepHelicopter(s, { throttle, turn: .3, lift }, dt, env);
+    stepVehicleController(heli, {
+      throttle: Math.max(0, throttle), brake: Math.max(0, -throttle),
+      steer: .3, lift,
+    }, dt, { flight: env, fuelEnabled: false,
+      deferDamageCountdown: true });
+    assert.equal(heli.x, s.x); assert.equal(heli.y, s.y);
+    assert.equal(heli.z, s.z); assert.equal(heli.yaw, s.yaw);
+    assert.equal(heli.speed, s.speed);
+    assert.equal(heli.verticalSpeed, s.verticalSpeed);
+    assert.equal(heli.grounded, s.grounded);
+  }
+});
+
+test('F149 wreck expires exactly 360 steps after the explosion step', () => {
+  const definition = { id: 'minivan', medium: 'land',
+    model: 'family-minivan-924de0', size: [2.415, 1.84, 5],
+    seats: [{ id: 'driver', role: 'driver' }] };
+  const vehicle = createVehicleInstance('parked:wreck', definition,
+    { position: [0, .027, 0], yaw: 0 });
+  vehicle.applyImpact(15);
+  let explodedAt = -1, expiredAt = -1;
+  for (let i = 1; i <= 2000 && expiredAt < 0; i++) {
+    const events = vehicle.stepDamageEvents(dt);
+    if (events.includes('exploded')) explodedAt = i;
+    if (events.includes('wreck-expired')) expiredAt = i;
+  }
+  assert.equal(explodedAt, 1200);
+  assert.equal(expiredAt - explodedAt, 360);
+});

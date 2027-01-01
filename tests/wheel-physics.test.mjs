@@ -174,3 +174,49 @@ test('F093 body rolls outward, dives under braking and squats under power', () =
   assert.ok(Math.abs(settled.state.pitch) < .01,
     `body settles level, got ${settled.state.pitch}`);
 });
+
+test('F149 profile-object form matches the id form; twoWheel builds a bicycle', () => {
+  const byId = run('pickup', drive(1, 0, .3), 180);
+  const state = createWheelVehicle(WHEEL_PROFILES.pickup, { massKg: 1950, wheelbase: 2.9 }, 1.7);
+  resetWheelVehicle(state, { vx: 0, vz: 0, yawRate: 0 }, 0);
+  let x = 0, z = 0;
+  for (let i = 0; i < 180; i++) {
+    stepWheelVehicle(state, drive(1, 0, .3), dt, { x, z }, asphalt);
+    x += state.vx * dt; z += state.vz * dt;
+  }
+  assert.equal(state.vx, byId.state.vx);
+  assert.equal(state.vz, byId.state.vz);
+  assert.equal(state.yaw, byId.state.yaw);
+  assert.equal(x, byId.x);
+  assert.equal(z, byId.z);
+  // Unknown ids keep the original minivan fallback.
+  assert.equal(createWheelVehicle('nope', { massKg: 1750, wheelbase: 2.9 }, 1.7).profile,
+    WHEEL_PROFILES.minivan);
+  const bike = createWheelVehicle(WHEEL_PROFILES.bicycle, { massKg: 90, wheelbase: 1.05 }, 0,
+    { twoWheel: true });
+  assert.equal(bike.wheels.length, 2);
+  assert.equal(bike.track, 0);
+  resetWheelVehicle(bike, { vx: 0, vz: 0, yawRate: 0 }, 0);
+  let bx = 0, bz = 0;
+  for (let i = 0; i < 360; i++) {
+    stepWheelVehicle(bike, drive(1), dt, { x: bx, z: bz }, asphalt);
+    bx += bike.vx * dt; bz += bike.vz * dt;
+  }
+  const speed = Math.hypot(bike.vx, bike.vz);
+  assert.ok(speed > 4 && speed <= 9.5, `bicycle pedals to ${speed} m/s`);
+  assert.ok(bz > 15, `bicycle travelled ${bz} m`);
+});
+
+test('F149 new catalog profiles exist and heavy kinds stay drivable', () => {
+  for (const id of ['police-cruiser', 'compact-sedan', 'sports-coupe', 'supercar',
+    'food-truck', 'garbage-truck', 'city-bus', 'cargo-forklift', 'motor-scooter', 'bicycle'])
+    assert.ok(WHEEL_PROFILES[id], id);
+  const masses = { 'city-bus': 11000, 'garbage-truck': 14000, 'cargo-forklift': 3500, supercar: 1400 };
+  for (const [id, massKg] of Object.entries(masses)) {
+    const state = createWheelVehicle(WHEEL_PROFILES[id], { massKg, wheelbase: 4 }, 2);
+    resetWheelVehicle(state, { vx: 0, vz: 0, yawRate: 0 }, 0);
+    for (let i = 0; i < 360; i++) stepWheelVehicle(state, drive(1), dt, { x: 0, z: 0 }, asphalt);
+    const speed = Math.hypot(state.vx, state.vz);
+    assert.ok(speed > 3 && speed <= WHEEL_PROFILES[id].topSpeed + .5, `${id} ${speed} m/s`);
+  }
+});

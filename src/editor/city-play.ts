@@ -1751,7 +1751,7 @@ export async function playCity(options: Options) {
             x: police.snapshot().cruiser!.position.x,
             z: police.snapshot().cruiser!.position.z,
             y: police.snapshot().cruiser!.position.y - .8,
-            yaw: heading, speed: 0, halfWidth: .95, halfLength: 2.4,
+            yaw: police.snapshot().cruiser!.yaw, speed: 0, halfWidth: .95, halfLength: 2.4,
           }] : []),
         ],
       // Real accepted simulation delta: zero while paused, and at

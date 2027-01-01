@@ -114,7 +114,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
     const pose=physics.getPose(car.body), position=pose.position;
     const yaw=officer ? yawOf(pose.rotation) : car.arrived ? car.scan : yawOf(pose.rotation);
     const actors: { view:Observer; ignore:PhysicsBody[] }[]=[{
-      view:{point:{...position,y:1.55},yaw,range:25,angle:.46},ignore:[car.body],
+      view:{point:{...position,y:groundY(position)+1.55},yaw,range:25,angle:.46},ignore:[car.body],
     }];
     if(officer && !officer.down) actors.push({view:officerView(officer),ignore:[officer.body]});
     if(playerBody)for(const a of actors)a.ignore.push(playerBody);
@@ -305,7 +305,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       const desired=Math.max(0,Math.cos(turn))*speedLimit;
       const axis={x:Math.sin(heading),z:Math.cos(heading)};
       const clear=ready(next,POLICE_FOOTPRINT) && [-.8,0,.8].every(side=>{
-        const origin={x:p.x+axis.z*side,y:.62,z:p.z-axis.x*side};
+        const origin={x:p.x+axis.z*side,y:groundY(p)+.62,z:p.z-axis.x*side};
         const length=Math.max(3,2.7+Math.hypot(actual.vx,actual.vz)*.38);
         return !physics.traceSight(origin,{x:origin.x+axis.x*length,y:origin.y,z:origin.z+axis.z*length},[a.body]);
       });
@@ -397,7 +397,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       return car?[{id:ID,halfExtents:HALF,pose:physics.getPose(car.body,alpha)}]:[];
     },
     snapshot(){return {...wanted.snapshot(),spawned:everSpawned,arrest:{holdSeconds:arrestHold,arrested},
-      cruiser:car?{position:physics.getPose(car.body).position, returning:car.returning,arrived:car.arrived}:null,
+      cruiser:car?{position:physics.getPose(car.body).position,yaw:yawOf(physics.getPose(car.body).rotation),returning:car.returning,arrived:car.arrived}:null,
       officer:officer?{position:officer.point,yaw:officer.yaw,motion:officer.motion,
         holding:officer.holding,reaction:officer.down?.reaction??null}:null,
       coneCount:cones.length};},

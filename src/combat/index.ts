@@ -94,7 +94,7 @@ export function createCombatSession(){
       }else{
         const distance=Math.min(THROW_RANGE,Math.hypot(pointer.x-player.x,pointer.z-player.z));
         const from={x:player.x+Math.sin(heading)*.35,y:player.y+.48,z:player.z+Math.cos(heading)*.35};
-        const to={x:player.x+Math.sin(heading)*distance,y:.12,z:player.z+Math.cos(heading)*distance};
+        const to={x:player.x+Math.sin(heading)*distance,y:player.y-.78,z:player.z+Math.cos(heading)*distance};
         keep(balls,{from,to,point:from,elapsed:0,duration:.46+distance*.029});
         last={slot:selected,aimed:false,heading,offset:0,point:from,end:to,blocked:false,prop:false};
         readyAt.snowball=time+.47;

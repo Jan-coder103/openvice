@@ -33,7 +33,7 @@ type Actor = {
   pauseUntil: number;
   recovering?: { since: number; away: Point };
   fleeing?: { until: number; away: Point; run: boolean };
-  cooldown: number; phoneSince?: number; scoldSince?: number;
+  cooldown: number; phoneSince?: number; scoldSince?: number; serial: number;
 };
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -104,7 +104,7 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       };
       const actor: Actor = {
         id, lane, s, direction, position, previous: position,
-        phase: position.seconds, visual, pauseUntil: 0, cooldown: 0,
+        phase: position.seconds, visual, pauseUntil: 0, cooldown: 0, serial,
         ...(body ? { body } : {}),
       };
       try { visual.move(position); } catch (error) { visual.dispose(); throw error; }
@@ -244,7 +244,7 @@ export function createPedestrianController(options: PedestrianControllerOptions)
     }
     if (seconds < actor.pauseUntil) { idle(); return; }
     const jog = (seconds + actor.phase) % 19 >= 14 && (seconds + actor.phase) % 19 < 17
-      && serial % 3 === 0;
+      && actor.serial % 3 === 0;
     const speed = jog ? 2.45 : 1.28;
     let travel = speed * dt;
     for (let guard = 0; guard < 4 && travel > 0; guard++) {

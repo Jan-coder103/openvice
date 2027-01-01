@@ -247,7 +247,11 @@ export function obstaclePathGap(points: readonly LanePoint[],
         : Math.abs(Math.sin(obstacle.yaw - yaw));
       const extent = obstacle.halfLength * Math.sqrt(1 - rel * rel)
         + obstacle.halfWidth * rel;
-      return travelled + clamp(projection, 0, length) - extent;
+      const centre = travelled + projection;
+      // Detection distance is centre-based, as before: a long
+      // obstacle whose centre is beyond it is not yet seen.
+      return centre > TRAFFIC_DETECTION_DISTANCE
+        ? undefined : centre - extent;
     }
     travelled += length;
   }

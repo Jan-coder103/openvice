@@ -656,7 +656,7 @@ export function createCityTraffic(initial: CityDocument,
             pathAhead.push(poseOn(car.turn.to.lane.points,
               car.turn.to.at, at));
         } else if (!car.maneuver) {
-          const end = Math.min(car.path.total, car.s + 24);
+          const end = Math.min(car.path.total, car.s + 36);
           for (let at = car.s; at < end; at += 3)
             pathAhead.push(poseOn(car.path.lane.points, car.path.at, at));
           pathAhead.push(poseOn(car.path.lane.points, car.path.at, end));

@@ -535,7 +535,7 @@ export function createLocalTraffic(
         const busStop=actor.bus?.step(actor.progress,pose.position,Math.hypot(velocity.vx,velocity.vz),dt);
         const nearestStop=Math.min(gateStop??Infinity,taxiStop??Infinity,busStop??Infinity);
         const stop=Number.isFinite(nearestStop)?nearestStop:undefined;
-        const pathAhead=[0,3,6,9,12,15,18,21,24].map(offset=>
+        const pathAhead=[0,3,6,9,12,15,18,21,24,27,30,33,36].map(offset=>
           sampleLane(actor.site.lane,actor.progress+offset));
         const front=frontBlocker(pose.position,
           sampleLane(actor.site.lane, actor.progress),actor.halfWidth,obstacles,

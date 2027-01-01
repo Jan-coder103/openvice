@@ -85,7 +85,7 @@ export function trafficCommand(lane: TrafficLane, progress: number,
       ? { halfHeight: policy.halfHeight } : {}),
     // Actual centre path ahead, same swept-corridor obstacle
     // braking as the city adapter.
-    pathAhead: [0, 3, 6, 9, 12, 15, 18, 21, 24]
+    pathAhead: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36]
       .map(offset => sampleLane(lane, progress + offset)),
     cruise: Math.min(policy?.speedCap ?? Infinity,
       cruiseSpeed(lane.kind === 'boulevard' ? 11 : 7, policy?.variant ?? 0, !!policy?.slow)),

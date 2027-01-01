@@ -148,7 +148,8 @@ export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePos
 export type WildlifeConditions = Readonly<{ phase?: string; raining?: boolean }>;
 export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
   prepare?: (site: WildlifeSite) => Promise<void> | undefined,
-  sites: readonly WildlifeSite[] = WILDLIFE) {
+  sites: readonly WildlifeSite[] = WILDLIFE,
+  cap: number = WILDLIFE_CAP) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
   let released = 0;
@@ -183,7 +184,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
         }
         if (actor) {
           if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10))) release(actor);
-        } else if (actors.size<sites.length && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
+        } else if (actors.size<cap && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
           const visual = attach(site);
           visual.move(home);
           actors.set(site.id,{site,visual,pose:home,previous:home,pathSeconds:0});
@@ -207,7 +208,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
         visual.move({...a,x:mix(b.x,a.x,alpha),z:mix(b.z,a.z,alpha),y:mix(b.y,a.y,alpha),yaw:b.yaw+turn*alpha,seconds:mix(b.seconds,a.seconds,alpha)});
       }
     },
-    snapshot: () => ({cap:sites.length,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),
+    snapshot: () => ({cap,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),
     dispose() { for (const actor of actors.values()) release(actor); },
   };
 }

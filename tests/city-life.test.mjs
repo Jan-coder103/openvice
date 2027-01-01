@@ -8,6 +8,7 @@ import { cityActorMarkerSites } from '../src/editor/city-actor-markers.ts';
 import { createCityLifeContext, cityZoneAt } from '../src/editor/city-life-context.ts';
 import { ambienceLevels } from '../src/gameplay/ambience.ts';
 import { trafficVariant, TRAFFIC_VEHICLES } from '../src/traffic/fleet.ts';
+import { createWildlife, WILDLIFE, WILDLIFE_CAP } from '../src/wildlife/index.ts';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
 const catalog = createEditorCatalog(createAssetRegistry(manifest));
@@ -107,4 +108,14 @@ test('F148 city life context derives zone, coast and industry semantically', () 
   assert.equal(empty.zoneKind, null);
   assert.equal(empty.zoneDensity, 1, 'sparse fallback outside zones');
   assert.equal(empty.townDensity, 0);
+});
+
+test('F148 wildlife cap: original pool unchanged, marker sites own cap', () => {
+  const visual = () => ({ move() {}, dispose() {} });
+  assert.ok(WILDLIFE_CAP < WILDLIFE.length,
+    'construction workers share the bounded original pool');
+  assert.equal(createWildlife(visual).snapshot().cap, WILDLIFE_CAP,
+    'original runtime keeps its pre-F148 cap');
+  assert.equal(createWildlife(visual, undefined, [], 0).snapshot().cap, 0,
+    'city markers pass their own cap explicitly');
 });

@@ -935,7 +935,7 @@ export async function playCity(options: Options) {
     const markerSites = lifeEnabled
       ? cityActorMarkerSites(doc, catalog, point => source.supportY(point)) : [];
     const markers = lifeEnabled
-      ? createWildlife(scene.addWildlife, scene.prepareWildlife, markerSites) : null;
+      ? createWildlife(scene.addWildlife, scene.prepareWildlife, markerSites, markerSites.length) : null;
     const police = lifeEnabled ? createPolice(physics, scene, Math.random, {
       routes: createPoliceRoutes(source.lanes().vehicle, {
         surfaceOk: point => source.supportY(point) !== null && !source.isWater(point),

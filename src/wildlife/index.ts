@@ -169,7 +169,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
     const list = index.get(key) ?? [];
     list.push(entry); index.set(key, list);
   }
-  const budget = Math.max(1, options.budgetPerUpdate ?? 2);
+  const budget = Math.max(1, options.budgetPerUpdate ?? Infinity);
   const rats = catalog.filter(({site})=>site.model===RAT_MODEL_ID);
   let ratPreparation: Promise<void> | undefined;
   function prepareNearby(player: Point) {

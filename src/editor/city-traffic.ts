@@ -422,7 +422,9 @@ export function createCityTraffic(initial: CityDocument,
             gap = Math.min(gap, rival.turn.s - car.turn.s - extents);
           else if (car.turn && !rival.turn && rival.path.lane.id === car.turn.to.lane.id)
             gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - extents);
-          else if (Math.abs(Math.sin(q.yaw - pose.yaw)) < .7 || rival.speed < .1)
+          else if (Math.abs(Math.sin(q.yaw - pose.yaw)) < .7
+              && (rival.path.lane.edgeId === car.path.lane.edgeId
+                || rival.speed < .1))
             // Parallel/stationary traffic in the corridor (opposing
             // lane, parked queue, junction occupant) also holds us.
             gap = Math.min(gap, ahead(q.x, q.z, theirs.halfWidth, theirs.halfLength, q.yaw));

@@ -124,6 +124,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-play-fixtures.ts | Defines exact play fixtures |
 | src/editor/city-support.ts | Indexes spatial support queries |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
+| src/editor/city-vehicles.ts | Defines city vehicle policy |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-world-source.ts | Adapts cities to runtime |
 | src/editor/city-lot-dressing.ts | Plans resident lot dressing |
@@ -506,6 +507,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-play-fixtures.test.mjs | Verifies exact play fixtures |
 | tests/city-support.test.mjs | Verifies indexed support parity |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
+| tests/city-vehicles.test.mjs | Verifies city vehicle policy |
 | tests/city-asset-browser.test.mjs | Verifies browser preference contracts |
 | tests/city-density.test.mjs | Verifies density dressing contracts |
 | tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
@@ -684,6 +686,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
+| tests/browser/f149-vehicles.spec.mjs | Exercises complete vehicle journeys |
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |

@@ -43,7 +43,7 @@ import { cityWorldSource } from './city-world-source.ts';
 import { requireCapability } from '../world/world-source.ts';
 import {
   CITY_PROGRESS_FRESH_DAY_OFFSET, CITY_PROGRESS_VERSION, cityProgressWarning,
-  normalizeLoadedCityProgress, resetCityProgress,
+  createCityProgressWriter, normalizeLoadedCityProgress,
 } from './city-progress.ts';
 import type { CityProgress, CityProgressStore } from './city-progress.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
@@ -184,14 +184,22 @@ export async function playCity(options: Options) {
   let disposed = false;
   // Session state shared by the save/pause/settings closures below;
   // assigned inside the try block before any of them can fire.
-  let saveProgress: (force?: boolean) => void = () => {};
-  // No progress write before the session is actually playable: a failed
-  // or aborted initialization must leave the stored checkpoint intact.
+  let saveProgress: (force?: boolean) => Promise<boolean> =
+    async () => false;
+  // Playable (constructed) is not owned (published by the lifecycle):
+  // no progress write before both, so a failed/aborted initialization
+  // or a cancelled session that never owned the slot writes nothing.
   let playable = false;
+  let updateProgressUi: () => void = () => {};
+  const progressWriter = createCityProgressWriter(progressStore,
+    () => updateProgressUi());
   async function dispose() {
     if (disposed) return;
     disposed = true;
-    try { saveProgress(true); } catch { /* progress write must not block teardown */ }
+    // Final flush awaited before teardown; a never-activated session
+    // flushes nothing (writer gate) and cannot overwrite another tab.
+    try { await saveProgress(true); } catch { /* must not block teardown */ }
+    progressWriter.dispose();
     try {
       const errors: unknown[] = [];
       for (const remove of cleanups.splice(0).reverse())
@@ -458,7 +466,8 @@ export async function playCity(options: Options) {
     const atmosphereClock = createAtmosphereClock();
     let phase: LightPhase | undefined;
     let dirty = checkpointFellBack || loadedProgress.respawned;
-    const markDirty = () => { dirty = true; };
+    let dirtyVersion = dirty ? 1 : 0;
+    const markDirty = () => { dirty = true; dirtyVersion++; };
     const health = createPlayerHealth();
     if (progress && progress.health < 100) health.damage(100 - progress.health);
     const wallet = createWallet(progress?.balance ?? 0, markDirty);
@@ -566,22 +575,36 @@ export async function playCity(options: Options) {
     };
     let updateProgressWarning: () => void = () => {};
     let disarmReset: () => void = () => {};
-    saveProgress = (force = false) => {
-      if (!progressStore || !playable || disposed && !force) return;
-      if (!force && !dirty) return;
-      void progressStore.write({
-        version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
-        place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
-        health: health.snapshot().current, dayOffset: dayOffsetBase + atmosphereClock.seconds,
-        updatedAt: Date.now(),
-      }).then(written => {
-        if (written) { dirty = false; lastSavedPlace = { ...lastSafePlace }; }
-        updateProgressWarning();
-      });
+    let syncResetEnabled: () => void = () => {};
+    const progressSnapshot = (): CityProgress => ({
+      version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
+      place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
+      health: health.snapshot().current,
+      dayOffset: dayOffsetBase + atmosphereClock.seconds,
+      updatedAt: Date.now(),
+    });
+    saveProgress = async (force = false) => {
+      if (!progressStore || !playable || !progressWriter.owned()
+          || disposed && !force) return false;
+      if (!force && !dirty && !progressWriter.dirty()) return true;
+      const version = dirtyVersion;
+      const place = { ...lastSafePlace };
+      const written = await progressWriter.request(progressSnapshot());
+      // Dirty clears only for the confirmed snapshot; changes made
+      // while the transaction was in flight stay dirty.
+      if (written && dirtyVersion === version) {
+        dirty = false; lastSavedPlace = place;
+      }
+      updateProgressUi();
+      return written;
     };
-    const onVisibility = () => { if (document.hidden) saveProgress(true); };
+    const onVisibility = () => { if (document.hidden) void saveProgress(true); };
     document.addEventListener('visibilitychange', onVisibility);
-    cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
+    window.addEventListener('pagehide', onVisibility);
+    cleanups.push(() => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onVisibility);
+    });
 
     // --- HUD, pause dialog, minimap. ---
     const hud = document.createElement('section');
@@ -606,13 +629,31 @@ export async function playCity(options: Options) {
     pauseButton.addEventListener('click', () => setPauseOpen(true));
     const back = document.createElement('button');
     back.type = 'button'; back.textContent = exitLabel;
-    back.addEventListener('click', () => { saveProgress(true); exit(); });
+    back.addEventListener('click', () => {
+      void saveProgress(true).finally(() => exit());
+    });
+    // Persistent conflict/deleted banner: the session keeps playing
+    // locally, unsaved progress is visibly lost, exit overwrites nothing.
+    const progressBanner = document.createElement('div');
+    progressBanner.className = 'custom-map-progress-banner';
+    progressBanner.setAttribute('role', 'status');
+    progressBanner.hidden = true;
     const diagnostics = document.createElement('output');
     diagnostics.id = 'city-play-diagnostics'; diagnostics.hidden = true;
     hud.append(label, hint, trafficButton, pauseButton, back);
     if (inspect) hud.append(diagnostics);
-    host.append(hud, notice);
-    cleanups.push(() => { hud.remove(); notice.remove(); });
+    host.append(hud, notice, progressBanner);
+    cleanups.push(() => { hud.remove(); notice.remove(); progressBanner.remove(); });
+    updateProgressUi = () => {
+      const status = progressStore?.status();
+      const banner = status === 'conflicted' || status === 'deleted'
+        ? cityProgressWarning(status) : null;
+      progressBanner.textContent = banner ?? '';
+      progressBanner.hidden = !banner;
+      updateProgressWarning();
+      syncResetEnabled();
+    };
+    updateProgressUi();
 
     const cloud = createCloudTransitionView(host);
     cleanups.push(cloud.dispose);
@@ -778,7 +819,7 @@ export async function playCity(options: Options) {
           physics.refreshSceneQueries();
           captureTimer = 0;
           markDirty();
-          saveProgress(true);
+          void saveProgress(true);
           input.reset(); controls?.reset();
         });
       } catch (error) {
@@ -827,7 +868,9 @@ export async function playCity(options: Options) {
     settingsButton.setAttribute('aria-expanded', 'false');
     const exitButton = document.createElement('button');
     exitButton.type = 'button'; exitButton.textContent = exitLabel;
-    exitButton.addEventListener('click', () => { saveProgress(true); exit(); });
+    exitButton.addEventListener('click', () => {
+      void saveProgress(true).finally(() => exit());
+    });
     const settingsPanel = document.createElement('div');
     settingsPanel.className = 'custom-map-pause__settings'; settingsPanel.hidden = true;
     settingsButton.addEventListener('click', () => {
@@ -920,6 +963,12 @@ export async function playCity(options: Options) {
         cancelReset.type = 'button'; cancelReset.textContent = 'Cancel reset';
         cancelReset.hidden = true;
         let armed = false;
+        syncResetEnabled = () => {
+          const status = progressStore.status();
+          resetButton.disabled = !progressWriter.owned()
+            || status === 'conflicted' || status === 'deleted';
+          if (resetButton.disabled) disarmReset();
+        };
         disarmReset = () => {
           armed = false;
           resetButton.textContent = 'Reset progress';
@@ -938,7 +987,7 @@ export async function playCity(options: Options) {
           // deleted; on storage failure nothing changes and no success
           // is reported.
           void (async () => {
-          const reset = await resetCityProgress(progressStore, {
+          const reset = await progressWriter.reset({
             version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
             place: { ...spawnPoint, y: spawnSupportY }, balance: 0, health: 100,
             dayOffset: CITY_PROGRESS_FRESH_DAY_OFFSET, updatedAt: Date.now(),
@@ -949,17 +998,22 @@ export async function playCity(options: Options) {
             dayOffsetBase = CITY_PROGRESS_FRESH_DAY_OFFSET - atmosphereClock.seconds;
             scene.setDayNightOffset(CITY_PROGRESS_FRESH_DAY_OFFSET);
             respawnAtSpawn();
-            markDirty();
+            dirty = false;
           });
           updateProgressWarning();
           if (!reset) {
-            showNotice('Progress could not be reset — storage unavailable. Nothing was changed.');
+            showNotice(progressStore.status() === 'conflicted'
+              || progressStore.status() === 'deleted'
+              ? cityProgressWarning(progressStore.status())!
+              : 'Progress could not be reset — storage unavailable. Nothing was changed.');
+            updateProgressUi();
             return;
           }
           showNotice('Progress reset');
           })();
         });
         settingsPanel.append(resetButton, cancelReset);
+        syncResetEnabled();
       }
     }
     pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel, exitButton);
@@ -988,7 +1042,7 @@ export async function playCity(options: Options) {
         resumeButton.focus();
       }
       audio.setPaused(isPaused());
-      if (!open) saveProgress(true);
+      if (!open) void saveProgress(true);
     }
     const keys = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1112,7 +1166,7 @@ export async function playCity(options: Options) {
         healthView.update(health.snapshot());
         respawnAtSpawn();
         showNotice('You died — back at the start');
-        saveProgress(true);
+        void saveProgress(true);
       }
     }
     const action = () => {
@@ -1294,7 +1348,7 @@ export async function playCity(options: Options) {
       if (Math.hypot(lastSafePlace.x - lastSavedPlace.x,
         lastSafePlace.z - lastSavedPlace.z) > 2) markDirty();
       saveTimer += dt;
-      if (saveTimer >= 5) { saveTimer = 0; saveProgress(); }
+      if (saveTimer >= 5) { saveTimer = 0; void saveProgress(); }
       if (Math.hypot(focus.x - residencyCenter.x, focus.z - residencyCenter.z) > 32) {
         residencyCenter = { x: focus.x, z: focus.z };
         refreshResidency(residencyCenter);
@@ -1438,6 +1492,12 @@ export async function playCity(options: Options) {
     playable = true;
     return {
       dispose, backend: scene.backend,
+      /** Lifecycle ownership: only now may progress be written/reset. */
+      activate() {
+        progressWriter.activate();
+        updateProgressUi();
+        if (dirty) void saveProgress();
+      },
       setPaused(p: boolean) {
         if (disposed) return;
         pauseGate.set('external', p);

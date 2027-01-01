@@ -1,5 +1,6 @@
 .custom-map-hud{position:absolute;z-index:9;bottom:1rem;right:1rem;max-width:min(34rem,calc(100vw - 14rem));flex-wrap:wrap;justify-content:flex-end;display:flex;align-items:center;gap:.6rem;padding:.46rem .65rem;background:#10232bea;border:1px solid #6c9895;border-radius:.45rem;color:#ecf7f1;font:500 .85rem system-ui,sans-serif}
 .custom-map-hud button{background:#1b3c44;color:inherit;border:1px solid #6c9895;border-radius:.3rem;padding:.35rem .55rem;font:inherit}
+.custom-map-progress-banner{position:absolute;z-index:10;top:3.6rem;left:50%;transform:translateX(-50%);max-width:min(36rem,calc(100vw - 2rem));padding:.5rem .8rem;background:#4a1f1fea;border:1px solid #d98a7a;border-radius:.45rem;color:#ffe9e2;font:600 .9rem system-ui,sans-serif;text-align:center}
 .custom-map-notice{position:absolute;z-index:10;top:1rem;left:50%;transform:translateX(-50%);padding:.5rem .8rem;background:#10232bea;border:1px solid #6c9895;border-radius:.45rem;color:#ecf7f1;font:600 .9rem system-ui,sans-serif}
 .custom-map-pause{position:absolute;z-index:20;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;gap:.55rem;min-width:min(19rem,90vw);padding:1rem;background:#10232bf2;border:1px solid #6c9895;border-radius:.6rem;color:#ecf7f1;font:500 .9rem system-ui,sans-serif}
 .custom-map-pause[hidden]{display:none}

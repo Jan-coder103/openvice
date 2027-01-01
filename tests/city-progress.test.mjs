@@ -303,3 +303,69 @@ test('F147 progress quota abort rolls back; retry at same generation succeeds', 
   assert.equal(await store.write(progress('city-a', 200)), true, 'retry succeeds');
   assert.equal((await backend.readProgress('city-a')).checkpoint.balance, 200);
 });
+
+test('F147 ownership gate: no write/reset before activate, dispose writes nothing', async () => {
+  const { createCityProgressWriter } = await import('../src/editor/city-progress.ts');
+  const backend = createMemoryCityBackend();
+  await backendWithCity(backend);
+  const store = createCityProgressStore(backend, null, 'city-a');
+  await store.load();
+  const writer = createCityProgressWriter(store);
+  assert.equal(await writer.request(progress('city-a', 100)), false);
+  assert.equal(await writer.flush(progress('city-a', 100)), false);
+  assert.equal(await writer.reset(fresh('city-a'), () => {}), false);
+  writer.dispose();
+  assert.equal(await backend.readProgress('city-a'), null,
+    'never-activated session wrote nothing');
+  // Activated session writes and flushes.
+  const store2 = createCityProgressStore(backend, null, 'city-a');
+  await store2.load();
+  const writer2 = createCityProgressWriter(store2);
+  writer2.activate();
+  assert.equal(await writer2.flush(progress('city-a', 100)), true);
+  assert.equal((await backend.readProgress('city-a')).checkpoint.balance, 100);
+  writer2.dispose();
+  assert.equal(await writer2.request(progress('city-a', 200)), false,
+    'disposed writer writes nothing');
+  assert.equal((await backend.readProgress('city-a')).checkpoint.balance, 100);
+});
+
+test('F147 writer coalesces: one in flight, newest snapshot, dirty only when confirmed', async () => {
+  const { createCityProgressWriter } = await import('../src/editor/city-progress.ts');
+  const writes = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const store = {
+    status: () => 'ready',
+    async write(cp) { writes.push(cp.balance); await gate; return true; },
+    async reset() { return true; },
+  };
+  const writer = createCityProgressWriter(store);
+  writer.activate();
+  const first = writer.request(progress('city-a', 1));
+  const second = writer.request(progress('city-a', 2));
+  const third = writer.request(progress('city-a', 3));
+  assert.equal(writer.dirty(), true, 'unconfirmed snapshot stays dirty');
+  release();
+  assert.deepEqual(await Promise.all([first, second, third]), [true, true, true]);
+  assert.deepEqual(writes, [1, 3], 'middle snapshot coalesced away');
+  assert.equal(writer.dirty(), false);
+});
+
+test('F147 writer reset discards pre-reset pending snapshot', async () => {
+  const { createCityProgressWriter } = await import('../src/editor/city-progress.ts');
+  const backend = createMemoryCityBackend();
+  await backendWithCity(backend);
+  const store = createCityProgressStore(backend, null, 'city-a');
+  await store.load();
+  const writer = createCityProgressWriter(store);
+  writer.activate();
+  await writer.flush(progress('city-a', 500));
+  let applied = 0;
+  assert.equal(await writer.reset(fresh('city-a'), () => applied++), true);
+  assert.equal(applied, 1);
+  assert.equal(writer.dirty(), false);
+  assert.equal((await backend.readProgress('city-a')).checkpoint.balance, 0);
+  assert.equal(await writer.flush(progress('city-a', 10)), true,
+    'session adopts reset generation and keeps saving');
+});

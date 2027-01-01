@@ -286,3 +286,102 @@ export function progressStoreForPlay(options: {
   if (options.mode !== 'menu' || !options.savesEnabled) return null;
   return createCityProgressStore(options.backend, options.storage, options.cityId);
 }
+
+/**
+ * Session writer: ownership gate + write coalescing.
+ *
+ * A session is `playable` once constructed but only `owned` once the
+ * lifecycle actually published it (modes.ts activate() after replace).
+ * No progress write or reset happens before activation, and disposing a
+ * never-activated (cancelled) session writes nothing. Writes coalesce:
+ * one transaction in flight, only the newest pending snapshot follows;
+ * a snapshot counts as saved only once its write confirmed, so dirty
+ * state never clears on an unconfirmed or superseded snapshot.
+ */
+export function createCityProgressWriter(
+  store: Pick<CityProgressStore, 'write' | 'reset' | 'status'> | null,
+  onStatus: (status: CityProgressStatus) => void = () => {},
+) {
+  let owned = false, disposed = false, resetting = false;
+  let seq = 0, confirmedSeq = 0;
+  let pending: { snapshot: CityProgress; seq: number } | null = null;
+  let inFlight: Promise<boolean> | null = null;
+  const notify = () => { if (store) onStatus(store.status()); };
+  function pump(): Promise<boolean> {
+    if (inFlight) return inFlight;
+    if (!pending || !owned || disposed || resetting || !store)
+      return Promise.resolve(confirmedSeq >= seq);
+    const { snapshot, seq: snapshotSeq } = pending;
+    pending = null;
+    inFlight = (async () => {
+      const ok = await store.write(snapshot).catch(() => false);
+      inFlight = null;
+      if (ok) confirmedSeq = Math.max(confirmedSeq, snapshotSeq);
+      notify();
+      // Newest pending snapshot follows a confirmed write; after a
+      // failure it waits for the next request/flush instead of looping.
+      if (pending && ok) return pump();
+      return ok;
+    })();
+    return inFlight;
+  }
+  async function drain(): Promise<void> {
+    while (inFlight || pending) {
+      const before = inFlight;
+      await pump();
+      // A failed attempt with nothing newer pending ends the drain;
+      // the unconfirmed snapshot stays dirty for the next request.
+      if (!inFlight && !pending) break;
+      if (before === inFlight && !pending) break;
+    }
+  }
+  return {
+    activate() { owned = true; notify(); },
+    owned: () => owned,
+    dirty: () => seq > confirmedSeq,
+    status: (): CityProgressStatus => store?.status() ?? 'unavailable',
+    /** Queue a snapshot; resolves true once it (or a newer one) saved. */
+    async request(snapshot: CityProgress): Promise<boolean> {
+      if (!store || !owned || disposed) return false;
+      const mySeq = ++seq;
+      pending = { snapshot, seq: mySeq };
+      await drain();
+      return confirmedSeq >= mySeq;
+    },
+    /** Await the final flush (exit/dispose): newest snapshot, one attempt. */
+    async flush(snapshot?: CityProgress): Promise<boolean> {
+      if (!store || !owned || disposed) return false;
+      if (snapshot) {
+        const mySeq = ++seq;
+        pending = { snapshot, seq: mySeq };
+        await drain();
+        return confirmedSeq >= mySeq;
+      }
+      await drain();
+      return confirmedSeq >= seq;
+    },
+    /**
+     * Reset serialized with writes: in-flight write settles first,
+     * pre-reset pending snapshots are discarded, fresh state applies
+     * only after the fresh checkpoint commits.
+     */
+    async reset(fresh: CityProgress, applyFresh: () => void): Promise<boolean> {
+      if (!store || !owned || disposed) return false;
+      resetting = true;
+      try {
+        if (inFlight) await inFlight.catch(() => false);
+        pending = null;
+        const ok = await resetCityProgress(store as CityProgressStore, fresh, applyFresh);
+        if (ok) confirmedSeq = seq;
+        notify();
+        return ok;
+      } finally {
+        resetting = false;
+        if (pending) void pump();
+      }
+    },
+    /** Never-activated sessions dispose without any write. */
+    dispose() { disposed = true; pending = null; },
+  };
+}
+export type CityProgressWriter = ReturnType<typeof createCityProgressWriter>;

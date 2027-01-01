@@ -19,7 +19,7 @@ export interface CityPlaySettings {
 type Options = { host: HTMLElement; assets(): AssetRegistry; storage(): MapStorage | null; inspect: boolean; touch: boolean;
   forceWebGL: boolean; quality(): QualityTier; title(message?: string): void };
 
-type Session = { dispose(): Promise<void> };
+type Session = { dispose(): Promise<void>; activate?: () => void };
 
 /** City Editor 2.0 owns authoring; F147 menu Play owns the full-game
  * custom-map session. Both share one serialized lifecycle slot (the
@@ -56,7 +56,11 @@ export function createMapModes(options: Options) {
     try {
       const session = await lifecycle.replace(() => create(token));
       if (token !== version) return;
-      if (!session) { active = false; mark(false); }
+      if (!session) { active = false; mark(false); return; }
+      // Ownership transfer: the lifecycle published this session and
+      // this transition is still current, so it may write progress.
+      // A superseded candidate was disposed unpublished, never activated.
+      session.activate?.();
     } catch (error) {
       if (token === version) {
         active = false; mark(false);
@@ -90,7 +94,8 @@ export function createMapModes(options: Options) {
             void close().finally(() => options.title(String(error)));
         },
       });
-      return { dispose: () => session.dispose() };
+      return { dispose: () => session.dispose(),
+        activate: () => session.activate() };
     }, error => 'This map could not be played: ' + String(error));
   }
   return { city, play, active: () => active, close };

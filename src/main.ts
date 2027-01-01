@@ -63,6 +63,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalS
 import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
 import { createPauseMenu } from './ui/pause-menu.ts';
 import { createAtmosphereClock, createPauseGate } from './gameplay/session-atmosphere.ts';
+import { ambienceLevels } from './gameplay/ambience.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -3670,11 +3671,17 @@ async function start(): Promise<void> {
           const coastal = !insideQuarryPit(position)
             && (surfaceAt(position) === 'sand'
               || nearbySurfaces.some(surface => surface === 'sand' || surface === 'water'));
-          audio.setLoop('ambience:traffic', town ? 'traffic' : null, .12);
-          audio.setLoop('ambience:waves', coastal ? 'waves' : null, .14);
-          audio.setLoop('ambience:seagulls', coastal ? 'seagulls' : null, .1);
           const phase = dayNight && sampleDayNight(dayNight.offset + (dayNight.running ? stepped * PHYSICS_STEP_SECONDS : 0)).phase;
-          audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+          // F148 shared ambience levels; original town/coastal data
+          // feeds the same calculation city zones feed.
+          const ambience = ambienceLevels({
+            phase: phase || undefined, townDensity: town ? 2 : 0, coastal,
+            industrialDistance: Infinity, natureDensity: 0,
+          });
+          audio.setLoop('ambience:traffic', ambience.traffic ? 'traffic' : null, ambience.traffic);
+          audio.setLoop('ambience:waves', ambience.waves ? 'waves' : null, ambience.waves);
+          audio.setLoop('ambience:seagulls', ambience.seagulls ? 'seagulls' : null, ambience.seagulls);
+          audio.setLoop('ambience:night', ambience.night ? 'night' : null, ambience.night);
           // F121: factory hum fades in over the last 55 m to the yard,
           // quieter on the night skeleton shift.
           const portsideDistance = Math.hypot(position.x - PORTSIDE.center.x,

@@ -147,11 +147,12 @@ export function sampleWildlife(site: WildlifeSite, seconds: number): WildlifePos
 /** No bodies, pathfinding or interaction: nearby, tile-gated decorative actors. */
 export type WildlifeConditions = Readonly<{ phase?: string; raining?: boolean }>;
 export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
-  prepare?: (site: WildlifeSite) => Promise<void> | undefined) {
+  prepare?: (site: WildlifeSite) => Promise<void> | undefined,
+  sites: readonly WildlifeSite[] = WILDLIFE) {
   type Actor = { site: WildlifeSite; visual: WildlifeVisual; pose: WildlifePose; previous: WildlifePose; pathSeconds: number };
   const actors = new Map<WildlifeSite['id'],Actor>();
   let released = 0;
-  const catalog = WILDLIFE.map(site => ({site,home:sampleWildlife(site,0)}));
+  const catalog = sites.map(site => ({site,home:sampleWildlife(site,0)}));
   const rats = catalog.filter(({site})=>site.model===RAT_MODEL_ID);
   // Begin preparation well before the normal 50 m admission radius. This
   // does not change tile relevance, the population cap or any patrol state.
@@ -182,7 +183,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
         }
         if (actor) {
           if ([home,actor.pose,actor.previous].every(p=>distance(player,p)>EVICT_RADIUS && !inView(p,view,10))) release(actor);
-        } else if (actors.size<WILDLIFE_CAP && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
+        } else if (actors.size<sites.length && distance(player,home)<SPAWN_RADIUS && ready(home,site.radius)) {
           const visual = attach(site);
           visual.move(home);
           actors.set(site.id,{site,visual,pose:home,previous:home,pathSeconds:0});
@@ -206,7 +207,7 @@ export function createWildlife(attach: (site: WildlifeSite)=>WildlifeVisual,
         visual.move({...a,x:mix(b.x,a.x,alpha),z:mix(b.z,a.z,alpha),y:mix(b.y,a.y,alpha),yaw:b.yaw+turn*alpha,seconds:mix(b.seconds,a.seconds,alpha)});
       }
     },
-    snapshot: () => ({cap:WILDLIFE_CAP,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),
+    snapshot: () => ({cap:sites.length,released,live:[...actors.values()].map(({site,pose})=>({id:site.id,...pose}))}),
     dispose() { for (const actor of actors.values()) release(actor); },
   };
 }

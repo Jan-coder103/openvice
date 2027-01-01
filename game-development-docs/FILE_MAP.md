@@ -97,6 +97,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/editor/city-actor-markers.ts | Seeds actor marker patrols |
 | src/editor/city-asset-browser.ts | Plans browser preference queries |
 | src/editor/city-asset-thumbnail.ts | Displays bounded atlas thumbnails |
 | src/editor/city-authored-art.ts | Builds authored prefab geometry |
@@ -146,6 +147,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 
 | Path | Four-word purpose |
 |---|---|
+| src/gameplay/ambience.ts | Derives place ambience levels |
 | src/gameplay/ambient-scenes.ts | Streams bounded ambient scenes |
 | src/gameplay/angler.ts | Samples dockside fishing poses |
 | src/gameplay/breakdown.ts | Schedules bounded roadside events |
@@ -489,6 +491,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/civic-catalog-parity.test.mjs | Checks civic export parity |
 | tests/charter-pier.test.mjs | Checks pier and saves |
 | tests/city-document.test.mjs | Verifies city document contracts |
+| tests/city-life.test.mjs | Verifies custom map life |
 | tests/city-editor-polish.test.mjs | Verifies motion collision contracts |
 | tests/city-editor-view.test.mjs | Verifies city view contracts |
 | tests/city-objects.test.mjs | Verifies object placement contracts |

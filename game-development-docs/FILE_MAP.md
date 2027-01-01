@@ -696,6 +696,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
 | tests/browser/east-island.spec.mjs | Exercises east island traversal |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
+| tests/browser/f147-multitab.spec.mjs | Verifies cross-tab save safety |
+| tests/browser/f147-play-menu.spec.mjs | Verifies saved-map play menu |
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |
 | tests/browser/fishing.spec.mjs | Exercises original island fishing |
 | tests/browser/fixed-ambient-scenes.spec.mjs | Exercises fixed island scenes |

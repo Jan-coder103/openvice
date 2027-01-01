@@ -30,15 +30,23 @@ function fixture() {
   return doc;
 }
 
+async function cityProgressRow(page) {
+  // Progress lives in the IndexedDB `progress` store (DB v4), keyed by
+  // the imported city's new identity, never the fixture's hardcoded id.
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('openvice-cities');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction(['progress'], 'readonly')
+        .objectStore('progress').getAll();
+      get.onerror = () => reject(get.error);
+      get.onsuccess = () => { db.close(); resolve(get.result[0] ?? null); };
+    };
+  }));
+}
 async function cityProgress(page) {
-  // Import always creates a new city identity (D-203), so the progress
-  // key is discovered, never the fixture's hardcoded id.
-  const raw = await page.evaluate(() => {
-    const key = Object.keys(localStorage)
-      .find(k => k.startsWith('openvice.city-progress.'));
-    return key ? localStorage.getItem(key) : null;
-  });
-  return raw ? JSON.parse(raw) : null;
+  return (await cityProgressRow(page))?.checkpoint ?? null;
 }
 
 test('F147 title Play list starts saved map, pause/exit keeps per-city progress', async ({ page }) => {
@@ -113,10 +121,12 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   // Per-city progress was written; the original save sentinel is untouched.
   const stored = await page.evaluate(() => ({
     original: localStorage.getItem('openvice.progress'),
-    orphan: localStorage.getItem('openvice.city-progress.f147-menu-bay'),
+    legacyKeys: Object.keys(localStorage)
+      .filter(k => k.startsWith('openvice.city-progress.')),
   }));
   expect(stored.original).toBe('sentinel-original');
-  expect(stored.orphan).toBeNull();
+  expect(stored.legacyKeys).toEqual([]);
+  expect((await cityProgressRow(page)).cityId).not.toBe('f147-menu-bay');
   const progress = await cityProgress(page);
   expect(progress).toBeTruthy();
   expect(progress.cityId).not.toBe('f147-menu-bay');
@@ -129,16 +139,25 @@ test('F147 title Play list starts saved map, pause/exit keeps per-city progress'
   // Exact resume: seed place/cash/health/night offset, restart, and
   // read them back through HUD + inspect diagnostics (no waiting for
   // the day cycle, no production writes beyond the seeded checkpoint).
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage)
-      .find(k => k.startsWith('openvice.city-progress.'));
-    const seeded = JSON.parse(localStorage.getItem(key));
-    seeded.place = { x: 20, z: 20, y: .25 };
-    seeded.balance = 1234;
-    seeded.health = 73;
-    seeded.dayOffset = 420; // night phase of the 480 s cycle
-    localStorage.setItem(key, JSON.stringify(seeded));
-  });
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open('openvice-cities');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction(['progress'], 'readwrite');
+      const store = tx.objectStore('progress');
+      const get = store.getAll();
+      get.onsuccess = () => {
+        const row = get.result[0];
+        const seeded = { ...row.checkpoint,
+          place: { x: 20, z: 20, y: .25 }, balance: 1234, health: 73,
+          dayOffset: 420 }; // night phase of the 480 s cycle
+        store.put({ ...row, generation: row.generation + 1, checkpoint: seeded });
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }));
   await B(page, 'Play').click();
   await page.getByRole('button', { name: /Menu Bay/ }).click();
   await expect(page.getByRole('region', { name: 'Custom map play' })).toBeVisible({ timeout: 60000 });

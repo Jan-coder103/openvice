@@ -138,7 +138,9 @@ export function createPoliceRoutes(
   function find(from: number, target: Point) {
     const origin = nodes[from]?.p;
     if (!origin) return [];
-    const radius = Math.min(115, Math.max(58, dist(origin, target) + 27));
+    // Detour nodes on a ring sit farther from the origin than the
+    // chord; bound by a multiple of it, not chord + margin.
+    const radius = Math.min(230, Math.max(58, dist(origin, target) * 1.9 + 27));
     const queue = [from], costs = new Map([[from, 0]]), previous = new Map<number, number>();
     let best = from, score = dist(origin, target) * 3;
     for (let i = 0; queue.length && i < 1200; i++) {
@@ -152,7 +154,9 @@ export function createPoliceRoutes(
         const next = nodes[to]!;
         if (dist(origin, next.p) > radius) continue;
         const value = cost + dist(node.p, next.p) + (node.laneId === next.laneId ? 0 : 3) + .01;
-        if (value > radius || value >= (costs.get(to) ?? Infinity)) continue;
+        // Cost may exceed the straight-line radius: a ring road's
+        // legal path to the far side is far longer than the chord.
+        if (value > radius * 3.2 || value >= (costs.get(to) ?? Infinity)) continue;
         costs.set(to, value); previous.set(to, id); queue.push(to);
       }
     }

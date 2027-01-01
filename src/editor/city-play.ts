@@ -942,6 +942,10 @@ export async function playCity(options: Options) {
       }),
       groundY: point => source.supportY(point) ?? 0,
       standOk: point => source.supportY(point) !== null,
+      // Layer-relative: officer stands on the level nearest the
+      // cruiser deck / his own feet (.25 m city land, raised
+      // terrain, bridge deck, underpass), never the original ray.
+      standSupport: (point, nearY) => source.supportY(point, nearY),
       standLift: () => 0,
     }) : null;
     const wantedView = police ? createWantedView(host) : null;
@@ -985,8 +989,12 @@ export async function playCity(options: Options) {
       if (pedestrians?.witnesses().some(({ point, body }) => seen(point, body as PhysicsBody)))
         return true;
       const officer = police.officerPoint();
-      return officer !== null
-        && Math.hypot(officer.x - position.x, officer.z - position.z) <= 5;
+      // Same eligibility as pedestrian witnesses: standing officer
+      // (officerPoint is null while down) with clear line of sight.
+      return officer !== null && seen(
+        { x: officer.x, y: officer.y + .61, z: officer.z },
+        // No body handle is exposed; the sight ray itself is the gate.
+        playerBody);
     };
     const resetLifeForRespawn = () => {
       police?.reset(); stolen.clear(); knockdown.reset();

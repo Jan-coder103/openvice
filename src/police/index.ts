@@ -30,6 +30,15 @@ export type PoliceOptions = {
   readonly groundY?: (point: Point) => number;
   /** Officer may stand here (not water); default original surface. */
   readonly standOk?: (point: Point) => boolean;
+  /**
+   * Layer-relative officer stand support: dry support height at the
+   * level nearest `nearY` (cruiser deck / officer feet), null on
+   * water. City terrain sits at y=.25 and decks far above the
+   * original at-grade ray, so every officer stand query (exit,
+   * walking sweep, detours, knockdown recovery, return to car) goes
+   * through this callback when provided. Absent = original default.
+   */
+  readonly standSupport?: (point: Point, nearY: number) => number | null;
   /** Extra officer foot lift (original sidewalk curb). */
   readonly standLift?: (point: Point) => number;
 };
@@ -91,12 +100,25 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       everSpawned++;
     }catch(error){physics.removeBody(body);throw error;}
   }
+  function findStand(p:Point,nearY:number,body?:PhysicsBody,sweep=false){
+    if(options.standSupport){
+      const support=options.standSupport(p,nearY);
+      if(support===null)return null;
+      return physics.findCharacterStand(p,FOOT,body,sweep,support);
+    }
+    return physics.findCharacterStand(p,FOOT,body,sweep);
+  }
   function bringOfficer(a:Car,ready:Readiness){
     const pose=physics.getPose(a.body), p=pose.position, yaw=yawOf(pose.rotation);
-    for(const side of [1,-1]){
-      const next={x:p.x+side*1.52*Math.cos(yaw),z:p.z-side*1.52*Math.sin(yaw)};
-      if(!ready(next,.55) || !standOk(next))continue;
-      const found=physics.findCharacterStand(next,FOOT);
+    // Side exits first, then wider/front/back spots: a narrow sidewalk
+    // or a blocked door side must not strand the officer in the car.
+    const spots=[1,-1].flatMap(side=>[1.52,2.15,2.85].map(out=>({side,out,along:0})))
+      .concat([1,-1].flatMap(side=>[2.9,-2.9].map(along=>({side,out:1.52,along}))));
+    for(const {side,out,along} of spots){
+      const next={x:p.x+side*out*Math.cos(yaw)+along*Math.sin(yaw),
+        z:p.z-side*out*Math.sin(yaw)+along*Math.cos(yaw)};
+      if(!ready(next,.55) || (!options.standSupport && !standOk(next)))continue;
+      const found=findStand(next,groundY(p));
       if(!found)continue;
       const stand={...found,y:found.y+standLift(next)};
       const body=physics.createResidentBody(stand,RESIDENT_RADIUS,RESIDENT_HALF_HEIGHT);
@@ -122,7 +144,8 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
   }
   function stand(p:Point,ready:Readiness,body:PhysicsBody,sweep=false){
     // Officer visual + body floor step onto raised sidewalks too.
-    const found=ready(p,.44)&&standOk(p) ? physics.findCharacterStand(p,FOOT,body,sweep) : null;
+    const nearY=officer?officer.point.y-FOOT.y:groundY(p);
+    const found=ready(p,.44)&&(options.standSupport||standOk(p)) ? findStand(p,nearY,body,sweep) : null;
     return found ? {...found,y:found.y+standLift(p)} : null;
   }
   /** Short, local dry-ground detours. Searches are lazy and capped. */
@@ -403,7 +426,7 @@ export function createPolice(physics: PhysicsSimulation, scene: MainScene, rando
       coneCount:cones.length};},
     /** Arrest/death settlement: clear wanted and release the unit. */
     reset(){ wanted.reset(); arrestHold=0; arrested=false; releaseCar(); },
-    officerPoint:()=>officer?{...officer.point}:null,
+    officerPoint:()=>officer&&!officer.down?{...officer.point}:null,
     dispose: releaseCar,
   };
 }

@@ -153,15 +153,6 @@ export function junctionPathClear(points: readonly LanePoint[],
   return true;
 }
 
-/** @deprecated Adapters use junctionPathClear on the real movement
- * path; kept only until the city adapter lands in the next commit. */
-export function exitIsOpen(exit: LanePoint, dir: LaneDirection,
-    obstacles: readonly LaneObstacle[]) {
-  return junctionPathClear(
-    [exit, { x: exit.x + dir.dx * 8, z: exit.z + dir.dz * 8 }],
-    .97, 2.1, obstacles, 0);
-}
-
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const wrapAngle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 
@@ -220,6 +211,46 @@ export function obstacleFrame(pose: LanePoint & { readonly y?: number },
 
 export type FrontBlocker = { obstacle: LaneObstacle; gap: number };
 /**
+ * Centre-to-obstacle-rear distance along the actual path ahead, or
+ * undefined when the obstacle footprint never touches the swept
+ * corridor. Heading projection alone frames an oncoming queue
+ * beside a turning connector as a front blocker and strands the
+ * reservation owner in the box; the path corridor does not.
+ */
+export function obstaclePathGap(points: readonly LanePoint[],
+    halfWidth: number, obstacle: LaneObstacle,
+    y?: number, halfHeight?: number): number | undefined {
+  if (heightSeparated(y, halfHeight, obstacle)) return undefined;
+  let travelled = 0;
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1]!, to = points[i]!;
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-6) continue;
+    if (travelled > TRAFFIC_DETECTION_DISTANCE) return undefined;
+    const yaw = Math.atan2(dx, dz);
+    const corridor: OrientedBox = {
+      x: (from.x + to.x) / 2, z: (from.z + to.z) / 2, yaw,
+      halfWidth, halfLength: length / 2,
+      ...(y !== undefined ? { y } : {}),
+      ...(halfHeight !== undefined ? { halfHeight } : {}),
+    };
+    if (boxPenetration(corridor,
+        { ...obstacle, yaw: obstacle.yaw ?? yaw }, .15) > 0) {
+      const ux = dx / length, uz = dz / length;
+      const projection = (obstacle.x - from.x) * ux
+        + (obstacle.z - from.z) * uz;
+      const rel = obstacle.yaw === undefined ? 0
+        : Math.abs(Math.sin(obstacle.yaw - yaw));
+      const extent = obstacle.halfLength * Math.sqrt(1 - rel * rel)
+        + obstacle.halfWidth * rel;
+      return travelled + clamp(projection, 0, length) - extent;
+    }
+    travelled += length;
+  }
+  return undefined;
+}
+/**
  * The nearest obstacle in the corridor ahead, if any. Queued cars
  * see the car in front of them, never the player farther ahead, so
  * only the front car honks or plans a bypass. `gap` is centre to
@@ -228,12 +259,19 @@ export type FrontBlocker = { obstacle: LaneObstacle; gap: number };
 export function frontBlocker(pose: LanePoint & { readonly y?: number },
     dir: LaneDirection,
     halfWidth: number, obstacles: readonly LaneObstacle[],
-    halfHeight?: number): FrontBlocker | undefined {
+    halfHeight?: number,
+    pathAhead?: readonly LanePoint[]): FrontBlocker | undefined {
   let nearest: FrontBlocker | undefined;
   for (const obstacle of obstacles) {
-    const frame = obstacleFrame(pose, dir, halfWidth, obstacle, halfHeight);
-    if (!frame.inCorridor || frame.longitudinal < 0 || frame.longitudinal > 14) continue;
-    const gap = frame.longitudinal - frame.fwdExtent;
+    const gap = pathAhead && pathAhead.length > 1
+      ? obstaclePathGap(pathAhead, halfWidth, obstacle, pose.y, halfHeight)
+      : (() => {
+          const frame = obstacleFrame(pose, dir, halfWidth, obstacle,
+            halfHeight);
+          return frame.inCorridor && frame.longitudinal >= 0
+            ? frame.longitudinal - frame.fwdExtent : undefined;
+        })();
+    if (gap === undefined || gap > 14) continue;
     if (!nearest || gap < nearest.gap) nearest = { obstacle, gap };
   }
   return nearest;
@@ -289,25 +327,35 @@ export function decideSpeed(input: {
   obstacles: readonly LaneObstacle[];
   actualSpeed: number; dt: number;
   frontClearance?: number;
+  /** Actual centre path ahead (lane, connector, exit lane) as
+   * adapter geometry; obstacle relevance is swept-corridor based. */
+  pathAhead?: readonly LanePoint[];
 }): SpeedDecision {
   const stopDistance = Math.min(Infinity,
     ...input.stops.map(stop => stop - input.progress));
   let target = Math.min(input.cruise, brakingProfile(stopDistance, input.dt));
   const clearance = input.frontClearance ?? frontClearanceFor(input.halfLength);
   for (const obstacle of input.obstacles) {
-    const frame = obstacleFrame(input.pose, input.dir, input.halfWidth,
-      obstacle, input.halfHeight);
-    if (!frame.inCorridor || frame.longitudinal < -input.halfLength
-      || frame.longitudinal > TRAFFIC_DETECTION_DISTANCE) continue;
-    target = Math.min(target,
-      brakingProfile(frame.longitudinal - frame.fwdExtent - clearance, input.dt));
+    const gap = input.pathAhead && input.pathAhead.length > 1
+      ? obstaclePathGap(input.pathAhead, input.halfWidth, obstacle,
+          input.pose.y, input.halfHeight)
+      : (() => {
+          const frame = obstacleFrame(input.pose, input.dir,
+            input.halfWidth, obstacle, input.halfHeight);
+          return frame.inCorridor
+              && frame.longitudinal >= -input.halfLength
+              && frame.longitudinal <= TRAFFIC_DETECTION_DISTANCE
+            ? frame.longitudinal - frame.fwdExtent : undefined;
+        })();
+    if (gap === undefined) continue;
+    target = Math.min(target, brakingProfile(gap - clearance, input.dt));
   }
   return {
     target,
     speed: clampSpeedChange(target, input.actualSpeed, input.dt),
     stopDistance,
     front: frontBlocker(input.pose, input.dir, input.halfWidth,
-      input.obstacles, input.halfHeight),
+      input.obstacles, input.halfHeight, input.pathAhead),
   };
 }
 

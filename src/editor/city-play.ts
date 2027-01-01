@@ -13,6 +13,22 @@ import type { PhysicsBody } from '../physics/index.ts';
 import { PLAYER_HALF_EXTENTS, createWalkingController } from '../player/index.ts';
 import { createPlayerHealth, impactHealthCost } from '../player/health.ts';
 import { createBenchSitting } from '../player/bench-sitting.ts';
+import { createPlayerKnockdown } from '../player/knockdown.ts';
+import { AIM_PACE, createCombatSession, pointerHeading, touchAimTarget } from '../combat/index.ts';
+import { createCombatInput } from '../input/combat.ts';
+import { createCombatView } from '../ui/combat.ts';
+import { createWantedView } from '../ui/wanted.ts';
+import { createPedestrianController } from '../pedestrians/lane-controller.ts';
+import { pedestrianTargetCount, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
+import { createWildlife } from '../wildlife/index.ts';
+import { createPolice } from '../police/index.ts';
+import { createPoliceRoutes } from '../police/routes.ts';
+import { applyArrestSettlement } from '../gameplay/arrest.ts';
+import { ambienceLevels } from '../gameplay/ambience.ts';
+import { TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
+import { cityActorMarkerSites } from './city-actor-markers.ts';
+import { createCityLifeContext } from './city-life-context.ts';
+import { isSwimmableAt } from '../world/world-source.ts';
 import { createMainScene } from '../rendering/index.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { createAudioSession } from '../audio/index.ts';
@@ -66,18 +82,16 @@ import type { ArrowPath } from '../debug/traffic-arrows.ts';
  * teleport, benches, tracks and night lights run in both modes. Only
  * menu mode reads and writes the per-city progress store; editor Play
  * never touches it and the editor document/undo history survive the
- * round trip. No NPCs, police, weapons or POI roles (F148-F150); traffic
- * stays the bounded max-8 toggle. Residency is bounded: 5x5 detail
- * tiles, all placements overlapping the resident neighborhood, at most
- * 16 drivable bodies and 8 traffic cars.
+ * round trip. F148 adds life through the shared controllers:
+ * pedestrians on foot lanes, actor-marker figures/animals, player-near
+ * traffic with signals/honk/bypass, police/wanted/arrest, weapons and
+ * player knockdown. No complete vehicles or POI roles (F149/F150).
+ * Residency is bounded: 5x5 detail tiles, all placements overlapping
+ * the resident neighborhood, at most 16 drivable bodies and 10
+ * traffic cars (original cap, no silent density cut).
  */
 const dt = PHYSICS_STEP_SECONDS;
 const yawOf = (pose: PhysicsPose) => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-const TRAFFIC_MODELS = [
-  { model: 'family-minivan-924de0', size: [2.415, 1.84, 5] },
-  { model: 'suburban-pickup-truck-d15ea2', size: [2, 1.9, 5.6] },
-  { model: 'boxy-delivery-van-a3ceae', size: [2.08, 2.9, 6] },
-] as const;
 type MapLayerKind = 'water' | 'shallows' | 'grass' | 'asphalt' | 'concrete' | 'dirt' | 'sand' | 'wood';
 /**
  * Minimap art from the document alone: terrain cells aggregated into
@@ -165,6 +179,8 @@ export async function playCity(options: Options) {
     player: { position: start, halfExtents: PLAYER_HALF_EXTENTS },
     vegetationAssets: assets, staticScenery: true, cityCatalogScenery: true,
     outdoorWeather: true, originalSites: false,
+    residents: true, wildlife: true, trafficSignals: true,
+    police: true, combat: true,
     // Same SSR gate as the original world: resources only exist for
     // WebGPU, activation needs High + wet + enabled; WebGL2 and lower
     // tiers keep the rain-sky fallback in the terrain shader.
@@ -343,7 +359,7 @@ export async function playCity(options: Options) {
         });
       }
       if (objectBody) { physics.removeBody(objectBody); objectBody = null; }
-      const statics = near.filter(({ p }) => !drivableIds.has(p.id));
+      const statics = near.filter(({ p }) => !drivableIds.has(p.id) && p.role !== 'actor-marker');
       const facades = statics.filter(({ p }) => p.authored?.facade || p.authored?.detail);
       const models = statics.filter(({ p }) => !p.authored?.facade && !p.authored?.detail);
       // Change only groups whose membership changed. Add new references before
@@ -424,10 +440,10 @@ export async function playCity(options: Options) {
       for (const [id, item] of trafficArt) if (!wanted.has(id)) {
         item.art.dispose(); physics.removeBody(item.body); trafficArt.delete(id);
       }
-      for (const [index, car] of snapshot.entries()) {
+      for (const car of snapshot) {
         let item = trafficArt.get(car.id);
         if (!item) {
-          const definition = TRAFFIC_MODELS[index % TRAFFIC_MODELS.length]!;
+          const definition = TRAFFIC_VEHICLES[car.variant] ?? TRAFFIC_VEHICLES[0]!;
           const [width, height, length] = definition.size;
           const halfExtents = { x: width / 2 * .84, y: height / 2 * .84, z: length / 2 * .84 };
           const body = physics.createKinematicBody(
@@ -437,7 +453,7 @@ export async function playCity(options: Options) {
             const art = scene.addVehicle({
               id: 'traffic:city-play:' + car.id, model: definition.model as never,
               position: [car.x, car.y + .02, car.z], yaw: car.yaw, scale: [.84, .84, .84],
-              bounds: { min: { x: car.x - 3, z: car.z - 3 }, max: { x: car.x + 3, z: car.z + 3 } },
+              bounds: { min: { x: car.x - length / 2 - 1, z: car.z - length / 2 - 1 }, max: { x: car.x + length / 2 + 1, z: car.z + length / 2 + 1 } },
             }, definition.size);
             item = { art, body, halfY: halfExtents.y, halfWidth: halfExtents.x, halfLength: halfExtents.z };
             trafficArt.set(car.id, item);
@@ -525,6 +541,8 @@ export async function playCity(options: Options) {
     const bench = createBenchSitting(requireCapability(source, 'benches')
       ? cityBenchSeats(doc, catalog,
         (point, preferredY) => source.supportY(point, preferredY)) : []);
+    // F148 shared player knockdown (same controller as original).
+    const knockdown = createPlayerKnockdown();
     // Pause state owns input suspension from creation: held or queued
     // inputs during pause/map/clouds never carry into the resume.
     const pauseGate = createPauseGate();
@@ -532,8 +550,10 @@ export async function playCity(options: Options) {
     const input = createKeyboardInput(window, document, undefined,
       () => disposed || isPaused());
     cleanups.push(input.dispose);
+    let combatInput: ReturnType<typeof createCombatInput> | null = null;
     const controls = touch
-      ? createTouchControls(host, () => disposed || isPaused(), undefined, true) : null;
+      ? createTouchControls(host, () => disposed || isPaused(),
+        () => combatInput?.openWheel(), true) : null;
     if (controls) cleanups.push(controls.dispose);
     const touchFullscreen = touch ? createTouchFullscreen(host) : null;
     touchFullscreen?.show(true);
@@ -576,7 +596,8 @@ export async function playCity(options: Options) {
       } else if (bench.active()) {
         for (const candidate of bench.exitCandidates())
           if (accept(candidate, candidate.y - PLAYER_HALF_EXTENTS.y)) return;
-      } else if (playerAlive && player.getSnapshot().locomotion !== 'swimming') {
+      } else if (playerAlive && !knockdown.active()
+        && player.getSnapshot().locomotion !== 'swimming') {
         const pose = player.getPose().position;
         accept(pose, pose.y - PLAYER_HALF_EXTENTS.y);
       }
@@ -695,7 +716,8 @@ export async function playCity(options: Options) {
     };
     const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
       : pendingRespawn ? 'Respawning…'
-      : bench.active() ? 'Stand up from the bench to teleport' : null;
+      : bench.active() ? 'Stand up from the bench to teleport'
+      : knockdown.active() ? 'Get up before teleporting' : null;
     let teleportFrame = 0;
     cleanups.push(() => cancelAnimationFrame(teleportFrame));
     function selectTeleport(click: Point): boolean {
@@ -862,6 +884,124 @@ export async function playCity(options: Options) {
     touchPause?.show(true);
     if (touchPause) cleanups.push(touchPause.dispose);
 
+    // --- F148 life: shared controllers over the WorldSource contract. ---
+    // Capability gate first: no life system starts on a world that does
+    // not declare it, and none reads original coordinates.
+    const lifeEnabled = requireCapability(source, 'life');
+    const lifeContext = createCityLifeContext(doc, catalog, source);
+    let lifeContextCache: { x: number; z: number; at: number;
+      value: ReturnType<typeof lifeContext> } | null = null;
+    const lifeContextAt = (point: Point) => {
+      if (!lifeContextCache
+        || Math.hypot(point.x - lifeContextCache.x, point.z - lifeContextCache.z) > 8
+        || atmosphereClock.seconds - lifeContextCache.at > .5)
+        lifeContextCache = { x: point.x, z: point.z,
+          at: atmosphereClock.seconds, value: lifeContext(point) };
+      return lifeContextCache.value;
+    };
+    const residentHalf = { x: RESIDENT_RADIUS, y: RESIDENT_HALF_HEIGHT, z: RESIDENT_RADIUS };
+    const pedestrians = lifeEnabled ? createPedestrianController({
+      lanes: source.lanes().foot,
+      supportY: (point, actorY) => source.supportY(point, actorY),
+      attach: id => scene.addResident(id),
+      body(point) {
+        const support = source.supportY(point);
+        if (support === null) return null;
+        const stand = physics.findCharacterStand(point, residentHalf, undefined, false, support);
+        if (!stand) return null;
+        const body = physics.createResidentBody(stand, RESIDENT_RADIUS, RESIDENT_HALF_HEIGHT);
+        let floor = stand.y - RESIDENT_HALF_HEIGHT;
+        return {
+          token: body,
+          move(pose) {
+            const prone = pose.reaction !== undefined
+              && (pose.reaction.stage === 'get-up' || pose.reaction.progress >= .5);
+            floor = pose.footY ?? floor;
+            physics.moveResidentBody(body, { x: pose.x,
+              y: floor + (prone ? RESIDENT_RADIUS + .08 : RESIDENT_HALF_HEIGHT), z: pose.z }, prone);
+          },
+          clear(at) {
+            const supportYAt = source.supportY(at, floor);
+            if (supportYAt === null) return false;
+            const next = physics.findCharacterStand(at, residentHalf, body, false, supportYAt);
+            if (next) floor = next.y - RESIDENT_HALF_HEIGHT;
+            return next !== null;
+          },
+          touchesPlayer: () => physics.residentTouchesPlayer(body),
+          dispose: () => physics.removeBody(body),
+        };
+      },
+    }) : null;
+    const markerSites = lifeEnabled
+      ? cityActorMarkerSites(doc, catalog, point => source.supportY(point)) : [];
+    const markers = lifeEnabled
+      ? createWildlife(scene.addWildlife, scene.prepareWildlife, markerSites) : null;
+    const police = lifeEnabled ? createPolice(physics, scene, Math.random, {
+      routes: createPoliceRoutes(source.lanes().vehicle, {
+        surfaceOk: point => source.supportY(point) !== null && !source.isWater(point),
+      }),
+      groundY: point => source.supportY(point) ?? 0,
+      standOk: point => source.supportY(point) !== null,
+      standLift: () => 0,
+    }) : null;
+    const wantedView = police ? createWantedView(host) : null;
+    const combat = lifeEnabled ? createCombatSession() : null;
+    const canUseCombat = () => !!combat && playerAlive && !driving && !bench.active()
+      && !pendingRespawn && !knockdown.active() && !document.hidden
+      && player.getSnapshot().locomotion === 'walking'
+      && !pauseGate.isActive('pause') && !pauseGate.isActive('minimap')
+      && !pauseGate.isActive('teleport') && !pauseGate.isActive('external');
+    const combatView = combat ? createCombatView(host,
+      slot => combatInput?.choose(slot),
+      touch ? () => combatInput?.closeWheel() : undefined) : null;
+    const gameCanvas = host.querySelector<HTMLCanvasElement>('canvas');
+    if (combat && combatView && gameCanvas)
+      combatInput = createCombatInput(gameCanvas, combatView, canUseCombat,
+        combat.select, () => { input.reset(); controls?.reset(); }, combat.reload);
+    pauseGate.set('combat-wheel', () => combatInput?.wheelOpen() ?? false);
+    let lastCombatResident: Readonly<{ id: number }> | null = null;
+    const combatCast: Parameters<NonNullable<typeof combat>['step']>[1] = (from, to, knock) => {
+      const hit = physics.traceCombat(from, to,
+        playerAlive ? player.physicsBody() : undefined, knock);
+      if (knock && hit?.resident) lastCombatResident = hit.resident;
+      return hit;
+    };
+    let touchAimLocked = false;
+    const stolen = new Set<string>();
+    const spatialAudio = (point: { x: number; z: number }) => {
+      const at = focusPoint();
+      const yaw = driving ? yawOf(physics.getPose(driving.body)) : heading;
+      const dx = point.x - at.x, dz = point.z - at.z;
+      const distance = Math.hypot(dx, dz);
+      return { distance, pan: distance > .01
+        ? Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / distance)) : 0 };
+    };
+    const theftWitness = (position: PhysicsPose['position']) => {
+      if (!police || !playerAlive) return false;
+      const playerBody = player.physicsBody();
+      const seen = (point: PhysicsPose['position'], body: PhysicsBody) =>
+        Math.hypot(point.x - position.x, point.z - position.z) <= 5
+        && !physics.traceSight(point, { ...position, y: position.y + .4 }, [body, playerBody]);
+      if (pedestrians?.witnesses().some(({ point, body }) => seen(point, body as PhysicsBody)))
+        return true;
+      const officer = police.officerPoint();
+      return officer !== null
+        && Math.hypot(officer.x - position.x, officer.z - position.z) <= 5;
+    };
+    const resetLifeForRespawn = () => {
+      police?.reset(); stolen.clear(); knockdown.reset();
+      combatInput?.clear(); audio.updateSiren(null);
+    };
+    cleanups.push(() => {
+      pedestrians?.dispose(); markers?.dispose(); police?.dispose();
+      combat?.dispose(); combatView?.dispose(); combatInput?.dispose();
+      wantedView?.dispose(); audio.updateSiren(null); audio.setIndustrialHum(0);
+      for (const key of ['ambience:traffic', 'ambience:waves', 'ambience:seagulls'])
+        audio.setLoop(key, null, 0);
+      scene.setTrafficSignals([]);
+      scene.setPoliceVisuals({ cones: [], cruiser: null, seconds: 0, pulse: null });
+    });
+
     // Pause dialog: Resume / Settings / Exit. Settings write through
     // the coordinator callbacks and apply locally at once.
     const pausePanel = document.createElement('section');
@@ -1021,7 +1161,7 @@ export async function playCity(options: Options) {
     cleanups.push(debug.dispose);
 
     const candidateDrive = (): { drive: Drive; distance: number } | undefined => {
-      if (driving || bench.active() || !playerAlive) return undefined;
+      if (driving || bench.active() || !playerAlive || knockdown.active()) return undefined;
       const p = player.getPose().position;
       let closest = 2.65, best: Drive | undefined;
       for (const drive of drives.values()) {
@@ -1033,7 +1173,7 @@ export async function playCity(options: Options) {
       return best ? { drive: best, distance: closest } : undefined;
     };
     const benchCandidate = () => {
-      if (driving || bench.active() || !playerAlive
+      if (driving || bench.active() || !playerAlive || knockdown.active()
         || player.getSnapshot().locomotion === 'swimming') return null;
       const at = player.getPose().position;
       const candidate = bench.nearby(at);
@@ -1062,12 +1202,15 @@ export async function playCity(options: Options) {
       player = newPlayer(found.stand);
       playerAlive = true;
       pendingRespawn = false;
-      heading = 0; gait = 'idle';
+      heading = 0; gait = 'idle'; knockdown.reset();
       fallSpeed = 0; previousY = found.stand.y;
       lastSafePlace = { x: found.stand.x, z: found.stand.z, y: found.supportY };
       input.reset(); controls?.reset();
     }
     function respawnAtSpawn(): void {
+      // Death, arrest and progress reset all land here: wanted, the
+      // response unit, stolen set and knockdown never survive respawn.
+      resetLifeForRespawn();
       lastSafePlace = { ...spawnPoint, y: spawnSupportY };
       leaveVehicle();
       // Standing, driving, seated or mid-transition: no stale bench
@@ -1116,7 +1259,30 @@ export async function playCity(options: Options) {
         void saveProgress(true);
       }
     }
+    let arrestSettling = false;
+    function settleArrest(): void {
+      if (!police || arrestSettling || !police.snapshot().arrest.arrested) return;
+      arrestSettling = true;
+      try {
+        const stars = police.snapshot().stars;
+        const fine = applyArrestSettlement(wallet.snapshot().balance, stars,
+          amount => wallet.spend(amount));
+        // Two game hours of processing: a 480 s day makes one game
+        // hour 20 s, so the city clock advances 40 s. Health is not
+        // healed (that is the death/hospital path, F150 roles aside).
+        dayOffsetBase += 40;
+        scene.setDayNightOffset(dayOffsetBase + atmosphereClock.seconds);
+        walletView.update(wallet.snapshot());
+        markDirty();
+        respawnAtSpawn();
+        showNotice(fine > 0
+          ? 'Released after arrest. Fine $' + fine + '.'
+          : 'Released after arrest.');
+        void saveProgress(true);
+      } finally { arrestSettling = false; }
+    }
     const action = () => {
+      if (knockdown.active()) return;
       if (bench.active()) {
         if (bench.phase() === 'seated') tryStandFromBench();
         return;
@@ -1152,9 +1318,19 @@ export async function playCity(options: Options) {
           player.dispose(); playerAlive = false;
           gait = 'idle'; input.reset(); controls?.reset();
         } else if (near) {
+          // F148 theft: first entry into a parked (static) placed car
+          // witnessed within 5 m is reported; vehicle-spawn placements
+          // are the author's own spawn cars and never theft.
+          const position = player.getPose().position;
+          const firstEntry = !!police
+            && near.drive.placement.role !== 'vehicle-spawn'
+            && !stolen.has(near.drive.placement.id);
+          const witnessed = firstEntry && theftWitness(position);
           player.dispose(); playerAlive = false;
           physics.setDrivingActive(near.drive.body, true);
           driving = near.drive; gait = 'idle'; input.reset(); controls?.reset();
+          if (firstEntry) stolen.add(near.drive.placement.id);
+          if (witnessed) police?.wanted.report('witnessed-theft', position);
           audio.play('carDoorClosing', .4);
           const model = cityModelId(catalog, near.drive.placement);
           audio.startPlayerEngine(/pickup|truck/.test(model) ? 'pickup'
@@ -1205,16 +1381,84 @@ export async function playCity(options: Options) {
         driving.motor = moving;
         physics.setDrivingVelocity(driving.body, moving);
       } else if (!pendingRespawn) {
-        // Walking axes are camera-relative, as in the original world.
-        const yaw = cameraHeading.getYaw();
-        player.step({ ...actions, axes: {
-          horizontal: axes.horizontal * Math.cos(yaw) - axes.forward * Math.sin(yaw),
-          forward: axes.horizontal * Math.sin(yaw) + axes.forward * Math.cos(yaw),
-        } });
+        if (knockdown.active()) {
+          const centre = player.getPose().position;
+          const half = knockdown.snapshot().prone ? .43 : PLAYER_HALF_EXTENTS.y;
+          if (isSwimmableAt(source, centre, centre.y, centre.y - half)) {
+            knockdown.reset();
+            physics.setCharacterProne(player.physicsBody(), false);
+          }
+        }
+        if (knockdown.active()) {
+          const away = knockdown.snapshot().away;
+          const down = knockdown.step(dt,
+            () => physics.canCharacterStand(player.physicsBody(), away));
+          physics.setCharacterProne(player.physicsBody(), down.prone, away);
+          physics.setCharacterVelocity(player.physicsBody(), { x: 0, z: 0 });
+          heading = down.yaw;
+        } else {
+          // Walking axes are camera-relative, as in the original world.
+          const yaw = cameraHeading.getYaw();
+          player.step({ ...actions, axes: {
+            horizontal: axes.horizontal * Math.cos(yaw) - axes.forward * Math.sin(yaw),
+            forward: axes.horizontal * Math.sin(yaw) + axes.forward * Math.cos(yaw),
+          } }, combatInput?.aim() ? AIM_PACE : 1);
+        }
       }
       const focus = focusPoint();
-      traffic?.step(dt, [{ x: focus.x, z: focus.z, radius: driving ? 2.4 : .5 }]);
+      const view = scene.getGroundViewBounds();
+      const readyAt = (point: Point) => source.readinessAt(point).ready;
+      const context = lifeContextAt(focus);
+      traffic?.update(focus, view, context.dense);
+      const pedestrianBlockers = (pedestrians?.snapshot().live ?? [])
+        .map(actor => ({ x: actor.x, z: actor.z, radius: .4 }));
+      const cruiserBlocker = police?.blockers().map(blocker =>
+        ({ x: blocker.x, z: blocker.z, radius: 2.4 })) ?? [];
+      traffic?.step(dt, [
+        { x: focus.x, z: focus.z, radius: driving ? 2.4 : .5, honk: true },
+        ...pedestrianBlockers, ...cruiserBlocker,
+      ]);
       syncTraffic();
+      // Pedestrians/markers/police share the fixed step; hazards are
+      // the player, traffic and the cruiser, threats carry velocities.
+      const trafficSnapshot = traffic?.snapshot() ?? [];
+      const hazards = [
+        { x: focus.x, z: focus.z, radius: driving ? 2.6 : .55 },
+        ...trafficSnapshot.map(car => ({ x: car.x, z: car.z, radius: 2.4 })),
+        ...cruiserBlocker,
+      ];
+      const threats = {
+        ...(!driving && !bench.active() && !pendingRespawn && playerAlive
+          ? { walker: { x: focus.x, z: focus.z,
+              dx: Math.sin(heading), dz: Math.cos(heading),
+              sprint: 'sprint' in actions && actions.sprint === true } }
+          : {}),
+        vehicles: [
+          ...(driving ? (() => {
+            const velocity = physics.getDrivingVelocity(driving.body);
+            return [{ x: focus.x, z: focus.z, vx: velocity.vx, vz: velocity.vz,
+              halfWidth: driving.width / 2, halfLength: driving.length / 2, player: true }];
+          })() : []),
+          ...trafficSnapshot.map(car => ({ x: car.x, z: car.z,
+            vx: Math.sin(car.yaw) * car.speed, vz: Math.cos(car.yaw) * car.speed,
+            halfWidth: (TRAFFIC_VEHICLES[car.variant]?.size[0] ?? 2) * .42,
+            halfLength: (TRAFFIC_VEHICLES[car.variant]?.size[2] ?? 5) * .42 })),
+        ],
+      };
+      pedestrians?.update(focus, view,
+        pedestrianTargetCount(phase ?? 'day',
+          atmosphereClock.weather.precipitation > .015, context.zoneDensity),
+        hazards, readyAt);
+      pedestrians?.step(dt, hazards, readyAt, threats);
+      markers?.update(focus, view, (point, radius) =>
+        source.readinessAt(point, radius).ready,
+        { ...(phase ? { phase } : {}),
+          raining: atmosphereClock.weather.precipitation > .015 });
+      markers?.step(dt, (point, radius) => source.readinessAt(point, radius).ready);
+      police?.update(focus, view, (point, radius) =>
+        source.readinessAt(point, radius).ready);
+      police?.beforeStep(dt, (point, radius) =>
+        source.readinessAt(point, radius).ready);
       physics.step();
       // Pending respawn retries only after traffic and physics moved,
       // so a car clearing the spawn frees the stand in the same step.
@@ -1228,7 +1472,15 @@ export async function playCity(options: Options) {
           speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
           throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
         }, dt);
-        applyDamage(impactHealthCost(physics.getDrivingImpact(driving.body).speed, true));
+        const impact = physics.getDrivingImpact(driving.body);
+        if (impact.speed >= 4) pedestrians?.reportCrash(pose.position, impact.bodies);
+        if (police && impact.speed > 1.15) {
+          const residentDown = pedestrians?.roadKnockdown(impact.bodies, pose.position);
+          const officerDown = police.roadKnockdown(impact.bodies, pose.position);
+          if (residentDown || officerDown)
+            police.wanted.report('run-over', pose.position);
+        }
+        applyDamage(impactHealthCost(impact.speed, true));
       } else if (!bench.active() && !pendingRespawn) {
         const p = player.getPose().position;
         gait = 'idle';
@@ -1250,12 +1502,17 @@ export async function playCity(options: Options) {
             gait = actions.sprint ? 'run' : 'walk';
           }
         }
-        // On-foot road-body impacts (traffic cars) cost health like
-        // the original walker impact; knockdown animation is F148 life.
         if (!swimming) {
           const roadImpact = physics.getWalkerRoadImpact(player.physicsBody());
-          if (roadImpact) applyDamage(impactHealthCost(roadImpact.speed, false));
+          if (roadImpact) {
+            if (knockdown.trigger(roadImpact)) {
+              heading = knockdown.snapshot().yaw;
+              combatInput?.clear();
+            }
+            applyDamage(impactHealthCost(roadImpact.speed, false));
+          }
         }
+        if (knockdown.active()) { gait = 'idle'; heading = knockdown.snapshot().yaw; }
         const surface = (swimming ? 'water'
           : source.surfaceAt(p, p.y - PLAYER_HALF_EXTENTS.y).kind) as FootstepSurface;
         audio.updateFootsteps({
@@ -1268,6 +1525,71 @@ export async function playCity(options: Options) {
         moving: gait !== 'idle' || !!driving,
         y: focusPoint().y,
       }, dt);
+      // Weapons: shared session/input; NPC hits knock the resident or
+      // officer down and feed wanted exactly like the original.
+      if (combat && combatInput) {
+        combat.step(dt, combatCast);
+        for (const event of combat.drainEvents())
+          if (event === 'reload-started') audio.play('gunReload', .5);
+        if (controls?.takeReload() && canUseCombat()) combat.reload();
+        if (!driving && !bench.active() && !pendingRespawn && canUseCombat()) {
+          const position = player.getPose().position;
+          const fireAt = (ground: { x: number; z: number }, aimed: boolean) => {
+            lastCombatResident = null;
+            if (!combat.fire(position, ground, aimed, combatCast)) return;
+            heading = pointerHeading(position, ground) ?? heading;
+            if (lastCombatResident) {
+              pedestrians?.roadKnockdown([lastCombatResident], position);
+              police?.roadKnockdown([lastCombatResident as PhysicsBody], position);
+            }
+            if (combat.slot() === 'pistol') {
+              audio.play('gunShot', .58);
+              const lastShot = combat.snapshot().last;
+              if (lastShot?.blocked) audio.playBulletImpact(spatialAudio(lastShot.end));
+              police?.wanted.pistol(position, lastShot?.npc === true);
+            }
+          };
+          const cursor = combatInput.point();
+          const aimGround = cursor && combat.slot() === 'pistol'
+            && !combatInput.wheelOpen()
+            ? scene.pickGround(cursor.x, cursor.y) : null;
+          if (aimGround) heading = pointerHeading(position, aimGround) ?? heading;
+          const trigger = combatInput.takeShot();
+          const ground = trigger && scene.pickGround(trigger.point.x, trigger.point.y);
+          if (trigger && ground) fireAt(ground, trigger.aiming);
+          if (controls && combat.slot() !== 'hands') {
+            const officer = police?.snapshot().officer;
+            const candidates = [
+              ...(pedestrians?.snapshot().live ?? []),
+              ...(officer ? [officer.position] : []),
+            ];
+            const target = touchAimTarget(position, cameraHeading.getYaw(),
+              candidates, controls.aimActive(),
+              combat.slot() === 'snowball' ? 10 : 18);
+            touchAimLocked = target.locked;
+            if (controls.aimActive() || controls.fireHeld()) heading = target.heading;
+            if (controls.fireHeld()) fireAt(target.point, controls.aimActive());
+          } else touchAimLocked = false;
+        } else touchAimLocked = false;
+        combatInput.sync();
+      }
+      if (police) {
+        const body = driving?.body
+          ?? (playerAlive && !bench.active() ? player.physicsBody() : undefined);
+        const hit = police.afterStep(dt, { point: focusPoint(), body });
+        if (hit) {
+          audio.play('gunShot', .44);
+          applyDamage(hit);
+        }
+        settleArrest();
+        const response = police.snapshot();
+        if (response.cruiser && !response.cruiser.returning && response.stars > 0)
+          audio.updateSiren(spatialAudio(response.cruiser.position));
+        else audio.updateSiren(null);
+      }
+      audio.updateBlockedHorns((traffic?.snapshot() ?? []).map(car => ({
+        id: car.id, blocked: car.honkBlocked, ...spatialAudio(car),
+      })), dt);
       // Rain/night ambience basis, refreshed twice a second like main.
       ambienceTimer -= dt;
       if (ambienceTimer <= 0) {
@@ -1277,7 +1599,17 @@ export async function playCity(options: Options) {
         audio.setLoop('ambience:rain', atmosphereClock.weather.precipitation > .015 ? 'rain' : null,
           (covered ? .105 : .30) * atmosphereClock.weather.precipitation);
         audio.setShelteredRain(covered ? atmosphereClock.weather.precipitation : 0);
-        audio.setLoop('ambience:night', phase === 'night' ? 'night' : null, .11);
+        const context = lifeContextAt(at);
+        const levels = ambienceLevels({
+          phase, townDensity: context.townDensity, coastal: context.coastal,
+          industrialDistance: context.industrialDistance,
+          natureDensity: context.natureDensity,
+        });
+        audio.setLoop('ambience:traffic', levels.traffic ? 'traffic' : null, levels.traffic);
+        audio.setLoop('ambience:waves', levels.waves ? 'waves' : null, levels.waves);
+        audio.setLoop('ambience:seagulls', levels.seagulls ? 'seagulls' : null, levels.seagulls);
+        audio.setLoop('ambience:night', levels.night ? 'night' : null, levels.night);
+        audio.setIndustrialHum(levels.industrialHum);
       }
       trafficAudioTimer -= dt;
       if (trafficAudioTimer <= 0) {
@@ -1359,7 +1691,31 @@ export async function playCity(options: Options) {
       controls?.update(driving ? 'drive' : 'walk',
         driving ? 'Exit vehicle' : nearby ? 'Enter vehicle' : seat || bench.active() ? 'Sit / stand' : 'Interact',
         !!driving);
+      const combatUsable = !!combatInput && canUseCombat();
+      controls?.showLoadout(combatUsable);
+      const combatSnap = combat?.snapshot();
+      controls?.setCombat({ fire: combatUsable && combat?.slot() !== 'hands',
+        aim: combatUsable && combat?.slot() === 'pistol',
+        reload: combatUsable && combat?.slot() === 'pistol',
+        reloadReady: !!combatSnap && combatSnap.ammo < combatSnap.magazineSize
+          && !combatSnap.reloading });
+      combatInput?.setTouchReticle(combatUsable && combat?.slot() !== 'hands',
+        controls?.aimActive() ?? false, touchAimLocked);
+      combatView?.setAmmo(combatUsable && combat?.slot() === 'pistol' && combatSnap
+        ? combatSnap.ammo + ' / ' + combatSnap.magazineSize
+          + (combatSnap.reloading ? ' · reloading' : '') : null);
       phase = scene.updateDayNight(atmosphereClock.seconds * 1000) ?? phase;
+      pedestrians?.render(alpha);
+      markers?.render(alpha);
+      if (police) {
+        scene.setPoliceVisuals(police.render(alpha));
+        const state = police.snapshot();
+        wantedView?.update(state, state.cruiser !== null);
+        minimap.setSearchPoint(state.searching
+          ? state.lastSeen ?? state.incident : null);
+      }
+      scene.setTrafficSignals(traffic?.signalVisuals(pose.position,
+        scene.getGroundViewBounds()) ?? []);
       minimap.setPhase(phase);
       minimap.update(pose.position, cameraHeading.getYaw(alpha), !!driving);
       scene.updateWeather(atmosphereClock.weather, atmosphereClock.atmosphere,
@@ -1370,7 +1726,10 @@ export async function playCity(options: Options) {
           id: 'player', x: pose.position.x, z: pose.position.z,
           y: pose.position.y - PLAYER_HALF_EXTENTS.y, yaw: heading, motion: gait,
         },
-        npcs: [],
+        npcs: (pedestrians?.snapshot().live ?? []).map(actor => ({
+          id: 'npc:' + actor.id, x: actor.x, z: actor.z,
+          y: actor.footY ?? 0, yaw: actor.yaw, motion: actor.motion,
+        })),
         vehicles: [
           ...(driving ? [{
             id: 'player:' + driving.id, x: pose.position.x, z: pose.position.z,
@@ -1387,17 +1746,28 @@ export async function playCity(options: Options) {
               halfWidth: item.halfWidth, halfLength: item.halfLength,
             }] : [];
           }),
+          ...(police?.snapshot().cruiser ? [{
+            id: 'police:cruiser',
+            x: police.snapshot().cruiser!.position.x,
+            z: police.snapshot().cruiser!.position.z,
+            y: police.snapshot().cruiser!.position.y - .8,
+            yaw: heading, speed: 0, halfWidth: .95, halfLength: 2.4,
+          }] : []),
         ],
       // Real accepted simulation delta: zero while paused, and at
       // 120 Hz the alternating 0/1 steps sum to true track time.
       }, timing.steps * dt);
       scene.setCameraTarget(pose.position, cameraHeading.getYaw(alpha));
       scene.setCameraZoom(cameraLens.getZoom(alpha));
+      const down = knockdown.snapshot();
       scene.renderFrame(pose, !driving, {
-        motion: bench.active() ? 'idle' : gait,
-        yaw: benchPose?.yaw ?? heading,
+        motion: bench.active() || down.active ? 'idle' : gait,
+        yaw: benchPose?.yaw ?? (down.active ? down.yaw : heading),
         seconds: atmosphereClock.seconds, swimming,
         benchPose: benchPose?.amount ?? 0,
+        ...(down.reaction ? { reaction: down.reaction } : {}),
+        ...(combat ? { weaponVisuals: combat.visuals(),
+          ...(canUseCombat() ? { weapon: combat.slot() } : {}) } : {}),
       });
       if (time !== undefined && debug.active()) debug.update(time, () => {
         const counts = scene.getRenderCounts();
@@ -1421,6 +1791,17 @@ export async function playCity(options: Options) {
         drivingArt: driving ? scene.getVehicleArtPose(driving.id) : null,
         drivingMotion: driving ? (() => { const v = physics.getDrivingVelocity(driving.body), yaw = yawOf(pose); return { yaw, speed: Math.hypot(v.vx, v.vz), forward: v.vx * Math.sin(yaw) + v.vz * Math.cos(yaw) }; })() : null,
         traffic: trafficSnapshot, trafficOn: !!traffic,
+        life: {
+          pedestrians: pedestrians?.snapshot() ?? null,
+          markers: markers?.snapshot() ?? null,
+          markerSites: markerSites.length,
+          police: police?.snapshot() ?? null,
+          combat: combat?.snapshot() ?? null,
+          knockdown: knockdown.snapshot(),
+          context: lifeContextAt(pose.position),
+          signals: traffic?.signalVisuals(pose.position,
+            scene.getGroundViewBounds()).length ?? 0,
+        },
         tiles: detail.size, objects: residentPlacementCount, scenery: snapshot.scenery, vegetation: snapshot.vegetation,
         drivable: drives.size, revision: doc.revision, spawn: doc.spawn,
         bodies: physics.getSnapshot().bodies,

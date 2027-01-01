@@ -67,11 +67,11 @@ export interface WorldCapabilities {
   readonly pause: boolean;
   readonly benches: boolean;
   readonly tracks: boolean;
-  /** Bounded city traffic (toggle, at most 8 cars) or original traffic. */
+  /** Bounded traffic (city toggle, at most 10 cars) or original traffic. */
   readonly traffic: boolean;
   /** Authored original sites (wind farm, quarry, coast guard, ...). */
   readonly originalSites: boolean;
-  /** Ambient pedestrians/police/weapons: F148, not F147. */
+  /** Ambient pedestrians/police/weapons: F148 shared controllers. */
   readonly life: boolean;
   /** Complete vehicles (boat/heli/bike/damage/fuel): F149, not F147. */
   readonly completeVehicles: boolean;
@@ -200,11 +200,11 @@ export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
   pois: true,
 });
 
-/** F147 city capabilities: atmosphere/basis yes, F148-F150 explicitly no. */
+/** City capabilities: F147 basis + F148 life yes, F149/F150 explicitly no. */
 export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
-  traffic: true, originalSites: false, life: false, completeVehicles: false,
+  traffic: true, originalSites: false, life: true, completeVehicles: false,
   pois: false,
 });
 

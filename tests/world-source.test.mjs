@@ -230,7 +230,7 @@ test('F147 city sites, lanes, map, solids and capability gate', () => {
   assert.ok(near.some(solid => solid.id === 'b1' && solid.building), JSON.stringify(near));
   assert.equal(world.capabilities, CITY_CAPABILITIES);
   assert.equal(requireCapability(world, 'atmosphere'), true);
-  assert.equal(requireCapability(world, 'life'), false);
+  assert.equal(requireCapability(world, 'life'), true);
   assert.equal(requireCapability(world, 'completeVehicles'), false);
   assert.equal(requireCapability(world, 'pois'), false);
   assert.equal(requireCapability(world, 'originalSites'), false);

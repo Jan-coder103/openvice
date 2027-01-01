@@ -56,6 +56,7 @@ import { resolutionDriveControls, RESOLUTION_DRIVE_MODE, groundDriveCar, GROUND_
 import { DEFAULT_GROUND_VARIANT, parseGroundVariant } from './rendering/ground-maps.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
+import { combinedLift } from './input/touch-mode.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
 import { version as gameVersion } from '../package.json';
 import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalSave,
@@ -2317,7 +2318,9 @@ async function start(): Promise<void> {
         return;
       }
       const boardingPoint=canBoardOnFoot()?player.getPose().position:null;
-      if (!touchOnly && boardingPoint && flight.board(boardingPoint)) {
+      // F149: touch boards and flies too (flight touch layout);
+      // touchOnly still excludes the Shift+E takeover gesture.
+      if (boardingPoint && flight.board(boardingPoint)) {
         const id=flight.id()!;
         if(police&&!stolen.has(id)){
           stolen.add(id);
@@ -3144,7 +3147,9 @@ async function start(): Promise<void> {
       if (flight.active()) {
         const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
         flight.step({ throttle: flightThrottle, turn: steer,
-          lift: Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint) }, PHYSICS_STEP_SECONDS, flightReady);
+          lift: combinedLift(
+            Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint),
+            touch?.lift() ?? 0) }, PHYSICS_STEP_SECONDS, flightReady);
         const pilot = flight.pilotState();
         if (audio && pilot) audio.updateCraft({
           kind: pilot.id === PLANE_ID ? 'plane' : 'helicopter',
@@ -4061,7 +4066,8 @@ async function start(): Promise<void> {
         : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : ''));
       let hint = message;
       if (touch) {
-        const advanced = seated() && !mounted && !aboard && !benchSitting.active();
+        const flying = flight.active();
+        const advanced = seated() && !mounted && !aboard && !benchSitting.active() && !flying;
         let label = 'Interact';
         if (cast?.stage==='bite') label='Reel in';
         else if (cast?.stage==='waiting' || cast?.stage==='cast') label='Reel early';
@@ -4090,10 +4096,10 @@ async function start(): Promise<void> {
           : boardingBoat.site.id === PATROL_BOAT_ID ? 'Board patrol boat'
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat'
           : boardingBoat.site.id === RESERVOIR_BOAT_ID ? 'Board reservoir boat' : 'Board boat';
-        else if (mounted || advanced) label = 'Exit vehicle';
+        else if (mounted || advanced || flying) label = 'Exit vehicle';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
-        touch.update(advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
+        touch.update(flying ? 'flight' : advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
         const combatUsable=!!combatInput && canUseCombat();
         touch.showLoadout(combatUsable);
         const combatSnap=combat?.snapshot();
@@ -4108,6 +4114,7 @@ async function start(): Promise<void> {
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
           : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
         else if (benchExitBlocked && benchSitting.active()) hint = 'No safe place to stand. Try again.';
+        else if (flying) hint = 'Hold Lift to climb or descend · Forward/Back + stick to fly · land to exit';
         else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';

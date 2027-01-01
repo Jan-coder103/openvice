@@ -117,14 +117,19 @@
 }
 .touch-controls__button[data-control="fire"][data-held] { background: #c24a38; }
 .touch-controls__button[data-control="reload"]:disabled { opacity: .45; }
-.touch-controls:is([data-mode="drive"],[data-mode="other"]) .touch-controls__row--weapon { display: none; }
+.touch-controls:is([data-mode="drive"],[data-mode="flight"],[data-mode="other"]) .touch-controls__row--weapon { display: none; }
+/* Flight row (F149): Lift holds are wide thumb targets above the pedals. */
+.touch-controls__button:is([data-control="lift-up"],[data-control="lift-down"]) {
+  min-width: 4.6rem;
+  background: #1d4e5fef;
+}
 /* Hold to orbit: view turns toward the arrow; same thumb margin as cluster. */
 .touch-controls__button:is([data-control="camera-left"],[data-control="camera-right"]) {
   min-width: 3.6rem;
   font-size: .85rem;
 }
 .touch-controls[data-mode="walk"] :is([data-control="brake"],[data-control="throttle"]),
-.touch-controls[data-mode="drive"] :is([data-control="sprint"],[data-control="loadout"]),
+.touch-controls:is([data-mode="drive"],[data-mode="flight"]) :is([data-control="sprint"],[data-control="loadout"]),
 .touch-controls[data-mode="other"] :is(.touch-controls__stick,[data-control="sprint"],[data-control="brake"],[data-control="throttle"],[data-control="loadout"]),
 .touch-controls__button[hidden] { display: none; }
 .touch-game__pause, .touch-game__fullscreen {

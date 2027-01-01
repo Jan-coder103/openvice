@@ -8,6 +8,7 @@ import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../c
 import type { PhysicsPose } from '../core/index.ts';
 import { createKeyboardInput } from '../input/index.ts';
 import { movementAxes } from '../input/movement.ts';
+import { combinedLift, touchModeForVehicleKind } from '../input/touch-mode.ts';
 import { createPhysicsSimulation } from '../physics/index.ts';
 import type { PhysicsBody } from '../physics/index.ts';
 import { PLAYER_HALF_EXTENTS, createWalkingController } from '../player/index.ts';
@@ -788,7 +789,8 @@ export async function playCity(options: Options) {
         throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
         steer: -axes.horizontal,
         lift: definition.kind === 'helicopter'
-          ? Number(input.isLiftPressed()) - Number(sprint) : 0,
+          ? combinedLift(Number(input.isLiftPressed()) - Number(sprint),
+            controls?.lift() ?? 0) : 0,
         };
       if (definition.medium === 'land') {
         const pose = physics.getPose(drive.body);
@@ -2502,9 +2504,11 @@ export async function playCity(options: Options) {
             + ' · Shift+E exit'
         : driving?.controller.damage.exploded ? 'E · Exit wreck'
         : driving?.definition.kind === 'helicopter'
-          ? driving.controller.grounded
-            ? 'WASD · Fly · Space up · E exit'
-            : 'WASD · Fly · Space up · Shift down · land to exit'
+          ? controls
+            ? 'Hold Lift to climb or descend · Forward/Back + stick to fly · land to exit'
+            : driving.controller.grounded
+              ? 'WASD · Fly · Space up · E exit'
+              : 'WASD · Fly · Space up · Shift down · land to exit'
         : driving?.definition.medium === 'water' ? 'WASD · Sail · E to exit'
         : driving?.definition.kind === 'bicycle' ? 'WASD · Ride · E to exit'
         : driving ? 'WASD · Drive · E to exit'
@@ -2515,7 +2519,7 @@ export async function playCity(options: Options) {
         : swimming ? 'WASD · Swim · M map · Esc pause'
         : 'WASD · Walk · M map · Esc pause';
       if (hint.textContent !== text) hint.textContent = text;
-      controls?.update(driving ? 'drive' : 'walk',
+      controls?.update(touchModeForVehicleKind(driving?.definition.kind),
         driving && stranded ? 'Emergency fuel'
           : driving ? 'Exit vehicle' : nearby ? 'Enter vehicle'
           : takeover ? 'Take over vehicle'

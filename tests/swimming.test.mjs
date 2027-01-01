@@ -152,3 +152,27 @@ test('F147 shoreline transect, sea-level walk and fall onto the pier',()=>{
     faller.dispose();
   }finally{sim.dispose();}
 });
+
+test('F149 review: a swimmer at a straight city bank can reach the validated dry footprint, but not through a wall', () => {
+  const run = (extended, wall) => {
+    const sim = createPhysicsSimulation(dt);
+    // Flat .25m shore occupies x <= 40. The City standing validator
+    // requires every +/- .6m support sample, so x > 39.4 is invalid.
+    sim.createCuboid({ kind: 'fixed', position: { x: 30, y: -.25, z: 0 }, halfExtents: { x: 10, y: .5, z: 10 } });
+    if (wall) sim.createCuboid({ kind: 'fixed', position: { x: 39.9, y: 1.25, z: 0 }, halfExtents: { x: .1, y: 1, z: 3 } });
+    sim.refreshSceneQueries();
+    const player = createWalkingController(sim, basis, dt, { x: 40.35, y: .35, z: 0 }, {
+      initialSwimming: true, isWater: p => p.x >= 40,
+      isShore: p => p.x < 40, isReady: p => p.x <= 39.4,
+      shoreSupportAt: () => .25,
+      ...(extended ? { shoreReach: [.8, 1.15, 1.5] } : {}),
+    });
+    try {
+      for (let i = 0; i < 10; i++) { player.step({ ...idle, moveLeft: true }); sim.step(); }
+      return player.getSnapshot().locomotion;
+    } finally { player.dispose(); sim.dispose(); }
+  };
+  assert.equal(run(false, false), 'swimming', 'old single probe cannot reach valid land');
+  assert.equal(run(true, false), 'walking', 'extended swept probe reaches dry support');
+  assert.equal(run(true, true), 'swimming', 'sweep refuses an intervening wall');
+});

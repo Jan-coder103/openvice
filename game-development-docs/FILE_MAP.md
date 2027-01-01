@@ -692,6 +692,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
+| tests/browser/f149-review-water.spec.mjs | Exercises shore vehicle recovery |
 | tests/browser/f149-vehicles.spec.mjs | Exercises complete vehicle journeys |
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |

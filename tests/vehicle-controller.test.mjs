@@ -135,3 +135,15 @@ test('F149 unavailable plane and unknown kinds are rejected', () => {
   assert.throws(() => createVehicleController('light-plane', { x: 0, z: 0, yaw: 0 }), /#205/);
   assert.throws(() => createVehicleController('bench', { x: 0, z: 0, yaw: 0 }), /Unknown/);
 });
+
+test('F149 review: disabled water craft cannot propel themselves backwards', () => {
+  for (const id of ['fishing-boat', 'jet-ski', 'rescue-ship']) {
+    const boat = createVehicleController(id, { x: 0, z: 0, yaw: 0 }, { integrity: 0 });
+    for (let i = 0; i < 180; i++) stepVehicleController(boat, { throttle: 0, brake: 1, steer: 0 }, dt);
+    assert.equal(Math.hypot(boat.x, boat.z), 0, id);
+    assert.equal(boat.fuel, 1);
+    const healthy = createVehicleController(id, { x: 0, z: 0, yaw: 0 });
+    for (let i = 0; i < 180; i++) stepVehicleController(healthy, { throttle: 0, brake: 1, steer: 0 }, dt);
+    assert.ok(healthy.z < -1, id + ' still reverses normally');
+  }
+});

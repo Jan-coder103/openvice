@@ -15,14 +15,15 @@ export const CITY_PROGRESS_VERSION = 2;
 export const cityProgressKey = (cityId: string) => 'openvice.city-progress.' + cityId;
 
 /** F149: last driven placed vehicle on this map (menu Play only).
- * Position is the art datum x/z plus yaw; the height is re-derived and
+ * Position is the art datum x/z plus yaw; optional y identifies the
+ * saved support/water layer (older v2 rows omit it). Height is re-derived and
  * validated against support/water/landing on load, so an edited map
  * can never resurrect the vehicle inside a house or under terrain.
  * Fuel/integrity are fractions 0..1. Adopted traffic cars have no
  * placement and are never stored. */
 export type CityProgressVehicle = Readonly<{
   placementId: string;
-  x: number; z: number; yaw: number;
+  x: number; z: number; yaw: number; y?: number;
   fuel: number;
   integrity: number;
 }>;
@@ -55,13 +56,14 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  * drops to null and the vehicle returns to its authored state. */
 function validateCityProgressVehicle(value: unknown): CityProgressVehicle | null {
   if (!isRecord(value)) return null;
-  const { placementId, x, z, yaw, fuel, integrity } = value;
+  const { placementId, x, z, yaw, y, fuel, integrity } = value;
   if (typeof placementId !== 'string' || placementId.length < 1
     || placementId.length > 128 || placementId.startsWith('adopted:')
     || !finite(x) || !finite(z) || !finite(yaw)
+    || (y !== undefined && !finite(y))
     || !finite(fuel) || fuel < 0 || fuel > 1
     || !finite(integrity) || integrity < 0 || integrity > 1) return null;
-  return { placementId, x, z, yaw, fuel, integrity };
+  return { placementId, x, z, yaw, ...(y !== undefined ? { y } : {}), fuel, integrity };
 }
 
 /** Validate a checkpoint object (IndexedDB row or decoded legacy JSON).

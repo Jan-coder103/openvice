@@ -59,15 +59,17 @@ import { createCloudTransitionView } from '../ui/cloud-transition.ts';
 import { vehicleDefinitionFor } from '../vehicles/definitions.ts';
 import type { VehicleKindDefinition } from '../vehicles/definitions.ts';
 import {
-  applyVehicleControllerImpact, createVehicleController,
-  setVehicleControllerFuel, stepVehicleController, syncVehicleController,
+  applyVehicleControllerImpact, chargeVehicleControllerFuel, createVehicleController,
+  setVehicleControllerFuel, stepVehicleController, stepVehicleDamageCountdown,
+  resetVehicleControllerMotion, syncVehicleController,
 } from '../vehicles/controller.ts';
 import type { VehicleControllerEvent, VehicleControllerState } from '../vehicles/controller.ts';
 import { motorcycleLean } from '../vehicles/motorcycle.ts';
 import { explosionPlayerDamage } from '../vehicles/damage.ts';
 import { createFuelView } from '../ui/fuel.ts';
 import {
-  canEnterCityVehicle, canExitCityVehicle, cityBoatPoseValid,
+  acceptCityBoatMotion, canEnterCityVehicle, canExitCityVehicle, cityBoatPoseValid,
+  cityDryVehicleSupport, cityVehicleReachTarget,
   cityEmergencyFuelQuote, cityLandingHeight, citySurfaceTraction,
   cityWaterLevelMatches,
   cityTerrainDatum, cityVehicleExitCandidates, cityVehicleFootprintPoints,
@@ -353,15 +355,17 @@ export async function playCity(options: Options) {
       // sunk land vehicle, beached boat): the last valid home stands.
       if (drive.definition.kind === 'helicopter'
           && !drive.controller.grounded) return;
-      if (drive.definition.medium === 'land'
-          && source.waterAt(pose.position)) return;
+      const rawDatum = pose.position.y - drive.halfY;
+      const datumY = drive.definition.medium === 'land'
+        ? cityDryVehicleSupport(source.layersAt(pose.position), rawDatum - .04, .65)
+        : rawDatum;
+      if (datumY === null) return;
       if (drive.definition.medium === 'water'
-          && !source.waterAt(pose.position)) return;
-      const datumY = pose.position.y - drive.halfY;
+          && !boatWaterAt(drive, pose.position.x, pose.position.z, yawOf(pose))) return;
       lastVehicle = {
         placementId: drive.placement.id,
         x: round3(pose.position.x), z: round3(pose.position.z),
-        yaw: round3(yawOf(pose)),
+        yaw: round3(yawOf(pose)), y: round3(datumY),
         fuel: Math.round(drive.controller.fuel * 10000) / 10000,
         integrity: Math.round(drive.controller.damage.integrity * 10000) / 10000,
       };
@@ -420,22 +424,20 @@ export async function playCity(options: Options) {
           footprint.map(at => source.supportY(at)));
         if (datumY === null) return reject();
       } else {
-        if (source.waterAt(point)) return reject();
-        const center = standing.supports(point)[0];
-        if (!center) return reject();
-        let highest = center.y, lowest = center.y;
+        const center = cityDryVehicleSupport(source.layersAt(point), saved.y, .85);
+        if (center === null) return reject();
+        let highest = center, lowest = center;
         for (const at of footprint.slice(1)) {
-          const support = standing.supports(at)
-            .sort((a, b) => Math.abs(a.y - center.y)
-              - Math.abs(b.y - center.y))[0];
-          if (!support || Math.abs(support.y - center.y) > .65)
-            return reject();
-          highest = Math.max(highest, support.y);
-          lowest = Math.min(lowest, support.y);
+          const support = cityDryVehicleSupport(source.layersAt(at), center, .65);
+          if (support === null) return reject();
+          highest = Math.max(highest, support);
+          lowest = Math.min(lowest, support);
         }
         if (highest - lowest > 1.1) return reject();
         datumY = highest;
       }
+      if (saved.y !== undefined && Math.abs(datumY - saved.y) > .85)
+        return reject();
       const top = datumY + size.height;
       if (footprint.some(at =>
         standing.footprintBlocked(at, .2, datumY!, top, placement.id)))
@@ -874,7 +876,9 @@ export async function playCity(options: Options) {
     /** Parked resident vehicles: damage countdown only, no motion. */
     function stepParkedVehicles(): void {
       for (const drive of [...drives.values()]) {
-        if (drive === driving) continue;
+        // An explosion may respawn the player and evict other bodies
+        // while walking this snapshot of the resident set.
+        if (drive === driving || drives.get(drive.placement.id) !== drive) continue;
         const pose = drivePose(drive);
         syncVehicleController(drive.controller,
           { ...pose, vx: 0, vz: 0, yawRate: 0 });
@@ -882,27 +886,33 @@ export async function playCity(options: Options) {
           applyVehicleControllerImpact(drive.controller, drive.pendingImpact);
           drive.pendingImpact = 0;
         }
-        handleVehicleEvents(drive, stepVehicleController(drive.controller,
-          { throttle: 0, brake: 0, steer: 0,
-            // An abandoned airborne helicopter (death/arrest) descends
-            // and lands instead of floating unboardable forever.
-            lift: drive.definition.kind === 'helicopter'
-              && !drive.controller.grounded ? -1 : 0 }, dt,
-          { integratePosition: false,
-            ...(drive.definition.kind === 'helicopter'
-              ? { flight: flightEnvironment(drive) } : {}) }));
-        if (drive.kinematic)
+        // Parked land/hull vehicles do not need a full wheel/craft
+        // integration or a kinematic command every fixed step.
+        if (drive.definition.kind === 'helicopter' && !drive.controller.grounded) {
+          const events = stepVehicleController(drive.controller,
+            { throttle: 0, brake: 0, steer: 0, lift: -1 }, dt,
+            { flight: flightEnvironment(drive) });
           physics.moveKinematicBody(drive.body,
             { x: drive.controller.x, y: drive.controller.y + drive.halfY,
               z: drive.controller.z }, drive.controller.yaw);
+          handleVehicleEvents(drive, events);
+        } else handleVehicleEvents(drive, stepVehicleDamageCountdown(drive.controller, dt));
       }
+    }
+    function boatWaterAt(drive: Drive, x: number, z: number, yaw: number): boolean {
+      const half = { x: drive.halfX, z: drive.halfZ };
+      const level = source.waterAt({ x, z })?.level;
+      if (level === undefined) return false;
+      const water = cityVehicleFootprintPoints({ x, z, yaw }, half)
+        .map(point => {
+          const local = source.waterAt(point)?.level;
+          return local !== undefined && cityWaterLevelMatches(level, local);
+        });
+      return cityBoatPoseValid({ x, z, half, extentHalf: doc.extent / 2, water });
     }
     const boatValidAt = (drive: Drive, x: number, z: number, yaw: number,
         datumY: number): boolean => {
-      const half = { x: drive.halfX, z: drive.halfZ };
-      const water = cityVehicleFootprintPoints({ x, z, yaw }, half)
-        .map(point => source.waterAt(point) !== null);
-      return cityBoatPoseValid({ x, z, half, extentHalf: doc.extent / 2, water })
+      return boatWaterAt(drive, x, z, yaw)
         && physics.isAircraftClear(drive.body,
           { x, y: datumY + drive.halfY, z }, { x: drive.halfX, y: drive.halfY, z: drive.halfZ }, yaw);
     };
@@ -959,14 +969,14 @@ export async function playCity(options: Options) {
         const centreSupport = surfaceY(pose.position, contactY);
         const wetness = atmosphereClock.weather.asphaltWetness;
         const events = stepVehicleController(controller, command, dt, {
-          integratePosition: false,
+          integratePosition: false, fuelMetres: 0,
           // Per-wheel surface/traction from the WorldSource; curb height
           // is the support step against the vehicle centre (sidewalk
           // above carriageway), clamped so slopes only lean the body.
           sampleWheel: (x, z) => {
             const surface = source.surfaceAt({ x, z }, contactY);
             return {
-              traction: citySurfaceTraction(surface.kind, wetness),
+              traction: citySurfaceTraction(surface.kind, wetness, surface.role),
               height: Math.max(-.6, Math.min(.6,
                 surface.y - (centreSupport ?? surface.y))),
             };
@@ -976,22 +986,25 @@ export async function playCity(options: Options) {
           { vx: controller.vx, vz: controller.vz, yawRate: controller.yawRate });
         handleVehicleEvents(drive, events);
       } else if (definition.medium === 'water') {
-        const before = { x: controller.x, z: controller.z, yaw: controller.yaw,
-          vx: controller.vx, vz: controller.vz, yawRate: controller.yawRate };
-        const speedBefore = Math.hypot(before.vx, before.vz);
-        const wasValid = boatValidAt(drive, before.x, before.z, before.yaw, controller.y);
-        const events = stepVehicleController(controller, command, dt, {});
-        // Float datum follows the authored water level; a craft placed
-        // on land settles down to it instead of snapping.
-        const targetY = source.waterAt(controller)
-          ? source.waterLevelAt(controller) - drive.floatOffset : controller.y;
+        const before = { x: controller.x, y: controller.y, z: controller.z, yaw: controller.yaw };
+        const speedBefore = driveSpeed(drive);
+        const events = stepVehicleController(controller, command, dt, { fuelMetres: 0 });
+        const level = source.waterAt(controller)?.level;
+        const targetY = level === undefined ? controller.y : level - drive.floatOffset;
         controller.y += Math.max(-1.5 * dt, Math.min(1.5 * dt, targetY - controller.y));
-        if (wasValid && !boatValidAt(drive, controller.x, controller.z,
-            controller.yaw, controller.y)) {
-          // Shore, dock, hull or extent edge: stop, feed the impact.
+        const proposed = { x: controller.x, y: controller.y, z: controller.z, yaw: controller.yaw };
+        const accepted = acceptCityBoatMotion(before, proposed, at =>
+          source.readinessAt(at, Math.hypot(drive.halfX, drive.halfZ)).ready
+          && boatValidAt(drive, at.x, at.z, at.yaw, at.y));
+        if (accepted === before) {
+          // An already-invalid authored hull must not become a free
+          // land vehicle or pass through docks/map edges. A valid
+          // one-step escape is allowed; rejected movement charges no fuel.
           Object.assign(controller, before, { vx: 0, vz: 0, yawRate: 0 });
-          drive.pendingImpact = Math.max(drive.pendingImpact, speedBefore);
-        }
+          if (speedBefore > 0 && boatValidAt(drive, before.x, before.z, before.yaw, before.y))
+            drive.pendingImpact = Math.max(drive.pendingImpact, speedBefore);
+        } else chargeVehicleControllerFuel(controller,
+          Math.hypot(accepted.x - before.x, accepted.z - before.z));
         physics.moveKinematicBody(drive.body,
           { x: controller.x, y: controller.y + drive.halfY, z: controller.z },
           controller.yaw);
@@ -1078,8 +1091,12 @@ export async function playCity(options: Options) {
         isWater: swim.isWater,
         isShore: swim.isShore,
         isReady: swim.isReady,
-        swimCenterYAt: () => swim.swimCenterY,
+        swimCenterYAt: point => source.waterLevelAt(point) + .35,
         shoreSupportAt: swim.shoreSupportAt,
+        // The standing validator samples ±.6 m around a dry point;
+        // an .8 m-only probe can strand a swimmer at a straight bank.
+        // Longer probes use swept collision in the shared controller.
+        shoreReach: [.8, 1.15, 1.5],
       });
     let player = newPlayer(start), heading = 0, gait: 'idle' | 'walk' | 'run' = 'idle';
     let playerAlive = true;
@@ -1282,25 +1299,24 @@ export async function playCity(options: Options) {
         return datum === null ? null
           : { supportY: datum, poseY: datum + car.halfY };
       }
-      const center = standing.supports(point)[0];
-      if (!center) return null;
+      const center = cityDryVehicleSupport(source.layersAt(point));
+      if (center === null) return null;
       const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({
         x: point.x + sx! * car.width / 2 * Math.cos(yaw) + sz! * car.length / 2 * Math.sin(yaw),
         z: point.z - sx! * car.width / 2 * Math.sin(yaw) + sz! * car.length / 2 * Math.cos(yaw),
       }));
-      let highest = center.y, lowest = center.y;
+      let highest = center, lowest = center;
       for (const corner of corners) {
-        const support = standing.supports(corner)
-          .sort((a, b) => Math.abs(a.y - center.y) - Math.abs(b.y - center.y))[0];
-        if (!support || Math.abs(support.y - center.y) > .65) return null;
-        highest = Math.max(highest, support.y);
-        lowest = Math.min(lowest, support.y);
+        const support = cityDryVehicleSupport(source.layersAt(corner), center, .65);
+        if (support === null) return null;
+        highest = Math.max(highest, support);
+        lowest = Math.min(lowest, support);
       }
       if (highest - lowest > 1.1) return null;
       const top = highest + car.halfY * 2;
       if ([point, ...corners].some(at =>
         standing.footprintBlocked(at, .2, highest, top, car.placement.id))) return null;
-      return { supportY: center.y, poseY: highest + car.halfY + .04 };
+      return { supportY: center, poseY: highest + car.halfY + .04 };
     };
     const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
       : pendingRespawn ? 'Respawning…'
@@ -1403,7 +1419,7 @@ export async function playCity(options: Options) {
           try {
             if (car) {
               if (car.kinematic) {
-                physics.moveKinematicBody(car.body,
+                physics.teleportKinematicBody(car.body,
                   { x: plan.point.x, y: plan.poseY!, z: plan.point.z }, yaw);
                 syncVehicleController(car.controller, {
                   x: plan.point.x, y: plan.poseY! - car.halfY, z: plan.point.z,
@@ -1453,7 +1469,7 @@ export async function playCity(options: Options) {
               // Exact vehicle rollback: body and controller return to
               // the origin pose/motion, residency was never dropped.
               if (car.kinematic)
-                physics.moveKinematicBody(car.body,
+                physics.teleportKinematicBody(car.body,
                   { x: originCar.x, y: originCar.y + car.halfY,
                     z: originCar.z }, originCar.yaw);
               else
@@ -1873,12 +1889,13 @@ export async function playCity(options: Options) {
           distance: d, swimming, nearBoardSpot,
           speed: driveSpeed(drive), grounded: drive.controller.grounded,
           exploded: drive.controller.damage.exploded,
-          vehicleInWater: source.waterAt(pose) !== null,
+          vehicleInWater: source.waterAt(pose) !== null
+            && cityDryVehicleSupport(source.layersAt(pose), pose.y - .04, .65) === null,
         })) continue;
-        // Reach ray at the player's own height: a wall, fence or dock
-        // structure between player and hull refuses boarding.
-        if (!physics.canReachBody(p, { x: pose.x, y: p.y, z: pose.z }, drive.body))
-          continue;
+        const target = cityVehicleReachTarget(p.y, pose, drive.halfY);
+        // Ray ends inside the physical hull, even for a low jet ski.
+        // Vertical reach and any intervening dock/wall still gate boarding.
+        if (!target || !physics.canReachBody(p, target, drive.body)) continue;
         closest = d; best = drive;
       }
       return best ? { drive: best, distance: closest } : undefined;
@@ -1944,9 +1961,8 @@ export async function playCity(options: Options) {
       // Driver door first; a blocked door may use the other side,
       // never water/nose/tail (original rule).
       for (const spot of sideSpots) {
-        const support = surfaceY(spot, car.y);
-        if (support === null || Math.abs(support - car.y) > 1.15
-          || source.waterAt(spot) !== null
+        const support = cityDryVehicleSupport(source.layersAt(spot), car.y, 1.15);
+        if (support === null
           || !source.readinessAt(spot, RESIDENT_RADIUS + .15).ready
           || !physics.findCharacterStand(spot, residentHalf,
             undefined, false, support)) continue;
@@ -2141,7 +2157,7 @@ export async function playCity(options: Options) {
         for (const spot of candidates) {
           // Support layer first, then placed deck/dock tops (solids are
           // not support layers, but a pier beside a boat is an exit).
-          const supports = [surfaceY(spot, pose.y),
+          const supports = [cityDryVehicleSupport(source.layersAt(spot), pose.y, 2.2),
             ...source.solidsNear(spot, 0)
               .filter(solid => spot.x >= solid.bounds.min.x
                 && spot.x <= solid.bounds.max.x
@@ -2167,7 +2183,7 @@ export async function playCity(options: Options) {
         if (drive.definition.medium === 'water'
             || source.waterAt(pose) !== null) {
           for (const spot of candidates) {
-            const centre = { ...spot, y: swim.swimCenterY };
+            const centre = { ...spot, y: source.waterLevelAt(spot) + .35 };
             if (!isSwimmableAt(source, centre, centre.y, centre.y - .9)
               || !physics.isCharacterClear(centre, PLAYER_HALF_EXTENTS))
               continue;
@@ -2205,6 +2221,7 @@ export async function playCity(options: Options) {
           syncVehicleController(drive.controller, {
             ...pose, vx: 0, vz: 0, yawRate: 0,
           });
+          resetVehicleControllerMotion(drive.controller, { vx: 0, vz: 0, yawRate: 0 }, pose.yaw);
           if (drive.definition.kind === 'helicopter')
             drive.controller.grounded = true;
           player.dispose(); playerAlive = false;
@@ -2413,7 +2430,9 @@ export async function playCity(options: Options) {
           + drive.controller.vz * Math.cos(yaw);
         if (drive.definition.medium === 'land') {
           const contactY = pose.position.y - drive.halfY - .04;
-          const y = surfaceY(pose.position, contactY);
+          const y = cityDryVehicleSupport(source.layersAt(pose.position), contactY);
+          chargeVehicleControllerFuel(drive.controller,
+            Math.hypot(pose.position.x - drive.controller.x, pose.position.z - drive.controller.z));
           if (y !== null) {
             physics.setDrivingHeight(drive.body, y + drive.halfY + .04);
           } else if (source.waterAt(pose.position)) {

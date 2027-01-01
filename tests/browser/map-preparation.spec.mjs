@@ -19,6 +19,8 @@ test('normal startup shows real pending work and uncovers the scene when the wor
   await page.goto('/?backend=webgl2&quality=low');
   const status=page.locator('#scene-status');
   const splash=page.getByRole('region',{name:'Loading OpenVice'});
+  await page.getByRole('button',{name:'Play',exact:true}).click();
+  await page.getByRole('button',{name:/Original island/}).click();
   await expect(splash.getByRole('status')).toContainText('0/',{timeout:20_000});
   expect(await status.getAttribute('data-state')).toBe('starting');
   await page.evaluate(()=>window.releaseTerrain());

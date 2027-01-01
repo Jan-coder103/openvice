@@ -53,6 +53,7 @@ export function launchGroups(places: LaunchPlaces) {
       toggle('debug', 'Touch diagnostics button', 'Shows a touch shortcut to the F3 panel on mobile.'),
       { key: 'smoke', label: 'Backend startup probe', description: 'Runs an additional small GPU render/readback check after startup. Does not select the gameplay backend.', choices: labels('auto:Automatic selection|webgl2:WebGL 2') },
       toggle('inspect', 'Inspection mode', 'Enables scene diagnostics and preview settings. Some live systems are disabled; normal saves are isolated.'),
+      toggle('title', 'Title screen with inspection', 'Shows the title/Play list even in inspection mode, so custom-map play keeps its diagnostics.'),
       toggle('save', 'Save inspection progress', 'Allows a separate inspection save when the wallet is enabled, never the normal game save.', true),
     ] },
     { label: 'Scene and camera', fields: [

@@ -25,7 +25,7 @@ import { COAST_GUARD, emitCoastGuard, insideCoastGuardSolid } from './coast-guar
 import { emitVillage, insideVillageSolid, VILLAGE } from './village.ts';
 import { COURTHOUSE, insideCourthouseSolid } from './courthouse.ts';
 import { emitPalmRidgeTerrain, insidePalmRidge, insidePalmRidgeSolid, onPalmRidgeTrack, PALM_RIDGE, palmRidgeHeightAt, palmRidgePolar } from './palm-ridge.ts';
-import { emitReservoir, insideReservoirSolid, RESERVOIR, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
+import { emitReservoir, insideReservoirSolid, insideReservoirWater, RESERVOIR, reservoirHeightAt, reservoirPolar, reservoirSurfaceAt } from './reservoir.ts';
 import { AIRPORT, emitAirport, insideAirportSolid } from './airport.ts';
 import { createDistrict } from './district.ts';
 import { createPromenade } from './promenade.ts';
@@ -1353,6 +1353,169 @@ export function surfaceInfoAt(point: Point): { kind: IslandSurface; y: number } 
     top = feature.y;
   }
   return { kind: result, y: top === -Infinity ? 0 : top };
+}
+
+export type IslandLayerRole = 'ground' | 'road' | 'deck' | 'bed' | 'water';
+export interface IslandSurfaceLayer {
+  readonly kind: IslandSurface;
+  readonly y: number;
+  /** Standing role: solid ground, carriageway, deck over a void, lake bed, water. */
+  readonly role: IslandLayerRole;
+}
+
+/** Authored water volume at a point: surface level plus bed height. */
+export interface IslandWaterVolume {
+  readonly level: number;
+  readonly bedY: number | null;
+}
+
+/**
+ * Standing role from the authored shade. Bridge/timber slabs are decks
+ * over a void (water can exist underneath); carriageway paint is road;
+ * everything else (land, beach, quay, sidewalk, promenade, approach)
+ * is solid ground that displaces water. Paint shades without a surface
+ * kind (lines, shallows, shelf) never become layers, so shallows paint
+ * alone never invents a volume over dry ground (stilling pool).
+ */
+function shadeRole(shade: Shade): IslandLayerRole {
+  switch (shade) {
+    case 'bridge': case 'timber': case 'timberSeam': return 'deck';
+    case 'road': case 'local': case 'shoulder': return 'road';
+    default: return 'ground';
+  }
+}
+
+/** Painted dry layers at a point, highest first, near-duplicates merged. */
+function dryLayersAt(point: Point): IslandSurfaceLayer[] {
+  const found: (IslandSurfaceLayer & { order: number })[] = [];
+  const cell = groundPointIndex ? pointIndexCell(groundPointIndex, point) : -1;
+  const indexed = cell >= 0 ? groundPointIndex : null;
+  const band = indexed ? EMPTY_FEATURE_BAND : featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND;
+  const first = indexed ? indexed.offsets[cell]! : 0;
+  const end = indexed ? indexed.offsets[cell + 1]! : band.length;
+  for (let i = first; i < end; i++) {
+    const feature = indexed ? media[indexed.indices[i]!]! : band[i]!;
+    const kind = surfaceKind(feature.shade);
+    if (!kind || typeof feature.y !== 'number'
+      || !boundsContainPoint(feature.range, point) || !contains(feature.polygon, point)) continue;
+    found.push({ kind, y: feature.y, role: shadeRole(feature.shade), order: feature.order });
+  }
+  // Highest first; at equal height the earliest authored feature wins,
+  // exactly the tie-break `surfaceInfoAt` has always used.
+  found.sort((a, b) => b.y - a.y || a.order - b.order);
+  const layers: IslandSurfaceLayer[] = [];
+  for (const layer of found) {
+    const previous = layers.at(-1);
+    if (previous && previous.kind === layer.kind && Math.abs(previous.y - layer.y) <= .005) continue;
+    layers.push({ kind: layer.kind, y: layer.y, role: layer.role });
+  }
+  return layers;
+}
+
+/**
+ * Sea presence from the dry stack: the volume exists only where no
+ * solid ground displaces it and every dry layer is a deck or the
+ * carriageway painted on that deck (road at most ~0.1 over the slab).
+ * Dry concrete over grass (marina), a grass median, beach, quay and a
+ * road on land therefore have no sea underneath; a bridge deck, a
+ * timber pier and open water do.
+ */
+function seaVolumeAt(layers: readonly IslandSurfaceLayer[]): IslandWaterVolume | null {
+  if (layers.some(layer => layer.role === 'ground')) return null;
+  const decks = layers.filter(layer => layer.role === 'deck');
+  for (const layer of layers) {
+    if (layer.role === 'deck') continue;
+    if (layer.role !== 'road'
+      || !decks.some(deck => layer.y - deck.y >= -.005 && layer.y - deck.y <= .1))
+      return null;
+  }
+  return { level: 0, bedY: null };
+}
+
+/**
+ * F147 authored water volume, separate from standing support. The
+ * quarry lake polygon and the reservoir basin (only where the bed is
+ * really below the lake level, so the flat shore ring and the jetty
+ * root over the crest stay dry) are local volumes; everywhere else
+ * the sea is present only under decks / open water, never invented
+ * under dry land. Analytic site shells replace the painted features
+ * they cut, so no phantom sea appears inside the pit, basin or hill.
+ */
+export function waterVolumeAt(point: Point): IslandWaterVolume | null {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z))
+    return { level: 0, bedY: null };
+  if (contains(QUARRY.lake, point))
+    return { level: QUARRY.lakeY, bedY: quarryHeightAt(point) };
+  if (reservoirSurfaceAt(point)) {
+    const bedY = reservoirHeightAt(point);
+    return insideReservoirWater(point) && bedY < RESERVOIR.waterY
+      ? { level: RESERVOIR.waterY, bedY } : null;
+  }
+  if (insideQuarryPit(point)) return null;
+  if (insidePalmRidge(point) && palmRidgeHeightAt(point) > .05) return null;
+  return seaVolumeAt(dryLayersAt(point));
+}
+
+/**
+ * F147 layer stack at a point, highest first: every authored surface an
+ * actor could stand on, swim in or drive over, not only the top one.
+ * The first entry always equals `surfaceInfoAt` (parity-tested on a
+ * grid); lower entries distinguish e.g. asphalt painted under a grass
+ * median and the sea under a pier/bridge deck. A water layer appears
+ * only where a volume is authored (plus the reservoir's flat shore
+ * ring, whose top classification stays water while the volume is
+ * absent); the bed under a volume carries the `bed` role so standing
+ * on it never reads as standing on dry support.
+ */
+export function surfaceLayersAt(point: Point): IslandSurfaceLayer[] {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z))
+    return [{ kind: 'water', y: 0, role: 'water' }];
+  if (contains(QUARRY.lake, point))
+    return [{ kind: 'water', y: QUARRY.lakeY, role: 'water' },
+      { kind: 'sand', y: quarryHeightAt(point), role: 'bed' }];
+  const reservoir = reservoirSurfaceAt(point);
+  if (reservoir) {
+    const volume = waterVolumeAt(point);
+    const bedY = reservoirHeightAt(point);
+    if (reservoir.kind === 'wood') {
+      // Jetty over the lake: deck, water, bed. Jetty root over the
+      // crest and the downstream footbridge: deck over dry ground,
+      // no invented reservoir level underneath.
+      return volume
+        ? [{ kind: 'wood', y: reservoir.y, role: 'deck' },
+          { kind: 'water', y: volume.level, role: 'water' },
+          { kind: 'sand', y: bedY, role: 'bed' }]
+        : [{ kind: 'wood', y: reservoir.y, role: 'deck' },
+          { kind: 'sand', y: bedY, role: 'ground' }];
+    }
+    if (reservoir.kind === 'water')
+      return [{ kind: 'water', y: reservoir.y, role: 'water' },
+        { kind: 'sand', y: bedY, role: volume ? 'bed' : 'ground' }];
+    return [{ kind: reservoir.kind, y: reservoir.y, role: 'ground' }];
+  }
+  if (insidePalmRidge(point) && palmRidgeHeightAt(point) > .05) {
+    const height = palmRidgeHeightAt(point);
+    if (onPalmRidgeTrack(point)) return [{ kind: 'dirt', y: height, role: 'ground' }];
+    const deck = PALM_RIDGE.deck;
+    if (Math.hypot(point.x - deck.x, point.z - deck.z) < deck.r)
+      return [{ kind: 'wood', y: deck.y, role: 'deck' },
+        { kind: 'grass', y: height, role: 'ground' }];
+    return [{ kind: 'grass', y: height, role: 'ground' }];
+  }
+  if (insideQuarryPit(point)) {
+    let sand = false;
+    for (const feature of featureBands.get(bandAt(point.x)) ?? EMPTY_FEATURE_BAND)
+      if (feature.shade === 'beach' && typeof feature.y === 'number'
+        && feature.y < -1 && contains(feature.polygon, point)) sand = true;
+    return [{ kind: sand ? 'sand' : 'dirt', y: quarryHeightAt(point), role: 'ground' }];
+  }
+  const layers = dryLayersAt(point);
+  if (seaVolumeAt(layers)) {
+    layers.push({ kind: 'water', y: 0, role: 'water' });
+    // Stable sort: a deck at sea level stays above the water layer.
+    layers.sort((a, b) => b.y - a.y);
+  }
+  return layers;
 }
 
 /** F093: raised-sidewalk height at a point, 0 on carriageway, crossings,

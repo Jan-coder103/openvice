@@ -5,6 +5,7 @@ import { createPhysicsSimulation, initializePhysicsDependency } from '../src/phy
 import { createFixedStepClock } from '../src/core/index.ts';
 import { buildIslandMesh, sampleIsland, surfaceAt, ISLAND_BOUNDS } from '../src/world/island.ts';
 import { isSwimmingWater, isSwimmingShore } from '../src/world/swimming.ts';
+import { originalWorldSource, isSwimmableAt } from '../src/world/world-source.ts';
 import { canLeaveBoat, BOAT_BERTH, BOAT_HALF, WATER_LIMITS } from '../src/world/boating.ts';
 const dt=1/60, basis={right:{x:1,z:0},up:{x:0,z:-1}};
 const idle={moveUp:false,moveDown:false,moveLeft:false,moveRight:false};
@@ -16,8 +17,9 @@ function beach(x=-200, ready=()=>true) {
     if(mesh.collider)sim.createStaticTriangleMesh(mesh.collider);
     if(mesh.vehicleBarrier)sim.createStaticTriangleMesh(mesh.vehicleBarrier,true);
   }
+  const world=originalWorldSource(6);
   const player=createWalkingController(sim,basis,dt,{x,y:.935,z:z-2},
-    {isWater:p=>surfaceAt(p)==='water',isShore:isSwimmingShore,isReady:ready});
+    {isWater:p=>isSwimmableAt(world,p,p.y,p.y-.9),isShore:isSwimmingShore,isReady:ready});
   return {sim,player,z,step(actions=idle){player.step({...idle,...actions});sim.step();},
     dispose(){player.dispose();sim.dispose();}};
 }
@@ -108,4 +110,45 @@ test('F042 opening the natural coast preserves physical car and boat containment
     assert(f.sim.getPose(car).position.z<f.z-1);
     assert(f.sim.getPose(boat).position.z>sampleIsland(-205).ocean+1);
   }finally{f.dispose();}
+});
+
+test('F147 shoreline transect, sea-level walk and fall onto the pier',()=>{
+  const world=originalWorldSource(6), z=sampleIsland(-200).ocean;
+  // Standing capsule (centre .9, bottom 0) along the shore transect:
+  // dry until the authored ground ends, swimmable in open water.
+  let entered=null;
+  for(let dz=-6;dz<=6;dz+=.25){
+    const point={x:-200,z:z+dz};
+    const swimmable=isSwimmableAt(world,point,.9,0);
+    if(swimmable&&entered===null)entered=dz;
+    if(entered===null)assert.equal(swimmable,false,'dry at dz '+dz);
+  }
+  assert.ok(entered!==null&&entered>=-1&&entered<=2,'entry near shoreline '+entered);
+  // Walking at sea level on marina concrete never starts swimming.
+  const sim=createPhysicsSimulation(dt);
+  try{
+    for(let tx=280;tx<=340;tx+=20)for(let tz=-240;tz<=-180;tz+=20){
+      const mesh=buildIslandMesh({min:{x:tx,z:tz},max:{x:tx+20,z:tz+20}});
+      if(mesh.collider)sim.createStaticTriangleMesh(mesh.collider);
+      if(mesh.vehicleBarrier)sim.createStaticTriangleMesh(mesh.vehicleBarrier,true);
+    }
+    const walker=createWalkingController(sim,basis,dt,{x:314,y:.899,z:-204},
+      {isWater:p=>isSwimmableAt(world,p,p.y,p.y-.9),isShore:isSwimmingShore,isReady:()=>true});
+    for(let i=0;i<120;i++){walker.step({...idle,moveRight:true});sim.step();
+      assert.equal(walker.getSnapshot().locomotion,'walking','marina step '+i);}
+    assert.ok(walker.getPose().position.x>315,'walker actually moved');
+    walker.dispose();
+    // Falling onto the pier deck lands walking; falling beside it swims.
+    const pier={x:313.5,z:-230};
+    assert.equal(isSwimmableAt(world,pier,1.19,.29),false,'fall onto deck');
+    assert.equal(isSwimmableAt(world,pier,.958,.058),false,'standing on deck');
+    assert.equal(isSwimmableAt(world,{x:320,z:-230},1.19,.29),true,'fall beside deck');
+    const faller=createWalkingController(sim,basis,dt,{x:pier.x,y:2.6,z:pier.z},
+      {isWater:p=>isSwimmableAt(world,p,p.y,p.y-.9),isShore:isSwimmingShore,isReady:()=>true});
+    for(let i=0;i<180;i++){faller.step(idle);sim.step();
+      assert.equal(faller.getSnapshot().locomotion,'walking','pier fall step '+i);}
+    assert.ok(Math.abs(faller.getPose().position.y-.958)<.1,
+      'landed on pier '+faller.getPose().position.y);
+    faller.dispose();
+  }finally{sim.dispose();}
 });

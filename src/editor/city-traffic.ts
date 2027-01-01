@@ -5,7 +5,9 @@ import { cityGround } from './city-view-data.ts';
 import { cityLaneGraph, joinedRoadView, roadDeckY, roadRoute, createCitySignalControl } from './city-road-network.ts';
 import type { CityLane } from './city-road-network.ts';
 import { lengths, project } from './city-road-profiles.ts';
-import { footprintCorners, objectEntry } from './city-objects.ts';
+import { objectEntry } from './city-objects.ts';
+import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
+import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
 import type { Point } from '../world/island.ts';
 
@@ -283,46 +285,166 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
 }
 export type CityTraffic = ReturnType<typeof createCityTraffic>;
 
+/**
+ * F147 shared safe-standing validation for the authored spawn, restored
+ * checkpoints and teleport landings. Document-exact (terrain triangles,
+ * road/bridge decks, placement footprints with vertical span) and
+ * independent of tile residency; callers still gate the chosen pose
+ * against the installed Rapier colliders before moving any body.
+ * A saved support height (`preferredY`) pins the level, so an underpass
+ * checkpoint restores under the bridge and a deck checkpoint on it;
+ * re-terraformed ground whose support moved away is rejected instead
+ * of burying or dropping the capsule.
+ */
+export type CitySupport = { y: number; kind: 'ground' | 'road' | 'bridge' };
+export type CityStandingResult =
+  | { ok: true; point: Point; y: number; kind: CitySupport['kind'] }
+  | { ok: false; reason: 'outside' | 'water' | 'occupied' | 'steep' | 'support-moved' | 'head-clearance' };
+export type CityStandingOptions = {
+  /** Support height the pose was captured on; level must still exist. */
+  preferredY?: number | undefined;
+  /** Spawn authoring stays on dry ground; checkpoints may use decks. */
+  allowBridge?: boolean;
+  radius?: number;
+  height?: number;
+};
+
+export function createCityStandingValidator(doc: CityDocument, catalog: EditorCatalog,
+    shared?: { support?: CitySupportIndex; solids?: CitySolidIndex }) {
+  const support = shared?.support ?? createCitySupportIndex(doc);
+  const solidIndex = shared?.solids
+    ?? createCitySolidIndex(doc, catalog, p => playPlacementKind(catalog, p), support.groundAt);
+  const half = doc.extent / 2;
+  const solidsNear = (point: Point) => solidIndex.near(point).filter(solid => solid.blocks);
+  const detailColliders = new Map<string, ReturnType<typeof originalDetailMesh>['collider']>();
+
+  function supports(point: Point): CitySupport[] {
+    return support.supports(point).map(hit => ({ y: hit.y, kind: hit.kind }));
+  }
+
+  const segmentDistance = (point: Point, a: Point, b: Point): number => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const length = dx * dx + dz * dz;
+    const t = length ? Math.max(0, Math.min(1,
+      ((point.x - a.x) * dx + (point.z - a.z) * dz) / length)) : 0;
+    return Math.hypot(point.x - (a.x + dx * t), point.z - (a.z + dz * t));
+  };
+  const footprintDistance = (point: Point, corners: Point[]): number => {
+    const inside = [1, -1].some(sign => corners.every((corner, i) => {
+      const following = corners[(i + 1) % 4]!;
+      return sign * ((following.x - corner.x) * (point.z - corner.z)
+        - (following.z - corner.z) * (point.x - corner.x)) >= 0;
+    }));
+    if (inside) return 0;
+    return Math.min(...corners.map((corner, i) =>
+      segmentDistance(point, corner, corners[(i + 1) % 4]!)));
+  };
+
+  /** Height-aware footprint occupancy for a capsule/chassis span. */
+  function footprintBlocked(point: Point, radius: number,
+      bottom: number, top: number, ignoreId?: string): boolean {
+    for (const solid of solidsNear(point)) {
+      const placement = solid.placement;
+      if (placement.id === ignoreId) continue;
+      if (placement.authored?.detail) {
+        const [minX, maxX, minZ, maxZ] = placement.authored.detail.bounds;
+        if (point.x < placement.point.x + minX - radius - .2
+          || point.x > placement.point.x + maxX + radius + .2
+          || point.z < placement.point.z + minZ - radius - .2
+          || point.z > placement.point.z + maxZ + radius + .2) continue;
+        // Detail colliders are built once per placement, not per query.
+        if (!detailColliders.has(placement.id))
+          detailColliders.set(placement.id, originalDetailMesh(placement).collider);
+        const shape = detailColliders.get(placement.id);
+        if (shape) for (let i = 0; i < shape.vertices.length; i += 9) {
+          const v = shape.vertices.subarray(i, i + 9);
+          if (Math.max(v[1]!, v[4]!, v[7]!) < bottom + .2
+            || Math.min(v[1]!, v[4]!, v[7]!) > top) continue;
+          if (project([{ x: v[0]!, z: v[2]! }, { x: v[3]!, z: v[5]! },
+            { x: v[6]!, z: v[8]! }, { x: v[0]!, z: v[2]! }], point)!.d <= radius + .2)
+            return true;
+        }
+        continue;
+      }
+      if (solid.top <= bottom + .22 || solid.bottom >= top) continue;
+      if (placement.authored?.collisionBoxes) {
+        const dx = point.x - placement.point.x, dz = point.z - placement.point.z;
+        const c = Math.cos(placement.yaw), s = Math.sin(placement.yaw);
+        const x = (dx * c - dz * s) / placement.scale;
+        const z = (dx * s + dz * c) / placement.scale;
+        if (placement.authored.collisionBoxes.some(box =>
+          placement.authored!.baseY + box.max[1] * placement.scale > bottom + .22
+          && placement.authored!.baseY + box.min[1] * placement.scale < top
+          && x >= box.min[0] - radius - .2 && x <= box.max[0] + radius + .2
+          && z >= box.min[2] - radius - .2 && z <= box.max[2] + radius + .2))
+          return true;
+        continue;
+      }
+      if (footprintDistance(point, solid.corners) < radius + .01) return true;
+    }
+    return false;
+  }
+
+  function validate(point: Point, options: CityStandingOptions = {}): CityStandingResult {
+    const radius = options.radius ?? .35;
+    const height = options.height ?? 1.8;
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z)
+      || Math.abs(point.x) >= half - .5 || Math.abs(point.z) >= half - .5)
+      return { ok: false, reason: 'outside' };
+    const candidates = supports(point)
+      .filter(support => options.allowBridge !== false || support.kind !== 'bridge');
+    if (!candidates.length) return { ok: false, reason: 'water' };
+    const ordered = options.preferredY === undefined ? candidates
+      : [...candidates].sort((a, b) =>
+          Math.abs(a.y - options.preferredY!) - Math.abs(b.y - options.preferredY!));
+    if (options.preferredY !== undefined
+      && Math.abs(ordered[0]!.y - options.preferredY) > 1)
+      return { ok: false, reason: 'support-moved' };
+    let failure: CityStandingResult = { ok: false, reason: 'occupied' };
+    for (const support of ordered) {
+      if (options.preferredY !== undefined
+        && Math.abs(support.y - options.preferredY) > 1) continue;
+      // A deck overhead must clear the whole capsule (underpass).
+      if (candidates.some(other => other.kind === 'bridge'
+        && other.y > support.y + .22 && other.y < support.y + height + .04)) {
+        failure = { ok: false, reason: 'head-clearance' };
+        continue;
+      }
+      let steep = false;
+      for (const [dx, dz] of [[.6, 0], [-.6, 0], [0, .6], [0, -.6]] as const) {
+        const sample = supports({ x: point.x + dx, z: point.z + dz })
+          .filter(other => options.allowBridge !== false || other.kind !== 'bridge')
+          .sort((a, b) => Math.abs(a.y - support.y) - Math.abs(b.y - support.y))[0];
+        if (!sample || Math.abs(sample.y - support.y) > .8) { steep = true; break; }
+      }
+      if (steep) { failure = { ok: false, reason: 'steep' }; continue; }
+      if (footprintBlocked(point, radius, support.y, support.y + height + .04)) {
+        failure = { ok: false, reason: 'occupied' };
+        continue;
+      }
+      return { ok: true, point: { x: point.x, z: point.z }, y: support.y, kind: support.kind };
+    }
+    return failure;
+  }
+  return { supports, validate, footprintBlocked, support, solids: solidIndex };
+}
+export type CityStandingValidator = ReturnType<typeof createCityStandingValidator>;
+
 /** Validated Custom Map spawn: dry, gentle, clear of placed footprints. */
 export function validateCitySpawn(doc: CityDocument, catalog: EditorCatalog):
   { ok: true; point: Point; y: number } | { ok: false; error: string } {
   if (!doc.spawn) return { ok: false, error: 'Set a start point first (Terrain → Start point).' };
-  const ground = cityGround(doc, doc.spawn);
-  if (ground.surface === 'water') return { ok: false, error: 'The start point is in water. Move it onto dry land.' };
-  for (const [dx, dz] of [[.6, 0], [-.6, 0], [0, .6], [0, -.6]] as const) {
-    const sample = cityGround(doc, { x: doc.spawn.x + dx, z: doc.spawn.z + dz });
-    if (sample.surface === 'water' || Math.abs(sample.y - ground.y) > .8)
-      return { ok: false, error: 'The start point needs flatter dry ground around it.' };
-  }
-  for (const placement of doc.placements) {
-    if (placement.role === 'actor-marker') continue;
-    if(placement.authored?.detail){
-      const [minX,maxX,minZ,maxZ]=placement.authored.detail.bounds, p=doc.spawn;
-      if(p.x<placement.point.x+minX-.6||p.x>placement.point.x+maxX+.6||p.z<placement.point.z+minZ-.6||p.z>placement.point.z+maxZ+.6)continue;
-      const shape=originalDetailMesh(placement).collider;
-      if(shape)for(let i=0;i<shape.vertices.length;i+=9){
-        const [ax,ay,az,bx,by,bz,cx,cy,cz]=Array.from(shape.vertices.subarray(i,i+9)) as [number,number,number,number,number,number,number,number,number];
-        if(Math.max(ay,by,cy)<ground.y+.25||Math.min(ay,by,cy)>ground.y+1.9)continue;
-        if(project([{x:ax,z:az},{x:bx,z:bz},{x:cx,z:cz},{x:ax,z:az}],p)?.d!<=.55)
-          return {ok:false,error:'The start point is against an authored site solid. Move it clear.'};
-      }
-      continue;
-    }
-    if(placement.authored?.collisionBoxes){
-      const dx=doc.spawn.x-placement.point.x,dz=doc.spawn.z-placement.point.z,c=Math.cos(placement.yaw),s=Math.sin(placement.yaw),x=(dx*c-dz*s)/placement.scale,z=(dx*s+dz*c)/placement.scale;
-      if(placement.authored.collisionBoxes.some(b=>placement.authored!.baseY+b.max[1]*placement.scale>ground.y+.22&&placement.authored!.baseY+b.min[1]*placement.scale<ground.y+1.9&&x>=b.min[0]-.55&&x<=b.max[0]+.55&&z>=b.min[2]-.55&&z<=b.max[2]+.55))
-        return {ok:false,error:'The start point is inside a placed object. Move it clear.'};
-      continue;
-    }
-    const corners = footprintCorners(catalog, placement);
-    const inside = [1, -1].some(sign => corners.every((corner, i) => {
-      const following = corners[(i + 1) % 4]!;
-      return sign * ((following.x - corner.x) * (doc.spawn!.z - corner.z)
-        - (following.z - corner.z) * (doc.spawn!.x - corner.x)) >= -.35;
-    }));
-    if (inside) return { ok: false, error: 'The start point is inside a placed object. Move it clear.' };
-  }
-  return { ok: true, point: { ...doc.spawn }, y: ground.y };
+  // Authored spawn keeps a small tolerance (a capsule depenetrates a
+  // few centimetres from a parked car); checkpoints and teleport
+  // landings use the full capsule radius.
+  const result = createCityStandingValidator(doc, catalog)
+    .validate(doc.spawn, { allowBridge: false, radius: .2 });
+  if (result.ok) return { ok: true, point: result.point, y: result.y };
+  return { ok: false, error: result.reason === 'water' || result.reason === 'outside'
+    ? 'The start point is in water. Move it onto dry land.'
+    : result.reason === 'occupied' || result.reason === 'head-clearance'
+      ? 'The start point is inside a placed object. Move it clear.'
+      : 'The start point needs flatter dry ground around it.' };
 }
 
 export type PlayPlacementKind = 'drivable' | 'solid' | 'visual' | 'inert';

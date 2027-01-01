@@ -101,7 +101,7 @@ test('F133 repository: named cities, autosave backup, recovery, isolation', asyn
   assert.equal((await repo.list()).length, 2);
   await assert.rejects(repo.create(createCity(512, 'Again', 1, 'city-a')), /already exists/);
   a.name = 'Alpha Prime'; a.revision++;
-  await repo.save(a);
+  await repo.save(a, 1);
   assert.equal((await repo.load('city-a')).doc.name, 'Alpha Prime');
   // Corrupt the primary: last-known-good backup recovers the prior revision.
   backend.records.get('city-a').json = '{"version":2,"broken":true}';
@@ -110,8 +110,8 @@ test('F133 repository: named cities, autosave backup, recovery, isolation', asyn
   assert.equal(recovered.doc.name, 'Alpha');
   // Stale writer rejected.
   const stale = createCity(512, 'Stale', 1, 'city-b'); stale.revision = 1;
-  const beta = (await repo.load('city-b')).doc; beta.revision = 5; await repo.save(beta);
-  await assert.rejects(repo.save(stale), /newer revision/);
+  const beta = (await repo.load('city-b')).doc; beta.revision = 5; await repo.save(beta, 1);
+  await assert.rejects(repo.save(stale, 1), /changed in another tab/);
   const copy = await repo.copy('city-b', 'Beta copy');
   assert.notEqual(copy.id, 'city-b');
   assert.equal((await repo.list()).length, 3);

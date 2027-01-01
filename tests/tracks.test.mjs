@@ -165,3 +165,47 @@ test('F130 simple wider imprints on authored sand, dirt and grass; hard ground s
     assert.equal(tracks.snapshot().capacity, TRACK_BUDGET.high.feet + TRACK_BUDGET.high.tyres);
   } finally { tracks.dispose(); }
 });
+
+test('F147 injected city surface: footprints on raised grass/sand, slope corners, road brake marks', () => {
+  // Custom grass at y=10 (the review case: original island answered
+  // water/asphalt here and spawned nothing), sand strip, slope, deck.
+  const query = (point, preferredY) => {
+    if (point.z > 20) return { kind: 'asphalt', y: 14 }; // bridge deck
+    if (point.x > 5) return { kind: 'sand', y: 10 + point.x * .1 }; // slope
+    return { kind: 'grass', y: 10 };
+  };
+  const parent = new Group(), tracks = createTracks(parent, query);
+  try {
+    const walk = (id, x, z, y) => {
+      for (const dx of [0, .8])
+        tracks.update({ focus: { x, z }, player: { id, x: x + dx, z, y, yaw: Math.PI / 2, motion: 'walk' },
+          npcs: [], vehicles: [] }, 1 / 60);
+    };
+    walk('grass', 0, 0, 10);
+    assert.equal(tracks.snapshot().feetSpawned, 1, 'grass footprint at city height');
+    let positions = parent.children[0].geometry.attributes.position.array;
+    assert.ok(Math.abs(positions[1] - 10.012) < 1e-6, 'footprint y follows city terrain');
+    walk('sand', 10, 0, 11);
+    assert.equal(tracks.snapshot().feetSpawned, 2, 'sand footprint on the slope');
+    positions = parent.children[0].geometry.attributes.position.array;
+    const ys = [0, 1, 2, 3].map(v => positions[(1 * 4 + v) * 3 + 1]);
+    assert.ok(Math.max(...ys) - Math.min(...ys) > .01,
+      'slope footprint corners follow the terrain: ' + ys.join(','));
+    // Hard braking on the raised deck leaves tyre marks at deck height.
+    for (const [i, speed] of [14, 13, 11.5, 10].entries())
+      tracks.update({ focus: { x: 0, z: 30 }, player: null, npcs: [], vehicles: [{
+        id: 'car', x: i * .9, z: 30, y: 14, yaw: Math.PI / 2, speed,
+        halfWidth: 1, halfLength: 2, brake: 1, wheels: [{ a: 0, b: 0 }],
+      }] }, .1);
+    assert.ok(tracks.snapshot().tyresSpawned > 0, 'brake marks on city deck');
+    const tyreY = positions[(TRACK_BUDGET.high.feet * 4) * 3 + 1];
+    assert.ok(Math.abs(tyreY - 14.012) < 1e-6, 'tyre mark at deck height, got ' + tyreY);
+    // Water (null surface) spawns nothing.
+    const wet = createTracks(new Group(), () => null);
+    for (const dx of [0, .8])
+      wet.update({ focus: { x: 0, z: 0 }, player: { id: 'w', x: dx, z: 0, y: 0, yaw: 0, motion: 'walk' },
+        npcs: [], vehicles: [] }, 1 / 60);
+    assert.equal(wet.snapshot().feetSpawned, 0);
+    wet.dispose();
+  } finally { tracks.dispose(); }
+});

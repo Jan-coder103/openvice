@@ -109,6 +109,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-original.ts | Snapshots authored world copies |
 | src/editor/city-motion.ts | Integrates continuous editor input |
 | src/editor/city-placement-art.ts | Shares placement collision geometry |
+| src/editor/city-progress.ts | Stores per-city gameplay progress |
 | src/editor/city-play.ts | Runs integrated city play |
 | src/editor/city-road-edit.ts | Coordinates atomic frontage edits |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |
@@ -118,8 +119,11 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-store.ts | Stores named cities safely |
 | src/editor/city-terrain-brush.ts | Authors atomic terrain strokes |
 | src/editor/city-tool-icons.ts | Defines city toolbar icons |
+| src/editor/city-play-fixtures.ts | Defines exact play fixtures |
+| src/editor/city-support.ts | Indexes spatial support queries |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
+| src/editor/city-world-source.ts | Adapts cities to runtime |
 | src/editor/city-lot-dressing.ts | Plans resident lot dressing |
 | src/editor/city-zoning.ts | Plans deterministic frontage growth |
 | src/editor/city.ts | Validates versioned city documents |
@@ -166,6 +170,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/gameplay/teleport.ts | Resolves safe teleport landings |
 | src/gameplay/vehicle-jobs.ts | Tracks repeatable vehicle contracts |
 | src/gameplay/wallet.ts | Owns unique session rewards |
+| src/gameplay/session-atmosphere.ts | Owns shared session controllers |
 | src/gameplay/weather.ts | Samples outdoor shower timing |
 | src/gameplay/workshop.ts | Owns service garage state |
 
@@ -351,6 +356,9 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/ui/motel.ts | Presents motel purchase choices |
 | src/ui/pause-menu.css | Styles pause title screens |
 | src/ui/pause-menu.ts | Presents pause and settings |
+| src/ui/play-list.ts | Loads saved map entries |
+| src/ui/settings-panel.css | Styles shared settings panel |
+| src/ui/settings-panel.ts | Presents shared settings controls |
 | src/ui/touch-controls.css | Places responsive touch overlays |
 | src/ui/touch-controls.ts | Captures simultaneous touch controls |
 | src/ui/wallet.css | Styles compact cash footer |
@@ -432,6 +440,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/world/market.ts | Authors weekly market layout |
 | src/world/motel.ts | Authors Palms Motel site |
 | src/world/neighborhood-sites.ts | Authors neighborhood scene coordinates |
+| src/world/world-source.ts | Defines shared world contract |
 | src/world/palm-ridge.ts | Defines ridge terrain layout |
 | src/world/parking.ts | Fits deterministic parking bays |
 | src/world/point-index.ts | Indexes ordered ground candidates |
@@ -485,6 +494,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-road-edit.test.mjs | Verifies editable road transactions |
 | tests/city-roads.test.mjs | Verifies road topology contracts |
 | tests/city-terrain-brush.test.mjs | Verifies terrain stroke contracts |
+| tests/city-play-fixtures.test.mjs | Verifies exact play fixtures |
+| tests/city-support.test.mjs | Verifies indexed support parity |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
 | tests/city-asset-browser.test.mjs | Verifies browser preference contracts |
 | tests/city-density.test.mjs | Verifies density dressing contracts |
@@ -687,6 +698,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/driving.spec.mjs | Verifies in-game driving ownership |
 | tests/browser/east-island.spec.mjs | Exercises east island traversal |
 | tests/browser/emergency.spec.mjs | Plays ambulance shift start |
+| tests/browser/f147-multitab.spec.mjs | Verifies cross-tab save safety |
+| tests/browser/f147-play-menu.spec.mjs | Verifies saved-map play menu |
 | tests/browser/farm.spec.mjs | Exercises farm gate entry |
 | tests/browser/fishing.spec.mjs | Exercises original island fishing |
 | tests/browser/fixed-ambient-scenes.spec.mjs | Exercises fixed island scenes |

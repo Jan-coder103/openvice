@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 async function running(page) {
+  const playButton = page.getByRole('button', { name: 'Play', exact: true });
+  if (await playButton.isVisible().catch(() => false)) {
+    await playButton.click();
+    await page.getByRole('button', { name: /Original island/ }).click();
+  }
   const status = page.locator('#scene-status');
   await expect(status).toHaveAttribute('data-state', /^(running|failed)$/);
   if (await status.getAttribute('data-state') === 'failed') {

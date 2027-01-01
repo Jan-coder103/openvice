@@ -74,7 +74,7 @@ test('F074 Esc pauses; settings, exit and confirmed reset work from the real gam
   await pause.getByRole('button',{name:'Exit'}).click();
   await expect(status).toHaveAttribute('data-state','stopped');
   await expect(page.locator('#world-view > canvas')).toHaveCount(0);
-  await page.getByRole('button',{name:'Start game'}).click();
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.getByRole('button',{name:/Original island/}).click();
   await ready();
   await expect(cash).toHaveText('$130');
   await page.reload();
@@ -93,7 +93,7 @@ test('F074 Esc pauses; settings, exit and confirmed reset work from the real gam
   await expect(status).toHaveAttribute('data-state','stopped');
   expect(await page.evaluate(key=>localStorage.getItem(key),saveKey)).toBeNull();
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),audioKey)).toEqual({volume:.37,muted:true,channels:{footsteps:1,engines:1,siren:1,shots:1}});
-  await page.getByRole('button',{name:'Start game'}).click();
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.getByRole('button',{name:/Original island/}).click();
   await ready();
   await expect(cash).toHaveText('$0');
   expect((await read()).deliveries.completed).toEqual([]);

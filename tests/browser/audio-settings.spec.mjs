@@ -53,6 +53,14 @@ test('F096 Escape settings persist four category levels and change a running eng
   await openSettings();
   await expect(settings.getByRole('slider')).toHaveCount(5);
   await expect(settings.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('0.45');
+  // Shared settings panel (D-203): 0-1 sliders and an aria-pressed mute
+  // button, identical in the original and city pause shells.
+  await expect(settings.getByRole('slider', { name: 'Volume', exact: true }))
+    .toHaveAttribute('max', '1');
+  await expect(settings.getByRole('slider', { name: 'Volume', exact: true }))
+    .toHaveAttribute('step', '.01');
+  await expect(settings.getByRole('button', { name: 'Mute', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
   const entries = [['Footsteps', .15], ['Engines', .25], ['Siren', .35], ['Gunshots', .55]];
   for (const [label, value] of entries) {
     const slider = settings.getByRole('slider', { name: label, exact: true });

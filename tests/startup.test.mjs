@@ -118,3 +118,62 @@ test('startup view replaces readiness with a safe failure message', () => {
   assert.equal(status.dataset.state, 'error');
   assert.equal(status.textContent, 'Startup failed. Reload the page or check the browser console.');
 });
+
+test('replace drains a pending creation unpublished on stop (pagehide/HMR)', async () => {
+  let release;
+  const calls = [];
+  const lifecycle = createSessionLifecycle(async () => ({ dispose: async () => {} }));
+  const pending = lifecycle.replace(async () => {
+    await new Promise(resolve => { release = resolve; });
+    return { id: 'stale', dispose: async () => { calls.push('dispose stale'); } };
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  const stopped = lifecycle.stop();
+  release();
+  assert.equal(await pending, undefined, 'stale candidate never publishes');
+  await stopped;
+  assert.deepEqual(calls, ['dispose stale']);
+  // A later transition still works after the drain.
+  const next = await lifecycle.replace(async () =>
+    ({ id: 'next', dispose: async () => { calls.push('dispose next'); } }));
+  assert.equal(next.id, 'next');
+  await lifecycle.dispose();
+  assert.deepEqual(calls, ['dispose stale', 'dispose next']);
+});
+
+test('repeated replace transitions serialize dispose before create', async () => {
+  const calls = [];
+  const lifecycle = createSessionLifecycle(async () => ({ dispose: async () => {} }));
+  const make = id => async () => {
+    calls.push('create ' + id);
+    return { id, dispose: async () => { calls.push('dispose ' + id); } };
+  };
+  const first = lifecycle.replace(make('editor'));
+  const second = lifecycle.replace(make('play'));
+  const third = lifecycle.replace(make('editor-2'));
+  assert.equal(await first, undefined);
+  assert.equal(await second, undefined);
+  assert.equal((await third).id, 'editor-2');
+  // Superseded transitions never even create their candidate.
+  assert.deepEqual(calls, ['create editor-2']);
+  // A published session is disposed before the next candidate is made.
+  await lifecycle.replace(make('play-2'));
+  assert.deepEqual(calls, ['create editor-2', 'dispose editor-2', 'create play-2']);
+  await lifecycle.dispose();
+});
+
+test('failed replace leaves no session and does not poison later starts', async () => {
+  const calls = [];
+  const lifecycle = createSessionLifecycle(async () => ({ dispose: async () => {} }));
+  await lifecycle.replace(async () =>
+    ({ id: 'old', dispose: async () => { calls.push('dispose old'); } }));
+  await assert.rejects(
+    lifecycle.replace(async () => { throw Error('map load failed'); }),
+    /map load failed/);
+  assert.deepEqual(calls, ['dispose old'], 'previous session was released');
+  const recovered = await lifecycle.replace(async () =>
+    ({ id: 'recovered', dispose: async () => {} }));
+  assert.equal(recovered.id, 'recovered');
+  await lifecycle.dispose();
+});

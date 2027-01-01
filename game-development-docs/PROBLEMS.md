@@ -4,6 +4,18 @@
 - Previous detailed problem and timing history: [2026-12-29 snapshot](https://github.com/Jan-coder103/openvice/blob/46a4efd8fbd362d162c4e7e93d90688efded0e0a/game-development-docs/PROBLEMS.md), [earlier snapshot](https://github.com/Jan-coder103/openvice/blob/57a77cdcdb96a08c5737a207d06563d63b93327b/game-development-docs/PROBLEMS.md). Current feature status in [roadmap](FEATURE_ROADMAP.md).
 - Device rule (D-118): Pixel 10a/modern hardware gates; laptop best effort. Software rendering/device emulation and synthetic CPU work are not hardware FPS evidence.
 
+## F147 architecture gate remaining boundary
+
+- Layer-relative WorldSource + shared atmosphere/pause/settings-panel controllers landed (review point 6 + re-review); transitional exception (D-203 addendum): composition/session shells and pause shells remain separate, as do teleport orchestration (city pre-validate vs original move-then-validate), progress schemas/namespaces, residency/streaming and occlusion/LOS solid detail. Hard gate before F148/F149: every new system first as a shared controller consumed by both runtimes over lanes/sites/capabilities — F148 pedestrian/traffic/police/wanted/weapons/knockdown controllers (city traffic kinematic `roadImpact` body type behind the traffic controller), F149 vehicle controller (wheel/damage/fuel) replacing `stepDriving`. A new system copied into `city-play.ts` or `main.ts` is a blocker, not an assignment-discretion item; verify with contract fixtures + both-runtime consumers. Pixel acceptance open.
+
+## F147 save safety residual limits (review points 2/3/5)
+
+- Cross-tab document/progress writes are transaction-CAS guarded (conflict/deleted banners, tombstones, recovery repair); no merge: the losing session's unsaved progress/edits are visibly lost unless saved as a copy (editor) — by design.
+- Async progress flush is awaited on exit/dispose/visibility/pagehide, but a hard tab kill/browser crash can still lose the last in-flight flush; the previous confirmed checkpoint remains.
+- Both-corrupt city (primary+backup): no repair possible; editor offers raw export + delete only.
+- DB v4 downgrade: pre-F147 builds raise VersionError (scoped message, original playable); rollback build must open without version and touch only `cities`; export JSON before downgrading, never delete site data (MAP_EDITOR_V2).
+- Multi-tab browser spec written; native two-tab/Pixel acceptance open.
+
 ## Performance backlog (paused; owner assignment required)
 
 | Issue | Implemented | Remaining investigation |
@@ -68,7 +80,7 @@ See [Map Editor 2.0](MAP_EDITOR_V2.md) for implemented contracts and explicit li
 | Scope | Remaining check / limitation |
 |---|---|
 | F141 catalog main-world GLBs | Day/night/rain, interior access, startup/streaming/frame tails on native Pixel/laptop. 55 original exact collision hashes; D-200 addition verified 86 exact 40 m cells and fixed-art finish parity; native F126–F128 visual/play acceptance still open. Variable facade dimensions and embedded warehouse bollard retained. |
-| F133/F134 city data/stage | v1 import, named storage, reopen and recovery, camera/pick/ghost, editing/retained buffers, large-map latency; concurrent-tab revision/storage limitation (no cross-tab atomic editing claim). |
+| F133/F134 city data/stage | v1 import, named storage, reopen and recovery, camera/pick/ghost, editing/retained buffers, large-map latency; concurrent-tab saves are CAS conflict-safe (no merge/live sync); rollback needs a versionless-open build, see MAP_EDITOR_V2. |
 | F135/F136 terrain/roads | D-192 native coast palette/wet sand/foam, natural beach taper and raster boundary, texture update after paint/undo, seam/road support and dense preview cost; seam, brush drag, visibility, clear support, actual bridge/one-way network; D-191 verify grade/cross-slope, irregular road and junction surface, uphill drive and dense-map preview timing; conservative blocked edits, no tunnels/stacked bridge interchange. Whole v2 play now exists, native integration open. |
 | F144 visual asset browser | Native laptop cold/warm thumbnail browsing, readability and paging/filter responsiveness still need acceptance. Offline previews are neutral-light renders, not exact in-world lighting; aliases retain fitted size, authored variable facade/detail groups cannot be sampled as identical independent GLBs. |
 | F143 density/dressing | Native laptop drag/render latency in large zoned districts, all four kind/tier views, manual/pinned protection, pavement/plant support and parking-to-road drive in integrated Play on Pixel/laptop. Isolated 2 km benchmark 392 occupied lots/1,000 manual props: ~78 ms full plan, ~26 ms local dirty replan, ~8 ms 16 tile mesh; software, not native frame timing. Unsupported/crowded lots fall back or skip incompatible dressing; distant overview omits small details. No automatic curb lowering. |

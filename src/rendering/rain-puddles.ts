@@ -1,6 +1,7 @@
 import { Vector2 } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import { Fn, If, attribute, dot, floor, fract, positionWorld, renderGroup, smoothstep, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { FACE_ATTRIBUTE } from './terrain-light.ts';
 import { BOULEVARD_GUTTERS, BOULEVARD_HALF_WIDTH, boulevardGutterCenter } from '../world/island.ts';
 import { FINISH } from '../world/surface-finish.ts';
 import type { SurfaceWaterSample } from '../gameplay/weather.ts';
@@ -23,7 +24,29 @@ export function gutterVertices(positions: Float32Array): Float32Array {
 }
 
 /** One branch in the existing terrain pass; dry and distant pixels skip water math. */
-export function createRainPuddles(exposure?: Node<'float'>) {
+/**
+ * F147 puddle eligibility, mirrored by the shader below. The original
+ * island keeps its absolute y<.3 gate. A custom map has no height gate
+ * at all — neither absolute nor a player-centred plane (the capsule
+ * centre sits .9 m over the support, so a flat city fell through a
+ * ±.35 m band): each fragment decides from its own surface. Suitable
+ * finish, upward-facing (no deck undersides or walls), rain exposure
+ * (no puddles under a deck/roof the rain-cover raster knows), inside
+ * the player-centred radius, wet opacity above zero. The boulevard
+ * gutter runoff (original coordinates) stays off on custom maps.
+ */
+export function puddleEligible(input: {
+  city: boolean; kind: number; y: number; normalY: number;
+  exposure: number; opacity: number; distance: number; radius: number;
+}): boolean {
+  const suitable = [FINISH.asphalt, FINISH.concrete, FINISH.sidewalk,
+    FINISH.dirt, FINISH.grass].includes(input.kind as never);
+  if (!suitable || input.opacity <= 0 || input.distance >= input.radius
+    || input.exposure <= 0) return false;
+  return input.city ? input.normalY > .55 : input.y < .3;
+}
+
+export function createRainPuddles(exposure?: Node<'float'>, city = false) {
   const opacity = uniform(0).setGroup(renderGroup);
   const seed = uniform(0).setGroup(renderGroup);
   const focus = uniform(new Vector2()).setGroup(renderGroup);
@@ -42,7 +65,10 @@ export function createRainPuddles(exposure?: Node<'float'>) {
         const hard = asphalt.or(kind.equal(FINISH.concrete)).or(kind.equal(FINISH.sidewalk));
         const suitable = hard.or(kind.equal(FINISH.dirt)).or(kind.equal(FINISH.grass));
         const distance = p.sub(focus).length();
-        If(opacity.greaterThan(0).and(suitable).and(positionWorld.y.lessThan(.3)).and(distance.lessThan(radius)), () => {
+        const heightGate = city
+          ? varying(attribute(FACE_ATTRIBUTE, 'vec3')).y.greaterThan(.55)
+          : positionWorld.y.lessThan(.3);
+        If(opacity.greaterThan(0).and(suitable).and(heightGate).and(distance.lessThan(radius)), () => {
           // A stable seeded world grid: an irregular ellipse stays inside
           // its cell, rather than hopping when the player or tile moves.
           const grid = p.div(5.2);
@@ -60,7 +86,7 @@ export function createRainPuddles(exposure?: Node<'float'>) {
           const toEdge = gutterOffset.abs().negate().add(BOULEVARD_HALF_WIDTH);
           const channel = smoothstep(.015, .09, toEdge).mul(smoothstep(.22, .43, toEdge).oneMinus());
           const broken = p.x.mul(.49).add(gutterOffset.mul(.71)).sin().mul(.25).add(.75);
-          const runoff = channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
+          const runoff = city ? channel.mul(0) : channel.mul(along).mul(broken).mul(asphalt.select(1, 0));
           const local = smoothstep(radius.sub(6), radius, distance).oneMinus().mul(opacity);
           result.assign(vec3(pool, runoff, exposure ? local.mul(exposure) : local));
         });
@@ -97,7 +123,7 @@ export function createRainPuddles(exposure?: Node<'float'>) {
       return coverage.x.max(coverage.y.mul(.54)).mul(coverage.z);
     },
     visible: () => opacity.value > 0,
-    update(water: SurfaceWaterSample, position: { x: number; z: number }, seconds: number,
+    update(water: SurfaceWaterSample, position: { x: number; y?: number; z: number }, seconds: number,
       tier: QualityTier, reducedMotion: boolean, rainImpact = 0): void {
       impact.value = reducedMotion ? 0 : rainImpact;
       opacity.value = water.opacity;

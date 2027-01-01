@@ -125,3 +125,22 @@ test('fixed shapes keep their exact sampled poses and direct step counts match t
     assert.equal(simulation.getSnapshot().steps, 61);
   } finally { simulation.dispose(); }
 });
+
+test('F147 query refresh exposes far colliders without advancing simulation', () => {
+  const simulation = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    const half = { x: .35, y: .9, z: .35 };
+    simulation.createCuboid({ kind: 'fixed', position: { x: 100, y: -.5, z: 0 },
+      halfExtents: { x: 5, y: .5, z: 5 } });
+    const falling = simulation.createCuboid({ ...box(10), velocity: { x: 3, y: -2, z: 0 } });
+    // Rapier's query BVH is stale until a step: the far landing is invisible.
+    assert.equal(simulation.findCharacterStand({ x: 100, z: 0 }, half, undefined, false, 0), null);
+    simulation.refreshSceneQueries();
+    const stand = simulation.findCharacterStand({ x: 100, z: 0 }, half, undefined, false, 0);
+    assert.ok(Math.abs(stand.y - .935) < 1e-6, 'stand on refreshed support: ' + stand.y);
+    assert.equal(simulation.isCharacterClear(stand, half), true);
+    assert.equal(simulation.getStepCount(), 0, 'no gameplay clock debt');
+    assert.deepEqual(simulation.getPose(falling).position, { x: 0, y: 10, z: 0 },
+      'dynamic body did not move');
+  } finally { simulation.dispose(); }
+});

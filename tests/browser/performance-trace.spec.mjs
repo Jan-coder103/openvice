@@ -3,6 +3,11 @@ import { expect, test } from '@playwright/test';
 
 async function openGame(page, params) {
   await page.goto('/?' + params);
+  const playButton = page.getByRole('button', { name: 'Play', exact: true });
+  if (await playButton.isVisible().catch(() => false)) {
+    await playButton.click();
+    await page.getByRole('button', { name: /Original island/ }).click();
+  }
   const scene = page.locator('#scene-status');
   await expect(scene).toHaveAttribute('data-state', /^(running|failed)$/);
   if (await scene.getAttribute('data-state') === 'failed') {

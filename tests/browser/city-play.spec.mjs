@@ -98,6 +98,12 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   expect(state.tiles).toBeGreaterThan(0);
   expect(state.drivable).toBeGreaterThan(0);
   const spawnPos = state.position;
+  // The parked car overlaps the authored spawn (0,9): the start stand
+  // shifts beside it within the search rings instead of inside it.
+  expect(Math.hypot(spawnPos.x - 0, spawnPos.z - 9)).toBeLessThanOrEqual(3.3);
+  // Minivan footprint x 0.3..4.5, z 7.99..10.01 plus capsule radius.
+  expect(spawnPos.x < -0.05 || spawnPos.x > 4.85
+    || spawnPos.z < 7.64 || spawnPos.z > 10.37).toBe(true);
   await page.keyboard.down('w');
   await page.waitForTimeout(1200);
   await page.keyboard.up('w');
@@ -143,12 +149,30 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   await page.keyboard.down('w');
   // Wait for actual simulated movement rather than assuming an arbitrary
   // wall-clock interval yields enough fixed steps under software rendering.
-  await expect.poll(async()=>{const p=(await diagnostics(page)).position;return p?Math.hypot(p.x-driveStart.x,p.z-driveStart.z):0;},{timeout:20000}).toBeGreaterThan(2.2);
+  await expect.poll(async()=>{const p=(await diagnostics(page)).position;return p?Math.hypot(p.x-driveStart.x,p.z-driveStart.z):0;},{timeout:60000}).toBeGreaterThan(2.2);
   await page.keyboard.up('w');
   state = await diagnostics(page);
   expect(Math.hypot(state.position.x - driveStart.x, state.position.z - driveStart.z)).toBeGreaterThan(2);
   expect(Math.hypot(state.drivingArt.x-driveArtStart.x,state.drivingArt.z-driveArtStart.z)).toBeGreaterThan(2);
   expect(Math.hypot(state.position.x-state.drivingArt.x,state.position.z-state.drivingArt.z)).toBeLessThan(1);
+  // F147 car teleport: map click moves the occupied chassis to a far
+  // validated landing, stationary, and the art follows the body.
+  const preTeleport = (await diagnostics(page)).position;
+  await page.keyboard.press('m');
+  await expect(page.locator('#island-map')).toBeVisible();
+  const mapBox = await page.locator('.game-map-dialog__image').boundingBox();
+  await page.mouse.click(mapBox.x + mapBox.width * (326 / 512),
+    mapBox.y + mapBox.height * (304 / 512));
+  await expect(page.locator('#island-map')).toBeHidden();
+  await expect.poll(async () => {
+    const p = (await diagnostics(page)).position;
+    return p ? Math.hypot(p.x - preTeleport.x, p.z - preTeleport.z) : 0;
+  }, { timeout: 30000 }).toBeGreaterThan(40);
+  state = await diagnostics(page);
+  expect(state.driving).toBe('parked-1');
+  expect(Math.hypot(state.position.x - 70, state.position.z - 48)).toBeLessThan(40);
+  expect(Math.hypot(state.position.x - state.drivingArt.x,
+    state.position.z - state.drivingArt.z)).toBeLessThan(1.5);
   // S becomes reverse when held after braking; avoid a wall-clock
   // assumption on slow software renderers. Brake against measured motion.
   await page.getByRole('region',{name:'Custom map play'}).getByRole('button',{name:'Traffic: on',exact:true}).click();
@@ -162,7 +186,25 @@ test('F139 editor traffic toggle and integrated play round trip keeps history', 
   }
   expect((await diagnostics(page)).drivingMotion.speed).toBeLessThan(.85);
   await page.keyboard.press('e');await expect.poll(async()=>(await diagnostics(page)).driving,{timeout:15000}).toBeNull();
+  // F147: editor Play runs the full basis (day/night, health, wallet,
+  // minimap) but Esc opens the pause dialog instead of exiting.
+  state = await diagnostics(page);
+  expect(state.mode).toBe('editor');
+  expect(state.health).toBe(100);
+  expect(state.balance).toBe(0);
+  expect(state.phase).not.toBeNull();
+  await expect(page.locator('.game-minimap')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  // Shared settings panel (D-203): same labels/scale as the original shell.
+  const paused = page.getByRole('dialog', { name: 'Paused' });
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(paused.getByRole('combobox', { name: 'Graphics quality', exact: true })).toBeVisible();
+  await expect(paused.getByRole('checkbox', { name: 'Wireframe view (V)', exact: true })).toBeVisible();
+  await expect(paused.getByRole('slider', { name: 'Volume', exact: true })).toHaveAttribute('max', '1');
+  await expect(paused.getByRole('button', { name: 'Mute', exact: true }))
+    .toHaveAttribute('aria-pressed', 'false');
+  await paused.getByRole('button', { name: 'Back to editor', exact: true }).click();
   await expect(c).toBeVisible({ timeout: 60000 });
   await expect(root).toHaveAttribute('data-placements', placementsBeforePlay);
   await B(page, 'Save').click();

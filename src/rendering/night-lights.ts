@@ -38,6 +38,22 @@ export function lightBudget(tier: QualityTier): { spots: number; brakePoints: nu
     : { spots: 0, brakePoints: 0, lampPoints: 0 };
 }
 
+/** Lamp glow geometry from a placement base plus head-socket offset.
+ * The original street light (base at grade, head 5.75 m up) keeps its
+ * exact disc/head/light heights; a short path light pools smaller and
+ * lower instead of floating at street-light height. */
+export function lampSitePose(base: readonly [number, number, number],
+    headOffset: readonly [number, number, number] = [0, 5.75, 0]) {
+  const head: [number, number, number] = [
+    base[0] + headOffset[0], base[1] + headOffset[1], base[2] + headOffset[2]];
+  return {
+    disc: [base[0], base[1] + .07, base[2]] as const,
+    discRadius: Math.max(4, Math.min(11, headOffset[1] * 1.9)),
+    head,
+    light: [head[0], head[1] - .15, head[2]] as const,
+  };
+}
+
 export interface NightVehicleState {
   readonly on: boolean;
   readonly braking?: boolean;
@@ -108,7 +124,7 @@ export function createNightLights(parent: Object3D) {
     root.add(point);
     lampPoints.push(point);
   }
-  const lampSites = new Map<string, { x: number; y: number; z: number; on: boolean; group: Group }>();
+  const lampSites = new Map<string, { x: number; y: number; z: number; on: boolean; group: Group; head: Mesh; disc: Mesh; light: readonly [number, number, number] }>();
   const lampGlowMaterial = new MeshBasicMaterial({
     map: texture, color: '#ffb45e', transparent: true, opacity: 0,
     blending: AdditiveBlending, depthWrite: false,
@@ -230,27 +246,33 @@ export function createNightLights(parent: Object3D) {
       entry.tail.dispose();
       entry.rearGlow.dispose();
     },
-    /** Street-light sites feed the pooled lamp point lights (commit: placement). */
-    setLampSite(id: string, position: readonly [number, number, number], on = true): void {
+    /** Street-light sites feed the pooled lamp point lights. `position`
+     * is the placement base on its support; `headOffset` reaches the
+     * model head socket (default: original street-light head). */
+    setLampSite(id: string, position: readonly [number, number, number], on = true,
+        headOffset?: readonly [number, number, number]): void {
       let lamp = lampSites.get(id);
       if (!lamp) {
         const group = new Group();
         const disc = new Mesh(glowGeometry, lampGlowMaterial);
         disc.rotation.x = -Math.PI / 2;
-        disc.scale.set(11, 11, 1);
-        disc.position.y = .07;
         disc.renderOrder = 2;
         const head = new Mesh(lampGeometry, lampHeadMaterial);
         head.scale.set(1.6, 1, 2.4);
-        head.position.y = 5.75;
         group.add(disc, head);
         group.visible = false;
         root.add(group);
-        lamp = { x: position[0], y: position[1], z: position[2], on, group };
+        lamp = { x: position[0], y: position[1], z: position[2], on, group,
+          head, disc, light: position };
         lampSites.set(id, lamp);
       }
+      const pose = lampSitePose(position, headOffset);
       lamp.x = position[0]; lamp.y = position[1]; lamp.z = position[2]; lamp.on = on;
-      lamp.group.position.set(position[0], position[1], position[2]);
+      lamp.light = pose.light;
+      lamp.group.position.set(0, 0, 0);
+      lamp.disc.position.set(...pose.disc);
+      lamp.disc.scale.set(pose.discRadius, pose.discRadius, 1);
+      lamp.head.position.set(...pose.head);
       lamp.group.visible = on && night > .01;
     },
     removeLampSite(id: string): void {
@@ -303,7 +325,7 @@ export function createNightLights(parent: Object3D) {
         const lamp = i < budget.lampPoints ? lamps[i] : undefined;
         point.visible = Boolean(lamp);
         if (!lamp) { point.intensity = 0; return; }
-        point.position.set(lamp.x, lamp.y + 5.6, lamp.z);
+        point.position.set(...lamp.light);
         point.intensity = 90 * night;
       });
     },
@@ -314,6 +336,7 @@ export function createNightLights(parent: Object3D) {
       brakePoints: brakePoints.filter(point => point.visible).length,
       lampPoints: lampPoints.filter(point => point.visible).length,
       lampSites: lampSites.size,
+      lampHeads: [...lampSites.values()].map(lamp => lamp.head.position.y),
     }),
     dispose(): void {
       disposed = true;

@@ -34,7 +34,7 @@ import { createPoliceArt } from './police-art.ts';
 import type { PoliceVisuals } from '../police/index.ts';
 import { createCombatArt } from './combat-art.ts';
 import { createJetSpray, type JetSprayPose } from './jet-spray.ts';
-import { createTracks, type TrackFeed } from './tracks.ts';
+import { createTracks, type TrackFeed, type TrackSurfaceQuery } from './tracks.ts';
 import { createPortsideSmoke } from './portside-smoke.ts';
 import { createWindFarmArt } from './wind-farm-art.ts';
 import { createQuarryArt } from './quarry-art.ts';
@@ -71,6 +71,7 @@ import { createWaterLayer } from './water.ts';
 import { createRainCover } from './rain-cover.ts';
 import { createWireframeView } from './wireframe-view.ts';
 import { createOcclusionBubble, projectBubblePoint } from './occlusion-bubble.ts';
+import type { BubblePoint } from './occlusion-bubble.ts';
 import { createRainPuddles, GUTTER_ATTRIBUTE, gutterVertices } from './rain-puddles.ts';
 import type { RainReflections } from './rain-reflections.ts';
 import { createRainSky } from './rain-sky.ts';
@@ -200,6 +201,7 @@ export interface MainSceneSnapshot {
   readonly wireframe: boolean;
   readonly occlusionBubble: { readonly enabled: boolean; readonly occluded: boolean; readonly strength: number };
   readonly rainPuddles?: ReturnType<ReturnType<typeof createRainPuddles>['snapshot']>;
+  readonly lampHeads?: readonly number[];
   readonly atmosphere?: ReturnType<ReturnType<typeof createAtmosphereLayer>['snapshot']>;
   readonly water?: ReturnType<ReturnType<typeof createWaterLayer>['snapshot']>;
   readonly ground?: ReturnType<GroundLayer['snapshot']>;
@@ -218,7 +220,7 @@ export interface MainSceneSnapshot {
   readonly vehicleHitboxes: Readonly<Record<string, 'mesh' | 'box'>>;
   readonly lighting: SceneLighting;
   readonly camera: { readonly fov: number; readonly aspect: number; readonly position: PhysicsPose['position'];
-    readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number };
+    readonly target: PhysicsPose['position']; readonly rotation: readonly number[]; readonly yaw: number; readonly zoomPercent: number };
 }
 
 interface SurfaceVisual {
@@ -231,6 +233,8 @@ interface SurfaceVisual {
 }
 
 interface IslandSurface extends SurfaceVisual {
+  /** False for city terrain/water: ground is not rain cover. */
+  readonly rainCover?: boolean;
   readonly lighthouse?: true;
   readonly airport?: true;
   readonly fuelCanopy?: SurfaceVisual;
@@ -267,6 +271,8 @@ export interface MainScene {
   benchmarkSourceSize(): { width: number; height: number };
   getRenderCounts(): { triangles: number; drawCalls: number; cssWidth: number; cssHeight: number; pixelRatio: number; shadows: boolean; zoomPercent?: number; counters: RenderCounters };
   updateDayNight(milliseconds: number): LightPhase | undefined;
+  /** Jump the day/night cycle to a new offset (progress reset). */
+  setDayNightOffset(offsetSeconds: number): void;
   updateWeather(sample: WeatherSample, atmosphere: AtmosphereSample, focus: PhysicsPose['position'], seconds: number, surfaceWater: SurfaceWaterSample): void;
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   setCameraZoom(percent: number): void;
@@ -305,7 +311,7 @@ export interface MainScene {
   /** F078: night lamps for driven vehicles; parked vehicles stay dark. */
   setVehicleNightState(id: string, state: NightVehicleState): void;
   /** F078: resident street-light glow/pool light; off when knocked over. */
-  updateStreetLight(id: string, position: readonly [number, number, number], on: boolean): void;
+  updateStreetLight(id: string, position: readonly [number, number, number], on: boolean, headOffset?: readonly [number, number, number]): void;
   removeStreetLight(id: string): void;
   hideVehicle(id: string): void;
   paintVehicle(id: string, paint: string): void;
@@ -348,6 +354,8 @@ export async function createMainScene(
     readonly landmarkCatalogBoxes?: readonly CatalogBoxPlacement[];
     readonly beachCatalog?: boolean;
     readonly outdoorWeather?: boolean;
+    /** F147: authored original-site FX; false on custom maps. */
+    readonly originalSites?: boolean;
     readonly overviewBounds?: Bounds;
     readonly obliqueOverview?: boolean;
     readonly landmarkBoxes?: readonly WorkshopBox[];
@@ -365,6 +373,8 @@ export async function createMainScene(
     readonly authoredCoasts?: boolean;
     readonly rasterCoast?: RasterCoastData;
     readonly fastRainReflections?: boolean;
+    /** F147: ground-track surface source; default original island. */
+    readonly trackSurface?: TrackSurfaceQuery;
     readonly originalOcean?: boolean;
     readonly benchmarkUpscaling?: boolean;
     readonly originalStaticBatches?: boolean;
@@ -376,19 +386,22 @@ export async function createMainScene(
     readonly originalShadows?: boolean;
     /** F131: player occlusion bubble; ?bubble=0 disables for A/B. */
     readonly occlusionBubble?: boolean;
+    /** F147: building occluder for the bubble; default original solids. */
+    readonly occlusionOccluder?: (eye: BubblePoint, player: BubblePoint) => boolean;
     readonly overview?: IslandSurface;
     readonly trafficSignals?: boolean; readonly vegetationAssets?: AssetRegistry; readonly staticScenery?: boolean; readonly cityCatalogScenery?: boolean; readonly residents?: boolean; readonly wildlife?: boolean },
 ): Promise<MainScene> {
   const lighting = options.neutralLighting ? LIGHTING.neutral : LIGHTING.warm;
   const warm = lighting.mode === 'warm';
-  const cycle = warm && !options.overview ? options.dayNight : undefined;
+  let cycle = warm && !options.overview ? options.dayNight : undefined;
   let sample: DayNightSample | undefined;
   let cycleStart: number | undefined, cycleMilliseconds = 0;
   const cameraConfig = { ...(options.walkingCamera ?? DEFAULT_WALKING_CAMERA) };
   let cameraPlacement = getWalkingCameraPlacement(options.player?.position ?? { x: 0, y: 0, z: 0 }, cameraConfig);
   const roomCatalog = await prepareCatalogBoxArt(options.roomCatalogBoxes ?? []);
   const landmarkCatalog = await prepareCatalogBoxArt(options.landmarkCatalogBoxes ?? []);
-  const windCatalog=options.roomBoxes||options.editorExtent?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
+  const originalSites = options.originalSites !== false;
+  const windCatalog=options.roomBoxes||options.editorExtent||!originalSites?undefined:await loadCatalogMesh('procedural-wind-turbine-tower');
   const beachCatalog=options.beachCatalog?await prepareBeachUmbrellas(BEACH_LIFE_SITES.flatMap(site=>site.umbrellas??[])):new Map();
   const renderer = new WebGPURenderer({ forceWebGL: options.forceWebGL ?? false, antialias: true });
   const scene = new Scene();
@@ -400,15 +413,15 @@ export async function createMainScene(
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
   const goldenPalmArt = options.goldenPalms ? createGoldenPalmArt(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
-  const emergencyLights = options.overview || options.editorExtent ? undefined : createEmergencyLights(scene);
+  const emergencyLights = options.overview || options.editorExtent || !originalSites ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
-  const jetSpray = options.overview || options.editorExtent ? undefined : createJetSpray(scene);
-  const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene);
-  const portsideSmoke = options.overview || options.editorExtent ? undefined : createPortsideSmoke(scene);
+  const jetSpray = options.overview || options.editorExtent || !originalSites ? undefined : createJetSpray(scene);
+  const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene, options.trackSurface);
+  const portsideSmoke = options.overview || options.editorExtent || !originalSites ? undefined : createPortsideSmoke(scene);
   // F122: turbines stay up in the overview too; they are the landmark.
-  const windFarm = options.roomBoxes || options.editorExtent ? undefined : createWindFarmArt(scene,windCatalog!);
-  const quarry = options.roomBoxes || options.overview || options.editorExtent ? undefined : createQuarryArt(scene);
-  const coastGuard = options.roomBoxes || options.overview || options.editorExtent ? undefined : createCoastGuardArt(scene);
+  const windFarm = options.roomBoxes || options.editorExtent || !originalSites ? undefined : createWindFarmArt(scene,windCatalog!);
+  const quarry = options.roomBoxes || options.overview || options.editorExtent || !originalSites ? undefined : createQuarryArt(scene);
+  const coastGuard = options.roomBoxes || options.overview || options.editorExtent || !originalSites ? undefined : createCoastGuardArt(scene);
   const background = new Color(options.roomBoxes ? '#172930' : warm ? '#268d9b' : '#218c9e');
   scene.background = background;
   const camera = new PerspectiveCamera(options.editorExtent ? 48 : cameraConfig.fov, 1, 0.1, options.editorExtent ? options.editorExtent * 5 : 300);
@@ -514,10 +527,10 @@ export async function createMainScene(
   const rainCover = options.outdoorWeather && !options.overview ? createRainCover() : undefined;
   const rainExposure = rainCover?.exposure();
   let revisedRain = true;
-  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure) : undefined;
+  const puddles = options.outdoorWeather && !options.overview && !options.originalMaterials ? createRainPuddles(rainExposure, !originalSites) : undefined;
   rainSky = puddles ? createRainSky(coastalSky) : undefined;
   if (sample) rainSky?.setLight(sample);
-  const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview);
+  const occlusionBubble = createOcclusionBubble(options.occlusionBubble !== false && !options.overview, options.occlusionOccluder);
   finishes = options.overview || options.originalMaterials ? undefined : createSurfaceFinishes(shadows, terrainLight, options.outdoorWeather, atmosphere?.shade, water, coastalMaterials, puddles, rainSky, rainExposure, occlusionBubble.apply, options.groundVariant, rasterCoast?.nodes);
   if (sample) finishes?.setNightFactor(sample.nightFactor);
   nightLights = cycle ? createNightLights(terrainGroup) : undefined;
@@ -525,7 +538,15 @@ export async function createMainScene(
   const airfield = options.airfieldMarkings?.length
     ? createAirfieldMarkings(terrainGroup, options.airfieldMarkings, terrainLight, shadows) : null;
   const scenery = options.staticScenery && options.vegetationAssets
-    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource, options.cityCatalogScenery === true) : undefined;
+    ? createSceneryLayer(terrainGroup, options.vegetationAssets, finishes?.upgrade, options.trace, !options.originalStaticBatches, prepareSource, options.cityCatalogScenery === true,
+      options.cityCatalogScenery ? {
+        occlusionMask: occlusionBubble.apply,
+        buildingRoof: (id, triangles) => {
+          if (!rainCover) return;
+          if (triangles) rainCover.add('glb:' + id, [triangles]);
+          else rainCover.remove('glb:' + id);
+        },
+      } : undefined) : undefined;
   const ambient = options.staticScenery && options.vegetationAssets
     ? createSceneryLayer(terrainGroup, options.vegetationAssets, undefined, undefined, true, prepareSource) : undefined;
   const ambientHandles = new Map<string, { dispose(): void }>();
@@ -1206,6 +1227,12 @@ export async function createMainScene(
         if (cycle.running) applyDayNight(sampleDayNight(cycle.offset + (milliseconds - cycleStart) / 1000));
         return sample?.phase;
       },
+      setDayNightOffset(offsetSeconds) {
+        if (!cycle || disposed) return;
+        cycle = { ...cycle, offset: offsetSeconds };
+        cycleStart = cycleMilliseconds;
+        if (cycle.running) applyDayNight(sampleDayNight(offsetSeconds));
+      },
       vehicleHitboxesEnabled: () => hitboxLayer !== undefined, setCameraTarget: follow,
       setCameraZoom(percent) {
         if (!Number.isFinite(percent) || percent < 70 || percent > CLOSE_CAMERA_ZOOM) throw new Error('Invalid camera zoom.');
@@ -1405,7 +1432,7 @@ export async function createMainScene(
       },
       hideVehicle(id) { scenery?.hideVehicle(id); nightLights?.setVehicleState(id, { on: false }); shadows?.invalidate(); },
       setVehicleNightState(id, state) { nightLights?.setVehicleState(id, state); },
-      updateStreetLight(id, position, on) { nightLights?.setLampSite(id, position, on); },
+      updateStreetLight(id, position, on, headOffset) { nightLights?.setLampSite(id, position, on, headOffset); },
       removeStreetLight(id) { nightLights?.removeLampSite(id); },
       paintVehicle(id, color) { scenery?.paintVehicle(id, color); shadows?.invalidate(); },
       setVehicleDamage: vehicleDamage.update,
@@ -1437,7 +1464,7 @@ export async function createMainScene(
         if (disposed) throw new Error('Main scene disposed.');
         const mesh = createSurface(data);
         mesh.userData.traceSubjectId = `terrain:${tileId}`;
-        if (rainCover) rainCover.add(tileId, [data.positions,
+        if (rainCover && data.rainCover !== false) rainCover.add(tileId, [data.positions,
           ...(data.fuelCanopy ? [data.fuelCanopy.positions] : []),
           ...(data.skylineUpper ?? []).map(part=>part.positions),
           ...(data.fallbacks ?? []).filter(part=>!part.id.startsWith('parked:')).map(part=>part.positions)]);

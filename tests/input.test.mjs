@@ -16,11 +16,11 @@ class TrackedTarget extends EventTarget {
     super.removeEventListener(type, callback, options);
   }
 }
-function fixture(bindings) {
+function fixture(bindings, suspended) {
   const target = new TrackedTarget();
   const page = new TrackedTarget();
   page.hidden = false;
-  const input = createKeyboardInput(target, page, bindings);
+  const input = createKeyboardInput(target, page, bindings, suspended);
   const key = (type, code, extra = {}) => {
     const event = new Event(type, { cancelable: true });
     const { defaultPrevented, ...properties } = extra;
@@ -214,5 +214,30 @@ test('Close camera is held independently and clears on release, blur and modifie
     target.dispatchEvent(new Event('blur'));
     key('keydown', 'KeyZ', { repeat: true });
     assert.equal(input.cameraCloseHeld(), false);
+  } finally { input.dispose(); }
+});
+
+test('suspended input queues nothing and repeats cannot reactivate after resume', () => {
+  let suspended = false;
+  const { input, key } = fixture(undefined, () => suspended);
+  try {
+    key('keydown', 'KeyW');
+    assert.equal(input.getSnapshot().moveUp, true);
+    // Owner releases on modal open; while suspended, fresh presses and
+    // the interact key queue nothing.
+    input.reset();
+    suspended = true;
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyE');
+    assert.deepEqual(input.getSnapshot(), neutral);
+    assert.equal(input.takeInteract(), false);
+    // Resume: the still-held key's repeats must not reactivate it.
+    suspended = false;
+    input.reset();
+    key('keydown', 'KeyW', { repeat: true });
+    assert.deepEqual(input.getSnapshot(), neutral);
+    key('keyup', 'KeyW');
+    key('keydown', 'KeyW');
+    assert.equal(input.getSnapshot().moveUp, true, 'fresh press works again');
   } finally { input.dispose(); }
 });

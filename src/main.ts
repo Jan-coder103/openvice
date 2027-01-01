@@ -24,7 +24,7 @@ import { MOTEL } from './world/motel.ts';
 import { HOSPITAL } from './world/hospital.ts';
 import { PORTSIDE } from './world/portside.ts';
 import { WIND_FARM } from './world/wind-farm.ts';
-import { insideQuarryPit, QUARRY, QUARRY_SWIM_CENTER_Y, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
+import { insideQuarryPit, QUARRY, quarryDriveSupport, quarryHeightAt, quarryUpperSupport } from './world/quarry.ts';
 import { COAST_GUARD, insideCoastGuardGrounds } from './world/coast-guard.ts';
 import { VILLAGE } from './world/village.ts';
 import { COURTHOUSE, insideCruiserYard } from './world/courthouse.ts';
@@ -62,7 +62,7 @@ import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalS
   readAudioSettings, writeAudioSettings } from './gameplay/local-save.ts';
 import type { SavedAudio, SavedPlace, SavedProgress } from './gameplay/local-save.ts';
 import { createPauseMenu } from './ui/pause-menu.ts';
-import { CLEAR_ATMOSPHERE, DRY_WEATHER, outdoorAtmosphere, outdoorSurfaceWater, outdoorWeather } from './gameplay/weather.ts';
+import { createAtmosphereClock, createPauseGate } from './gameplay/session-atmosphere.ts';
 import { createGarage, GARAGE_VEHICLE_ID, PAINTS, SERVICE_PRICES } from './gameplay/workshop.ts';
 import { WORKSHOP, WORKSHOP_BOXES } from './world/workshop.ts';
 import { createWorkshopView } from './ui/workshop.ts';
@@ -145,7 +145,8 @@ import { createWalkingController, PLAYER_HALF_EXTENTS, SWIM_CENTER_Y } from './p
 import { createBenchSitting } from './player/bench-sitting.ts';
 import { createBenchSeats } from './world/bench-seats.ts';
 import { createWorldDefinition, createWorldContext, createTileStreamer, capTileRelevance, fitCollisionFootprints } from './world/index';
-import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, surfaceInfoAt, curbHeightAt, TOWN } from './world/island';
+import { BRIDGES, DOCK_SPAWN, buildIslandMesh, DISTRICT_BUILDINGS, getIslandMapLayers, HARBOR, ISLAND_BOUNDS, ISLAND_SPAWN, ISLAND_TILE_SIZE, isInsideBuildingSolid, sampleIsland, surfaceAt, curbHeightAt, TOWN } from './world/island';
+import { isSwimmableAt, originalWorldSource, pickLayer, requireCapability } from './world/world-source.ts';
 import type { TileMeshPhase } from './world/island';
 import type { Bounds } from './world/island';
 import { createVegetationPlanner, getPlantTrunks } from './world/vegetation';
@@ -220,6 +221,10 @@ async function start(): Promise<void> {
   const benchmarkLike = fixedDiagnostic;
   const worldDefinition = createWorldDefinition({ id: 'main-exterior', revision: 6,
     seed: 'island-v1', tileSize });
+  // F147 shared contract: the original runtime consumes the same
+  // WorldSource systems as custom-map play (layers, local water,
+  // readiness, map, capabilities) instead of authored queries directly.
+  const worldSource = originalWorldSource(worldDefinition.revision);
   const inspectionStart = query.get('inspect') === '1' ? query.get('start') : null;
   const cafeShelterInspection = inspectionStart === 'cafe-shelter';
   const anglerInspection = inspectionStart === 'angler';
@@ -264,9 +269,12 @@ async function start(): Promise<void> {
       : insidePalmRidge(point) ? palmRidgeHeightAt(point)
       : insideReservoir(point) && !insideReservoirWater(point)
         ? reservoirHeightAt(point) : undefined;
-  const swimCenterYAt = (point: { x: number; z: number }): number =>
-    insideQuarryPit(point) ? QUARRY_SWIM_CENTER_Y
-      : insideReservoirWater(point) ? RESERVOIR_SWIM_CENTER_Y : SWIM_CENTER_Y;
+  const swimCenterYAt = (point: { x: number; z: number }): number => {
+    const volume = worldSource.waterAt(point);
+    // Sea centre .35, local reservoir/quarry water .48 (authored values).
+    return !volume || volume.level === 0 ? SWIM_CENTER_Y
+      : volume.level + (RESERVOIR_SWIM_CENTER_Y - RESERVOIR.waterY);
+  };
   const includeScenery = query.get('overview') !== '1'
     && !(query.get('inspect') === '1' && query.get('scenery') === 'original');
   const routinesEnabled = includeScenery && !benchmarkLike &&
@@ -613,9 +621,9 @@ async function start(): Promise<void> {
   };
   const validPlace = (place: SavedPlace | null | undefined) => !!place &&
     place.worldRevision === worldDefinition.revision &&
-    place.x >= ISLAND_BOUNDS.min.x && place.x < ISLAND_BOUNDS.max.x &&
-    place.z >= ISLAND_BOUNDS.min.z && place.z < ISLAND_BOUNDS.max.z &&
-    surfaceAt(place) !== 'water' && !isInsideBuildingSolid(place, PLAYER_HALF_EXTENTS.x);
+    place.x >= worldSource.bounds.min.x && place.x < worldSource.bounds.max.x &&
+    place.z >= worldSource.bounds.min.z && place.z < worldSource.bounds.max.z &&
+    !worldSource.isWater(place) && !isInsideBuildingSolid(place, PLAYER_HALF_EXTENTS.x);
   const createPlaythrough = (saved = checkpoint) => {
     let saveDirty = false;
     const markSave = () => { if (saveEnabled) saveDirty = true; };
@@ -636,8 +644,15 @@ async function start(): Promise<void> {
         ? createVehicleJobs(jobRoutes, wallet.credit, saved?.vehicleDeliveries) : null,
       stolen: new Set<string>(),
       daylight: 0,
-      outdoorSeconds: 0,
       retail: createRetailClock(),
+      // Outdoor weather time belongs to the playthrough, not to one
+      // exterior session: entering an interior, dying or being
+      // arrested recreates the exterior runtime and must resume the
+      // same clock instead of restarting the weather schedule.
+      atmosphereClock: createAtmosphereClock({
+        inspecting: weatherInspection, preset: weatherPreset,
+        enabled: weatherEnabled,
+      }),
     };
   };
   let playthrough = createPlaythrough();
@@ -679,6 +694,7 @@ async function start(): Promise<void> {
     host,storage,assets:()=>assets,quality:()=>qualityTier,inspect:inspection,touch:touchLayout,forceWebGL:query.get('backend')==='webgl2',
     title(message) {
       titleShown=true;
+      showSaveFeedback();
       pauseMenu?.showTitle();
       pauseMenu?.showTitleNotice(message);
     },
@@ -692,6 +708,7 @@ async function start(): Promise<void> {
     restarting=false;
     if(hidden||destroyed)return;
     pauseMenu?.hideTitle();
+    saveFeedback.hidden=true;
     await mapModes.city();
   }
   const launchHost = host;
@@ -742,20 +759,67 @@ async function start(): Promise<void> {
     setWireframeView(!wireframeView);
   };
   window.addEventListener('keydown', wireframeKeydown);
+  const applyPuddleReflections = (enabled: boolean) => {
+    puddleReflections = enabled;
+    if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
+    runtime?.setPuddleReflections?.(enabled);
+  };
+  const applyQuality = (next: QualityTier) => {
+    if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
+    if (next === qualityTier) return;
+    qualityTier = next;
+    runtime?.setQuality?.(next);
+  };
+  // F147: Play list + saved-map start from the title screen.
+  async function playEntries() {
+    const { browserCityRepository } = await import('./editor/city-store.ts');
+    const summaries = await browserCityRepository().list();
+    // Saved maps only: the menu renders the original world itself, so a
+    // storage failure here can never block starting it.
+    return summaries.map(summary => ({
+      id: summary.id, name: summary.name,
+      detail: summary.extent + ' m \u00b7 ' + new Date(summary.updatedAt).toLocaleDateString(),
+      disabled: summary.spawnStatus === 'missing' || summary.spawnStatus === 'invalid',
+      ...(summary.spawnReason ? { reason: summary.spawnReason } : {}),
+    }));
+  }
+  async function openCityPlay(id: string) {
+    if (!ready || hidden || destroyed || !mapModes || mapModes.active() || restarting) return;
+    restarting = true;
+    titleShown = true;
+    pauseMenu?.showTitleNotice();
+    try {
+      const [{ browserCityBackend, createCityRepository }, { progressStoreForPlay }] =
+        await Promise.all([
+          import('./editor/city-store.ts'), import('./editor/city-progress.ts'),
+        ]);
+      const backend = browserCityBackend();
+      const loaded = await createCityRepository(backend).load(id);
+      if (!loaded) { pauseMenu?.showTitleNotice('This saved map no longer exists.'); return; }
+      await stopScene();
+      if (hidden || destroyed) return;
+      pauseMenu?.hideTitle();
+      saveFeedback.hidden = true;
+      await mapModes.play(loaded.doc, progressStoreForPlay({
+        mode: 'menu', savesEnabled: saveEnabled, backend, storage, cityId: loaded.doc.id,
+      }), {
+        audio: audioSettings, quality: qualityTier, puddleReflections, wireframe: wireframeView,
+        onSettings: setAudioSettings, onQuality: applyQuality,
+        onPuddleReflections: applyPuddleReflections, onWireframe: setWireframeView,
+      });
+    } catch (error) {
+      titleShown = true;
+      showSaveFeedback();
+      pauseMenu?.showTitle();
+      pauseMenu?.showTitleNotice('This map could not be played: '
+        + (error instanceof Error ? error.message : String(error)));
+    } finally { restarting = false; }
+  }
   const pauseMenu = menuEnabled ? createPauseMenu(host, {
     version: gameVersion, settings: audioSettings, quality: qualityTier, puddleReflections, wireframeView, resetEnabled: saveEnabled,
-    onPuddleReflections(enabled) {
-      puddleReflections = enabled;
-      if (useQualityStorage) savePuddleReflections(storage, enabled, reflectionsKey);
-      runtime?.setPuddleReflections?.(enabled);
-    },
+    onPuddleReflections: applyPuddleReflections,
     onWireframeView: setWireframeView,
-    onQuality(next) {
-      if (useQualityStorage) saveGraphicsQuality(storage, next, qualityKey);
-      if (next === qualityTier) return;
-      qualityTier = next;
-      runtime?.setQuality?.(next);
-    },
+    onQuality: applyQuality,
     blocked: () => !running || changingWorld || restarting || !!runtime?.blocked?.(),
     onPause(next) {
       paused = next;
@@ -767,6 +831,8 @@ async function start(): Promise<void> {
       void stopScene();
     },
     onStart() { pauseMenu?.showTitleNotice(); void startScene(); },
+    playEntries,
+    onPlayCity(id) { void openCityPlay(id); },
     onTestModes: openTestModes,
     testModesOpen: () => launchMenu?.isOpen() ?? false,
     onEditCity() { void openMapMode(); },
@@ -881,6 +947,14 @@ async function start(): Promise<void> {
       onError: failScene, ...(overview ? { overview, overviewBounds, obliqueOverview: (prisonOverview || skylineOverview || civicOverview || courthouseOverview || palmRidgeOverview || reservoirOverview || parkingOverview || waterfrontOverview) && query.get('angle') === 'oblique' } : { vegetationAssets: assets, staticScenery: scenery !== null }),
       ...(flightEnabled || vehicleStressMode ? { airfieldMarkings: [...HELIPAD_MARKINGS, ...RUNWAY_MARKINGS, ...AIRPORT_MARKINGS] } : {}),
       player: { position: playerSpawn, halfExtents: PLAYER_HALF_EXTENTS },
+      // Ground tracks follow the actor's layer (deck vs underpass,
+      // asphalt under a grass median), capability-gated like city play.
+      trackSurface: (point, preferredY) => {
+        if (!requireCapability(worldSource, 'tracks'))
+          return { kind: 'water', y: preferredY ?? 0 };
+        const hit = worldSource.surfaceAt(point, preferredY);
+        return { kind: hit.kind, y: hit.y };
+      },
       ...((garage || fuelEnabled) ? { landmarkBoxes: [...(garage ? WORKSHOP_BOXES : []), ...(fuelEnabled ? FUEL_BAY_MARKS : [])] } : {}),
       ...(garage ? {landmarkCatalogBoxes:[{id:'procedural-workshop',boxes:WORKSHOP_BOXES.filter(box=>box.part!=='paint')}]} : {}),
     });
@@ -952,17 +1026,27 @@ async function start(): Promise<void> {
       playerKnockdown.reset();
       return createWalkingController(physics, scene.getGroundDirections(), PHYSICS_STEP_SECONDS, position, {
         curbHeightAt,
-        // Swim only near the surface, not while falling over water.
-        isWater: p => surfaceAt(p) === 'water'
-          && p.y < (insideQuarryPit(p) ? QUARRY.lakeY + 1.2
-            : insideReservoirWater(p) ? RESERVOIR.waterY + 1.2 : 1.2),
+        // Swim only inside an authored volume near its surface and
+        // not while standing on dry support: under a bridge/pier is
+        // water, on the deck (or marina concrete) is walking.
+        isWater: p => requireCapability(worldSource, 'swimming')
+          && isSwimmableAt(worldSource, p, p.y, p.y - PLAYER_HALF_EXTENTS.y),
         isShore: isSwimmingShore,
         // F123 pit lake / F128 reservoir: swim and exit at the
         // local water level, not sea level.
         swimCenterYAt,
-        shoreSupportAt: p => insideQuarryPit(p) ? quarryHeightAt(p)
-          : insideReservoir(p) ? reservoirHeightAt(p) : undefined,
-        isReady: p => streaming.isReady(tilesIn(around(p, .5))), initialSwimming,
+        shoreSupportAt: p => {
+          const volume = worldSource.waterAt(p);
+          if (volume && volume.level === 0) return undefined;
+          const dry = worldSource.layersAt(p)
+            .filter(layer => !layer.water && layer.role !== 'bed');
+          if (!dry.length) return undefined;
+          // Local-water shore (pit floor, reservoir slope); a dry
+          // point next to local water reports its own support.
+          const support = pickLayer(dry, volume?.level ?? dry[0]!.y).y;
+          return support === 0 && !volume ? undefined : support;
+        },
+        isReady: p => worldSource.readinessAt(p, .5).ready, initialSwimming,
       });
     };
     try {
@@ -1065,7 +1149,8 @@ async function start(): Promise<void> {
       }
     }
     const drivingParkingPads = parking?.sites ?? [];
-    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads, surfaceAt);
+    const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads,
+      point => worldSource.surfaceAt(point, p.y).kind as ReturnType<typeof surfaceAt>);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
     const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650, 'police-cruiser': 1750 })[site.definition.id];
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
@@ -1718,6 +1803,12 @@ async function start(): Promise<void> {
       ...trafficBlockers().map(p=>({...p,radius:Math.hypot(p.halfWidth,p.halfLength)})),
       ...(traffic?.protectedPoints().map(p=>({...p,radius:2.8}))??[]),
     ];
+    // Tile/collision residency bound onto the contract; exact layer
+    // queries above never wait for streaming.
+    worldSource.bindReadiness((point, radius) => {
+      const ready = streaming.isReady(tilesIn(around(point, radius)));
+      return { tiles: ready, collision: ready, ready };
+    });
     const wildlifeReady = (p: {x:number;z:number},radius:number)=>streaming.isReady(tilesIn(around(p,radius)));
     const residentGroundReady = (p: {x:number;z:number})=>streaming.isReady(tilesIn(around(p,.3)));
     const collisionFootprints = () => {
@@ -1886,13 +1977,24 @@ async function start(): Promise<void> {
     let teleporting = false;
     let lastTeleport: { destination: { x: number; z: number }; arrived: boolean; stage: string } | null = null;
     const cloudTransition = overview ? null : createCloudTransitionView(host);
-    const suspended = () => paused || changingWorld || teleporting || !!workshopView?.isOpen() || !!dealerView?.isOpen() || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen() || !!marketView?.isOpen() || !!fuelView?.isOpen() ||
-      (minimap?.isOpen() ?? false) || (combatInput?.wheelOpen() ?? false);
+    // Shared pause gate (same controller as city play): named
+    // suspension sources composed once for input handling.
+    const pauseGate = createPauseGate();
+    pauseGate.set('pause', () => paused);
+    pauseGate.set('changing-world', () => changingWorld);
+    pauseGate.set('teleport', () => teleporting);
+    pauseGate.set('views', () => !!workshopView?.isOpen() || !!dealerView?.isOpen()
+      || !!marinaView?.isOpen() || !!motelView?.isOpen() || !!hospitalView?.isOpen()
+      || !!marketView?.isOpen() || !!fuelView?.isOpen());
+    pauseGate.set('minimap', () => minimap?.isOpen() ?? false);
+    pauseGate.set('combat-wheel', () => combatInput?.wheelOpen() ?? false);
+    const suspended = () => pauseGate.paused;
     const input = createKeyboardInput(window, document, undefined, suspended, flight.active);
     const touch = touchLayout ? createTouchControls(host,suspended,combatEnabled ? () => combatInput?.openWheel() : undefined, true) : null;
     const resetInputs = () => { input.reset(); touch?.reset(); };
-    const minimap = overview ? null : createMinimap(host, ISLAND_BOUNDS, minimapImage ??= buildMinimapImage(
-      ISLAND_BOUNDS, getIslandMapLayers(), [
+    const minimap = overview || !requireCapability(worldSource, 'minimap') ? null
+      : createMinimap(host, worldSource.bounds, minimapImage ??= buildMinimapImage(
+      worldSource.bounds, worldSource.mapLayers() as ReturnType<typeof getIslandMapLayers>, [
         ...DISTRICT_BUILDINGS.map(plot=>plot.bounds),
         PUBLIC_PARKING.deck,
         MOTEL.bounds,
@@ -2771,30 +2873,31 @@ async function start(): Promise<void> {
           z: point.z - sx! * halfX * Math.sin(yaw) + sz! * halfZ * Math.cos(yaw),
         }));
       const inBounds = (point: { x: number; z: number }) =>
-        point.x > ISLAND_BOUNDS.min.x + 1 && point.x < ISLAND_BOUNDS.max.x - 1 &&
-        point.z > ISLAND_BOUNDS.min.z + 1 && point.z < ISLAND_BOUNDS.max.z - 1;
+        point.x > worldSource.bounds.min.x + 1 && point.x < worldSource.bounds.max.x - 1 &&
+        point.z > worldSource.bounds.min.z + 1 && point.z < worldSource.bounds.max.z - 1;
       const destination = resolveTeleportPoint(click, point => {
         if (!inBounds(point)) return null;
-        const surface = surfaceAt(point);
+        const surface = worldSource.surfaceAt(point).kind;
         if (mode === 'boat') {
           const half = boat!.site.half;
           // F128: a boat floats at its own water level, so the
           // reservoir boat stays off-sea and sea boats stay out.
           const level = boat!.site.berth.y + .32;
-          return surface === 'water'
-            && Math.abs(surfaceInfoAt(point).y - level) < .1
+          const volume = worldSource.waterAt(point);
+          return surface === 'water' && volume !== null
+            && Math.abs(volume.level - level) < .1
             && corners(point, half.x, half.z)
-              .every(corner => surfaceAt(corner) === 'water') ? 0 : null;
+              .every(corner => worldSource.isWater(corner)) ? 0 : null;
         }
         if (surface === 'water') return null;
         if (mode === 'road') {
           const half = car!.halfExtents;
           if (corners(point, half.x, half.z).some(corner =>
-            surfaceAt(corner) === 'water' || isInsideBuildingSolid(corner, .2))) return null;
-          return { asphalt: 0, concrete: 1, dirt: 4, wood: 6, grass: 10, sand: 14, water: 99 }[surface];
+            worldSource.isWater(corner) || isInsideBuildingSolid(corner, .2))) return null;
+          return { asphalt: 0, concrete: 1, dirt: 4, wood: 6, grass: 10, sand: 14, water: 99 }[surface] ?? 4;
         }
         if (isInsideBuildingSolid(point, PLAYER_HALF_EXTENTS.x + .1)) return null;
-        return { asphalt: 0, concrete: 0, dirt: 1, wood: 1, sand: 2, grass: 3, water: 99 }[surface];
+        return { asphalt: 0, concrete: 0, dirt: 1, wood: 1, sand: 2, grass: 3, water: 99 }[surface] ?? 1;
       });
       if (!destination) return false;
       teleporting = true;
@@ -2884,7 +2987,7 @@ async function start(): Promise<void> {
         if (car) return physics.isRoadSpawnClear(
           { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z },
           car.halfExtents, yaw, car.body);
-        if (craft) return surfaceAt(point) === 'water';
+        if (craft) return worldSource.isWater(point);
         const ground = elevatedGroundAt(point);
         return (ground !== undefined
           ? physics.findCharacterStand(point, PLAYER_HALF_EXTENTS, player.physicsBody(), false, ground)
@@ -2955,10 +3058,10 @@ async function start(): Promise<void> {
       }
     }
     let realLoadBenchmark: ReturnType<typeof createRealLoadBenchmark> | undefined;
-    const sampleOutdoorWeather = () => outdoorWeather(weatherInspection, weatherPreset, progress.outdoorSeconds);
-    let weather = weatherEnabled ? sampleOutdoorWeather() : DRY_WEATHER;
-    const sampleAtmosphere = () => outdoorAtmosphere(weatherInspection, weatherPreset, progress.outdoorSeconds);
-    let atmosphere = weatherEnabled ? sampleAtmosphere() : CLEAR_ATMOSPHERE;
+    // Shared session atmosphere clock (same controller as city play),
+    // owned by the playthrough so interior/death/arrest exterior
+    // restarts resume outdoor weather time instead of resetting it.
+    const atmosphereClock = progress.atmosphereClock;
     let marketCycle = Math.floor(((dayNightClock?.offset ?? 0) + progress.daylight) / 480);
     const clock = createFixedStepClock(() => {
       if (changingWorld) return false;
@@ -2966,13 +3069,8 @@ async function start(): Promise<void> {
       if (performanceTrace?.active()) performanceTrace.collisionWait(waitingForCollision);
       if (waitingForCollision) return false;
       for (const shop of activeShops) progress.retail.advanceVisit(shop, PHYSICS_STEP_SECONDS, retailGap(shop));
-      if (weatherEnabled) {
-        progress.outdoorSeconds += PHYSICS_STEP_SECONDS;
-        weather = sampleOutdoorWeather();
-        const next = sampleAtmosphere();
-        if (next.thunder && !atmosphere.thunder) audio?.playThunder(next.thunder);
-        atmosphere = next;
-      }
+      const thunder = atmosphereClock.advance(PHYSICS_STEP_SECONDS);
+      if (thunder) audio?.playThunder(thunder);
       const base = fixedDiagnostic ? routeMovement(BENCHMARK_ROUTE_STEPS) : realLoadBenchmark?.movement() ?? input.getSnapshot();
       const actions = touch?.movement(base) ?? base;
       const axes = movementAxes(actions);
@@ -3080,7 +3178,7 @@ async function start(): Promise<void> {
           throttle, brake,
           steer: resolutionDrive ? pilot?.steer ?? 0 : locked ? 0 : steer,
         }, PHYSICS_STEP_SECONDS, pose.position, (x, z) =>
-          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, weather.asphaltWetness),
+          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, atmosphereClock.weather.asphaltWetness),
         mounted!.vehicle.getDamage().accelerationScale
           * (fuelEnabled ? fuelPower(car.fuel, Math.hypot(actual.vx, actual.vz)) : 1));
         physics.setDrivingVelocity(car.body, motion);
@@ -3119,7 +3217,13 @@ async function start(): Promise<void> {
         }
       } else if (!mounted && !taxiPose() && !benchSitting.active()) {
         for (const parkedCar of driven.values()) parkedCar.wheelsActive = false;
-        if (playerKnockdown.active() && surfaceAt(player.getPose().position) === 'water') {
+        if (playerKnockdown.active() && (() => {
+          const centre = player.getPose().position;
+          // Prone capsule half height is radius + .08 = .43.
+          const half = playerKnockdown.snapshot().prone
+            ? .43 : PLAYER_HALF_EXTENTS.y;
+          return isSwimmableAt(worldSource, centre, centre.y, centre.y - half);
+        })()) {
           // Knocked into water: hand control back to the swimming controller.
           playerKnockdown.reset();
           physics.setCharacterProne(player.physicsBody(), false);
@@ -3514,7 +3618,8 @@ async function start(): Promise<void> {
         audio.updateFootsteps({
           motion: walking ? playerMotion : 'idle',
           seconds: animationTime(),
-          surface: surfaceAt(getPlayerPose().position),
+          surface: worldSource.surfaceAt(getPlayerPose().position,
+            getPlayerPose().position.y - PLAYER_HALF_EXTENTS.y).kind as ReturnType<typeof surfaceAt>,
         });
         // F076: simplified traffic engine voices, refreshed at 10 Hz.
         trafficEngineRefresh -= PHYSICS_STEP_SECONDS;
@@ -3558,7 +3663,7 @@ async function start(): Promise<void> {
         if (ambienceRefresh <= 0) {
           ambienceRefresh = .5;
           const position = getPlayerPose().position;
-          const town = position.x >= TOWN.west && position.x <= TOWN.east && surfaceAt(position) !== 'water';
+          const town = position.x >= TOWN.west && position.x <= TOWN.east && !worldSource.isWater(position);
           const nearbySurfaces = [
             [18,0],[-18,0],[0,18],[0,-18],[13,13],[13,-13],[-13,13],[-13,-13],
           ].map(([dx,dz]) => surfaceAt({x:position.x+dx!,z:position.z+dz!}));
@@ -3590,10 +3695,10 @@ async function start(): Promise<void> {
           audio.setQuarryRumble(Math.max(0, 1 - quarryDistance / 75)
             * (phase === 'night' ? 0 : 1));
           if (weatherEnabled) {
-            const covered = weather.precipitation > .015 && scene.rainShelterAt(position);
-            audio.setLoop('ambience:rain', weather.precipitation > .015 ? 'rain' : null,
-              (covered ? .105 : .30) * weather.precipitation);
-            audio.setShelteredRain(covered ? weather.precipitation : 0);
+            const covered = atmosphereClock.weather.precipitation > .015 && scene.rainShelterAt(position);
+            audio.setLoop('ambience:rain', atmosphereClock.weather.precipitation > .015 ? 'rain' : null,
+              (covered ? .105 : .30) * atmosphereClock.weather.precipitation);
+            audio.setShelteredRain(covered ? atmosphereClock.weather.precipitation : 0);
           }
         }
       }
@@ -3656,7 +3761,7 @@ async function start(): Promise<void> {
       ? createRainComparison(host, performanceTrace, host.querySelector('canvas')!, benchmarkTerrainReady,
         style=>scene.setRainStyle(style==='revised'), ()=>{
           const state=scene.getSnapshot();
-          return { camera:state.camera, precipitation:weather.precipitation, streaks:state.rainStreaks,
+          return { camera:state.camera, precipitation:atmosphereClock.weather.precipitation, streaks:state.rainStreaks,
             puddles:state.rainPuddles, reflections:state.rainReflections ?? 'off', sheltered:scene.rainShelterAt(getPlayerPose().position) };
         })
       : undefined;
@@ -3754,7 +3859,8 @@ async function start(): Promise<void> {
         adopted: [...adopted].map(([id])=>({id,body:driven.get(id)!.body.id})),
         health: health?.snapshot()??null,
         wallet: wallet?.snapshot() ?? null,
-        weather: { ...weather, ...atmosphere, outdoorSeconds: progress.outdoorSeconds,
+        weather: { ...atmosphereClock.weather, ...atmosphereClock.atmosphere,
+          outdoorSeconds: atmosphereClock.seconds,
           thunderPlayed: audio?.snapshot().thunder ?? 0 },
         ...(fuelView ? (() => {
           const current = mounted && driven.get(mounted.site.id);
@@ -3800,7 +3906,9 @@ async function start(): Promise<void> {
           lean: car.site.definition.id === 'sport-bike' ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(drivenPose(car))) : 0 })),
         player: { locomotion: seated() ? 'seated' : player.getSnapshot().locomotion, disposed: !seated() && player.getSnapshot().disposed,
           knockdown: playerKnockdown.snapshot(),
-          groundSurface: !seated() && player.getSnapshot().disposed ? null : surfaceAt(getPlayerPose().position),
+          groundSurface: !seated() && player.getSnapshot().disposed ? null
+            : worldSource.surfaceAt(getPlayerPose().position,
+              getPlayerPose().position.y - PLAYER_HALF_EXTENTS.y).kind,
           pose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(),
           renderedPose: !seated() && player.getSnapshot().disposed ? null : getPlayerPose(timing.alpha) },
         groundDirections: scene.getGroundDirections(), timing, input: input.getSnapshot() }));
@@ -3999,7 +4107,7 @@ async function start(): Promise<void> {
           const yaw = yawOf(carPose);
           const velocity = physics.getDrivingVelocity(car.body);
           trackVehicles.push({ id: `player:${car.site.id}`,
-            x: carPose.position.x, z: carPose.position.z, yaw,
+            x: carPose.position.x, z: carPose.position.z, y: carPose.position.y, yaw,
             speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
             halfWidth: car.halfExtents.x, halfLength: car.halfExtents.z,
             slipAngle: car.wheels?.slip ?? 0, brake: engineInput.brake,
@@ -4022,6 +4130,7 @@ async function start(): Promise<void> {
           focus: playerPose.position,
           player: seated() || aboard || flight.active() ? null : {
             id: 'player', x: playerPose.position.x, z: playerPose.position.z,
+            y: playerPose.position.y - PLAYER_HALF_EXTENTS.y,
             yaw: playerYaw, motion: playerMotion },
           npcs: trackWalkers,
           vehicles: trackVehicles,
@@ -4087,9 +4196,9 @@ async function start(): Promise<void> {
       const riding = mounted?.site.definition.id === 'sport-bike' || (aboard && boat?.site.kind === 'jet-ski');
       if (weatherEnabled) {
         const rainStart = performanceTrace?.hasFrame() ? performance.now() : undefined;
-        const rainSeconds = rainComparison?.seconds() ?? progress.outdoorSeconds;
-        scene.updateWeather(weather, atmosphere, pose.position, rainSeconds,
-          outdoorSurfaceWater(weatherInspection, weatherPreset, rainSeconds));
+        const rainSeconds = rainComparison?.seconds() ?? atmosphereClock.seconds;
+        scene.updateWeather(atmosphereClock.weather, atmosphereClock.atmosphere,
+          pose.position, rainSeconds, atmosphereClock.surfaceWater(rainSeconds));
         if (rainStart !== undefined) performanceTrace?.cpu('rain-effects',rainStart);
       }
       if (retailCast) {
@@ -4102,7 +4211,7 @@ async function start(): Promise<void> {
         const actors = activeShops.flatMap(shop => sampleRetail(shop, progress.retail.seconds(shop.id), 'exterior', progress.retail.onBreak(shop.id)));
         retailCast.update(actors.filter(a => streaming.isReady([world.getTileAt(a.pose)])));
       }
-      if (fixedAmbient) fixedAmbient.update(pose.position, finalBounds, seconds, ambientPhase, weather.precipitation);
+      if (fixedAmbient) fixedAmbient.update(pose.position, finalBounds, seconds, ambientPhase, atmosphereClock.weather.precipitation);
       scene.setPortsideSmoke(seconds, pose.position, ambientPhase);
       const lineFishing=playerFishing?.state();
       if(lineFishing) {
@@ -4241,7 +4350,7 @@ async function start(): Promise<void> {
       traceSpan('residents-police', () => {
         residents?.update(getPlayerPose().position,bounds,residentHazards(),residentGroundReady,routinePhase);
         wildlife?.update(getPlayerPose().position,bounds,wildlifeReady,
-          { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: weather.precipitation >= .15 });
+          { ...(ambientPhase ? {phase:ambientPhase} : {}), raining: atmosphereClock.weather.precipitation >= .15 });
       });
       traceSpan('traffic', () => traffic?.update(getPlayerPose().position,bounds,timing.alpha,physics.getStepCount()*PHYSICS_STEP_SECONDS,
         trafficBlockers(), point=>streaming.isReady(tilesIn(around(point,traffic.footprint))),routinePhase));
@@ -4255,7 +4364,7 @@ async function start(): Promise<void> {
         if (tileReady && (distance < 52 || cafeGuests)) {
           cafeGuests ??= mountCafeGuests(scene);
           cafeShelter ??= createCafeShelter();
-          cafeState = cafeShelter.step(eventSeconds, weather, !neighborhood?.interest() && !breakdown?.interest());
+          cafeState = cafeShelter.step(eventSeconds, atmosphereClock.weather, !neighborhood?.interest() && !breakdown?.interest());
           cafeGuests.draw(cafeState.poses);
         } else if (cafeGuests) leaveCafePatio();
       }
@@ -4351,7 +4460,7 @@ async function start(): Promise<void> {
           const { triangles, drawCalls, counters, ...settings } = counts;
           visibleTrace.captureSettings(settings);
           visibleTrace.frameState({ ...scene.traceFeatureState(),
-            weather: { precipitation: weather.precipitation, asphaltWetness: weather.asphaltWetness },
+            weather: { precipitation: atmosphereClock.weather.precipitation, asphaltWetness: atmosphereClock.weather.asphaltWetness },
             phase: ambientPhase ?? null, position: getPlayerPose(timing.alpha).position,
             seated: seated(), driving: Boolean(mounted || aboard) });
           if (time - lastCountsAt >= 1000) {
@@ -4660,7 +4769,13 @@ async function start(): Promise<void> {
     ready = true;
     view.showReady(versions);
     view.showAssetRegistryReady(assets.models.length);
-    await startScene();
+    // F147: title screen first on a normal boot; inspection, benchmark,
+    // overview and smoke routes keep starting directly.
+    if (menuEnabled && (!inspection || query.get('title') === '1') && !query.has('smoke') && !query.has('profile')) {
+      titleShown = true;
+      startupSplash?.hide();
+      pauseMenu?.showTitle();
+    } else await startScene();
     const smoke = query.get('smoke');
     if (!hidden && !destroyed && (smoke === 'auto' || smoke === 'webgl2')) {
       try {

@@ -77,3 +77,46 @@ test('F146 vehicle teleport arrives stationary with no interpolation streak', as
       { x: .8, y: .8, z: 1.9 }, Math.PI / 2, body), true);
   } finally { physics.dispose(); }
 });
+
+test('F147 far landing validates after query refresh, blocked landing keeps origin', async () => {
+  await initializePhysicsDependency();
+  const physics = createPhysicsSimulation(1 / 60);
+  try {
+    const half = { x: .35, y: .9, z: .35 };
+    // Origin neighbourhood resident and stepped, as during play.
+    physics.createCuboid({ kind: 'fixed', position: { x: 0, y: -.5, z: 0 },
+      halfExtents: { x: 10, y: .5, z: 10 } });
+    const player = physics.createCharacter({ x: 0, y: .935, z: 0 }, half);
+    physics.step();
+    const originPose = physics.getPose(player).position;
+    // Destination terrain installed under the clouds, far away and
+    // never stepped: invisible to queries until the refresh.
+    physics.createCuboid({ kind: 'fixed', position: { x: 200, y: -.5, z: 0 },
+      halfExtents: { x: 10, y: .5, z: 10 } });
+    assert.equal(physics.findCharacterStand({ x: 200, z: 0 }, half, player, false, 0), null);
+    physics.refreshSceneQueries();
+    const stand = physics.findCharacterStand({ x: 200, z: 0 }, half, player, false, 0);
+    assert.ok(stand && physics.isCharacterClear(stand, half, player),
+      'far unloaded landing validates without a gameplay step');
+    assert.equal(physics.getStepCount(), 1, 'refresh adds no clock debt');
+    // A blocker installed at the landing rejects it; the origin body
+    // was never moved, so rollback is the exact origin pose.
+    physics.createCuboid({ kind: 'fixed', position: { x: 200, y: 1, z: 0 },
+      halfExtents: { x: 1, y: 1, z: 1 } });
+    physics.refreshSceneQueries();
+    assert.equal(physics.findCharacterStand({ x: 200, z: 0 }, half, player, false, 0), null);
+    assert.deepEqual(physics.getPose(player).position, originPose);
+    // Occupied chassis: clear road pose passes, blocked pose fails,
+    // and the teleported body (what the art follows) is stationary.
+    const car = physics.createDrivingBody({ position: { x: 0, y: .84, z: 5 },
+      halfExtents: { x: .9, y: .8, z: 2.4 }, yaw: 0, mass: 1500 });
+    physics.refreshSceneQueries();
+    assert.equal(physics.isRoadSpawnClear({ x: 200, y: .84, z: 6 },
+      { x: .9, y: .8, z: 2.4 }, 0, car), true);
+    assert.equal(physics.isRoadSpawnClear({ x: 200, y: .84, z: 0 },
+      { x: .9, y: .8, z: 2.4 }, 0, car), false, 'blocker rejects chassis');
+    physics.teleportDriving(car, { x: 200, y: .84, z: 6 }, Math.PI / 2);
+    assert.ok(Math.hypot(physics.getPose(car).position.x - 200, physics.getPose(car).position.y - .84, physics.getPose(car).position.z - 6) < 1e-6);
+    assert.deepEqual(physics.getDrivingVelocity(car), { vx: 0, vz: 0, yawRate: 0 });
+  } finally { physics.dispose(); }
+});

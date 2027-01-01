@@ -12,6 +12,8 @@ import { FISHING_SPOTS, fishingSpotAt } from '../src/world/fishing-spots.ts';
 import { RESERVOIR_BOAT, canDockBoat } from '../src/world/boating.ts';
 import { createBenchSeats } from '../src/world/bench-seats.ts';
 import { createSceneryPlan } from '../src/world/scenery.ts';
+import { originalWorldSource, isSwimmableAt } from '../src/world/world-source.ts';
+import { isSwimmingShore } from '../src/world/swimming.ts';
 
 test('F128 raised organic basin holds the lake above downstream grade', () => {
   assert.equal(RESERVOIR.waterY, 2.6);
@@ -198,4 +200,38 @@ test('F141 follow-up: reservoir catalog supplies every exported face and preserv
     assert.equal(bufferHash(data.vehicleBarrier?.vertices),sample.vehicleVertices);
     assert.equal(bufferHash(data.vehicleBarrier?.indices),sample.vehicleIndices);
   }
+});
+
+test('F147 reservoir volume: flat ring dry, north shore entry, jetty deck', () => {
+  const world = originalWorldSource(6);
+  // Flat shore ring (bed above lake level): classification water, no volume.
+  const ring = reservoirPolar(-2, .82);
+  assert.ok(reservoirHeightAt(ring) > RESERVOIR.waterY);
+  assert.equal(world.waterAt(ring), null);
+  assert.equal(isSwimmableAt(world, ring,
+    reservoirHeightAt(ring) + .9, reservoirHeightAt(ring)), false);
+  // Walking the north sand shore down the inner slope: dry while the
+  // bed is above the level, swimming once the bed drops below it.
+  let entered = null;
+  for (let k = .88; k >= .74; k -= .01) {
+    const point = reservoirPolar(-2, k), bedY = reservoirHeightAt(point);
+    const swimmable = isSwimmableAt(world, point, bedY + .9, bedY);
+    if (bedY > RESERVOIR.waterY)
+      assert.equal(swimmable, false, 'dry slope k=' + k.toFixed(2));
+    if (swimmable && entered === null) entered = k;
+  }
+  assert.ok(entered !== null, 'shore entry reaches swimming');
+  assert.equal(isSwimmingShore(reservoirPolar(-2, .86)), true, 'sand exit shore');
+  // Jetty: root over the crest dry, deck over water standing, swim under.
+  assert.equal(world.waterAt({ x: 1000, z: -70 }), null, 'jetty root');
+  const jetty = { x: 1000, z: -60 };
+  assert.equal(world.waterAt(jetty).level, RESERVOIR.waterY);
+  assert.equal(isSwimmableAt(world, jetty,
+    RESERVOIR.jetty.y + .9, RESERVOIR.jetty.y), false, 'standing on jetty');
+  assert.equal(isSwimmableAt(world, jetty,
+    RESERVOIR.waterY + .48, RESERVOIR.waterY - .42), true, 'under jetty');
+  // Footbridge and stilling pool never report the reservoir level.
+  assert.equal(world.waterAt(RESERVOIR.bridge), null);
+  assert.equal(world.waterLevelAt(RESERVOIR.bridge), 0);
+  assert.equal(world.waterAt(RESERVOIR.poolCenter), null);
 });

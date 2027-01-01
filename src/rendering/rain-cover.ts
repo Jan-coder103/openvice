@@ -1,8 +1,11 @@
-import { DataTexture, RedFormat, UnsignedByteType, Vector2 } from 'three/webgpu';
+import { DataTexture, FloatType, RedFormat, Vector2 } from 'three/webgpu';
 import { Fn, If, float, positionWorld, renderGroup, texture, uniform } from 'three/tsl';
 
-const size = 96, shift = 8, heightScale = 4;
-const encode = (y: number) => Math.min(255, Math.round(y * heightScale));
+const size = 96, shift = 8;
+// Float heights with a +128 offset: 0 stays the no-cover sentinel and
+// city roofs above 64 m terrain keep exact heights (a byte at 4/m
+// capped at 63.75 m and quantized shelter decisions).
+const encode = (y: number) => y + 128;
 type Point = { x: number; z: number };
 type Raster = Map<number, Map<number, number>>;
 
@@ -29,8 +32,8 @@ export function rasterRainCover(parts: readonly Float32Array[]): Raster {
 }
 
 export function createRainCover() {
-  const bytes=new Uint8Array(size*size);
-  const heightMap=new DataTexture(bytes,size,size,RedFormat,UnsignedByteType);
+  const bytes=new Float32Array(size*size);
+  const heightMap=new DataTexture(bytes,size,size,RedFormat,FloatType);
   heightMap.needsUpdate=true;
   const origin=uniform(new Vector2()).setGroup(renderGroup);
   const enabled=uniform(0).setGroup(renderGroup);
@@ -64,7 +67,7 @@ export function createRainCover() {
     },
     heightAt(x:number,z:number) {
       const i=Math.floor(x)-x0,j=Math.floor(z)-z0;
-      return enabled.value && i>=0 && j>=0 && i<size && j<size ? bytes[j*size+i]!/heightScale : 0;
+      return enabled.value && i>=0 && j>=0 && i<size && j<size && bytes[j*size+i] ? bytes[j*size+i]!-128 : 0;
     },
     exposure() {
       return Fn(() => {
@@ -72,8 +75,8 @@ export function createRainCover() {
         const uv=positionWorld.xz.sub(origin).div(size);
         If(enabled.greaterThan(0).and(uv.x.greaterThanEqual(0)).and(uv.y.greaterThanEqual(0))
           .and(uv.x.lessThan(1)).and(uv.y.lessThan(1)),()=>{
-          const roof=texture(heightMap,uv).r.mul(255/heightScale);
-          open.assign(roof.greaterThan(positionWorld.y.add(.2)).and(roof.greaterThan(1)).select(0,1));
+          const roof=texture(heightMap,uv).r.sub(128);
+          open.assign(roof.greaterThan(positionWorld.y.add(.2)).select(0,1));
         });
         return open;
       })();

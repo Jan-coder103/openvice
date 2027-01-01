@@ -59,3 +59,28 @@ test('bubble projection matches top-left screen UV and view-space depth off cent
   assert.equal(top.depth, 10);
   assert.equal(bottom.depth, 10);
 });
+
+test('F147 city occluder: building bounds at local height, plants/vehicles never', async () => {
+  const { cityBuildingInside } = await import('../src/editor/city-play-fixtures.ts');
+  const box = (x, z, bottom, top, building) => ({
+    building, bottom, top,
+    corners: [{ x: x - 5, z: z - 5 }, { x: x + 5, z: z - 5 },
+      { x: x + 5, z: z + 5 }, { x: x - 5, z: z + 5 }],
+  });
+  const solids = { near: () => [
+    box(0, 0, 40, 52, true),      // building on 40 m terrain
+    box(30, 0, 40, 48, false),    // tree/vehicle footprint
+  ] };
+  const inside = cityBuildingInside(solids);
+  const occludes = (eye, player) => buildingOccludesPlayer(eye, player, inside, null);
+  // Player behind the raised building, camera across it: bubble.
+  assert.equal(occludes({ x: 0, y: 58, z: 30 }, { x: 0, y: 40.9, z: -9 }), true);
+  // Camera on the player's side: clear.
+  assert.equal(occludes({ x: 0, y: 58, z: -30 }, { x: 0, y: 40.9, z: -9 }), false);
+  // Segment over the roof: clear (local top, no absolute 14 m gate).
+  assert.equal(occludes({ x: 0, y: 100, z: 30 }, { x: 0, y: 40.9, z: -14 }), false);
+  // Non-building footprint never occludes.
+  assert.equal(occludes({ x: 30, y: 58, z: 30 }, { x: 30, y: 40.9, z: -9 }), false);
+  // Player inside the building: no self-trigger.
+  assert.equal(occludes({ x: 0, y: 58, z: 30 }, { x: 0, y: 40.9, z: 0 }), false);
+});

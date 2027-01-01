@@ -80,7 +80,14 @@ export type ScenerySnapshot = {
 };
 export const emptyScenerySnapshot: ScenerySnapshot = { models: {}, placed: [], fallbackPieces: 0 };
 
-export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true, warmup?: PrepareMaterial, cityCatalogArt = false) {
+export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, finish?: ReturnType<typeof createSurfaceFinishes>['upgrade'], trace?: () => ModelTracer | undefined, batchStatic = true, warmup?: PrepareMaterial, cityCatalogArt = false,
+    cityBuildings?: {
+      /** Occlusion-bubble mask for resident building materials. */
+      occlusionMask?: (material: Material) => void;
+      /** Resident GLB roof triangles (world space) for rain shelter;
+       * null when the building leaves residency. */
+      buildingRoof?: (id: string, triangles: Float32Array | null) => void;
+    }) {
   type Cache = { state: 'loading' | 'ready' | 'unavailable'; parts?: readonly Part[]; template?: Group };
   type Transform = { position: SceneryPlacement['position']; yaw: number; spin?: number; lean?: number; pitch?: number };
   type Entry = { placement: SceneryPlacement; references: number; hidden?: boolean; paint?: string; original?: readonly Part[]; painted?: BufferGeometry[]; instance?: Group; batch?: Batch; transform?: Transform; spinners?: { mesh: InstancedMesh; spin: Spin }[] };
@@ -135,6 +142,34 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
   }
   function attach(entry: Entry, parts: readonly Part[]): void {
     const { placement } = entry;
+    if (cityBuildings?.buildingRoof && registry.getModel(placement.model).category === 'buildings') {
+      // Upward roof triangles of the actual GLB, transformed to world
+      // space: rain shelter follows the resident roof, not a bounds box.
+      const [px, py, pz] = placement.position;
+      const [sx, sy, sz] = placement.scale;
+      const c = Math.cos(placement.yaw), sn = Math.sin(placement.yaw);
+      const out: number[] = [];
+      for (const part of parts) {
+        const position = part.geometry.getAttribute('position');
+        const index = part.geometry.getIndex();
+        const count = index ? index.count : position.count;
+        for (let i = 0; i + 2 < count; i += 3) {
+          const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+          const local = ids.map(id => [position.getX(id) * sx,
+            position.getY(id) * sy, position.getZ(id) * sz] as const);
+          if (Math.min(...local.map(v => v[1])) < 1.8) continue;
+          const [a, b, d] = local as [(typeof local)[0], (typeof local)[0], (typeof local)[0]];
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+          const ny = uz * vx - ux * vz;
+          const len = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1;
+          if (ny / len < .3) continue;
+          for (const [x, y, z] of local)
+            out.push(px + x * c + z * sn, py + y, pz - x * sn + z * c);
+        }
+      }
+      if (out.length) cityBuildings.buildingRoof(placement.id, Float32Array.from(out));
+    }
     const key = batchStatic && placement.staticBatch;
     if (key && !placement.optional && parts.every(p => !p.spin && !p.material.transparent && (!('transmission' in p.material) || p.material.transmission === 0))) {
       const batch = batches.get(key) ?? { key, members: new Set<Entry>(), parts, meshes: [] };
@@ -174,6 +209,9 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
     fallbacks.get(placement.id)?.forEach(fallback => { fallback.visible = false; });
   }
   function detach(entry: Entry): void {
+    if (cityBuildings?.buildingRoof
+      && registry.getModel(entry.placement.model).category === 'buildings')
+      cityBuildings.buildingRoof(entry.placement.id, null);
     if (entry.batch) {
       entry.batch.members.delete(entry);
       dirtyBatches.add(entry.batch);
@@ -232,7 +270,12 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
             colors.setXYZ(i,.008,.012,.014);
         });
         if(cityCatalogArt&&modelRecord.id==='procedural-airport-hangar')scene.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh)for(const m of [mesh.material].flat())m.side=DoubleSide;});
-        const parts = prepare(scene, trim, (material, geometry) => finish?.(model, material, geometry) ?? material, cityCatalogArt);
+        const parts = prepare(scene, trim, (material, geometry) => {
+          const upgraded = finish?.(model, material, geometry) ?? material;
+          if (cityBuildings?.occlusionMask && modelRecord.category === 'buildings')
+            cityBuildings.occlusionMask(upgraded);
+          return upgraded;
+        }, cityCatalogArt);
         if (prepareSpan) report?.event('building-prepare', model, prepareSpan);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');

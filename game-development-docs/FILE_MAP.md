@@ -185,6 +185,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/input/combat.ts | Owns pointer, wheel, touch |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/input/movement.ts | Normalizes logical movement axes |
+| src/input/touch-mode.ts | Maps vehicle touch modes |
 
 ## Source: pedestrians
 

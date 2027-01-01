@@ -1,10 +1,13 @@
+import type { CityBackend, CityProgressRecord } from './city-store.ts';
+
 /**
- * F147 per-city progress contract (D-203). Key = immutable city ID in a
- * separate versioned namespace; the original save key/bytes are never
- * touched. Copies/imports receive a new city ID in the repository, so
- * they can never inherit another city's wallet or progress. Rename keeps
- * the ID and therefore the progress. Corrupt progress is never replaced
- * until the player explicitly resets it.
+ * F147 per-city progress contract (D-203). Row = immutable city ID in
+ * the IndexedDB `progress` store (DB v4), generation-CAS guarded; the
+ * original save key/bytes are never touched. Copies/imports receive a
+ * new city ID in the repository, so they can never inherit another
+ * city's wallet or progress. Rename keeps the ID and therefore the
+ * progress. Corrupt progress is never replaced until explicit reset.
+ * Pre-v4 localStorage checkpoints (key below) migrate lazily.
  */
 export const CITY_PROGRESS_VERSION = 1;
 export const cityProgressKey = (cityId: string) => 'openvice.city-progress.' + cityId;
@@ -30,9 +33,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export function decodeCityProgress(raw: string, cityId: string): CityProgress {
-  if (raw.length > 4096) throw Error('Oversized city progress.');
-  const value: unknown = JSON.parse(raw);
+/** Validate a checkpoint object (IndexedDB row or decoded legacy JSON). */
+export function validateCityProgress(value: unknown, cityId: string): CityProgress {
   if (!isRecord(value) || value.version !== CITY_PROGRESS_VERSION ||
     value.cityId !== cityId || !finite(value.revision) || value.revision < 1 ||
     !finite(value.balance) || !Number.isSafeInteger(value.balance) || value.balance < 0 ||
@@ -49,47 +51,186 @@ export function decodeCityProgress(raw: string, cityId: string): CityProgress {
   };
 }
 
-export function createCityProgressStore(storage: () => StoragePort, cityId: string) {
+export function decodeCityProgress(raw: string, cityId: string): CityProgress {
+  if (raw.length > 4096) throw Error('Oversized city progress.');
+  return validateCityProgress(JSON.parse(raw) as unknown, cityId);
+}
+
+/**
+ * Session progress status. 'conflicted'/'deleted' are terminal for the
+ * session: another tab won the generation CAS (or deleted the city),
+ * this session keeps playing locally and never writes again. No merge.
+ */
+export type CityProgressStatus =
+  'ready' | 'unavailable' | 'unreadable' | 'conflicted' | 'deleted';
+
+/**
+ * Per-city progress in IndexedDB (DB v4 `progress` store), CAS-guarded
+ * by a generation counter shared with city deletion: every write/reset
+ * runs in one transaction with the city row, so a stale tab, a reset in
+ * another tab, or a delete can never be overwritten or resurrected.
+ * Legacy localStorage checkpoints migrate lazily, create-if-absent, on
+ * first load; the legacy key is removed only after that commit (a
+ * corrupt legacy checkpoint stays unreadable, key kept, until reset).
+ */
+export function createCityProgressStore(
+  backend: CityBackend,
+  legacyStorage: (() => StoragePort) | null,
+  cityId: string,
+) {
   const key = cityProgressKey(cityId);
-  let availability: 'ready' | 'unavailable' | 'unreadable' = 'ready';
-  let last: string | null = null;
-  let loaded = false;
+  let status: CityProgressStatus = 'ready';
+  let generation: number | null = null;
+  let confirmed: string | null = null;
+  const terminal = () => status === 'conflicted' || status === 'deleted';
+  const removeLegacy = () => {
+    try { legacyStorage?.().removeItem(key); } catch { /* inert orphan */ }
+  };
+  type Outcome =
+    | { kind: 'ok'; generation: number; checkpoint: CityProgress | null }
+    | { kind: 'unreadable'; generation: number }
+    | { kind: 'conflicted' | 'deleted' };
   return {
-    load(): CityProgress | null {
-      try { last = storage().getItem(key); }
-      catch { availability = 'unavailable'; return null; }
-      loaded = true;
-      if (last === null) return null;
-      try { return decodeCityProgress(last, cityId); }
-      catch { availability = 'unreadable'; return null; }
+    async load(): Promise<CityProgress | null> {
+      let legacyRaw: string | null = null;
+      try { legacyRaw = legacyStorage?.().getItem(key) ?? null; }
+      catch { legacyRaw = null; }
+      let outcome: Outcome & { removeLegacy?: boolean };
+      try {
+        outcome = await backend.transact(['cities', 'progress'],
+          legacyRaw === null ? 'readonly' : 'readwrite', async tx => {
+            const city = await tx.get('cities', cityId);
+            const record = await tx.get<CityProgressRecord>('progress', cityId);
+            if (!city || record?.deleted)
+              return { kind: 'deleted', removeLegacy: legacyRaw !== null } as const;
+            if (record) {
+              // A stored row wins over any stale legacy key.
+              if (record.checkpoint === null)
+                return { kind: 'ok', generation: record.generation, checkpoint: null,
+                  removeLegacy: legacyRaw !== null } as const;
+              try {
+                return { kind: 'ok', generation: record.generation,
+                  checkpoint: validateCityProgress(record.checkpoint, cityId),
+                  removeLegacy: legacyRaw !== null } as const;
+              } catch {
+                return { kind: 'unreadable', generation: record.generation,
+                  removeLegacy: legacyRaw !== null } as const;
+              }
+            }
+            if (legacyRaw === null)
+              return { kind: 'ok', generation: 0, checkpoint: null } as const;
+            let checkpoint: CityProgress;
+            try { checkpoint = decodeCityProgress(legacyRaw, cityId); }
+            catch { return { kind: 'unreadable', generation: 0 } as const; }
+            // Create-if-absent migration: serialized with every other
+            // progress transaction, so a concurrent tab either wins
+            // this row or adopts it; the key goes only after commit.
+            await tx.put('progress', {
+              cityId, generation: 1, checkpoint, updatedAt: checkpoint.updatedAt,
+            } satisfies CityProgressRecord);
+            return { kind: 'ok', generation: 1, checkpoint, removeLegacy: true } as const;
+          });
+      } catch {
+        status = 'unavailable';
+        generation ??= 0;
+        return null;
+      }
+      if (outcome.removeLegacy) removeLegacy();
+      if (outcome.kind === 'ok') {
+        status = 'ready';
+        generation = outcome.generation;
+        confirmed = outcome.checkpoint ? JSON.stringify(outcome.checkpoint) : null;
+        return outcome.checkpoint;
+      }
+      if (outcome.kind === 'unreadable') {
+        status = 'unreadable';
+        generation = outcome.generation;
+        return null;
+      }
+      status = outcome.kind;
+      return null;
     },
-    write(progress: CityProgress): boolean {
-      if (!loaded || availability === 'unreadable' || progress.cityId !== cityId) return false;
+    async write(progress: CityProgress): Promise<boolean> {
+      if (terminal() || status === 'unreadable' || progress.cityId !== cityId)
+        return false;
+      if (generation === null) await this.load();
+      if (terminal() || (status as CityProgressStatus) === 'unreadable') return false;
       const next = JSON.stringify(progress);
-      if (next === last && availability === 'ready') return true;
-      try { storage().setItem(key, next); }
-      catch { availability = 'unavailable'; return false; }
-      availability = 'ready';
-      last = next;
-      return true;
+      if (next === confirmed && status === 'ready') return true;
+      const expected = generation ?? 0;
+      let outcome: Outcome;
+      try {
+        outcome = await backend.transact(['cities', 'progress'], 'readwrite', async tx => {
+          const city = await tx.get('cities', cityId);
+          const record = await tx.get<CityProgressRecord>('progress', cityId);
+          if (!city || record?.deleted) return { kind: 'deleted' } as const;
+          if ((record?.generation ?? 0) !== expected)
+            return { kind: 'conflicted' } as const;
+          await tx.put('progress', {
+            cityId, generation: expected + 1, checkpoint: progress,
+            updatedAt: progress.updatedAt,
+          } satisfies CityProgressRecord);
+          return { kind: 'ok', generation: expected + 1, checkpoint: progress } as const;
+        });
+      } catch {
+        status = 'unavailable';
+        return false;
+      }
+      if (outcome.kind === 'ok') {
+        status = 'ready';
+        generation = outcome.generation;
+        confirmed = next;
+        return true;
+      }
+      if (outcome.kind === 'conflicted' || outcome.kind === 'deleted')
+        status = outcome.kind;
+      return false;
     },
-    reset(): boolean {
-      try { storage().removeItem(key); }
-      catch { if (availability !== 'unreadable') availability = 'unavailable'; return false; }
-      availability = 'ready';
-      last = null;
-      loaded = true;
-      return true;
+    /**
+     * Explicit reset: fresh checkpoint at generation+1 in one
+     * transaction. Works from 'unreadable' (that is its purpose), never
+     * from a stale generation: a reset/delete/write in another tab
+     * makes this session conflicted/deleted and nothing is applied.
+     */
+    async reset(fresh: CityProgress): Promise<boolean> {
+      if (terminal() || fresh.cityId !== cityId) return false;
+      if (generation === null) await this.load();
+      if (terminal()) return false;
+      const expected = generation ?? 0;
+      let outcome: Outcome;
+      try {
+        outcome = await backend.transact(['cities', 'progress'], 'readwrite', async tx => {
+          const city = await tx.get('cities', cityId);
+          const record = await tx.get<CityProgressRecord>('progress', cityId);
+          if (!city || record?.deleted) return { kind: 'deleted' } as const;
+          if ((record?.generation ?? 0) !== expected)
+            return { kind: 'conflicted' } as const;
+          await tx.put('progress', {
+            cityId, generation: expected + 1, checkpoint: fresh,
+            updatedAt: fresh.updatedAt,
+          } satisfies CityProgressRecord);
+          return { kind: 'ok', generation: expected + 1, checkpoint: fresh } as const;
+        });
+      } catch {
+        if (status !== 'unreadable') status = 'unavailable';
+        return false;
+      }
+      if (outcome.kind === 'ok') {
+        status = 'ready';
+        generation = outcome.generation;
+        confirmed = JSON.stringify(fresh);
+        removeLegacy();
+        return true;
+      }
+      if (outcome.kind === 'conflicted' || outcome.kind === 'deleted')
+        status = outcome.kind;
+      return false;
     },
-    status: () => availability,
+    status: () => status,
+    generation: () => generation,
   };
 }
 export type CityProgressStore = ReturnType<typeof createCityProgressStore>;
-
-/** Delete removes progress explicitly; a later city never reuses it. */
-export function removeCityProgress(storage: () => StoragePort, cityId: string): void {
-  try { storage().removeItem(cityProgressKey(cityId)); } catch { /* orphan is inert: keyed by dead id */ }
-}
 
 /** Fresh-start state after an explicit reset (place = authored spawn). */
 export const CITY_PROGRESS_FRESH_DAY_OFFSET = 180;
@@ -105,8 +246,12 @@ export function normalizeLoadedCityProgress(progress: CityProgress | null):
   return { progress: { ...progress, health: 100, place: null }, respawned: true };
 }
 
-/** Scoped, actionable warning for the city pause menu; null when healthy. */
-export function cityProgressWarning(status: 'ready' | 'unavailable' | 'unreadable'): string | null {
+/** Scoped, actionable warning for HUD banner / pause menu; null when healthy. */
+export function cityProgressWarning(status: CityProgressStatus): string | null {
+  if (status === 'conflicted')
+    return 'Progress was changed in another tab — this session will not save.';
+  if (status === 'deleted')
+    return 'This map was deleted in another tab — this session will not save.';
   if (status === 'unreadable')
     return 'Saved progress for this map is unreadable and will not be overwritten. '
       + 'Use Reset progress below to start fresh.';
@@ -117,12 +262,14 @@ export function cityProgressWarning(status: 'ready' | 'unavailable' | 'unreadabl
 
 /**
  * Reset semantics: the fresh state (spawn place, empty wallet, full
- * health, fresh day offset) is applied only after the stored progress
- * was actually deleted. On a storage failure nothing is applied and
- * the caller must not report success.
+ * health, fresh day offset) is applied only after the fresh checkpoint
+ * actually committed at the next generation. On conflict/storage
+ * failure nothing is applied and the caller must not report success.
  */
-export function resetCityProgress(store: CityProgressStore, applyFresh: () => void): boolean {
-  if (!store.reset()) return false;
+export async function resetCityProgress(
+  store: CityProgressStore, fresh: CityProgress, applyFresh: () => void,
+): Promise<boolean> {
+  if (!await store.reset(fresh)) return false;
   applyFresh();
   return true;
 }
@@ -134,8 +281,8 @@ export function resetCityProgress(store: CityProgressStore, applyFresh: () => vo
  */
 export function progressStoreForPlay(options: {
   mode: 'editor' | 'menu'; savesEnabled: boolean;
-  storage: () => StoragePort; cityId: string;
+  backend: CityBackend; storage: () => StoragePort; cityId: string;
 }): CityProgressStore | null {
   if (options.mode !== 'menu' || !options.savesEnabled) return null;
-  return createCityProgressStore(options.storage, options.cityId);
+  return createCityProgressStore(options.backend, options.storage, options.cityId);
 }

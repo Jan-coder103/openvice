@@ -148,7 +148,8 @@ export async function playCity(options: Options) {
   // bury it under a house or re-terraform its support). Balance,
   // health and day survive a fallback to the validated authored spawn.
   const standing = createCityStandingValidator(doc, catalog, { support: supportIndex, solids: solidIndex });
-  const loadedProgress = normalizeLoadedCityProgress(progressStore?.load() ?? null);
+  const loadedProgress = normalizeLoadedCityProgress(
+    progressStore ? await progressStore.load() : null);
   const progress: CityProgress | null = loadedProgress.progress;
   const restored = progress?.place
     ? standing.validate(progress.place, { preferredY: progress.place.y }) : null;
@@ -568,14 +569,15 @@ export async function playCity(options: Options) {
     saveProgress = (force = false) => {
       if (!progressStore || !playable || disposed && !force) return;
       if (!force && !dirty) return;
-      const written = progressStore.write({
+      void progressStore.write({
         version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
         place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
         health: health.snapshot().current, dayOffset: dayOffsetBase + atmosphereClock.seconds,
         updatedAt: Date.now(),
+      }).then(written => {
+        if (written) { dirty = false; lastSavedPlace = { ...lastSafePlace }; }
+        updateProgressWarning();
       });
-      if (written) { dirty = false; lastSavedPlace = { ...lastSafePlace }; }
-      updateProgressWarning();
     };
     const onVisibility = () => { if (document.hidden) saveProgress(true); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -935,7 +937,12 @@ export async function playCity(options: Options) {
           // Fresh state applies only if the stored progress was really
           // deleted; on storage failure nothing changes and no success
           // is reported.
-          const reset = resetCityProgress(progressStore, () => {
+          void (async () => {
+          const reset = await resetCityProgress(progressStore, {
+            version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
+            place: { ...spawnPoint, y: spawnSupportY }, balance: 0, health: 100,
+            dayOffset: CITY_PROGRESS_FRESH_DAY_OFFSET, updatedAt: Date.now(),
+          }, () => {
             wallet.spend(wallet.snapshot().balance);
             health.heal(100);
             healthView.update(health.snapshot()); walletView.update(wallet.snapshot());
@@ -949,8 +956,8 @@ export async function playCity(options: Options) {
             showNotice('Progress could not be reset — storage unavailable. Nothing was changed.');
             return;
           }
-          saveProgress(true);
           showNotice('Progress reset');
+          })();
         });
         settingsPanel.append(resetButton, cancelReset);
       }

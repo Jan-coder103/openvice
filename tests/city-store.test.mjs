@@ -125,21 +125,20 @@ test('F147 import always creates a new identity and never inherits orphan progre
     setItem: (k, v) => storage.set(k, String(v)),
     removeItem: k => storage.delete(k),
   };
-  // Orphan progress of a deleted city with the file's id: $1,234.
-  const orphan = createCityProgressStore(() => port, 'deleted-city');
-  orphan.load();
-  assert.equal(orphan.write({
+  // Orphan legacy progress of a deleted city with the file's id: $1,234.
+  port.setItem(cityProgressKey('deleted-city'), JSON.stringify({
     version: 1, cityId: 'deleted-city', revision: 9, place: { x: 1, z: 1 },
     balance: 1234, health: 90, dayOffset: 300, updatedAt: 1,
-  }), true);
-  const repo = createCityRepository(createMemoryCityBackend(), () => 5);
+  }));
+  const backend = createMemoryCityBackend();
+  const repo = createCityRepository(backend, () => 5);
   const file = landCity('deleted-city');
   file.revision = 9;
   const imported = await repo.importJSON(cityJSON(file));
   assert.notEqual(imported.id, 'deleted-city');
   assert.equal(imported.revision, 1);
-  assert.equal(createCityProgressStore(() => port, imported.id).load(), null,
-    'imported city starts without progress');
+  const store = createCityProgressStore(backend, () => port, imported.id);
+  assert.equal(await store.load(), null, 'imported city starts without progress');
   assert.ok(storage.has(cityProgressKey('deleted-city')), 'orphan untouched');
   // Rename keeps the identity (and therefore the progress).
   const renamed = await repo.rename(imported.id, 'Renamed');

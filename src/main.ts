@@ -789,17 +789,19 @@ async function start(): Promise<void> {
     titleShown = true;
     pauseMenu?.showTitleNotice();
     try {
-      const [{ browserCityRepository }, { progressStoreForPlay }] = await Promise.all([
-        import('./editor/city-store.ts'), import('./editor/city-progress.ts'),
-      ]);
-      const loaded = await browserCityRepository().load(id);
+      const [{ browserCityBackend, createCityRepository }, { progressStoreForPlay }] =
+        await Promise.all([
+          import('./editor/city-store.ts'), import('./editor/city-progress.ts'),
+        ]);
+      const backend = browserCityBackend();
+      const loaded = await createCityRepository(backend).load(id);
       if (!loaded) { pauseMenu?.showTitleNotice('This saved map no longer exists.'); return; }
       await stopScene();
       if (hidden || destroyed) return;
       pauseMenu?.hideTitle();
       saveFeedback.hidden = true;
       await mapModes.play(loaded.doc, progressStoreForPlay({
-        mode: 'menu', savesEnabled: saveEnabled, storage, cityId: loaded.doc.id,
+        mode: 'menu', savesEnabled: saveEnabled, backend, storage, cityId: loaded.doc.id,
       }), {
         audio: audioSettings, quality: qualityTier, puddleReflections, wireframe: wireframeView,
         onSettings: setAudioSettings, onQuality: applyQuality,

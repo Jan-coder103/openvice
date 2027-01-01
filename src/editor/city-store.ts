@@ -1,6 +1,6 @@
 import { cityJSON, citySpawnStatus, newCityId, readCityDocument, readCityJSON } from './city.ts';
 import type { CityDocument } from './city.ts';
-import { removeCityProgress } from './city-progress.ts';
+import { cityProgressKey } from './city-progress.ts';
 import type { CityProgress } from './city-progress.ts';
 
 /**
@@ -527,13 +527,26 @@ export function createCityRepository(backend: CityBackend, now: () => number = D
         return renamed;
       });
     },
+    /**
+     * Delete in one transaction: city + summary go, progress becomes a
+     * tombstone at generation+1 so a play session in another tab sees
+     * 'deleted' on its next write/reset and can never resurrect either.
+     */
     async remove(id: string): Promise<void> {
-      await backend.transact(['cities', 'summaries'], 'readwrite', async tx => {
+      await backend.transact(['cities', 'summaries', 'progress'], 'readwrite', async tx => {
+        const record = await tx.get<CityProgressRecord>('progress', id);
         await tx.delete('summaries', id);
         await tx.delete('cities', id);
+        await tx.put('progress', {
+          cityId: id, generation: (record?.generation ?? 0) + 1,
+          checkpoint: null, deleted: true, updatedAt: now(),
+        } satisfies CityProgressRecord);
       });
-      // F147: progress dies with the city; no silent reuse by a later id.
-      if (typeof localStorage !== 'undefined') removeCityProgress(() => localStorage, id);
+      // Legacy checkpoint of the dead id: inert, removed best-effort.
+      try {
+        if (typeof localStorage !== 'undefined')
+          localStorage.removeItem(cityProgressKey(id));
+      } catch { /* orphan is inert: keyed by dead id, tombstone guards it */ }
     },
     /**
      * Import always creates a new identity, like copy (D-203): the

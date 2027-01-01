@@ -1,6 +1,6 @@
 import {
   RESIDENT_CAP, RESIDENT_DOWN_SECONDS, RESIDENT_FALL_SECONDS,
-  RESIDENT_GET_UP_SECONDS, RESIDENT_RADIUS, phoneRaiseAt,
+  RESIDENT_GET_UP_SECONDS, phoneRaiseAt,
 } from './index.ts';
 import type {
   ResidentBody, ResidentPose, ResidentThreats, ResidentVisual,

@@ -4,12 +4,12 @@ import type { EditorCatalog } from '../assets/catalog.ts';
 import { cityGround } from './city-view-data.ts';
 import { cityLaneGraph, joinedRoadView, roadDeckY, roadRoute, createCitySignalControl } from './city-road-network.ts';
 import type { CityLane } from './city-road-network.ts';
-import { lengths, project } from './city-road-profiles.ts';
+import { carriageHalf, lengths, project } from './city-road-profiles.ts';
 import { objectEntry } from './city-objects.ts';
 import { createCitySolidIndex, createCitySupportIndex } from './city-support.ts';
 import type { CitySolidIndex, CitySupportIndex } from './city-support.ts';
 import { chooseConnection } from '../traffic/connections.ts';
-import { trafficVariant } from '../traffic/fleet.ts';
+import { trafficVariant, TRAFFIC_VEHICLES } from '../traffic/fleet.ts';
 import type { SignalVisual } from '../traffic/signals.ts';
 import type { Bounds, Point } from '../world/island.ts';
 
@@ -34,7 +34,16 @@ export type CityTrafficCar = {
   /** Held by a honk-tagged blocker ahead; audio honks after 3 s. */
   honkBlocked: boolean;
 };
-export type TrafficBlocker = { x: number; z: number; radius: number; honk?: boolean };
+export type TrafficBlocker = {
+  x: number; z: number; radius: number; honk?: boolean;
+  /** Oriented footprint; radius alone is the small-actor disc. */
+  halfWidth?: number; halfLength?: number; yaw?: number;
+};
+/** Model-size-aware half extents at the .84 traffic art scale. */
+export const trafficHalfExtents = (variant: number) => {
+  const size = TRAFFIC_VEHICLES[variant]?.size ?? [2, 1.8, 5];
+  return { halfWidth: size[0] * .42, halfLength: size[2] * .42 };
+};
 
 type LanePath = { lane: CityLane; at: number[]; total: number; signature: string };
 type Car = {
@@ -56,7 +65,11 @@ const poseOn = (points: readonly Point[], at: readonly number[], s: number) => {
   };
 };
 
-export function createCityTraffic(initial: CityDocument, options: { maxCars?: number } = {}) {
+export function createCityTraffic(initial: CityDocument,
+    options: { maxCars?: number; mode?: 'preview' | 'play' } = {}) {
+  // Editor preview seeds a global spread; play admission is separate
+  // and only ever spawns offscreen near the player (update()).
+  const playMode = options.mode === 'play';
   const maxCars = Math.max(0, Math.min(16, options.maxCars ?? CITY_TRAFFIC_MAX_CARS));
   let doc = initial;
   let paths = new Map<string, LanePath>();
@@ -69,6 +82,11 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
   let cars: Car[] = [];
   let serial = 0;
   let disposed = false;
+  let seconds = 0, lastAdmission = -1, lastAdmissionAt: Point | null = null;
+  let lastPlayer: Point | null = null, lastView: Bounds | null = null;
+  let snapshotCache: CityTrafficCar[] | null = null;
+  type Candidate = { path: LanePath; s: number; x: number; z: number; yaw: number };
+  let candidateIndex = new Map<string, Candidate[]>();
 
   function buildGraph(nextDoc: CityDocument) {
     doc = nextDoc;
@@ -89,6 +107,20 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
       return route ? [[edge.id, route] as const] : [];
     }));
     signals = createCitySignalControl(nextDoc);
+    // Spatial candidate index: admission scans only cells near the
+    // player, never the whole graph per fixed step.
+    candidateIndex = new Map();
+    for (const path of paths.values()) {
+      if (path.total < 14) continue;
+      for (let s = 6; s < path.total - 6; s += 9) {
+        const pose = poseOn(path.lane.points, path.at, s);
+        const key = Math.floor(pose.x / 32) + ':' + Math.floor(pose.z / 32);
+        const list = candidateIndex.get(key) ?? [];
+        list.push({ path, s, x: pose.x, z: pose.z, yaw: pose.yaw });
+        candidateIndex.set(key, list);
+      }
+    }
+    snapshotCache = null;
   }
 
   // Entering drivers yield to a circulating car approaching the same
@@ -123,24 +155,35 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
     const z = p.z - Math.sin(p.yaw) * car.bypass;
     return { ...p, x, z, y: heightAt(car.path, { x, z }) };
   }
+  const variantFor = (s: number, dense: boolean) =>
+    trafficVariant(serial * 37 + Math.floor(s) * 13, dense,
+      serial + Math.floor(s / 16));
   function spawnCar(path: LanePath, s: number, dense: boolean) {
-    const seed = serial * 37 + Math.floor(s) * 13;
     cars.push({
-      id: 'city-traffic-' + serial++, path, s, speed: 0, hops: 0,
-      variant: trafficVariant(seed, dense, serial + Math.floor(s / 16)),
+      id: 'city-traffic-' + serial, path, s, speed: 0, hops: 0,
+      variant: variantFor(s, dense),
       honkBlocked: false, bypass: 0, turn: undefined, deadWait: 0,
     });
+    serial++;
+    snapshotCache = null;
   }
-  function spawnable(path: LanePath, s: number): boolean {
+  function spawnable(path: LanePath, s: number, dense = false,
+      blockers: readonly TrafficBlocker[] = []): boolean {
     if (path.total < 14 || s < 3 || s > path.total - 3) return false;
     const p = poseOn(path.lane.points, path.at, s);
     const route = routes.get(path.lane.edgeId);
     if (!route?.profile.bridge && cityGround(doc, p).surface === 'water') return false;
     if (doc.spawn && Math.hypot(p.x - doc.spawn.x, p.z - doc.spawn.z) < 7) return false;
-    return cars.every(car => {
-      const q = carPose(car);
-      return Math.hypot(p.x - q.x, p.z - q.z) >= 9;
-    });
+    const mine = trafficHalfExtents(variantFor(s, dense));
+    // Real front/rear extents: a bus needs bus room, not a constant.
+    if (!cars.every(car => {
+      const q = carPose(car), other = trafficHalfExtents(car.variant);
+      return Math.hypot(p.x - q.x, p.z - q.z)
+        >= mine.halfLength + other.halfLength + 2.5;
+    })) return false;
+    return blockers.every(blocker =>
+      Math.hypot(p.x - blocker.x, p.z - blocker.z)
+        >= mine.halfLength + (blocker.halfLength ?? blocker.radius) + 1.5);
   }
   function topUp(): number {
     let added = 0;
@@ -149,7 +192,6 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
       .sort((a, b) => b.total - a.total || a.lane.id.localeCompare(b.lane.id));
     for (const path of candidates) {
       if (cars.length >= maxCars) break;
-      // Deterministic spread along each lane; one car per spawn attempt.
       for (const fraction of [.25, .55, .8, .12]) {
         const s = path.total * fraction;
         if (!spawnable(path, s)) continue;
@@ -162,13 +204,14 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
   }
 
   buildGraph(initial);
-  topUp();
+  if (!playMode) topUp();
 
   return {
     get size() { return cars.length; },
     get laneCount() { return paths.size; },
     snapshot(): CityTrafficCar[] {
-      return cars.map(car => {
+      if (snapshotCache) return snapshotCache;
+      return snapshotCache = cars.map(car => {
         const p = carPose(car);
         return {
           id: car.id, laneId: car.turn ? car.turn.to.lane.id : car.path.lane.id,
@@ -183,38 +226,56 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
      * to lanes 34-85 m from the player, outside the view. Editor
      * preview never calls this and keeps the global spread.
      */
-    update(player: Point, view: Bounds, dense = false) {
+    update(player: Point, view: Bounds, dense = false,
+        admission: {
+          ready?: (point: Point, radius: number) => boolean;
+          blockers?: readonly TrafficBlocker[];
+        } = {}) {
       if (disposed) return;
+      lastPlayer = player; lastView = view;
       const inView = (p: Point, pad: number) =>
         p.x >= view.min.x - pad && p.x <= view.max.x + pad
         && p.z >= view.min.z - pad && p.z <= view.max.z + pad;
+      const before = cars.length;
       cars = cars.filter(car => {
         const p = carPose(car);
         return Math.hypot(p.x - player.x, p.z - player.z) <= 110 || inView(p, 16);
       });
+      if (cars.length !== before) snapshotCache = null;
       if (cars.length >= maxCars) return;
+      // Admission cadence: at most 4 scans/s, unless the player
+      // teleported far since the last scan.
+      const moved = lastAdmissionAt
+        ? Math.hypot(player.x - lastAdmissionAt.x, player.z - lastAdmissionAt.z) : Infinity;
+      if (seconds - lastAdmission < .25 && moved < 20) return;
+      lastAdmission = seconds; lastAdmissionAt = { ...player };
       const candidates: { path: LanePath; s: number; d: number }[] = [];
-      for (const path of paths.values()) {
-        if (path.total < 14) continue;
-        for (let s = 6; s < path.total - 6; s += 9) {
-          const p = poseOn(path.lane.points, path.at, s);
-          const d = Math.hypot(p.x - player.x, p.z - player.z);
-          if (d < 34 || d > 85 || inView(p, 10)) continue;
-          // Spawn heading roughly toward the player's area, like the
-          // original candidate policy, never right at the player.
-          const dx = Math.sin(p.yaw), dz = Math.cos(p.yaw);
-          if ((player.x - p.x) * dx + (player.z - p.z) * dz < 8) continue;
-          if (!spawnable(path, s)) continue;
-          candidates.push({ path, s, d });
-        }
-      }
+      const cell = 32, reach = Math.ceil(85 / cell);
+      const cx = Math.floor(player.x / cell), cz = Math.floor(player.z / cell);
+      for (let ix = cx - reach; ix <= cx + reach; ix++)
+        for (let iz = cz - reach; iz <= cz + reach; iz++)
+          for (const candidate of candidateIndex.get(ix + ':' + iz) ?? []) {
+            const d = Math.hypot(candidate.x - player.x, candidate.z - player.z);
+            if (d < 34 || d > 85 || inView(candidate, 10)) continue;
+            const dx = Math.sin(candidate.yaw), dz = Math.cos(candidate.yaw);
+            if ((player.x - candidate.x) * dx + (player.z - candidate.z) * dz < 8) continue;
+            const extents = trafficHalfExtents(variantFor(candidate.s, dense));
+            if (admission.ready
+              && !admission.ready(candidate, extents.halfLength + 1)) continue;
+            if (!spawnable(candidate.path, candidate.s, dense, admission.blockers))
+              continue;
+            candidates.push({ path: candidate.path, s: candidate.s, d });
+          }
       candidates.sort((a, b) => a.d - b.d);
       for (const candidate of candidates) {
         if (cars.length >= maxCars) break;
         if (cars.some(car => {
           const q = carPose(car);
           const p = poseOn(candidate.path.lane.points, candidate.path.at, candidate.s);
-          return Math.hypot(p.x - q.x, p.z - q.z) < 18;
+          const mine = trafficHalfExtents(variantFor(candidate.s, dense));
+          const other = trafficHalfExtents(car.variant);
+          return Math.hypot(p.x - q.x, p.z - q.z)
+            < mine.halfLength + other.halfLength + 11;
         })) continue;
         spawnCar(candidate.path, candidate.s, dense);
       }
@@ -269,12 +330,15 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         cars.push({ ...car, path, s, turn: undefined, deadWait: 0 });
         kept++;
       }
-      const added = topUp();
+      const added = playMode ? 0 : topUp();
+      snapshotCache = null;
       return { kept, removed: before.length - kept, added };
     },
     step(dt: number, blockers: readonly TrafficBlocker[] = []) {
       if (disposed || !(dt > 0)) return;
       const stepSeconds = Math.min(dt, .1);
+      seconds += stepSeconds;
+      snapshotCache = null;
       const occupied = new Set(cars.flatMap(car => {
         const gate = gates.get(car.path.lane.id);
         return car.turn && gate ? [gate.junction] : [];
@@ -288,41 +352,122 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         // Gap keeping against other cars and caller blockers (the player):
         // anything close ahead in the driving corridor slows/stops the car.
         const dx = Math.sin(pose.yaw), dz = Math.cos(pose.yaw);
-        const ahead = (x: number, z: number, radius: number) => {
+        const mine = trafficHalfExtents(car.variant);
+        // Oriented footprint gap: forward clearance between real
+        // front/rear extents, only inside the lateral corridor.
+        const ahead = (x: number, z: number, halfWidth: number,
+            halfLength: number, yaw?: number) => {
           const rx = x - pose.x, rz = z - pose.z;
-          const forward = rx * dx + rz * dz, lateral = Math.abs(rx * dz - rz * dx);
-          return forward > 0 && forward < 14 + radius && lateral < 1.7 + radius
-            ? forward - radius : Infinity;
+          const forward = rx * dx + rz * dz, lateral = rx * dz - rz * dx;
+          const rel = yaw === undefined ? 0 : Math.abs(Math.sin(yaw - pose.yaw));
+          const fwdExtent = halfLength * Math.sqrt(1 - rel * rel) + halfWidth * rel;
+          const latExtent = halfWidth * Math.sqrt(1 - rel * rel) + halfLength * rel;
+          return forward > -mine.halfLength
+            && Math.abs(lateral) < mine.halfWidth + latExtent + .3
+            ? forward - mine.halfLength - fwdExtent : Infinity;
         };
         let gap = Infinity;
         for (const [other, q] of poses.entries()) {
           if (other === index) continue;
           const rival = cars[other]!;
-          // Same-lane following only: crossing paths are governed by the
-          // junction reservation below, not by mutual cone blocking.
+          const theirs = trafficHalfExtents(rival.variant);
+          const extents = mine.halfLength + theirs.halfLength + .7;
           if (!car.turn && !rival.turn && rival.path.lane.id === car.path.lane.id && rival.s > car.s)
-            gap = Math.min(gap, rival.s - car.s - 2.4);
+            gap = Math.min(gap, rival.s - car.s - extents);
           else if (car.turn && rival.turn && rival.turn.to.lane.id === car.turn.to.lane.id && rival.turn.s > car.turn.s)
-            gap = Math.min(gap, rival.turn.s - car.turn.s - 2.4);
+            gap = Math.min(gap, rival.turn.s - car.turn.s - extents);
           else if (car.turn && !rival.turn && rival.path.lane.id === car.turn.to.lane.id)
-            gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - 2.4);
-          void q;
+            gap = Math.min(gap, (car.turn.total - car.turn.s) + rival.s - extents);
+          else if (Math.abs(Math.sin(q.yaw - pose.yaw)) < .7 || rival.speed < .1)
+            // Parallel/stationary traffic in the corridor (opposing
+            // lane, parked queue, junction occupant) also holds us.
+            gap = Math.min(gap, ahead(q.x, q.z, theirs.halfWidth, theirs.halfLength, q.yaw));
         }
         let honkGap = Infinity;
-        for (const blocker of blockers) {
-          const blockerGap = ahead(blocker.x, blocker.z, blocker.radius);
-          gap = Math.min(gap, blockerGap);
-          if (blocker.honk) honkGap = Math.min(honkGap, blockerGap);
+        const blockerGaps = blockers.map(blocker => ahead(blocker.x, blocker.z,
+          blocker.halfWidth ?? blocker.radius,
+          blocker.halfLength ?? blocker.radius, blocker.yaw));
+        blockers.forEach((blocker, i) => {
+          if (blocker.honk) honkGap = Math.min(honkGap, blockerGaps[i]!);
+        });
+        // Bypass: a small blocker may be passed only through a
+        // validated swept corridor (carriageway bounds, opposing
+        // lanes, sidewalks, every nearby actor/blocker, junction
+        // reservation, deck/terrain). Its own gap is then replaced
+        // by the corridor verdict; every other gap still applies.
+        const small = blockers.flatMap((blocker, i) =>
+          blocker.radius < 1 && blockerGaps[i]! < 14 && blockerGaps[i]! > -7
+            ? [{ blocker, gap: blockerGaps[i]! }] : []);
+        let bypassTarget = 0;
+        if (small.length && !car.turn && car.path.total - car.s > 15
+          && !cars.some(other => other !== car && other.turn?.node === car.path.lane.to)) {
+          const route = routes.get(car.path.lane.edgeId);
+          const corridor = (side: number): boolean => {
+            if (!route) return false;
+            for (let aheadS = 0; aheadS <= 16; aheadS += 2) {
+              const at = Math.min(car.path.total, car.s + aheadS);
+              const base = poseOn(car.path.lane.points, car.path.at, at);
+              const ramp = Math.min(1, aheadS / 5);
+              const offset = side * 1.7 * ramp + car.bypass * (1 - ramp);
+              const x = base.x + Math.cos(base.yaw) * offset;
+              const z = base.z - Math.sin(base.yaw) * offset;
+              // Carriageway/deck bounds + opposing-lane boundary.
+              const projected = project(route.points, { x, z });
+              if (!projected) return false;
+              const signed = (x - projected.point.x) * projected.dz
+                - (z - projected.point.z) * projected.dx;
+              const laneSigned = (base.x - projected.point.x) * projected.dz
+                - (base.z - projected.point.z) * projected.dx;
+              if (Math.abs(signed) > carriageHalf(route.profile) - mine.halfWidth - .12)
+                return false;
+              if (route.profile.forward > 0 && route.profile.backward > 0
+                && Math.sign(signed) !== Math.sign(laneSigned)
+                && Math.abs(signed) < mine.halfWidth + .2) return false;
+              if (!route.profile.bridge
+                && cityGround(doc, { x, z }).surface === 'water') return false;
+              if (Math.abs(heightAt(car.path, { x, z }) - pose.y) > 1.4) return false;
+              // Every nearby actor/blocker footprint, small ones too:
+              // the offset must actually clear the pedestrian.
+              const clearOf = (ox: number, oz: number, hw: number, hl: number) => {
+                const rx = ox - x, rz = oz - z;
+                const fwd = rx * Math.sin(base.yaw) + rz * Math.cos(base.yaw);
+                const lat = rx * Math.cos(base.yaw) - rz * Math.sin(base.yaw);
+                const overF = Math.max(0, Math.abs(fwd) - mine.halfLength - hl);
+                const overL = Math.max(0, Math.abs(lat) - mine.halfWidth - hw);
+                return Math.hypot(overF, overL) >= .2;
+              };
+              for (const [other, q] of poses.entries()) {
+                if (other === index) continue;
+                const theirs = trafficHalfExtents(cars[other]!.variant);
+                if (!clearOf(q.x, q.z, theirs.halfWidth, theirs.halfLength))
+                  return false;
+              }
+              for (const blocker of blockers)
+                if (!clearOf(blocker.x, blocker.z,
+                  blocker.halfWidth ?? blocker.radius,
+                  blocker.halfLength ?? blocker.radius)) return false;
+            }
+            return true;
+          };
+          const nearest = small.sort((a, b) => a.gap - b.gap)[0]!.blocker;
+          const lateral = (nearest.x - pose.x) * dz - (nearest.z - pose.z) * dx;
+          const preferred = lateral > .15 ? -1 : 1;
+          if (corridor(preferred)) bypassTarget = preferred * 1.7;
+          else if (corridor(-preferred)) bypassTarget = -preferred * 1.7;
         }
-        // Bypass: a small blocker (pedestrian) close ahead is passed
-        // with a bounded lateral offset instead of a full stop; a
-        // vehicle-sized blocker still stops the car and earns a honk.
-        const smallBlocker = blockers.some(blocker => blocker.radius < 1
-          && ahead(blocker.x, blocker.z, blocker.radius) < 9);
-        const bypassTarget = smallBlocker && !car.turn ? 1.25 : 0;
-        car.bypass += Math.max(-stepSeconds, Math.min(stepSeconds,
-          bypassTarget - car.bypass));
-        if (smallBlocker && car.bypass > .8) gap = Math.max(gap, 6);
+        car.bypass += Math.max(-1.8 * stepSeconds,
+          Math.min(1.8 * stepSeconds, bypassTarget - car.bypass));
+        const passing = bypassTarget !== 0 && Math.abs(car.bypass) > .8;
+        blockers.forEach((blocker, i) => {
+          if (passing && blocker.radius < 1) return;
+          gap = Math.min(gap, blockerGaps[i]!);
+        });
+        if (bypassTarget !== 0) {
+          // Validated corridor: creep past at bypass speed instead
+          // of stopping for the small blocker's own gap.
+          target = Math.min(target, 3.5);
+          gap = Math.max(gap, 5);
+        }
         car.honkBlocked = honkGap < 4.7 && car.speed < .4;
         if (gap < 4.2) target = 0;
         else if (gap < 12) target = Math.min(target, cruise * (gap - 4.2) / 7.8);
@@ -377,9 +522,17 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
         if (!car.turn && !outgoing.length && car.path.total - car.s <= 3.05 && car.speed === 0) {
           car.deadWait += stepSeconds;
           if (car.deadWait > 2) {
-            cars.splice(index, 1);
-            topUp();
-            break;
+            const p = carPose(car);
+            const visible = lastPlayer && lastView
+              && Math.hypot(p.x - lastPlayer.x, p.z - lastPlayer.z) <= 110
+              && p.x >= lastView.min.x - 10 && p.x <= lastView.max.x + 10
+              && p.z >= lastView.min.z - 10 && p.z <= lastView.max.z + 10;
+            if (playMode && visible) car.deadWait = 0;
+            else {
+              cars.splice(index, 1);
+              if (!playMode) topUp();
+              break;
+            }
           }
         } else car.deadWait = 0;
       }
@@ -387,7 +540,7 @@ export function createCityTraffic(initial: CityDocument, options: { maxCars?: nu
     /** Immediate stop and disposal; the saved graph is untouched. */
     dispose() {
       disposed = true;
-      cars = [];
+      cars = []; snapshotCache = null;
       paths.clear(); next.clear(); turns.clear(); gates.clear(); routes.clear();
     },
   };

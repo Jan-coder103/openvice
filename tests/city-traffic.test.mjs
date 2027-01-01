@@ -6,7 +6,7 @@ import { createEditorCatalog } from '../src/assets/catalog.ts';
 import { createCity, createCityHistory, cityJSON, cityTilesPerSide } from '../src/editor/city.ts';
 import { planRoads, cityLaneGraph } from '../src/editor/city-road-network.ts';
 import {
-  createCityTraffic, createCityStandingValidator, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS,
+  createCityTraffic, createCityStandingValidator, validateCitySpawn, playPlacementKind, CITY_TRAFFIC_MAX_CARS, trafficHalfExtents,
 } from '../src/editor/city-traffic.ts';
 
 const manifest = JSON.parse(await readFile(new URL('../public/models/manifest.json', import.meta.url), 'utf8'));
@@ -342,4 +342,64 @@ test('F148 honk-tagged vehicle blocker holds the car, pedestrian is bypassed', (
   }
   assert.ok(passed, 'car bypasses the pedestrian');
   sim2.dispose();
+});
+
+test('F148 review: small blocker never relaxes the large-blocker gap', () => {
+  const doc = flatCity('MixedBlockers'), history = createCityHistory();
+  addRoad(doc, history, [P(-90, 0), P(90, 0)], 'avenue');
+  doc.spawn = P(0, 30);
+  const sim = createCityTraffic(doc, { maxCars: 1 });
+  for (let i = 0; i < 240; i++) sim.step(1 / 60);
+  const car = sim.snapshot()[0];
+  const ahead = (d) => ({
+    x: car.x + Math.sin(car.yaw) * d, z: car.z + Math.cos(car.yaw) * d,
+  });
+  const pedestrian = { ...ahead(14), radius: .45 };
+  const large = { ...ahead(21), radius: 2.4, halfWidth: 1.1, halfLength: 2.4,
+    yaw: car.yaw, honk: true };
+  let minPedestrian = Infinity, minLarge = Infinity;
+  for (let i = 0; i < 900; i++) {
+    sim.step(1 / 60, [pedestrian, large]);
+    const current = sim.snapshot()[0];
+    minPedestrian = Math.min(minPedestrian,
+      Math.hypot(current.x - pedestrian.x, current.z - pedestrian.z));
+    minLarge = Math.min(minLarge,
+      Math.hypot(current.x - large.x, current.z - large.z));
+  }
+  const stopped = sim.snapshot()[0];
+  assert.ok(stopped.speed < .05, 'waits instead of squeezing through');
+  assert.ok(minLarge > 5.5, 'large-blocker gap kept: ' + minLarge.toFixed(2));
+  assert.ok(minPedestrian > 2.8, 'pedestrian not clipped: ' + minPedestrian.toFixed(2));
+  sim.dispose();
+  // Model-size-aware extents: a bus is not a 2.4 m constant.
+  assert.ok(trafficHalfExtents(4).halfLength > 4.6, 'bus half length');
+  assert.ok(trafficHalfExtents(6).halfLength < .8, 'bicycle half length');
+});
+
+test('F148 review: play admission is offscreen, readiness-gated, no seeding', () => {
+  const { doc } = crossCity();
+  const sim = createCityTraffic(doc, { mode: 'play' });
+  assert.equal(sim.size, 0, 'constructor seeds nothing in play mode');
+  const player = P(0, 12), view = { min: P(-18, -6), max: P(18, 30) };
+  sim.update(player, view, false, { ready: () => false });
+  assert.equal(sim.size, 0, 'unloaded neighbourhood admits nobody');
+  for (let i = 0; i < 240; i++) {
+    sim.step(1 / 60);
+    sim.update(player, view, false, { ready: () => true });
+  }
+  assert.ok(sim.size > 0, 'ready neighbourhood admits traffic');
+  for (const car of sim.snapshot()) {
+    const d = Math.hypot(car.x - player.x, car.z - player.z);
+    assert.ok(d > 20, 'no spawn on top of the stopped player: ' + d.toFixed(1));
+  }
+  // Far teleport: admission follows the player, far cars recycle.
+  const far = P(70, 70), farView = { min: P(52, 52), max: P(88, 88) };
+  for (let i = 0; i < 600; i++) {
+    sim.step(1 / 60);
+    sim.update(far, farView, true, { ready: () => true });
+  }
+  for (const car of sim.snapshot())
+    assert.ok(Math.hypot(car.x - far.x, car.z - far.z) <= 120,
+      'no far leftover after teleport');
+  sim.dispose();
 });

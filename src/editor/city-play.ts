@@ -30,6 +30,7 @@ import { cityActorMarkerSites } from './city-actor-markers.ts';
 import { createCityLifeContext } from './city-life-context.ts';
 import { isSwimmableAt } from '../world/world-source.ts';
 import { createMainScene } from '../rendering/index.ts';
+import type { MainScene } from '../rendering/index.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
 import { createAudioSession } from '../audio/index.ts';
 import type { FootstepSurface } from '../audio/index.ts';
@@ -433,12 +434,13 @@ export async function playCity(options: Options) {
 
     // Bounded traffic with real bodies so cars block the player and vice versa.
     let traffic: CityTraffic | null = null;
-    const trafficArt = new Map<string, { art: { dispose(): void }; body: PhysicsBody; halfY: number; halfWidth: number; halfLength: number }>();
+    const trafficArt = new Map<string, { art: { dispose(): void }; driver: ReturnType<MainScene['addResident']>; body: PhysicsBody; halfY: number; halfWidth: number; halfLength: number }>();
     function syncTraffic() {
       const snapshot = traffic?.snapshot() ?? [];
       const wanted = new Set(snapshot.map(car => car.id));
       for (const [id, item] of trafficArt) if (!wanted.has(id)) {
-        item.art.dispose(); physics.removeBody(item.body); trafficArt.delete(id);
+        item.art.dispose(); item.driver.dispose();
+        physics.removeBody(item.body); trafficArt.delete(id);
       }
       for (const car of snapshot) {
         let item = trafficArt.get(car.id);
@@ -455,17 +457,27 @@ export async function playCity(options: Options) {
               position: [car.x, car.y + .02, car.z], yaw: car.yaw, scale: [.84, .84, .84],
               bounds: { min: { x: car.x - length / 2 - 1, z: car.z - length / 2 - 1 }, max: { x: car.x + length / 2 + 1, z: car.z + length / 2 + 1 } },
             }, definition.size);
-            item = { art, body, halfY: halfExtents.y, halfWidth: halfExtents.x, halfLength: halfExtents.z };
+            // Visible driver/rider in every traffic vehicle (R088),
+            // seated at the left seat; takeover stays F149.
+            const driver = scene.addResident('traffic-driver:' + car.id);
+            item = { art, driver, body, halfY: halfExtents.y, halfWidth: halfExtents.x, halfLength: halfExtents.z };
             trafficArt.set(car.id, item);
           } catch (error) { physics.removeBody(body); throw error; }
         }
         physics.moveKinematicBody(item.body, { x: car.x, y: car.y + item.halfY + .02, z: car.z }, car.yaw);
         scene.moveVehicle('traffic:city-play:' + car.id, [car.x, car.y + .02, car.z], car.yaw);
+        const seatSide = car.variant === 6 ? 0 : -.34;
+        item.driver.move({
+          x: car.x + Math.cos(car.yaw) * seatSide + Math.sin(car.yaw) * .15,
+          z: car.z - Math.sin(car.yaw) * seatSide + Math.cos(car.yaw) * .15,
+          yaw: car.yaw, motion: 'idle', seconds: atmosphereClock.seconds,
+          footY: car.y + .42, shopPose: 'sit',
+        });
       }
     }
     function setTraffic(enabled: boolean) {
       if (enabled && !requireCapability(source, 'traffic')) enabled = false;
-      if (enabled && !traffic) traffic = createCityTraffic(doc);
+      if (enabled && !traffic) traffic = createCityTraffic(doc, { mode: 'play' });
       else if (!enabled && traffic) { traffic.dispose(); traffic = null; }
       syncTraffic();
       trafficButton.textContent = traffic ? 'Traffic: on' : 'Traffic: off';
@@ -473,7 +485,7 @@ export async function playCity(options: Options) {
     }
     cleanups.push(() => {
       traffic?.dispose();
-      for (const item of trafficArt.values()) item.art.dispose();
+      for (const item of trafficArt.values()) { item.art.dispose(); item.driver.dispose(); }
     });
 
     // --- F147 session state: time, weather, health, wallet, audio. ---
@@ -1417,14 +1429,32 @@ export async function playCity(options: Options) {
       const view = scene.getGroundViewBounds();
       const readyAt = (point: Point) => source.readinessAt(point).ready;
       const context = lifeContextAt(focus);
-      traffic?.update(focus, view, context.dense);
+      // Every play admission shares neighbourhood/visibility/
+      // collider-readiness + footprint clearance vs parked/driven cars.
+      const driveBlockers = [...drives.values()].map(drive => {
+        const pose = physics.getPose(drive.body);
+        return { x: pose.position.x, z: pose.position.z, radius: 2.4,
+          halfWidth: drive.width / 2, halfLength: drive.length / 2,
+          yaw: yawOf(pose), honk: true };
+      });
+      traffic?.update(focus, view, context.dense, {
+        ready: (point, radius) => source.readinessAt(point, radius).ready,
+        blockers: driveBlockers,
+      });
       const pedestrianBlockers = (pedestrians?.snapshot().live ?? [])
         .map(actor => ({ x: actor.x, z: actor.z, radius: .4 }));
       const cruiserBlocker = police?.blockers().map(blocker =>
-        ({ x: blocker.x, z: blocker.z, radius: 2.4 })) ?? [];
+        ({ x: blocker.x, z: blocker.z, radius: 2.4,
+          halfWidth: blocker.halfWidth, halfLength: blocker.halfLength,
+          honk: true })) ?? [];
       traffic?.step(dt, [
-        { x: focus.x, z: focus.z, radius: driving ? 2.4 : .5, honk: true },
+        { x: focus.x, z: focus.z, radius: driving ? 2.4 : .5, honk: true,
+          ...(driving ? { halfWidth: driving.width / 2,
+            halfLength: driving.length / 2,
+            yaw: yawOf(physics.getPose(driving.body)) } : {}) },
         ...pedestrianBlockers, ...cruiserBlocker,
+        ...driveBlockers.filter(blocker => !driving
+          || Math.hypot(blocker.x - focus.x, blocker.z - focus.z) > .1),
       ]);
       syncTraffic();
       // Pedestrians/markers/police share the fixed step; hazards are
@@ -1798,7 +1828,7 @@ export async function playCity(options: Options) {
         playerArt: snapshot.playerArt,
         drivingArt: driving ? scene.getVehicleArtPose(driving.id) : null,
         drivingMotion: driving ? (() => { const v = physics.getDrivingVelocity(driving.body), yaw = yawOf(pose); return { yaw, speed: Math.hypot(v.vx, v.vz), forward: v.vx * Math.sin(yaw) + v.vz * Math.cos(yaw) }; })() : null,
-        traffic: trafficSnapshot, trafficOn: !!traffic,
+        traffic: trafficSnapshot, trafficOn: !!traffic, trafficDrivers: trafficArt.size,
         life: {
           pedestrians: pedestrians?.snapshot() ?? null,
           markers: markers?.snapshot() ?? null,

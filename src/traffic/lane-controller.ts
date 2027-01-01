@@ -99,6 +99,9 @@ export type OrientedBox = LanePoint & {
 export function boxPenetration(a: OrientedBox, b: OrientedBox,
     margin = 0): number {
   if (heightSeparated(a.y, a.halfHeight, b)) return 0;
+  const reach = Math.hypot(a.halfWidth + margin, a.halfLength + margin)
+    + Math.hypot(b.halfWidth, b.halfLength);
+  if (Math.hypot(b.x - a.x, b.z - a.z) > reach) return 0;
   const axes = [
     [Math.sin(a.yaw), Math.cos(a.yaw)], [Math.cos(a.yaw), -Math.sin(a.yaw)],
     [Math.sin(b.yaw), Math.cos(b.yaw)], [Math.cos(b.yaw), -Math.sin(b.yaw)],

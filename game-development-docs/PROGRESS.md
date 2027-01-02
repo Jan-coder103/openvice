@@ -5,6 +5,9 @@
 
 ## Now / next
 
+- F150 built (2027-01-02, D-203/R090): explicit role and service-stock editing; validated entrances, map/3D signs, deterministic connected-road deliveries/vehicle jobs/ambulance calls and coastal fishing; original shared gameplay controllers, portal/cutaway interiors, fuel/repair/dealer/marina/motel/hospital and garage services, restricted areas, distinct hospital death and police arrest, optional bounded per-map POI ledger in v2 CAS progress. 1004/1004 Node (465+539), Typecheck, reviewed assets 271/28/18, both builds passed. Three final software Chromium/WebGL2 browser journeys (1.7 min total): actual shop purchase, delivery, Exit/reopen and hospital respawn; buy, restore, refuel, repair, store/retrieve garage; cast/reel coastal fish and return to Editor without progress writes. Native acceptance, full emergency/vehicle-job/restricted/charter/motel routes and broader catalog/night checks still open. F129/F145/F060/F063 remain unimplemented; next feature only on owner assignment.
+
+
 - F149 follow-up review (2027-01-02, based on PR #209): corrected vertical hull reach, straight-bank swimming escape, invalid watercraft movement, instantaneous kinematic teleport/rollback, layer-specific bridge/bed persistence and land teleport, resolved-distance fuel charging and disabled reverse thrust. Parked craft only run their necessary countdown/flight work; explosion-driven residency eviction cannot access removed bodies. Seven new Node regressions; 995/995 Node, Typecheck, root/Pages builds and reviewed assets passed. Software browser initially proved low-hull boarding, movement and exit, exposing the shore regression; the follow-up PR records final browser evidence. Native Pixel/laptop acceptance remains open; F150 not started.
 
 

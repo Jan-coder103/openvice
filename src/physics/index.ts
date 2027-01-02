@@ -36,6 +36,8 @@ export interface PhysicsSimulation {
   createKinematicBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number,
     options?: { readonly groups?: number; readonly roadImpact?: boolean }): PhysicsBody;
   moveKinematicBody(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
+  /** Immediate discontinuous move, with no swept velocity or interpolation. */
+  teleportKinematicBody(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   createAircraftBody(position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): PhysicsBody;
   moveAircraft(body: PhysicsBody, position: PhysicsPose['position'], yaw: number): void;
   isAircraftClear(body: PhysicsBody, position: PhysicsPose['position'], half: PhysicsPose['position'], yaw: number, groups?: number): boolean;
@@ -292,6 +294,20 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
     },
     createKinematicBody,
     moveKinematicBody,
+    teleportKinematicBody(id, position, yaw) {
+      const entry = entryFor(id);
+      if (!entry.kinematic) throw new Error('Body is not kinematic.');
+      if (![position.x, position.y, position.z, yaw].every(Number.isFinite))
+        throw new Error('Invalid kinematic teleport.');
+      const rotation = yawRotation(yaw);
+      entry.body.setTranslation(position, true);
+      entry.body.setRotation(rotation, true);
+      entry.body.setNextKinematicTranslation(position);
+      entry.body.setNextKinematicRotation(rotation);
+      entry.kinematic.next = null;
+      entry.beforeVelocity = { x: 0, z: 0 };
+      entry.previous = readPose(entry.body);
+    },
     createAircraftBody(position, half, yaw, groups) {
       return createKinematicBody(position, half, yaw,
         { ...(groups !== undefined ? { groups } : {}), roadImpact: false });

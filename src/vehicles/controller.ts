@@ -246,11 +246,14 @@ export function stepVehicleController(
     state.yaw = motion.yaw; state.yawRate = motion.yawRate; state.steer = motion.steer;
     if (integrate) { state.x += state.vx * dt; state.z += state.vz * dt; }
   } else if (definition.boating) {
-    // No accelerationScale in stepBoating: scale thrust demand instead,
-    // so damage/empty fuel weaken a boat exactly like a car.
+    // Reverse is also powered thrust, not a conventional brake. Keep
+    // full opposing thrust for braking forward, but never let holding
+    // reverse propel a disabled hull or evade the reserve power limit.
     const motion = stepBoating(
       { vx: state.vx, vz: state.vz, yaw: state.yaw, yawRate: state.yawRate, steer: state.steer },
-      { throttle: clamp01(input.throttle) * power, brake: input.brake, steer: input.steer },
+      { throttle: clamp01(input.throttle) * power,
+        brake: clamp01(input.brake) * (state.vx * Math.sin(state.yaw)
+          + state.vz * Math.cos(state.yaw) > 0 ? 1 : power), steer: input.steer },
       dt, definition.boating);
     state.vx = motion.vx; state.vz = motion.vz;
     state.yaw = motion.yaw; state.yawRate = motion.yawRate; state.steer = motion.steer;

@@ -5,6 +5,8 @@ import { tractionForSurface } from '../vehicles/driving-traction.ts';
 import type { DrivingTraction } from '../vehicles/driving.ts';
 import { EMERGENCY_FUEL, MINIMUM_FUEL_PRICE } from '../gameplay/fuel.ts';
 import type { IslandSurface, Point } from '../world/island.ts';
+import { pickLayer } from '../world/world-source.ts';
+import type { WorldLayer, WorldLayerRole } from '../world/world-source.ts';
 
 /**
  * F149 pure city-vehicle policy: body/seat geometry, enter/exit gates,
@@ -215,8 +217,9 @@ export function cityTerrainDatum(
 
 /** City surface kinds onto the shared traction table (wet asphalt incl.). */
 export function citySurfaceTraction(
-  kind: string, asphaltWetness: number,
+  kind: string, asphaltWetness: number, role?: WorldLayerRole,
 ): DrivingTraction {
+  if (role === 'bed') return tractionForSurface('water', asphaltWetness);
   const surface: IslandSurface = kind === 'water' || kind === 'sand'
     || kind === 'grass' || kind === 'dirt' || kind === 'asphalt'
     || kind === 'concrete' || kind === 'wood' ? kind : 'concrete';
@@ -242,4 +245,38 @@ export function cityEmergencyFuelQuote(
     price: cash >= MINIMUM_FUEL_PRICE ? MINIMUM_FUEL_PRICE : 0,
     filledTo: EMERGENCY_FUEL,
   };
+}
+
+/** Reach the physical hull, not a horizontal ray above a low jet ski.
+ * Limit vertical reach separately so boats under bridges (or cars on a
+ * higher deck) cannot be boarded from an unrelated floor. */
+export function cityVehicleReachTarget(playerY: number, pose: CityVehiclePose,
+    halfY: number): { x: number; y: number; z: number } | null {
+  const bottom = pose.y, top = bottom + 2 * halfY;
+  if (playerY < bottom - 1.15 || playerY > top + 1.15) return null;
+  const inset = Math.min(.02, halfY / 2);
+  return { x: pose.x, z: pose.z,
+    y: Math.max(bottom + inset, Math.min(top - inset, playerY)) };
+}
+
+/** A water column may be beneath a dry bridge. Choose the actor's
+ * actual layer, not water presence at its X/Z or the highest deck. */
+export function cityDryVehicleSupport(layers: readonly WorldLayer[],
+    preferredY?: number, maxDelta = Infinity): number | null {
+  const dry = (layer: WorldLayer) => !layer.water && layer.role !== 'bed';
+  const best = preferredY === undefined
+    ? layers.reduce<WorldLayer | undefined>((top, layer) =>
+      dry(layer) && (!top || layer.y > top.y) ? layer : top, undefined)
+    : layers.length ? pickLayer(layers, preferredY) : undefined;
+  if (!best || best.water || best.role === 'bed'
+      || (preferredY !== undefined && Math.abs(best.y - preferredY) > maxDelta)) return null;
+  return best.y;
+}
+
+/** Every proposed hull movement must pass the destination gate, even
+ * when placed on land, intersecting a dock or already out of bounds.
+ * Restore the full old pose (including draft) on a refused move. */
+export function acceptCityBoatMotion<T extends CityVehiclePose>(
+    before: T, proposed: T, valid: (pose: T) => boolean): T {
+  return valid(proposed) ? proposed : before;
 }

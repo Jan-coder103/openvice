@@ -127,6 +127,7 @@ test('F149 city water and landing validation', () => {
 
 test('F149 city traction and stranded emergency fuel', () => {
   assert.equal(citySurfaceTraction('water', 0).longitudinal, 0);
+  assert.equal(citySurfaceTraction('sand', 0, 'bed').longitudinal, 0, 'submerged bed cannot power a land car');
   assert.ok(citySurfaceTraction('asphalt', 1).longitudinal
     < citySurfaceTraction('asphalt', 0).longitudinal, 'wet asphalt grips less');
   assert.ok(citySurfaceTraction('sand', 0).longitudinal
@@ -156,4 +157,47 @@ test('F149 boat teleport stays on the same water level (F146 parity)', () => {
   assert.equal(cityWaterLevelMatches(0, 3.35), false, 'sea craft stays out');
   assert.equal(cityWaterLevelMatches(NaN, 0), false);
   assert.equal(cityWaterLevelMatches(0, Infinity), false);
+});
+
+test('F149 review: reach a low hull from the shore without boarding through a deck', async () => {
+  const { cityVehicleReachTarget } = await import('../src/editor/city-vehicles.ts');
+  const { initializePhysicsDependency, createPhysicsSimulation } = await import('../src/physics/index.ts');
+  await initializePhysicsDependency();
+  const physics = createPhysicsSimulation(1 / 60);
+  try {
+    const pose = { x: 0, y: -.15, z: 0, yaw: 0 };
+    const hull = physics.createKinematicBody({ x: 0, y: .15, z: 0 }, { x: .5, y: .3, z: 1.2 }, 0);
+    physics.refreshSceneQueries();
+    const shore = { x: 2, y: 1.15, z: 0 };
+    assert.equal(physics.canReachBody(shore, { x: 0, y: shore.y, z: 0 }, hull), false);
+    const target = cityVehicleReachTarget(shore.y, pose, .3);
+    assert.ok(target && physics.canReachBody(shore, target, hull));
+    assert.equal(cityVehicleReachTarget(4.6, pose, .3), null);
+    physics.createCuboid({ kind: 'fixed', position: { x: 1, y: .7, z: 0 }, halfExtents: { x: .1, y: .7, z: 1 } });
+    physics.refreshSceneQueries();
+    assert.equal(physics.canReachBody(shore, target, hull), false, 'wall still blocks');
+  } finally { physics.dispose(); }
+});
+
+test('F149 review: bridge driving and saved supports are layer-aware', async () => {
+  const { cityDryVehicleSupport } = await import('../src/editor/city-vehicles.ts');
+  const deck = { role: 'deck', y: 4.6, kind: 'asphalt', water: false };
+  const surface = { role: 'ground', y: .25, kind: 'grass', water: false };
+  const water = { role: 'water', y: 0, kind: 'water', water: true };
+  const bed = { role: 'bed', y: -2, kind: 'sand', water: false };
+  assert.equal(cityDryVehicleSupport([deck, water, bed], 4.64, .85), 4.6);
+  assert.equal(cityDryVehicleSupport([deck, water, bed], -.5, .85), null);
+  assert.equal(cityDryVehicleSupport([deck, water, bed], -2, .85), null);
+  assert.equal(cityDryVehicleSupport([deck, surface, water], .29, .85), .25);
+  assert.equal(cityDryVehicleSupport([deck, water, bed], .25, .85), null, 'removed support cannot restore onto a different deck');
+});
+
+test('F149 review: invalid hull may not drive across land, collide or cross the extent', async () => {
+  const { acceptCityBoatMotion } = await import('../src/editor/city-vehicles.ts');
+  const before = { x: 0, y: -.2, z: 0, yaw: 0 };
+  const after = { x: .1, y: -.1, z: .1, yaw: .01 };
+  assert.equal(acceptCityBoatMotion(before, after, () => false), before);
+  assert.equal(acceptCityBoatMotion(before, after, () => true), after);
+  const valid = pose => cityBoatPoseValid({ ...pose, half: { x: .5, z: 1 }, extentHalf: 10, water: [pose.x > 5] });
+  assert.equal(acceptCityBoatMotion(before, after, valid), before, 'invalid origin is not permission to move');
 });

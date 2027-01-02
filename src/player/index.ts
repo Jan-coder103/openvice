@@ -8,6 +8,7 @@ export const WALK_SPEED = 4;
 export const SPRINT_SPEED = 6.5;
 export const SWIM_SPEED = 2;
 export const SWIM_CENTER_Y = .35;
+const DEFAULT_SHORE_REACH = [.8] as const;
 export interface SwimmingEnvironment {
   /** Raised-sidewalk height at a point (0 at grade); figures step onto it. */
   curbHeightAt?(position: { readonly x: number; readonly z: number }): number;
@@ -19,6 +20,10 @@ export interface SwimmingEnvironment {
   isShore(position: { readonly x: number; readonly z: number }): boolean;
   isReady(position: { readonly x: number; readonly z: number }): boolean;
   readonly initialSwimming?: boolean;
+  /** Optional validated shore probes for terrain with a larger support
+   * footprint than the swimmer's lookahead. Extended probes must sweep
+   * the capsule at landing height to avoid climbing through barriers. */
+  readonly shoreReach?: readonly number[];
 }
 export const PLAYER_HALF_EXTENTS = Object.freeze({ x: 0.35, y: 0.9, z: 0.35 });
 
@@ -70,22 +75,24 @@ export function createWalkingController(
         const current = physics.getPose(body).position;
         if (!inWater && swimming.isWater(current)) inWater = true;
         if (inWater && (dx || dz)) {
-          const shore = { x: current.x + dx * .8, z: current.z + dz * .8 };
-          if (swimming.isShore(shore) && swimming.isReady(shore)) {
+          for (const reach of swimming.shoreReach ?? DEFAULT_SHORE_REACH) {
+            const shore = { x: current.x + dx * reach, z: current.z + dz * reach };
+            if (!swimming.isShore(shore) || !swimming.isReady(shore)) continue;
             const support = swimming.shoreSupportAt?.(shore);
             const stand = support === undefined
               ? physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body)
-              : physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body, false, support);
-            if (stand) {
-              const next = physics.createCharacter(stand, PLAYER_HALF_EXTENTS);
-              physics.removeBody(body);
-              body = next;
-              inWater = false;
-              curbLift = curbTarget(stand);
-              supportY = stand.y;
-              previousY = stand.y + curbLift;
-              if (curbLift) physics.shiftCharacter(body, curbLift);
-            }
+              : physics.findCharacterStand(shore, PLAYER_HALF_EXTENTS, body,
+                swimming.shoreReach !== undefined, support);
+            if (!stand) continue;
+            const next = physics.createCharacter(stand, PLAYER_HALF_EXTENTS);
+            physics.removeBody(body);
+            body = next;
+            inWater = false;
+            curbLift = curbTarget(stand);
+            supportY = stand.y;
+            previousY = stand.y + curbLift;
+            if (curbLift) physics.shiftCharacter(body, curbLift);
+            break;
           }
         }
         // A swimmer cannot move beneath dry ground while a landing is unavailable.

@@ -482,3 +482,11 @@ test('F149 vehicle write storage failure keeps sentinel and city document', asyn
   assert.equal(storage.getItem('openvice.progress'), 'sentinel');
   assert.ok(await repo.load('city-a'), 'city document intact');
 });
+
+test('F149 review: optional saved vehicle support height survives v2 validation', async () => {
+  const { validateCityProgress } = await import('../src/editor/city-progress.ts');
+  const vehicle = { ...savedVehicle, y: 4.6 };
+  assert.deepEqual(validateCityProgress({ ...progress('city-a'), vehicle }, 'city-a').vehicle, vehicle);
+  assert.deepEqual(validateCityProgress({ ...progress('city-a'), vehicle: savedVehicle }, 'city-a').vehicle, savedVehicle);
+  assert.equal(validateCityProgress({ ...progress('city-a'), vehicle: { ...vehicle, y: Infinity } }, 'city-a').vehicle, null);
+});

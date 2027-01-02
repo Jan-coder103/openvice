@@ -144,3 +144,21 @@ test('F147 query refresh exposes far colliders without advancing simulation', ()
       'dynamic body did not move');
   } finally { simulation.dispose(); }
 });
+
+test('F149 review: teleport kinematic hull commits before query/serialization, without a physics step', () => {
+  const sim = createPhysicsSimulation(PHYSICS_STEP_SECONDS);
+  try {
+    const half = { x: .5, y: .3, z: 1.2 };
+    const hull = sim.createKinematicBody({ x: 0, y: .15, z: 0 }, half, 0);
+    sim.moveKinematicBody(hull, { x: 2, y: .15, z: 0 }, 0);
+    sim.teleportKinematicBody(hull, { x: 40, y: .15, z: 5 }, Math.PI / 2);
+    assert.equal(sim.getPose(hull).position.x, 40);
+    assert.equal(sim.getPose(hull, 0).position.x, 40, 'no interpolation from old berth');
+    sim.refreshSceneQueries();
+    assert.equal(sim.getStepCount(), 0);
+    assert.equal(sim.getPose(hull).position.x, 40);
+    assert.equal(sim.canReachBody({ x: 40, y: .15, z: 7 }, { x: 40, y: .15, z: 5 }, hull), true);
+    sim.step();
+    assert.equal(sim.getPose(hull).position.x, 40, 'no stale pending drive target');
+  } finally { sim.dispose(); }
+});

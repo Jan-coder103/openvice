@@ -1,5 +1,12 @@
-import { applyVehicleImpact, vehicleDamageAt, UNDAMAGED_VEHICLE, DAMAGE_TUNING } from './damage.ts';
+import { applyVehicleImpact, vehicleDamageAt, UNDAMAGED_VEHICLE } from './damage.ts';
 import type { VehicleDamage } from './damage';
+import {
+  applyVehicleControllerImpact, createVehicleController,
+  repairVehicleController, stepVehicleDamageCountdown,
+} from './controller.ts';
+import type { VehicleControllerEvent, VehicleControllerState }
+  from './controller.ts';
+import { vehicleDefinitionFor } from './definitions.ts';
 export { applyVehicleImpact, UNDAMAGED_VEHICLE, DAMAGE_TUNING, explosionPlayerDamage } from './damage.ts';
 export type { VehicleDamage } from './damage';
 
@@ -30,7 +37,8 @@ export interface VehicleSnapshot {
 
 /** Resident vehicle state. Streaming cannot release occupied vehicles; session
  * shutdown may do so after the owning world has ended. */
-export function createVehicleInstance(id: string, definition: VehicleDefinition, pose: VehiclePose, integrity = 1) {
+export function createVehicleInstance(id: string, definition: VehicleDefinition, pose: VehiclePose, integrity = 1,
+  options: { readonly controller?: VehicleControllerState } = {}) {
   const seatIds = new Set(definition.seats.map(s => s.id));
   if (!id || !definition.id || !definition.model || seatIds.size !== definition.seats.length
     || seatIds.has('') || definition.seats.filter(s => s.role === 'driver').length !== 1
@@ -40,17 +48,34 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
     yaw: pose.yaw });
   const occupants = new Map<string, string>();
   let released = false;
+  // F149: damage/fuel live in the shared vehicle controller, never in
+  // a second instance-local copy. Adapters may pass a controller with
+  // site geometry; otherwise one is created from the definition. The
+  // unavailable plane (#205) keeps the legacy damage fields only.
+  const kind = vehicleDefinitionFor(definition.id);
+  const controller: VehicleControllerState | null = options.controller
+    ?? (kind?.available ? createVehicleController(kind,
+      { x: pose.position[0], y: pose.position[1], z: pose.position[2],
+        yaw: pose.yaw }, { integrity }) : null);
   let damage = vehicleDamageAt(integrity);
   let smokingSeconds = 0;
+  let wreckSeconds = 0;
+  const currentDamage = (): VehicleDamage => controller?.damage ?? damage;
   return {
+    /** The shared controller owning damage/fuel/motion, or null for
+     * the unavailable plane. */
+    controller: (): VehicleControllerState | null => controller,
     applyImpact(impactSpeed: number): void {
       if (released) throw new Error('Vehicle released.');
+      if (controller) { applyVehicleControllerImpact(controller, impactSpeed); return; }
       if (!damage.exploded) damage = applyVehicleImpact(damage, impactSpeed);
     },
     repair() {
       if (released) throw new Error('Vehicle released.');
+      if (controller) { repairVehicleController(controller); return; }
       damage = UNDAMAGED_VEHICLE;
       smokingSeconds = 0;
+      wreckSeconds = 0;
     },
     /**
      * F114: once smoking, the vehicle explodes after 20 s of smoking.
@@ -59,15 +84,33 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
      * exactly once, on the step the countdown expires.
      */
     stepDamage(dt: number): 'exploded' | null {
-      if (released || damage.exploded || !Number.isFinite(dt) || dt <= 0) return null;
-      if (!damage.smoking) { smokingSeconds = 0; return null; }
-      smokingSeconds += dt;
-      if (smokingSeconds < DAMAGE_TUNING.explosionDelaySeconds) return null;
-      damage = vehicleDamageAt(0, true);
-      return 'exploded';
+      return this.stepDamageEvents(dt).includes('exploded') ? 'exploded' : null;
     },
-    smokingSeconds: () => smokingSeconds,
-    getDamage: (): VehicleDamage => damage,
+    /** Countdown events ('exploded' once, then 'wreck-expired' once
+     * WRECK_DESPAWN_SECONDS later) from the shared controller. */
+    stepDamageEvents(dt: number): readonly VehicleControllerEvent[] {
+      if (released || !Number.isFinite(dt) || dt <= 0 || dt > .1) return [];
+      if (controller) return stepVehicleDamageCountdown(controller, dt);
+      // Legacy plane path: same countdown arithmetic, no controller.
+      const events: VehicleControllerEvent[] = [];
+      if (!damage.exploded) {
+        if (!damage.smoking) smokingSeconds = 0;
+        else if ((smokingSeconds += dt) >= 20 - 1e-9) {
+          damage = vehicleDamageAt(0, true);
+          wreckSeconds = 0;
+          events.push('exploded');
+        }
+      } else if (wreckSeconds < 6) {
+        wreckSeconds += dt;
+        if (wreckSeconds >= 6 - 1e-9) {
+          wreckSeconds = 6;
+          events.push('wreck-expired');
+        }
+      }
+      return events;
+    },
+    smokingSeconds: () => controller?.smokingSeconds ?? smokingSeconds,
+    getDamage: currentDamage,
     occupy(seat: string, actor: string): boolean {
       if (released || !actor || !seatIds.has(seat) || occupants.has(seat) || [...occupants.values()].includes(actor)) return false;
       occupants.set(seat, actor);
@@ -85,7 +128,7 @@ export function createVehicleInstance(id: string, definition: VehicleDefinition,
     dispose(): void { occupants.clear(); released = true; },
     snapshot(): VehicleSnapshot {
       return { id, definition: definition.id, medium: definition.medium, pose: placement,
-        state: released ? 'released' : 'active', occupants: Object.fromEntries(occupants), damage };
+        state: released ? 'released' : 'active', occupants: Object.fromEntries(occupants), damage: currentDamage() };
     },
   };
 }

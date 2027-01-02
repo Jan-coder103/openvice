@@ -217,7 +217,7 @@ type Actor = {
   fleeing?: { until: number; away: Point; run: boolean };
   cooldown: number; phoneSince?: number; scoldSince?: number;
   hopSince?: number; dwellUntil?: number; nextDwell?: number;
-  pull?: { from: Point & { footY: number }; since: number };
+  pull?: { from: Point & { footY: number }; since: number; baseY?: number };
   footLift?: number;
   authored?: { speed: number; pause: number; home: Point; yaw: number };
 };
@@ -879,7 +879,7 @@ export function createPedestrianCore<Describe extends object = {}>(
       return [...actors.values()].filter(a => !a.lane && !a.authored).length < driverReserve;
     },
     prepareDriver(point: Point, awayFrom: Point,
-        seat: Point & { footY: number }) {
+        seat: Point & { footY: number }, baseY?: number) {
       if ([...actors.values()].filter(a => !a.lane && !a.authored).length >= driverReserve)
         return null;
       const actor = spawn(null, 0, 1, { ...point, yaw: 0, seconds });
@@ -889,7 +889,7 @@ export function createPedestrianCore<Describe extends object = {}>(
           reaction(actor, normalized(point.x - awayFrom.x,
             point.z - awayFrom.z));
           actor.recovering!.since += DRIVER_PULL_SECONDS * .75;
-          actor.pull = { from: seat, since: seconds };
+          actor.pull = { from: seat, since: seconds, ...(baseY === undefined ? {} : { baseY }) };
           actor.previous = actor.position;
           actor.body?.move(actor.position);
         },
@@ -918,8 +918,8 @@ export function createPedestrianCore<Describe extends object = {}>(
             const eased = t * t * (3 - 2 * t);
             x = actor.pull.from.x + (x - actor.pull.from.x) * eased;
             z = actor.pull.from.z + (z - actor.pull.from.z) * eased;
-            footY = driverPullBaseY
-              + (actor.pull.from.footY - driverPullBaseY) * (1 - eased);
+            const baseY = actor.pull.baseY ?? driverPullBaseY;
+            footY = baseY + (actor.pull.from.footY - baseY) * (1 - eased);
           }
         }
         const hop = (seconds - (actor.hopSince ?? -1)) / .4;
@@ -998,6 +998,8 @@ export type PedestrianControllerOptions = {
   readonly authoredCap?: number;
   readonly authoredAdmissionPerSecond?: number;
   readonly authoredStaticAttach?: (id: string) => ResidentVisual;
+  /** Ejected traffic-driver reserve (F149 takeover, original: 2). */
+  readonly driverReserve?: number;
 };
 
 /**
@@ -1023,8 +1025,11 @@ export function createPedestrianController(options: PedestrianControllerOptions)
       : {}),
     ...(options.authoredStaticAttach
       ? { authoredStaticAttach: options.authoredStaticAttach } : {}),
+    ...(options.driverReserve !== undefined
+      ? { driverReserve: options.driverReserve } : {}),
     cullExcess: true,
-    describe: view => ({ lane: view.laneId, authored: view.authored }),
+    describe: view => ({ lane: view.laneId, authored: view.authored,
+      driver: view.driver, pulling: view.pulling }),
   });
 }
 export type PedestrianController = ReturnType<typeof createPedestrianController>;

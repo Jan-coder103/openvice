@@ -124,6 +124,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-play-fixtures.ts | Defines exact play fixtures |
 | src/editor/city-support.ts | Indexes spatial support queries |
 | src/editor/city-traffic.ts | Simulates bounded legal traffic |
+| src/editor/city-vehicles.ts | Defines city vehicle policy |
 | src/editor/city-view-data.ts | Adapts compiled city geometry |
 | src/editor/city-world-source.ts | Adapts cities to runtime |
 | src/editor/city-lot-dressing.ts | Plans resident lot dressing |
@@ -184,6 +185,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/input/combat.ts | Owns pointer, wheel, touch |
 | src/input/index.ts | Maps keyboard movement actions |
 | src/input/movement.ts | Normalizes logical movement axes |
+| src/input/touch-mode.ts | Maps vehicle touch modes |
 
 ## Source: pedestrians
 
@@ -237,6 +239,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | Path | Four-word purpose |
 |---|---|
 | src/props/index.ts | Registers interactive prop definitions |
+| src/props/policy.ts | Shares knockable prop policy |
 
 ## Source: quality
 
@@ -326,6 +329,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/traffic/residency.ts | Owns active traffic actors |
 | src/traffic/signals.ts | Times and places signals |
 | src/traffic/taxi.ts | Models passenger taxi ownership |
+| src/traffic/takeover.ts | Defines shared takeover policy |
 | src/traffic/traffic.ts | Plans local traffic motion |
 | src/traffic/lane-controller.ts | Decides shared traffic behaviour |
 
@@ -382,6 +386,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/vehicles/boating.ts | Models separate water dynamics |
 | src/vehicles/damage.ts | Derives collision damage severity |
 | src/vehicles/driving-traction.ts | Classifies surface traction factors |
+| src/vehicles/controller.ts | Steps shared vehicle controller |
+| src/vehicles/definitions.ts | Defines every vehicle kind |
 | src/vehicles/driving.ts | Models arcade driving motion |
 | src/vehicles/flight-session.ts | Manages resident aircraft ownership |
 | src/vehicles/index.ts | Owns shared vehicle state |
@@ -504,6 +510,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/city-play-fixtures.test.mjs | Verifies exact play fixtures |
 | tests/city-support.test.mjs | Verifies indexed support parity |
 | tests/city-traffic.test.mjs | Verifies traffic play contracts |
+| tests/city-vehicles.test.mjs | Verifies city vehicle policy |
 | tests/city-asset-browser.test.mjs | Verifies browser preference contracts |
 | tests/city-density.test.mjs | Verifies density dressing contracts |
 | tests/city-zoning.test.mjs | Verifies zoning transaction contracts |
@@ -596,6 +603,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/promenade.test.mjs | Checks promenade bands furniture |
 | tests/prop-impacts.test.mjs | Verifies prop physics residency |
 | tests/props-rendering.test.mjs | Checks shared lamp ownership |
+| tests/original-vehicle-characterization.test.mjs | Pins original vehicle behaviour |
+| tests/props-policy.test.mjs | Verifies shared prop policy |
 | tests/props.test.mjs | Verifies prop metadata contracts |
 | tests/public-parking.test.mjs | Checks parking geometry contracts |
 | tests/quality.test.mjs | Tests graphics preference persistence |
@@ -634,13 +643,16 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/traffic-arrows.test.mjs | Verifies directed overlay geometry |
 | tests/traffic-lanes.test.mjs | Verifies directed road seams |
 | tests/traffic-reactions.test.mjs | Verifies physical traffic reactions |
+| tests/traffic-takeover-policy.test.mjs | Verifies shared takeover policy |
 | tests/traffic-takeover.test.mjs | Verifies traffic ownership handoff |
 | tests/traffic.test.mjs | Verifies local traffic ownership |
 | tests/transfer-art.test.mjs | Verifies procedural boarding poses |
 | tests/vegetation-rendering.test.mjs | Verifies instanced vegetation ownership |
 | tests/vegetation.test.mjs | Verifies deterministic vegetation clearance |
+| tests/vehicle-controller.test.mjs | Verifies shared controller parity |
 | tests/vehicle-damage-rendering.test.mjs | Verifies damage effect ownership |
 | tests/vehicle-damage.test.mjs | Verifies impact damage propulsion |
+| tests/vehicle-definitions.test.mjs | Verifies complete definition table |
 | tests/vehicle-entry.test.mjs | Verifies safe vehicle exits |
 | tests/vehicle-jobs.test.mjs | Verifies vehicle contract rules |
 | tests/vehicle-stress.test.mjs | Guards fleet composition spacing |
@@ -680,6 +692,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-objects.spec.mjs | Exercises catalog object tools |
 | tests/browser/city-original.spec.mjs | Exercises authored world roundtrip |
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
+| tests/browser/f149-vehicles.spec.mjs | Exercises complete vehicle journeys |
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |

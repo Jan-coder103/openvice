@@ -17,13 +17,16 @@ const memoryStorage = () => {
   };
 };
 const progress = (cityId, balance = 50) => ({
-  version: 1, cityId, revision: 3, place: { x: 4, z: -8 },
-  balance, health: 80, dayOffset: 120, updatedAt: 1000,
+  version: 2, cityId, revision: 3, place: { x: 4, z: -8 },
+  balance, health: 80, dayOffset: 120, updatedAt: 1000, vehicle: null,
 });
 const fresh = cityId => ({
-  version: 1, cityId, revision: 3, place: null,
-  balance: 0, health: 100, dayOffset: 180, updatedAt: 2000,
+  version: 2, cityId, revision: 3, place: null,
+  balance: 0, health: 100, dayOffset: 180, updatedAt: 2000, vehicle: null,
 });
+const savedVehicle = {
+  placementId: 'car-1', x: 12.5, z: -30, yaw: 1.2, fuel: .42, integrity: .7,
+};
 async function backendWithCity(backend, id = 'city-a') {
   const repo = createCityRepository(backend, () => 1000);
   const doc = createCity(512, id, 1, id);
@@ -390,4 +393,92 @@ test('F147 writer discards snapshots requested during reset', async () => {
   assert.deepEqual(writes, [], 'pre-reset snapshot never written after reset');
   assert.equal(await writer.flush(progress('city-a', 10)), true);
   assert.deepEqual(writes, [10], 'post-reset snapshots write normally');
+});
+
+test('F149 schema v2 vehicle round-trips; copy inherits nothing, rename keeps, reset clears', async () => {
+  for (const backend of bothBackends()) {
+    const storage = memoryStorage();
+    storage.setItem('openvice.progress', '{"original":true}');
+    const repo = await backendWithCity(backend);
+    const store = createCityProgressStore(backend, () => storage, 'city-a');
+    await store.load();
+    assert.equal(await store.write(
+      { ...progress('city-a'), vehicle: savedVehicle }), true);
+    const again = createCityProgressStore(backend, () => storage, 'city-a');
+    assert.deepEqual((await again.load()).vehicle, savedVehicle);
+    assert.equal(storage.getItem('openvice.progress'), '{"original":true}',
+      'original save sentinel untouched');
+    // Rename keeps the immutable id, therefore the vehicle.
+    await repo.rename('city-a', 'Renamed');
+    const renamed = createCityProgressStore(backend, null, 'city-a');
+    assert.deepEqual((await renamed.load()).vehicle, savedVehicle);
+    // A copy is a new city: no wallet, no vehicle.
+    const copy = await repo.copy('city-a');
+    const copyStore = createCityProgressStore(backend, null, copy.id);
+    assert.equal(await copyStore.load(), null);
+    // Explicit per-city reset clears the vehicle with everything else.
+    assert.equal(await renamed.reset(fresh('city-a')), true);
+    assert.equal((await backend.readProgress('city-a')).checkpoint.vehicle, null);
+    // Delete tombstones the vehicle with the checkpoint.
+    assert.equal(await renamed.write(
+      { ...progress('city-a'), vehicle: savedVehicle }), true);
+    await repo.remove('city-a');
+    const tombstone = await backend.readProgress('city-a');
+    assert.equal(tombstone.deleted, true);
+    assert.equal(tombstone.checkpoint, null);
+  }
+});
+
+test('F149 schema v1 checkpoint upgrades with vehicle null', async () => {
+  const backend = createMemoryCityBackend();
+  await backendWithCity(backend);
+  const store = createCityProgressStore(backend, null, 'city-a');
+  await store.load();
+  const v1 = { version: 1, cityId: 'city-a', revision: 3,
+    place: { x: 1, z: 2 }, balance: 90, health: 55, dayOffset: 40,
+    updatedAt: 500 };
+  assert.equal(await store.write(v1), true);
+  const loaded = await createCityProgressStore(backend, null, 'city-a').load();
+  assert.equal(loaded.version, 2);
+  assert.equal(loaded.vehicle, null, 'authored vehicle state');
+  assert.equal(loaded.balance, 90);
+});
+
+test('F149 corrupt vehicle field drops to authored, checkpoint stays readable', async () => {
+  const { validateCityProgress } = await import('../src/editor/city-progress.ts');
+  const corrupt = [
+    'car-1', 42, [], { ...savedVehicle, placementId: '' },
+    { ...savedVehicle, placementId: 'adopted:traffic-3' },
+    { ...savedVehicle, placementId: 'x'.repeat(129) },
+    { ...savedVehicle, x: NaN }, { ...savedVehicle, yaw: Infinity },
+    { ...savedVehicle, fuel: 1.5 }, { ...savedVehicle, fuel: -0.1 },
+    { ...savedVehicle, integrity: 'full' },
+    { placementId: 'car-1' },
+  ];
+  for (const vehicle of corrupt) {
+    const loaded = validateCityProgress(
+      { ...progress('city-a', 123), vehicle }, 'city-a');
+    assert.equal(loaded.vehicle, null, JSON.stringify(vehicle));
+    assert.equal(loaded.balance, 123, 'rest of checkpoint intact');
+  }
+  const ok = validateCityProgress(
+    { ...progress('city-a'), vehicle: { ...savedVehicle, fuel: 0, integrity: 0 } },
+    'city-a');
+  assert.equal(ok.vehicle.fuel, 0, 'empty tank is a real state');
+  assert.equal(ok.vehicle.integrity, 0, 'disabled is a real state');
+});
+
+test('F149 vehicle write storage failure keeps sentinel and city document', async () => {
+  const storage = memoryStorage();
+  storage.setItem('openvice.progress', 'sentinel');
+  const backend = createMemoryCityBackend();
+  const repo = await backendWithCity(backend);
+  const failing = { ...backend, transact: () => Promise.reject(Error('quota')) };
+  const store = createCityProgressStore(failing, () => storage, 'city-a');
+  assert.equal(await store.load(), null);
+  assert.equal(await store.write(
+    { ...progress('city-a'), vehicle: savedVehicle }), false);
+  assert.equal(store.status(), 'unavailable');
+  assert.equal(storage.getItem('openvice.progress'), 'sentinel');
+  assert.ok(await repo.load('city-a'), 'city document intact');
 });

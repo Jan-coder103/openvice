@@ -340,3 +340,35 @@ test('sheltered rain starts one filtered noise loop after unlock and fades when 
   assert.ok(context.sources[0].disconnected);
   session.dispose();
 });
+
+test('F149 every land engineId has its own profile, no minivan fallback', async () => {
+  const { engineProfileFor } = await import('../src/audio/engine-model.ts');
+  const { VEHICLE_KIND_DEFINITIONS } =
+    await import('../src/vehicles/definitions.ts');
+  for (const definition of VEHICLE_KIND_DEFINITIONS) {
+    if (definition.medium !== 'land' || !definition.engineId) continue;
+    const profile = engineProfileFor(definition.engineId);
+    assert.equal(profile.id, definition.engineId, definition.id);
+    assert.ok(definition.wheelProfile, definition.id);
+    const tops = profile.gearTopSpeeds;
+    assert.ok(tops.every((top, i) => top > 0 && (i === 0 || top > tops[i - 1])),
+      definition.id + ' gear tops ascending');
+    // F149 profiles stay within the wheel top speed; the pre-existing
+    // delivery-van profile overshoots by 1 m/s and is left unchanged.
+    assert.ok(tops.at(-1) <= definition.wheelProfile.topSpeed
+      + (definition.id === 'delivery-van' ? 1 : 0),
+      definition.id + ' top gear within wheel top speed');
+    assert.ok(profile.idleRpm < profile.redlineRpm, definition.id);
+    assert.ok(profile.filterMinHz < profile.filterMaxHz, definition.id);
+    // Stepping the profile never produces NaN revs.
+    const state = createEngineState(profile);
+    for (let i = 0; i < 240; i++)
+      stepEngine(state, { speed: i / 8, throttle: 1, brake: 0 }, 1 / 60, () => 0);
+    assert.ok(Number.isFinite(state.rpm) && state.rpm <= profile.redlineRpm,
+      definition.id);
+  }
+  // Heavy/slow kinds rev lower than sport kinds; unknown ids still fall back.
+  assert.ok(ENGINE_PROFILES['city-bus'].redlineRpm
+    < ENGINE_PROFILES.supercar.redlineRpm);
+  assert.equal(engineProfileFor('no-such-vehicle').id, 'minivan');
+});

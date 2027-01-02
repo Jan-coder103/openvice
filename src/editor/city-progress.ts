@@ -7,10 +7,25 @@ import type { CityBackend, CityProgressRecord } from './city-store.ts';
  * new city ID in the repository, so they can never inherit another
  * city's wallet or progress. Rename keeps the ID and therefore the
  * progress. Corrupt progress is never replaced until explicit reset.
+ * Schema v2 (F149) adds the last driven placed vehicle; copies/imports
+ * get a new city ID, so they inherit no vehicle either.
  * Pre-v4 localStorage checkpoints (key below) migrate lazily.
  */
-export const CITY_PROGRESS_VERSION = 1;
+export const CITY_PROGRESS_VERSION = 2;
 export const cityProgressKey = (cityId: string) => 'openvice.city-progress.' + cityId;
+
+/** F149: last driven placed vehicle on this map (menu Play only).
+ * Position is the art datum x/z plus yaw; the height is re-derived and
+ * validated against support/water/landing on load, so an edited map
+ * can never resurrect the vehicle inside a house or under terrain.
+ * Fuel/integrity are fractions 0..1. Adopted traffic cars have no
+ * placement and are never stored. */
+export type CityProgressVehicle = Readonly<{
+  placementId: string;
+  x: number; z: number; yaw: number;
+  fuel: number;
+  integrity: number;
+}>;
 
 export type CityProgress = Readonly<{
   version: typeof CITY_PROGRESS_VERSION;
@@ -26,6 +41,9 @@ export type CityProgress = Readonly<{
   /** Day/night cycle offset seconds, so time of day survives restart. */
   dayOffset: number;
   updatedAt: number;
+  /** Last driven placed vehicle (schema v2); null = authored state.
+   * Absent in v1 checkpoints, which validate as null. */
+  vehicle: CityProgressVehicle | null;
 }>;
 
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -33,9 +51,25 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Validate a checkpoint object (IndexedDB row or decoded legacy JSON). */
+/** A corrupt vehicle field never poisons the whole checkpoint: it
+ * drops to null and the vehicle returns to its authored state. */
+function validateCityProgressVehicle(value: unknown): CityProgressVehicle | null {
+  if (!isRecord(value)) return null;
+  const { placementId, x, z, yaw, fuel, integrity } = value;
+  if (typeof placementId !== 'string' || placementId.length < 1
+    || placementId.length > 128 || placementId.startsWith('adopted:')
+    || !finite(x) || !finite(z) || !finite(yaw)
+    || !finite(fuel) || fuel < 0 || fuel > 1
+    || !finite(integrity) || integrity < 0 || integrity > 1) return null;
+  return { placementId, x, z, yaw, fuel, integrity };
+}
+
+/** Validate a checkpoint object (IndexedDB row or decoded legacy JSON).
+ * Schema v1 (no vehicle) upgrades in memory to v2 with vehicle null;
+ * the stored row is rewritten as v2 on the next confirmed write. */
 export function validateCityProgress(value: unknown, cityId: string): CityProgress {
-  if (!isRecord(value) || value.version !== CITY_PROGRESS_VERSION ||
+  if (!isRecord(value) || (value.version !== 1
+      && value.version !== CITY_PROGRESS_VERSION) ||
     value.cityId !== cityId || !finite(value.revision) || value.revision < 1 ||
     !finite(value.balance) || !Number.isSafeInteger(value.balance) || value.balance < 0 ||
     !finite(value.health) || value.health < 0 || value.health > 100 ||
@@ -48,6 +82,8 @@ export function validateCityProgress(value: unknown, cityId: string): CityProgre
     version: CITY_PROGRESS_VERSION, cityId, revision: value.revision, place,
     balance: value.balance, health: value.health,
     dayOffset: value.dayOffset, updatedAt: value.updatedAt,
+    vehicle: value.version === CITY_PROGRESS_VERSION
+      ? validateCityProgressVehicle(value.vehicle) : null,
   };
 }
 

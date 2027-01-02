@@ -59,6 +59,10 @@ export interface PhysicsSimulation {
   groundHeightAt(position: { readonly x: number; readonly z: number }): number | null;
   findCharacterStand(position: { readonly x: number; readonly z: number }, half: PhysicsPose['position'], exclude?: PhysicsBody, sweep?: boolean, elevatedSupport?: number): PhysicsPose['position'] | null;
   createDrivingBody(options: DrivingBodyOptions): PhysicsBody;
+  /** F149 takeover: convert a kinematic traffic body in place into
+   * the dynamic driving chassis (same body/collider identity, mass
+   * and driving constraints applied), never a duplicate body. */
+  convertToDrivingBody(body: PhysicsBody, mass: number): void;
   setDrivingVelocity(body: PhysicsBody, velocity: DrivingVelocity): void;
   getDrivingVelocity(body: PhysicsBody): DrivingVelocity;
   getDrivingImpact(body: PhysicsBody): { readonly speed: number; readonly bodies: readonly PhysicsBody[] };
@@ -204,6 +208,27 @@ export function createPhysicsSimulation(stepSeconds: number): PhysicsSimulation 
       const id = Object.freeze({ id: ++nextId });
       entries.set(id, { body, previous: readPose(body), driving: true });
       return id;
+    },
+    convertToDrivingBody(id, mass) {
+      const entry = entryFor(id);
+      if (!entry.kinematic) throw new Error('Body is not kinematic.');
+      if (!Number.isFinite(mass) || mass <= 0) throw new Error('Invalid driving mass.');
+      const { body } = entry;
+      body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      body.setEnabledTranslations(true, false, true, true);
+      body.setEnabledRotations(false, true, false, true);
+      body.enableCcd(true);
+      for (let i = 0; i < body.numColliders(); i++) {
+        const collider = body.collider(i);
+        collider.setMass(mass);
+        collider.setFriction(0);
+        collider.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+        collider.setRestitution(0);
+      }
+      commandDrivingBody(body, { vx: 0, vz: 0, yawRate: 0 });
+      delete entry.kinematic;
+      entry.driving = true;
+      entry.previous = readPose(body);
     },
     setDrivingVelocity(id, velocity) { commandDrivingBody(drivingFor(id).body, velocity); },
     getDrivingVelocity(id) {

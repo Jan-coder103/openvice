@@ -80,3 +80,28 @@ test('helicopter off-pad support uses the rotated footprint, resident ground and
     assert.ok(blocked.y>2);
   } finally { sim.dispose(); }
 });
+
+test('F149 helicopter altitude band is terrain-relative (ground 60, ceiling 84)', () => {
+  const high = {
+    landingAt: () => 60,
+    canMoveTo: () => true,
+    groundY: () => 60,
+  };
+  const spawn = { x: 0, y: 60, z: 0, yaw: 0, speed: 0, verticalSpeed: 0, grounded: true };
+  const up = run(spawn, 600, { lift: 1 }, high);
+  assert.equal(up.y, 84, 'ceiling is ground + 24');
+  assert.equal(up.grounded, false);
+  const down = run(up, 600, { lift: -1 }, high);
+  assert.equal(down.grounded, true);
+  assert.equal(down.y, 60, 'lands on the terrain datum');
+  // Off-pad hover floor is ground + 4, never the absolute original 4.
+  const offPad = run(up, 60, { throttle: 1, turn: 1 }, high);
+  const sunk = run(offPad, 600, { lift: -1 }, { ...high, landingAt: () => null });
+  assert.equal(sunk.y, 64);
+  assert.equal(sunk.grounded, false);
+  // An explicit ceilingY overrides the relative default.
+  const capped = run(spawn, 600, { lift: 1 }, { ...high, ceilingY: () => 70 });
+  assert.equal(capped.y, 70);
+  // Defaults reproduce the original band exactly.
+  assert.equal(run(HELICOPTER_SPAWN, 500, { lift: 1 }).y, FLIGHT_CEILING);
+});

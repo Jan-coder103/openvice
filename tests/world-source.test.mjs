@@ -231,8 +231,10 @@ test('F147 city sites, lanes, map, solids and capability gate', () => {
   assert.equal(world.capabilities, CITY_CAPABILITIES);
   assert.equal(requireCapability(world, 'atmosphere'), true);
   assert.equal(requireCapability(world, 'life'), true);
-  assert.equal(requireCapability(world, 'completeVehicles'), false);
+  assert.equal(requireCapability(world, 'completeVehicles'), true);
   assert.equal(requireCapability(world, 'pois'), false);
+  assert.equal(requireCapability(world, 'vehicleOwnership'), false,
+    'F149: ownership explicitly unavailable until F150 POIs');
   assert.equal(requireCapability(world, 'originalSites'), false);
   assert.equal(world.readinessAt(P(0, 0)).ready, false, 'unbound until session binds');
 });

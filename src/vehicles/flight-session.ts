@@ -7,6 +7,8 @@ import { createVehicleInstance } from './index.ts';
 import type { VehicleDefinition } from './index.ts';
 import { VEHICLE_DRIVER, vehicleExitCandidates } from './interaction.ts';
 import { interpolateAircraft } from './aircraft.ts';
+import { stepVehicleController } from './controller.ts';
+import type { VehicleControllerState } from './controller.ts';
 import { helicopterLandingHeight } from '../world/helipad.ts';
 import type { AircraftState, AircraftInput, FlightEnvironment } from './aircraft.ts';
 
@@ -18,7 +20,9 @@ export interface AirframeConfig {
   readonly scale: number;
   readonly controls: string;
   readonly landingHint: string;
-  step(state: AircraftState, input: AircraftInput, dt: number,
+  /** Fixed-wing step only (issue #205). Helicopters step through the
+   * shared vehicle controller, like city play. */
+  step?(state: AircraftState, input: AircraftInput, dt: number,
     env: FlightEnvironment): AircraftState;
 }
 
@@ -34,7 +38,9 @@ const asPose = (s: AircraftState, height: number): PhysicsPose => ({
 
 export function createFlightSession(physics: PhysicsSimulation, scene: MainScene, configs: readonly AirframeConfig[]) {
   type Actor = { config: AirframeConfig; body: PhysicsBody; visual: { dispose(): void };
-    instance: ReturnType<typeof createVehicleInstance>; state: AircraftState; previous: AircraftState; spin: number };
+    instance: ReturnType<typeof createVehicleInstance>; state: AircraftState; previous: AircraftState; spin: number;
+    /** Shared controller for helicopters; null for the plane. */
+    controller: VehicleControllerState | null };
   const actors = new Map<string, Actor>();
   let pilot: Actor | null = null;
   function release(actor: Actor): void {
@@ -83,8 +89,15 @@ export function createFlightSession(physics: PhysicsSimulation, scene: MainScene
               yaw: origin.yaw, scale: [scale, scale, scale] as const,
               bounds: { min: { x: origin.x - radius, z: origin.z - radius }, max: { x: origin.x + radius, z: origin.z + radius } } };
             const visual = scene.addVehicle(placement, definition.size);
+            const instance = createVehicleInstance(id, definition, placement);
+            const controller = instance.controller();
+            if (controller) {
+              controller.speed = origin.speed;
+              controller.verticalSpeed = origin.verticalSpeed;
+              controller.grounded = origin.grounded;
+            }
             actors.set(id, { config, body, visual, state: origin, previous: origin, spin: 0,
-              instance: createVehicleInstance(id, definition, placement) });
+              instance, controller });
           } catch (error) { physics.removeBody(body); throw error; }
         }
       }
@@ -122,12 +135,33 @@ export function createFlightSession(physics: PhysicsSimulation, scene: MainScene
         x > ISLAND_BOUNDS.min.x + radius && x < ISLAND_BOUNDS.max.x - radius
         && z > ISLAND_BOUNDS.min.z + radius && z < ISLAND_BOUNDS.max.z - radius
         && ready(x, z, radius - 1);
-      a.state = a.config.step(a.state, input, dt, {
+      const env: FlightEnvironment = {
         landingAt: (x, z, yaw) => a.state.y <= 4.25 && hasReadyFootprint(x, z)
           ? helicopterLandingHeight(x, z, yaw, physics.groundHeightAt) : null,
         canMoveTo: (x, y, z, yaw) => hasReadyFootprint(x, z)
           && physics.isAircraftClear(a.body, { x, y: y + half.y, z }, half, yaw),
-      });
+      };
+      if (a.controller) {
+        // Shared controller helicopter step. The original helicopter
+        // has no fuel/damage system (city craft do), so fuel is
+        // disabled and the countdown deferred/never fed: power stays
+        // 1 and this is the raw stepHelicopter sequence as before.
+        const c = a.controller;
+        c.x = a.state.x; c.y = a.state.y; c.z = a.state.z;
+        c.yaw = a.state.yaw; c.speed = a.state.speed;
+        c.verticalSpeed = a.state.verticalSpeed;
+        c.grounded = a.state.grounded;
+        stepVehicleController(c, {
+          throttle: Math.max(0, input.throttle),
+          brake: Math.max(0, -input.throttle),
+          steer: input.turn, lift: input.lift,
+        }, dt, { flight: env, fuelEnabled: false,
+          deferDamageCountdown: true });
+        a.state = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, speed: c.speed,
+          verticalSpeed: c.verticalSpeed, grounded: c.grounded };
+      } else if (a.config.step) {
+        a.state = a.config.step(a.state, input, dt, env);
+      }
       physics.moveAircraft(a.body, asPose(a.state, half.y).position, a.state.yaw);
       a.spin += dt;
     },

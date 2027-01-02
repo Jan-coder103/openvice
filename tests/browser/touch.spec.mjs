@@ -386,3 +386,40 @@ test('phone aim toggle, hold fire, reload and snowball work on foot only',async(
   await expect(fire).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('F149 touch boards the helicopter and flies with the Lift row', async ({page}) => {
+  test.setTimeout(110000);
+  const {advance, read, errors} = await setup(page, 'start=helicopter');
+  const controls = page.getByRole('region', {name: 'Touch controls'});
+  await advance(2);
+  await expect(controls.getByRole('button', {name: 'Enter helicopter'}))
+    .toBeVisible();
+  await controls.getByRole('button', {name: 'Enter helicopter'}).tap();
+  await advance(2);
+  expect((await read()).interaction.mounted).toBe('air:helicopter');
+  await expect(controls).toHaveAttribute('data-mode', 'flight');
+  const liftUp = controls.getByRole('button', {name: 'Hold to lift up'});
+  const liftDown = controls.getByRole('button', {name: 'Hold to lift down'});
+  await expect(liftUp).toBeVisible();
+  await expect(controls.getByRole('button', {name: 'Forward'})).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+  const press = async point =>
+    client.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
+  const release = async () =>
+    client.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  const groundY = (await read()).aircraft[0].y;
+  await press(await center(liftUp));
+  await advance(24, 100);
+  await release();
+  expect((await read()).aircraft[0].y).toBeGreaterThan(groundY + 3);
+  await press(await center(liftDown));
+  for (let i = 0; i < 12 && !(await read()).aircraft[0].grounded; i++)
+    await advance(8, 100);
+  await release();
+  expect((await read()).aircraft[0].grounded).toBe(true);
+  await controls.getByRole('button', {name: 'Exit vehicle'}).tap();
+  await advance(2);
+  expect((await read()).interaction.mounted).toBeNull();
+  await expect(controls).toHaveAttribute('data-mode', 'walk');
+  expect(errors).toEqual([]);
+});

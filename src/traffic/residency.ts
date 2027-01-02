@@ -20,6 +20,7 @@ import { createJunctionControl, createJunctionInspection, createJunctionPlans, j
 import type { JunctionApproach, JunctionGate, TrafficPlan } from './junctions.ts';
 import { createTaxiRide, isTaxiStopped, canStopTaxiAt, nearestTaxiDestination, taxiStopTarget, TAXI_HAIL_RADIUS } from './taxi.ts';
 import { VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from '../vehicles/interaction.ts';
+import { takeoverEligible } from './takeover.ts';
 import { LAND_CARS, TRAFFIC_VEHICLES } from '../world/parking.ts';
 import { TRAFFIC_DRIVER_SEATS } from './fleet.ts';
 import { surfaceAt, sampleIsland } from '../world/island.ts';
@@ -353,15 +354,22 @@ export function createLocalTraffic(
   }
 
   function eligibleForTakeover(actor: Actor, player: PhysicsPose['position'], allowTaxi: boolean) {
-    // The marked cab keeps its dedicated ride interaction unless explicitly requested,
-    // and a passenger or a reserved stop always belongs to the taxi session.
-    if (actor.site.variant > 2) return null;
-    if (actor.taxi && (!allowTaxi || actor.taxi.hasPassenger() || actor.taxi.stop() !== null)) return null;
-    if (!isTaxiStopped(physics.getDrivingVelocity(actor.body))) return null;
+    // Shared F149 takeover policy (traffic/takeover.ts): variants
+    // 0-2 only, stopped, in entry reach; the marked cab keeps its
+    // dedicated ride interaction unless explicitly requested.
     const pose = physics.getPose(actor.body), { position } = pose;
+    const velocity = physics.getDrivingVelocity(actor.body);
     const distance = Math.hypot(position.x-player.x,position.z-player.z);
-    if (!Number.isFinite(distance) || !Number.isFinite(player.y) || distance >= VEHICLE_ENTRY_RADIUS || Math.abs(position.y-player.y) > 1.15 ||
-      !physics.canReachBody(player,{...position,y:player.y},actor.body)) return null;
+    if (!Number.isFinite(player.y) || !takeoverEligible({
+      variant: actor.site.variant,
+      speed: Math.hypot(velocity.vx, velocity.vz),
+      yawRate: velocity.yawRate, distance,
+      heightDelta: position.y - player.y,
+      reachable: physics.canReachBody(player,{...position,y:player.y},actor.body),
+      ...(actor.taxi ? { taxi: { explicit: allowTaxi,
+        hasPassenger: actor.taxi.hasPassenger(),
+        reserved: actor.taxi.stop() !== null } } : {}),
+    })) return null;
     return { id: actor.id, body: actor.body, pose, distance, definition: LAND_CARS[actor.site.variant as 0|1|2]!,
       scale:SCALE, halfExtents:{x:actor.halfWidth,y:actor.halfHeight,z:actor.halfLength} };
   }

@@ -1,11 +1,14 @@
 import { movementAxes, NEUTRAL_AXES, stickAxes } from '../input/movement.ts';
+import { touchLiftValue } from '../input/touch-mode.ts';
+import type { TouchMode } from '../input/touch-mode.ts';
 import { cameraOrbitFromButtons } from '../rendering/camera.ts';
 import type { Axes, Movement } from '../input/movement.ts';
 import './touch-controls.css';
 
-type Mode = 'walk' | 'drive' | 'other';
+type Mode = TouchMode;
 type Command = 'interact' | 'exit';
-type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom' | 'camera-left' | 'camera-right' | 'fire';
+type Hold = 'sprint' | 'throttle' | 'brake' | 'zoom' | 'camera-left' | 'camera-right' | 'fire'
+  | 'lift-up' | 'lift-down';
 /** Weapon row state, driven by the game each frame; on foot only. */
 export interface TouchCombatState {
   readonly fire: boolean; readonly aim: boolean;
@@ -100,7 +103,9 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   // Right-thumb cluster, top to bottom: camera, weapon, context, base.
   // Rows keep every button right-aligned when contextual ones hide, so the
   // remaining targets never move under a resting thumb.
-  const cameraRow = row(), weaponRow = row(), contextRow = row(), baseRow = row();
+  const cameraRow = row(), weaponRow = row(), contextRow = row(),
+    flightRow = row(), baseRow = row();
+  flightRow.hidden = true;
   weaponRow.classList.add('touch-controls__row--weapon');
   weaponRow.hidden = true;
   layer.append(stick,buttons);
@@ -244,8 +249,14 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
   const fireButton = button('Fire','fire',weaponRow);
   fireButton.setAttribute('aria-label','Hold to fire');
   button('Sprint','sprint');
-  button('Gas','throttle');
-  button('Brake / reverse','brake');
+  const gasButton = button('Gas','throttle');
+  const brakeButton = button('Brake / reverse','brake');
+  // F149 flight row: hold to climb/descend; the stick turns and the
+  // pedals become Forward/Back, so both thumbs stay on the cluster.
+  const liftUp = button('Lift ▲','lift-up',flightRow);
+  liftUp.setAttribute('aria-label','Hold to lift up');
+  const liftDown = button('Lift ▼','lift-down',flightRow);
+  liftDown.setAttribute('aria-label','Hold to lift down');
   const alternate = button('Exit car','exit',contextRow);
   alternate.hidden = true;
   const action = button('Interact','interact',contextRow);
@@ -293,6 +304,10 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
     },
     aimActive: () => !suspended() && aimOn && mode === 'walk',
     fireHeld: () => !suspended() && mode === 'walk' && [...held.values()].includes('fire'),
+    /** Held Lift buttons as -1..1; flight mode only, both held cancels. */
+    lift: () => suspended() || mode !== 'flight' ? 0 : touchLiftValue(
+      [...held.values()].includes('lift-up'),
+      [...held.values()].includes('lift-down')),
     takeReload() {
       const queued = pendingReload;
       pendingReload = false;
@@ -303,7 +318,11 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
         reset();
         mode = nextMode;
         layer.dataset.mode = mode;
-        stick.setAttribute('aria-label',mode === 'drive' ? 'Steering stick' : 'Movement stick');
+        stick.setAttribute('aria-label',mode === 'drive' ? 'Steering stick'
+          : mode === 'flight' ? 'Flight stick' : 'Movement stick');
+        flightRow.hidden = mode !== 'flight';
+        gasButton.textContent = mode === 'flight' ? 'Forward' : 'Gas';
+        brakeButton.textContent = mode === 'flight' ? 'Back' : 'Brake / reverse';
       }
       if (action.textContent !== label) action.textContent = label;
       if (alternate.hidden === showExit) alternate.hidden = !showExit;
@@ -314,7 +333,7 @@ export function createTouchControls(host: HTMLElement, suspended: () => boolean,
       if (stickId === null && held.size === 0) return base;
       const snapshot = [...held.values()];
       const digital = movementAxes(base);
-      if (mode === 'drive') return {
+      if (mode === 'drive' || mode === 'flight') return {
         ...base, moveUp:base.moveUp || snapshot.includes('throttle'), moveDown:base.moveDown || snapshot.includes('brake'),
         axes: { horizontal:stickId === null ? digital.horizontal : axes.horizontal, forward:digital.forward },
       };

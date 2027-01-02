@@ -8,6 +8,7 @@ import { createFixedStepClock, PHYSICS_STEP_SECONDS, startFrameLoop } from '../c
 import type { PhysicsPose } from '../core/index.ts';
 import { createKeyboardInput } from '../input/index.ts';
 import { movementAxes } from '../input/movement.ts';
+import { combinedLift, touchModeForVehicleKind } from '../input/touch-mode.ts';
 import { createPhysicsSimulation } from '../physics/index.ts';
 import type { PhysicsBody } from '../physics/index.ts';
 import { PLAYER_HALF_EXTENTS, createWalkingController } from '../player/index.ts';
@@ -18,7 +19,10 @@ import { AIM_PACE, createCombatSession, pointerHeading, touchAimTarget } from '.
 import { createCombatInput } from '../input/combat.ts';
 import { createCombatView } from '../ui/combat.ts';
 import { createWantedView } from '../ui/wanted.ts';
-import { createPedestrianController } from '../pedestrians/lane-controller.ts';
+import { createPedestrianController, DRIVER_PULL_SECONDS }
+  from '../pedestrians/lane-controller.ts';
+import { adoptedReleaseDue, TAKEOVER_MAX_ADOPTED, takeoverEligible }
+  from '../traffic/takeover.ts';
 import { pedestrianTargetCount, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from '../pedestrians/index.ts';
 import { createWildlife } from '../wildlife/index.ts';
 import { createPolice } from '../police/index.ts';
@@ -32,7 +36,14 @@ import { isSwimmableAt } from '../world/world-source.ts';
 import { createMainScene } from '../rendering/index.ts';
 import type { MainScene } from '../rendering/index.ts';
 import type { LightPhase } from '../rendering/day-night.ts';
-import { createAudioSession } from '../audio/index.ts';
+import { createAudioSession, propImpactMaterial } from '../audio/index.ts';
+import { createPropRegistry } from '../props/index.ts';
+import type { PropDefinition } from '../props/index.ts';
+import {
+  canEvictProp, CITY_PROP_CAP, isPropInView, propHomeOccupied,
+  propImpactCollision, propImpactSoundSpeed, propLampOn,
+  propPlacementDefinition, wantsProp,
+} from '../props/policy.ts';
 import type { FootstepSurface } from '../audio/index.ts';
 import type { SavedAudio } from '../gameplay/local-save.ts';
 import { createAtmosphereClock, createPauseGate } from '../gameplay/session-atmosphere.ts';
@@ -45,7 +56,23 @@ import { createHealthView } from '../ui/health.ts';
 import { createSettingsPanel } from '../ui/settings-panel.ts';
 import { createWalletView } from '../ui/wallet.ts';
 import { createCloudTransitionView } from '../ui/cloud-transition.ts';
-import { initialDrivingState, stepDriving } from '../vehicles/driving.ts';
+import { vehicleDefinitionFor } from '../vehicles/definitions.ts';
+import type { VehicleKindDefinition } from '../vehicles/definitions.ts';
+import {
+  applyVehicleControllerImpact, createVehicleController,
+  setVehicleControllerFuel, stepVehicleController, syncVehicleController,
+} from '../vehicles/controller.ts';
+import type { VehicleControllerEvent, VehicleControllerState } from '../vehicles/controller.ts';
+import { motorcycleLean } from '../vehicles/motorcycle.ts';
+import { explosionPlayerDamage } from '../vehicles/damage.ts';
+import { createFuelView } from '../ui/fuel.ts';
+import {
+  canEnterCityVehicle, canExitCityVehicle, cityBoatPoseValid,
+  cityEmergencyFuelQuote, cityLandingHeight, citySurfaceTraction,
+  cityWaterLevelMatches,
+  cityTerrainDatum, cityVehicleExitCandidates, cityVehicleFootprintPoints,
+  cityVehicleHalfExtents, cityVehicleSeat, cityVehicleTheftReport,
+} from './city-vehicles.ts';
 import type { CityDocument, Placement } from './city.ts';
 import { CITY_TILE_CELLS, tileKey } from './city.ts';
 import { compileChunk } from './city-compiler.ts';
@@ -63,7 +90,8 @@ import {
   CITY_PROGRESS_FRESH_DAY_OFFSET, CITY_PROGRESS_VERSION, cityProgressWarning,
   createCityProgressWriter, normalizeLoadedCityProgress,
 } from './city-progress.ts';
-import type { CityProgress, CityProgressStore } from './city-progress.ts';
+import type { CityProgress, CityProgressStore, CityProgressVehicle }
+  from './city-progress.ts';
 import { CUSTOM_CAR_GROUPS, CUSTOM_GROUND_GROUPS } from './traffic.ts';
 import type { Point } from '../world/island.ts';
 import { getPlantTrunks } from '../world/vegetation.ts';
@@ -86,7 +114,9 @@ import type { ArrowPath } from '../debug/traffic-arrows.ts';
  * round trip. F148 adds life through the shared controllers:
  * pedestrians on foot lanes, actor-marker figures/animals, player-near
  * traffic with signals/honk/bypass, police/wanted/arrest, weapons and
- * player knockdown. No complete vehicles or POI roles (F149/F150).
+ * player knockdown. F149 adds complete vehicles on the shared vehicle
+ * controller (every catalog kind operable, damage/fuel/theft); POI
+ * roles stay F150.
  * Residency is bounded: 5x5 detail tiles, all placements overlapping
  * the resident neighborhood, at most 16 drivable bodies and 10
  * traffic cars (original cap, no silent density cut).
@@ -248,14 +278,170 @@ export async function playCity(options: Options) {
     const lampSites = new Map<string, string>();
     let objectBody: PhysicsBody | null = null, objectKey = '', residentPlacementCount = 0;
     type Drive = {
-      id: string; placement: Placement; body: PhysicsBody; art: { dispose(): void };
-      halfY: number; width: number; length: number;
-      motor: ReturnType<typeof initialDrivingState>;
+      id: string; placement: Placement; definition: VehicleKindDefinition;
+      body: PhysicsBody; art: { dispose(): void };
+      halfX: number; halfY: number; halfZ: number;
+      width: number; height: number; length: number;
+      scale: [number, number, number];
+      controller: VehicleControllerState;
+      /** Water/air kinds ride a kinematic body the controller commands;
+       * land kinds keep the dynamic driving chassis. */
+      kinematic: boolean;
+      /** Rotor phase for the helicopter art. */
+      spin: number;
+      /** Water datum offset below the water level (hull draft). */
+      floatOffset: number;
+      /** Blocked-move impact waiting for the damage feed. */
+      pendingImpact: number;
+      /** Wreck countdown expired while occupied: despawn on exit. */
+      wreckExpired: boolean;
+      /** Art origin offset baked at placement (0 for adopted traffic,
+       * whose art was anchored at the body centre). */
+      artOffset: { dx: number; dz: number };
+      /** F149 traffic takeover: pull lock until this physics step. */
+      adopted?: { unlockStep: number };
     };
     const drives = new Map<string, Drive>();
     let driving: Drive | undefined;
+    // F149 knockable props: authored placements whose catalog model
+    // maps to a shared prop definition become impact bodies near the
+    // player (shared residency policy); farther away they stay the
+    // static decoration/collider the editor authored. Traffic-light
+    // placements stay signal-owned (see props/policy.ts).
+    const propRegistry = createPropRegistry(assets);
+    type CityProp = {
+      placement: Placement; definition: PropDefinition;
+      body: PhysicsBody; visual: ReturnType<MainScene['addProp']>;
+      wasActive: boolean;
+    };
+    const cityProps = new Map<string, CityProp>();
+    const deferredPropIds = new Set<string>();
+    const propPlacements = doc.placements.flatMap(placement => {
+      const definition = propPlacementDefinition(propRegistry.definitions, {
+        model: cityModelId(catalog, placement),
+        scale: placement.scale, role: placement.role,
+        authoredTransform: !!(placement.authored?.detail
+          || placement.authored?.facade || placement.authored?.axisScale),
+      });
+      return definition ? [{ placement, definition }] : [];
+    });
+    // Visible seated driver/rider while a vehicle is occupied (the
+    // F148 traffic-driver pattern); the player art stays hidden.
+    let drivingDriver: ReturnType<MainScene['addResident']> | undefined;
+    // Burned-out wrecks never re-materialise this session.
+    const wreckedIds = new Set<string>();
 
     const placementPose = (p: Placement) => cityPlacementPose(doc, catalog, p);
+
+    // F149 vehicle persistence (schema v2): the last driven placed
+    // vehicle is remembered per map (menu Play writes it, editor Play
+    // only keeps it for the session so residency never resets it).
+    // vehicleHome is its effective pose: residency selects and spawns
+    // it there instead of at the authored placement, with fuel/damage.
+    // Adopted traffic cars have no placement and are never stored;
+    // other placed vehicles still reset across residency/session.
+    type VehicleHome = CityProgressVehicle & { datumY: number };
+    let lastVehicle: CityProgressVehicle | null = progress?.vehicle ?? null;
+    let vehicleHome: VehicleHome | null = null;
+    let vehicleFellBack = false;
+    let vehicleStateDirty = false;
+    const round3 = (value: number) => Math.round(value * 1000) / 1000;
+    const captureVehicle = (drive: Drive): void => {
+      if (drive.adopted || drive.controller.damage.exploded) return;
+      const pose = physics.getPose(drive.body);
+      // Never store a pose restore would reject (death/arrest mid-air,
+      // sunk land vehicle, beached boat): the last valid home stands.
+      if (drive.definition.kind === 'helicopter'
+          && !drive.controller.grounded) return;
+      if (drive.definition.medium === 'land'
+          && source.waterAt(pose.position)) return;
+      if (drive.definition.medium === 'water'
+          && !source.waterAt(pose.position)) return;
+      const datumY = pose.position.y - drive.halfY;
+      lastVehicle = {
+        placementId: drive.placement.id,
+        x: round3(pose.position.x), z: round3(pose.position.z),
+        yaw: round3(yawOf(pose)),
+        fuel: Math.round(drive.controller.fuel * 10000) / 10000,
+        integrity: Math.round(drive.controller.damage.integrity * 10000) / 10000,
+      };
+      vehicleHome = { ...lastVehicle, datumY };
+      vehicleStateDirty = true;
+    };
+    const clearVehicleHome = (placementId?: string): void => {
+      if (placementId && vehicleHome?.placementId !== placementId
+          && lastVehicle?.placementId !== placementId) return;
+      lastVehicle = null;
+      vehicleHome = null;
+      vehicleStateDirty = true;
+    };
+    /** Validate the saved vehicle against the current document:
+     * placement still drivable, support/water/landing still safe.
+     * Any failure returns the vehicle to its authored state. */
+    const validateSavedVehicle = (): void => {
+      if (!lastVehicle) return;
+      const saved = lastVehicle;
+      const placement = doc.placements.find(p => p.id === saved.placementId);
+      const definition = placement
+        ? vehicleDefinitionFor(placement.assetId) : undefined;
+      const reject = () => {
+        vehicleFellBack = true;
+        lastVehicle = null;
+        vehicleHome = null;
+        vehicleStateDirty = true;
+      };
+      if (!placement || !definition?.available
+          || playPlacementKind(catalog, placement) !== 'drivable'
+          || wreckedIds.has(placement.id)) return reject();
+      const { entry, y: authoredY, scale } = placementPose(placement);
+      const size = { width: entry.dimensions[0] * scale[0],
+        height: entry.dimensions[1] * scale[1],
+        length: entry.dimensions[2] * scale[2] };
+      const halfExtents = cityVehicleHalfExtents(definition, size);
+      const point = { x: saved.x, z: saved.z };
+      const reach = Math.hypot(halfExtents.x, halfExtents.z);
+      if (Math.abs(point.x) + reach >= half
+          || Math.abs(point.z) + reach >= half) return reject();
+      const footprint = cityVehicleFootprintPoints(
+        { ...point, yaw: saved.yaw }, halfExtents);
+      let datumY: number | null = null;
+      if (definition.medium === 'water') {
+        const level = source.waterAt(point)?.level;
+        if (level === undefined || !footprint.every(at => {
+          const atLevel = source.waterAt(at)?.level;
+          return atLevel !== undefined
+            && cityWaterLevelMatches(level, atLevel);
+        })) return reject();
+        const floatOffset = Math.max(0, Math.min(.6,
+          source.waterLevelAt(placement.point) - authoredY));
+        datumY = level - floatOffset;
+      } else if (definition.kind === 'helicopter') {
+        datumY = cityLandingHeight(
+          footprint.map(at => source.supportY(at)));
+        if (datumY === null) return reject();
+      } else {
+        if (source.waterAt(point)) return reject();
+        const center = standing.supports(point)[0];
+        if (!center) return reject();
+        let highest = center.y, lowest = center.y;
+        for (const at of footprint.slice(1)) {
+          const support = standing.supports(at)
+            .sort((a, b) => Math.abs(a.y - center.y)
+              - Math.abs(b.y - center.y))[0];
+          if (!support || Math.abs(support.y - center.y) > .65)
+            return reject();
+          highest = Math.max(highest, support.y);
+          lowest = Math.min(lowest, support.y);
+        }
+        if (highest - lowest > 1.1) return reject();
+        datumY = highest;
+      }
+      const top = datumY + size.height;
+      if (footprint.some(at =>
+        standing.footprintBlocked(at, .2, datumY!, top, placement.id)))
+        return reject();
+      vehicleHome = { ...saved, datumY };
+    };
 
     function refreshResidency(center: Point, extra?: Point) {
       const centers = extra ? [center, extra] : [center];
@@ -311,10 +497,32 @@ export async function playCity(options: Options) {
         for (const item of cityPlayPlacements(doc, catalog, at))
           if (!nearById.has(item.p.id)) nearById.set(item.p.id, item);
       const near = [...nearById.values()];
-      const drivable = near.filter(({ p }) => playPlacementKind(catalog, p) === 'drivable').slice(0, 16);
+      // The remembered vehicle lives at its home pose, not its authored
+      // placement: select it by home distance, never by authored spot.
+      const homeNear = vehicleHome !== null && centers.some(at =>
+        Math.abs(vehicleHome!.x - at.x) < tileSpan * 2.5 + 32
+        && Math.abs(vehicleHome!.z - at.z) < tileSpan * 2.5 + 32);
+      const drivableAll = requireCapability(source, 'completeVehicles')
+        ? near.filter(({ p }) => playPlacementKind(catalog, p) === 'drivable'
+          && !wreckedIds.has(p.id)
+          && (p.id !== vehicleHome?.placementId || homeNear)) : [];
+      if (homeNear && vehicleHome
+          && !drivableAll.some(({ p }) => p.id === vehicleHome!.placementId)) {
+        const placement = doc.placements.find(
+          p => p.id === vehicleHome!.placementId);
+        if (placement && !wreckedIds.has(placement.id))
+          drivableAll.unshift({ p: placement, d: 0 });
+      }
+      const drivable = drivableAll
+        .sort((a, b) => Number(b.p.id === vehicleHome?.placementId)
+          - Number(a.p.id === vehicleHome?.placementId))
+        .slice(0, 16);
       const drivableIds = new Set(drivable.map(({ p }) => p.id));
       if (driving) drivableIds.add(driving.placement.id);
-      const nextObjectKey = near.map(({ p }) => p.id).sort().join(',') + '|' + [...drivableIds].sort().join(',');
+      const nextObjectKey = near.map(({ p }) => p.id).sort().join(',') + '|'
+        + [...drivableIds].sort().join(',')
+        + '|' + [...cityProps.keys()].sort().join(',')
+        + '|' + (vehicleHome?.placementId ?? '');
       if (nextObjectKey === objectKey) return;
       objectKey = nextObjectKey; residentPlacementCount = near.length;
       // Resident street lamps feed the night-light layer; stale sites
@@ -334,33 +542,72 @@ export async function playCity(options: Options) {
         scene.updateStreetLight(id, site.base, true, site.headOffset);
         lampSites.set(id, signature);
       }
-      for (const [id, drive] of drives) if (!drivableIds.has(id) && drive !== driving) {
-        drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);
-      }
+      for (const [id, drive] of drives)
+        if (!drivableIds.has(id) && drive !== driving && !drive.adopted) {
+          // Residency change keeps the remembered vehicle's exact
+          // pose/fuel/damage; it respawns there, not authored.
+          if (id === vehicleHome?.placementId) captureVehicle(drive);
+          drive.art.dispose(); physics.removeBody(drive.body); drives.delete(id);
+        }
       for (const { p } of drivable) if (!drives.has(p.id)) {
-        const { entry, y, scale, position } = placementPose(p);
+        const { entry, y: authoredY, scale, position } = placementPose(p);
+        const definition = vehicleDefinitionFor(p.assetId)!;
         const width = entry.dimensions[0] * scale[0], height = entry.dimensions[1] * scale[1];
         const length = entry.dimensions[2] * scale[2];
         const r = Math.hypot(width, length) / 2;
+        // Remembered vehicle spawns at its home pose with saved
+        // fuel/damage; the art offset from the authored placement is
+        // preserved so the model sits on the body exactly as authored.
+        const home = vehicleHome?.placementId === p.id ? vehicleHome : null;
+        const spawnPoint = home ? { x: home.x, z: home.z } : p.point;
+        const spawnYaw = home ? home.yaw : p.yaw;
+        const y = home ? home.datumY : authoredY;
+        const offsetX = position[0] - p.point.x;
+        const offsetZ = position[2] - p.point.z;
+        const offsetCos = Math.cos(spawnYaw - p.yaw);
+        const offsetSin = Math.sin(spawnYaw - p.yaw);
+        const artPosition: [number, number, number] = home
+          ? [home.x + offsetX * offsetCos + offsetZ * offsetSin, y,
+            home.z - offsetX * offsetSin + offsetZ * offsetCos]
+          : position;
         const art = scene.addVehicle({
           id: 'custom-car:city-play:' + p.id,
           model: (entry.source as { modelId: string }).modelId as never,
-          position, yaw: p.yaw, scale,
-          bounds: { min: { x: p.point.x - r, z: p.point.z - r }, max: { x: p.point.x + r, z: p.point.z + r } },
+          position: artPosition, yaw: spawnYaw, scale,
+          bounds: { min: { x: spawnPoint.x - r, z: spawnPoint.z - r }, max: { x: spawnPoint.x + r, z: spawnPoint.z + r } },
         }, [width, height, length]);
-        const halfExtents = { x: width / 2, y: height / 2, z: length / 2 };
-        const body = physics.createDrivingBody({
-          position: { ...p.point, y: y + halfExtents.y + .04 },
-          halfExtents, yaw: p.yaw, mass: 1500, collisionGroups: CUSTOM_CAR_GROUPS,
-        });
-        physics.setDrivingActive(body, false);
+        const halfExtents = cityVehicleHalfExtents(definition, { width, height, length });
+        const kinematic = definition.medium !== 'land';
+        const body = kinematic
+          ? physics.createKinematicBody(
+            { ...spawnPoint, y: y + halfExtents.y }, halfExtents, spawnYaw,
+            { groups: CUSTOM_CAR_GROUPS, roadImpact: false })
+          : physics.createDrivingBody({
+            position: { ...spawnPoint, y: y + halfExtents.y + .04 },
+            halfExtents, yaw: spawnYaw, mass: definition.massKg,
+            collisionGroups: CUSTOM_CAR_GROUPS,
+          });
+        if (!kinematic) physics.setDrivingActive(body, false);
         drives.set(p.id, {
-          id: 'custom-car:city-play:' + p.id, placement: p, body, art,
-          halfY: halfExtents.y, width, length, motor: initialDrivingState(p.yaw),
+          id: 'custom-car:city-play:' + p.id, placement: p, definition, body, art,
+          artOffset: { dx: position[0] - p.point.x,
+            dz: position[2] - p.point.z },
+          halfX: halfExtents.x, halfY: halfExtents.y, halfZ: halfExtents.z,
+          width, height, length, scale,
+          controller: createVehicleController(definition,
+            { x: spawnPoint.x, y, z: spawnPoint.z, yaw: spawnYaw },
+            home ? { fuel: home.fuel, integrity: home.integrity } : {}),
+          kinematic, spin: 0,
+          floatOffset: Math.max(0, Math.min(.6,
+            source.waterLevelAt(p.point) - authoredY)),
+          pendingImpact: 0, wreckExpired: false,
         });
       }
       if (objectBody) { physics.removeBody(objectBody); objectBody = null; }
-      const statics = near.filter(({ p }) => !drivableIds.has(p.id) && p.role !== 'actor-marker');
+      const statics = near.filter(({ p }) => !drivableIds.has(p.id)
+        && !wreckedIds.has(p.id) && p.role !== 'actor-marker'
+        && p.id !== vehicleHome?.placementId
+        && !cityProps.has(p.id));
       const facades = statics.filter(({ p }) => p.authored?.facade || p.authored?.detail);
       const models = statics.filter(({ p }) => !p.authored?.facade && !p.authored?.detail);
       // Change only groups whose membership changed. Add new references before
@@ -393,6 +640,73 @@ export async function playCity(options: Options) {
       const collision = combineCityColliders(statics.map(({ p }) => { const site = siteArts.get(p.id); return site ? site.mesh.collider : cityPlacementCollider(doc, catalog, p); }));
       if (collision) objectBody = physics.createStaticTriangleMesh(collision, false, [], CUSTOM_GROUND_GROUPS);
     }
+    // Shared prop residency (props/policy.ts): activate near the
+    // player, evict only far+unseen, defer occupied homes, cap the
+    // active set. Static art/collision rebuilds around the active
+    // set through refreshResidency's object key.
+    function updateCityProps(focus: PhysicsPose['position'],
+        view: { min: Point; max: Point }): void {
+      let changed = false;
+      for (const [id, prop] of cityProps) {
+        const live = physics.getPose(prop.body).position;
+        if (!canEvictProp(focus, prop.placement.point, live, live, view))
+          continue;
+        cityProps.delete(id);
+        physics.removeBody(prop.body);
+        prop.visual.dispose();
+        if (prop.definition.id === 'street-light') {
+          scene.removeStreetLight('city-play:' + id);
+          lampSites.delete('city-play:' + id);
+        }
+        changed = true;
+      }
+      const candidates = propPlacements
+        .filter(({ placement }) => !cityProps.has(placement.id)
+          && wantsProp(focus, placement.point, view))
+        .sort((a, b) =>
+          Math.hypot(a.placement.point.x - focus.x,
+            a.placement.point.z - focus.z)
+          - Math.hypot(b.placement.point.x - focus.x,
+            b.placement.point.z - focus.z));
+      for (const { placement, definition } of candidates) {
+        if (cityProps.size >= CITY_PROP_CAP) break;
+        if (deferredPropIds.has(placement.id)
+          && isPropInView(placement.point, view)) continue;
+        const obstacles = [
+          { x: focus.x, z: focus.z, radius: .5 },
+          ...[...drives.values()].map(drive => {
+            const pose = physics.getPose(drive.body).position;
+            return { x: pose.x, z: pose.z, radius: 6 };
+          }),
+          ...[...cityProps.values()].map(prop => {
+            const pose = physics.getPose(prop.body).position;
+            const [x, y, z] = prop.definition.collider.halfExtents;
+            return { x: pose.x, z: pose.z,
+              radius: physics.isPropActive(prop.body)
+                ? 2 * Math.hypot(x, y, z) : Math.hypot(x, z) };
+          }),
+        ];
+        if (propHomeOccupied(placement.point, obstacles)) {
+          deferredPropIds.add(placement.id);
+          continue;
+        }
+        deferredPropIds.delete(placement.id);
+        const { y } = placementPose(placement);
+        const body = physics.createImpactProp(definition,
+          { x: placement.point.x, y, z: placement.point.z },
+          placement.yaw);
+        try {
+          cityProps.set(placement.id, { placement, definition, body,
+            visual: scene.addProp(definition), wasActive: false });
+        } catch (error) {
+          physics.removeBody(body);
+          throw error;
+        }
+        changed = true;
+      }
+      if (changed) refreshResidency(residencyCenter);
+    }
+    validateSavedVehicle();
     refreshResidency(startPoint);
     // Installed-collider gate: the document validator mirrors the
     // colliders, but only Rapier knows the real capsule clearance.
@@ -428,6 +742,9 @@ export async function playCity(options: Options) {
       for (const { handle } of modelArts.values()) handle.dispose(); modelArts.clear();
       for (const item of detail.values()) item.dispose();
       for (const drive of drives.values()) drive.art.dispose();
+      for (const prop of cityProps.values()) prop.visual.dispose();
+      cityProps.clear();
+      drivingDriver?.dispose();
       for (const site of siteArts.values()) site.art.dispose(); siteArts.clear();
       for (const id of lampSites.keys()) scene.removeStreetLight(id); lampSites.clear();
     });
@@ -495,13 +812,228 @@ export async function playCity(options: Options) {
       for (const item of trafficArt.values()) { item.art.dispose(); item.driver.dispose(); }
     });
 
+
+    // --- F149 complete vehicles: shared controller, city adapter. ---
+    // Land kinds command the dynamic driving chassis (Rapier resolves
+    // contacts, the controller commands velocity); water/air kinds are
+    // kinematic: the controller integrates the pose, the adapter
+    // validates it (water footprint/extent, flight clearance) and moves
+    // the body, so art, body and controller can never drift apart.
+    // Limits: kinematic hulls push dynamic bodies but take no momentum
+    // from them (blocked moves feed impact instead); helicopter landing
+    // needs flat dry footprint support, so roofs (solids, not support)
+    // refuse landing; boat grounding is the hull slab meeting the bed.
+    const drivePose = (drive: Drive) => {
+      const pose = physics.getPose(drive.body);
+      return { x: pose.position.x, y: pose.position.y - drive.halfY,
+        z: pose.position.z, yaw: yawOf(pose) };
+    };
+    const driveSpeed = (drive: Drive) =>
+      Math.hypot(drive.controller.vx, drive.controller.vz);
+    function despawnDrive(drive: Drive): void {
+      wreckedIds.add(drive.placement.id);
+      clearVehicleHome(drive.placement.id);
+      drive.art.dispose();
+      physics.removeBody(drive.body);
+      drives.delete(drive.placement.id);
+      objectKey = ''; // residency rebuilds without the wreck
+    }
+    function handleVehicleEvents(drive: Drive,
+        events: readonly VehicleControllerEvent[]): void {
+      for (const event of events) {
+        if (event === 'exploded') {
+          // A wreck is never restored: forget it as the saved vehicle
+          // now, not only when the wreck despawns.
+          clearVehicleHome(drive.placement.id);
+          const at = drivePose(drive), focus = focusPoint();
+          const distance = Math.hypot(at.x - focus.x, at.z - focus.z);
+          audio.playExplosion(distance);
+          const blast = explosionPlayerDamage(distance);
+          if (blast > 0) applyDamage(blast, true);
+          pedestrians?.reportCrash({ x: at.x, z: at.z });
+          // Chain reaction: neighbours take a heavy hit and may start
+          // smoking on their own countdown, as in the original.
+          for (const other of drives.values()) {
+            if (other === drive || other.controller.damage.exploded) continue;
+            const pose = drivePose(other);
+            if (Math.hypot(pose.x - at.x, pose.z - at.z) <= 7)
+              applyVehicleControllerImpact(other.controller, 14);
+          }
+          if (driving === drive) {
+            audio.stopPlayerEngine();
+            audio.updateCraft(null, dt);
+            showNotice('Your vehicle exploded — get out');
+          }
+        } else if (event === 'wreck-expired') {
+          // Never despawn under the player; exit finishes the job.
+          if (driving === drive) drive.wreckExpired = true;
+          else despawnDrive(drive);
+        }
+      }
+    }
+    /** Parked resident vehicles: damage countdown only, no motion. */
+    function stepParkedVehicles(): void {
+      for (const drive of [...drives.values()]) {
+        if (drive === driving) continue;
+        const pose = drivePose(drive);
+        syncVehicleController(drive.controller,
+          { ...pose, vx: 0, vz: 0, yawRate: 0 });
+        if (drive.pendingImpact > 0) {
+          applyVehicleControllerImpact(drive.controller, drive.pendingImpact);
+          drive.pendingImpact = 0;
+        }
+        handleVehicleEvents(drive, stepVehicleController(drive.controller,
+          { throttle: 0, brake: 0, steer: 0,
+            // An abandoned airborne helicopter (death/arrest) descends
+            // and lands instead of floating unboardable forever.
+            lift: drive.definition.kind === 'helicopter'
+              && !drive.controller.grounded ? -1 : 0 }, dt,
+          { integratePosition: false,
+            ...(drive.definition.kind === 'helicopter'
+              ? { flight: flightEnvironment(drive) } : {}) }));
+        if (drive.kinematic)
+          physics.moveKinematicBody(drive.body,
+            { x: drive.controller.x, y: drive.controller.y + drive.halfY,
+              z: drive.controller.z }, drive.controller.yaw);
+      }
+    }
+    const boatValidAt = (drive: Drive, x: number, z: number, yaw: number,
+        datumY: number): boolean => {
+      const half = { x: drive.halfX, z: drive.halfZ };
+      const water = cityVehicleFootprintPoints({ x, z, yaw }, half)
+        .map(point => source.waterAt(point) !== null);
+      return cityBoatPoseValid({ x, z, half, extentHalf: doc.extent / 2, water })
+        && physics.isAircraftClear(drive.body,
+          { x, y: datumY + drive.halfY, z }, { x: drive.halfX, y: drive.halfY, z: drive.halfZ }, yaw);
+    };
+    function flightEnvironment(drive: Drive) {
+      const samples = (x: number, z: number, yaw: number) =>
+        cityVehicleFootprintPoints({ x, z, yaw },
+          { x: drive.halfX, z: drive.halfZ })
+          .map(point => source.supportY(point));
+      return {
+        groundY: (x: number, z: number, yaw: number) =>
+          cityTerrainDatum(samples(x, z, yaw), source.waterLevelAt({ x, z })),
+        landingAt: (x: number, z: number, yaw: number) => {
+          const heights = samples(x, z, yaw);
+          const datum = cityTerrainDatum(heights, source.waterLevelAt({ x, z }));
+          // Only near the ground may a landing capture the craft;
+          // terrain-relative, so 64 m hills land like the pads do.
+          if (drive.controller.y > datum + 4.25) return null;
+          return cityLandingHeight(heights);
+        },
+        canMoveTo: (x: number, y: number, z: number, yaw: number) => {
+          const reach = Math.hypot(drive.halfX, drive.halfZ);
+          return Math.abs(x) + reach < half && Math.abs(z) + reach < half
+            && source.readinessAt({ x, z }).ready
+            && physics.isAircraftClear(drive.body,
+              { x, y: y + drive.halfY, z },
+              { x: drive.halfX, y: drive.halfY, z: drive.halfZ }, yaw);
+        },
+      };
+    }
+    function stepDrivingVehicle(axes: { horizontal: number; forward: number },
+        sprint: boolean): void {
+      const drive = driving!;
+      const { controller, definition } = drive;
+      // Driver-pull lock (original): no drive/exit until unlock.
+      const locked = !!drive.adopted
+        && physics.getStepCount() < drive.adopted.unlockStep;
+      const command = locked
+        ? { throttle: 0, brake: 1, steer: 0, lift: 0 }
+        : {
+        throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
+        steer: -axes.horizontal,
+        lift: definition.kind === 'helicopter'
+          ? combinedLift(Number(input.isLiftPressed()) - Number(sprint),
+            controls?.lift() ?? 0) : 0,
+        };
+      if (definition.medium === 'land') {
+        const pose = physics.getPose(drive.body);
+        const velocity = physics.getDrivingVelocity(drive.body);
+        const contactY = pose.position.y - drive.halfY - .04;
+        syncVehicleController(controller, {
+          x: pose.position.x, y: pose.position.y - drive.halfY,
+          z: pose.position.z, yaw: yawOf(pose), ...velocity,
+        });
+        const centreSupport = surfaceY(pose.position, contactY);
+        const wetness = atmosphereClock.weather.asphaltWetness;
+        const events = stepVehicleController(controller, command, dt, {
+          integratePosition: false,
+          // Per-wheel surface/traction from the WorldSource; curb height
+          // is the support step against the vehicle centre (sidewalk
+          // above carriageway), clamped so slopes only lean the body.
+          sampleWheel: (x, z) => {
+            const surface = source.surfaceAt({ x, z }, contactY);
+            return {
+              traction: citySurfaceTraction(surface.kind, wetness),
+              height: Math.max(-.6, Math.min(.6,
+                surface.y - (centreSupport ?? surface.y))),
+            };
+          },
+        });
+        physics.setDrivingVelocity(drive.body,
+          { vx: controller.vx, vz: controller.vz, yawRate: controller.yawRate });
+        handleVehicleEvents(drive, events);
+      } else if (definition.medium === 'water') {
+        const before = { x: controller.x, z: controller.z, yaw: controller.yaw,
+          vx: controller.vx, vz: controller.vz, yawRate: controller.yawRate };
+        const speedBefore = Math.hypot(before.vx, before.vz);
+        const wasValid = boatValidAt(drive, before.x, before.z, before.yaw, controller.y);
+        const events = stepVehicleController(controller, command, dt, {});
+        // Float datum follows the authored water level; a craft placed
+        // on land settles down to it instead of snapping.
+        const targetY = source.waterAt(controller)
+          ? source.waterLevelAt(controller) - drive.floatOffset : controller.y;
+        controller.y += Math.max(-1.5 * dt, Math.min(1.5 * dt, targetY - controller.y));
+        if (wasValid && !boatValidAt(drive, controller.x, controller.z,
+            controller.yaw, controller.y)) {
+          // Shore, dock, hull or extent edge: stop, feed the impact.
+          Object.assign(controller, before, { vx: 0, vz: 0, yawRate: 0 });
+          drive.pendingImpact = Math.max(drive.pendingImpact, speedBefore);
+        }
+        physics.moveKinematicBody(drive.body,
+          { x: controller.x, y: controller.y + drive.halfY, z: controller.z },
+          controller.yaw);
+        handleVehicleEvents(drive, events);
+      } else {
+        const events = stepVehicleController(controller, command, dt,
+          { flight: flightEnvironment(drive) });
+        if (!controller.grounded) drive.spin += dt;
+        physics.moveKinematicBody(drive.body,
+          { x: controller.x, y: controller.y + drive.halfY, z: controller.z },
+          controller.yaw);
+        handleVehicleEvents(drive, events);
+      }
+      if (drive.pendingImpact > 0 && definition.medium !== 'land') {
+        applyVehicleControllerImpact(controller, drive.pendingImpact);
+        drive.pendingImpact = 0;
+      }
+    }
+    const strandedQuote = () => driving
+      ? cityEmergencyFuelQuote(driving.definition, driving.controller.fuel,
+        wallet.snapshot().balance, driveSpeed(driving)) : null;
+    function buyEmergencyFuel(): boolean {
+      const quote = strandedQuote();
+      if (!quote || !driving) return false;
+      if (quote.price > 0 && !wallet.spend(quote.price)) return false;
+      setVehicleControllerFuel(driving.controller, quote.filledTo);
+      walletView.update(wallet.snapshot());
+      markDirty();
+      showNotice(quote.price > 0
+        ? 'Emergency fuel added · $' + quote.price
+        : 'Emergency fuel added · free');
+      return true;
+    }
+
     // --- F147 session state: time, weather, health, wallet, audio. ---
     // Shared session controllers (same as original runtime): the
     // atmosphere clock owns outdoor seconds/weather/thunder, the
     // pause gate owns suspension sources.
     const atmosphereClock = createAtmosphereClock();
     let phase: LightPhase | undefined;
-    let dirty = checkpointFellBack || loadedProgress.respawned;
+    let dirty = checkpointFellBack || loadedProgress.respawned
+      || vehicleFellBack;
     let dirtyVersion = dirty ? 1 : 0;
     const markDirty = () => { dirty = true; dirtyVersion++; };
     const health = createPlayerHealth();
@@ -567,7 +1099,8 @@ export async function playCity(options: Options) {
     const pauseGate = createPauseGate();
     const isPaused = () => pauseGate.paused;
     const input = createKeyboardInput(window, document, undefined,
-      () => disposed || isPaused());
+      () => disposed || isPaused(),
+      () => driving?.definition.kind === 'helicopter');
     cleanups.push(input.dispose);
     let combatInput: ReturnType<typeof createCombatInput> | null = null;
     const controls = touch
@@ -605,13 +1138,13 @@ export async function playCity(options: Options) {
         return true;
       };
       if (driving) {
-        const pose = physics.getPose(driving.body), yaw = yawOf(pose);
-        const offset = driving.width / 2 + .63;
-        for (const sign of [-1, 1])
-          if (accept({
-            x: pose.position.x + Math.cos(yaw) * offset * sign,
-            z: pose.position.z - Math.sin(yaw) * offset * sign,
-          }, pose.position.y - driving.halfY - .04)) return;
+        // Checkpoint beside the vehicle on dry support (dock beside a
+        // boat, ground beside a landed helicopter), never its centre
+        // and never in water.
+        const pose = drivePose(driving);
+        for (const candidate of cityVehicleExitCandidates(
+            driving.definition, driving, pose))
+          if (accept(candidate, pose.y)) return;
       } else if (bench.active()) {
         for (const candidate of bench.exitCandidates())
           if (accept(candidate, candidate.y - PLAYER_HALF_EXTENTS.y)) return;
@@ -624,13 +1157,20 @@ export async function playCity(options: Options) {
     let updateProgressWarning: () => void = () => {};
     let disarmReset: () => void = () => {};
     let syncResetEnabled: () => void = () => {};
-    const progressSnapshot = (): CityProgress => ({
-      version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
-      place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
-      health: health.snapshot().current,
-      dayOffset: dayOffsetBase + atmosphereClock.seconds,
-      updatedAt: Date.now(),
-    });
+    const progressSnapshot = (): CityProgress => {
+      // Live-capture the occupied placed vehicle so exit/dispose/
+      // visibility saves never lose its pose, fuel or damage.
+      if (driving) captureVehicle(driving);
+      vehicleStateDirty = false;
+      return {
+        version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
+        place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
+        health: health.snapshot().current,
+        dayOffset: dayOffsetBase + atmosphereClock.seconds,
+        updatedAt: Date.now(),
+        vehicle: lastVehicle ? { ...lastVehicle } : null,
+      };
+    };
     saveProgress = async (force = false) => {
       if (!progressStore || !playable || !progressWriter.owned()
           || disposed && !force) return false;
@@ -669,6 +1209,8 @@ export async function playCity(options: Options) {
       showNotice('You died — back at the start with full health');
     else if (checkpointFellBack)
       showNotice('Your saved place is no longer safe — back at the start');
+    else if (vehicleFellBack)
+      showNotice('Your saved vehicle could not be restored there');
     const trafficButton = document.createElement('button');
     trafficButton.type = 'button';
     trafficButton.addEventListener('click', () => setTraffic(!traffic));
@@ -713,6 +1255,33 @@ export async function playCity(options: Options) {
     const chassisLanding = (point: Point, yaw: number, car: Drive):
         { supportY: number; poseY: number } | null => {
       if (Math.abs(point.x) >= half - 1 || Math.abs(point.z) >= half - 1) return null;
+      if (car.definition.medium === 'water') {
+        // F146 parity: teleport only within the water level the craft
+        // already floats on (reservoir stays off-sea and vice versa),
+        // and every footprint sample must share that level.
+        const level = source.waterAt(point)?.level;
+        if (level === undefined) return null;
+        const originPose = drivePose(car);
+        const originLevel = source.waterAt(originPose)?.level
+          ?? car.controller.y + car.floatOffset;
+        if (!cityWaterLevelMatches(originLevel, level)) return null;
+        const footprintLevels = cityVehicleFootprintPoints(
+          { ...point, yaw }, { x: car.halfX, z: car.halfZ })
+          .map(at => source.waterAt(at)?.level);
+        if (!footprintLevels.every(at =>
+          at !== undefined && cityWaterLevelMatches(level, at))) return null;
+        const datum = level - car.floatOffset;
+        return boatValidAt(car, point.x, point.z, yaw, datum)
+          ? { supportY: datum, poseY: datum + car.halfY } : null;
+      }
+      if (car.definition.kind === 'helicopter') {
+        const samples = cityVehicleFootprintPoints({ ...point, yaw },
+          { x: car.halfX, z: car.halfZ })
+          .map(at => source.supportY(at));
+        const datum = cityLandingHeight(samples);
+        return datum === null ? null
+          : { supportY: datum, poseY: datum + car.halfY };
+      }
       const center = standing.supports(point)[0];
       if (!center) return null;
       const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({
@@ -736,7 +1305,10 @@ export async function playCity(options: Options) {
     const teleportHint = (): string | null => pauseGate.isActive('teleport') ? 'Teleporting…'
       : pendingRespawn ? 'Respawning…'
       : bench.active() ? 'Stand up from the bench to teleport'
-      : knockdown.active() ? 'Get up before teleporting' : null;
+      : knockdown.active() ? 'Get up before teleporting'
+      // F146 parity: aircraft are excluded from map teleport.
+      : driving?.definition.kind === 'helicopter'
+        ? 'Land and exit the helicopter to teleport' : null;
     let teleportFrame = 0;
     cleanups.push(() => cancelAnimationFrame(teleportFrame));
     function selectTeleport(click: Point): boolean {
@@ -747,6 +1319,7 @@ export async function playCity(options: Options) {
         if (car) {
           const landing = chassisLanding(point, yaw, car);
           if (!landing) return null;
+          if (car.definition.medium !== 'land') return 0;
           const surface = source.surfaceAt(point, landing.supportY).kind;
           return { asphalt: 0, concrete: 1, dirt: 4, grass: 10, sand: 14, water: 99 }[surface]
             ?? 4;
@@ -774,6 +1347,11 @@ export async function playCity(options: Options) {
       const originSwimming = !car && playerAlive
         && player.getSnapshot().locomotion === 'swimming';
       const originHeading = heading;
+      const originCar = car ? { ...drivePose(car),
+        vx: car.controller.vx, vz: car.controller.vz,
+        yawRate: car.controller.yawRate, speed: car.controller.speed,
+        verticalSpeed: car.controller.verticalSpeed,
+        grounded: car.controller.grounded } : null;
       type Plan = { point: Point; supportY: number; stand?: PhysicsPose['position']; poseY?: number };
       // Install destination residency next to the origin, refresh the
       // query BVH under the clouds, then validate document + capsule /
@@ -785,8 +1363,8 @@ export async function playCity(options: Options) {
           const landing = chassisLanding(point, yaw, car);
           if (!landing) return null;
           const at = { x: point.x, y: landing.poseY, z: point.z };
-          if (!physics.isRoadSpawnClear(at,
-            { x: car.width / 2, y: car.halfY, z: car.length / 2 }, yaw, car.body))
+          if (!car.kinematic && !physics.isRoadSpawnClear(at,
+            { x: car.halfX, y: car.halfY, z: car.halfZ }, yaw, car.body))
             return null;
           return { point, supportY: landing.supportY, poseY: landing.poseY };
         }
@@ -824,16 +1402,28 @@ export async function playCity(options: Options) {
           if (!plan) { rollback(); return; }
           try {
             if (car) {
-              physics.teleportDriving(car.body,
-                { x: plan.point.x, y: plan.poseY!, z: plan.point.z }, yaw);
-              car.motor = initialDrivingState(yaw);
-              // Checkpoint beside the arrived car, not its centre.
-              const offset = car.width / 2 + .63;
-              for (const sign of [-1, 1]) {
-                const beside = {
-                  x: plan.point.x + Math.cos(yaw) * offset * sign,
-                  z: plan.point.z - Math.sin(yaw) * offset * sign,
-                };
+              if (car.kinematic) {
+                physics.moveKinematicBody(car.body,
+                  { x: plan.point.x, y: plan.poseY!, z: plan.point.z }, yaw);
+                syncVehicleController(car.controller, {
+                  x: plan.point.x, y: plan.poseY! - car.halfY, z: plan.point.z,
+                  yaw, vx: 0, vz: 0, yawRate: 0,
+                });
+                car.controller.speed = 0;
+                car.controller.verticalSpeed = 0;
+                car.controller.grounded = car.definition.kind === 'helicopter';
+              } else {
+                physics.teleportDriving(car.body,
+                  { x: plan.point.x, y: plan.poseY!, z: plan.point.z }, yaw);
+                syncVehicleController(car.controller, {
+                  x: plan.point.x, y: plan.poseY! - car.halfY, z: plan.point.z,
+                  yaw, vx: 0, vz: 0, yawRate: 0,
+                });
+              }
+              // Checkpoint beside the arrived vehicle on dry support,
+              // not its centre; a boat arrival keeps the old checkpoint.
+              for (const beside of cityVehicleExitCandidates(car.definition,
+                  car, { x: plan.point.x, y: plan.supportY, z: plan.point.z, yaw })) {
                 const result = standing.validate(beside, { preferredY: plan.supportY });
                 if (result.ok) {
                   lastSafePlace = { ...result.point, y: result.y };
@@ -858,6 +1448,22 @@ export async function playCity(options: Options) {
               player = newPlayer(originPose, originSwimming);
               playerAlive = true;
               heading = originHeading;
+            }
+            if (car && originCar) {
+              // Exact vehicle rollback: body and controller return to
+              // the origin pose/motion, residency was never dropped.
+              if (car.kinematic)
+                physics.moveKinematicBody(car.body,
+                  { x: originCar.x, y: originCar.y + car.halfY,
+                    z: originCar.z }, originCar.yaw);
+              else
+                physics.teleportDriving(car.body,
+                  { x: originCar.x, y: originCar.y + car.halfY,
+                    z: originCar.z }, originCar.yaw);
+              syncVehicleController(car.controller, originCar);
+              car.controller.speed = originCar.speed;
+              car.controller.verticalSpeed = originCar.verticalSpeed;
+              car.controller.grounded = originCar.grounded;
             }
             rollback();
             throw error;
@@ -899,6 +1505,10 @@ export async function playCity(options: Options) {
     const walletView = createWalletView(host);
     walletView.update(wallet.snapshot());
     cleanups.push(walletView.dispose);
+    // Shared fuel gauge (original HUD); the station dialog stays a
+    // POI (F150), stranded recovery is the emergency interaction.
+    const fuelView = createFuelView(host, () => {}, () => {});
+    cleanups.push(fuelView.dispose);
     const touchPause = touch ? createTouchPause(host, () => setPauseOpen(true)) : null;
     touchPause?.show(true);
     if (touchPause) cleanups.push(touchPause.dispose);
@@ -959,6 +1569,8 @@ export async function playCity(options: Options) {
         ...('yaw' in site && site.yaw !== undefined ? { yaw: site.yaw } : {}),
         attach: () => markerVisual(site, 'live'),
       })),
+      // Ejected traffic drivers (F149 takeover): original reserve 2.
+      driverReserve: 2,
       authoredCap: 24,
       authoredAdmissionPerSecond: 120,
       authoredStaticAttach: id => markerVisual(humanSiteById.get(id)!, 'static'),
@@ -1159,6 +1771,7 @@ export async function playCity(options: Options) {
             version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
             place: { ...spawnPoint, y: spawnSupportY }, balance: 0, health: 100,
             dayOffset: CITY_PROGRESS_FRESH_DAY_OFFSET, updatedAt: Date.now(),
+            vehicle: null,
           }, () => {
             wallet.spend(wallet.snapshot().balance);
             health.heal(100);
@@ -1166,6 +1779,10 @@ export async function playCity(options: Options) {
             dayOffsetBase = CITY_PROGRESS_FRESH_DAY_OFFSET - atmosphereClock.seconds;
             scene.setDayNightOffset(CITY_PROGRESS_FRESH_DAY_OFFSET);
             respawnAtSpawn();
+            // After respawn (leaveVehicle captures): reset forgets the
+            // remembered vehicle; it returns authored on next load.
+            clearVehicleHome();
+            vehicleStateDirty = false;
             dirty = false;
           });
           updateProgressWarning();
@@ -1184,7 +1801,16 @@ export async function playCity(options: Options) {
         syncResetEnabled();
       }
     }
-    pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel, exitButton);
+    // F149: ownership/purchase/rental/garage need F150 POIs. Say so in
+    // the pause menu instead of silently lacking the original sites.
+    const ownershipNote = document.createElement('p');
+    ownershipNote.className = 'custom-map-pause__note';
+    ownershipNote.hidden = requireCapability(source, 'vehicleOwnership');
+    ownershipNote.textContent = 'Vehicle purchase, rental and garages '
+      + 'arrive with POIs (F150). Placed vehicles are free to drive; '
+      + 'your last vehicle is remembered on this map.';
+    pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel,
+      ownershipNote, exitButton);
     host.append(pausePanel);
     cleanups.push(() => pausePanel.remove());
     function setPauseOpen(open: boolean) {
@@ -1234,11 +1860,25 @@ export async function playCity(options: Options) {
     const candidateDrive = (): { drive: Drive; distance: number } | undefined => {
       if (driving || bench.active() || !playerAlive || knockdown.active()) return undefined;
       const p = player.getPose().position;
-      let closest = 2.65, best: Drive | undefined;
+      const swimming = player.getSnapshot().locomotion === 'swimming';
+      let closest = Infinity, best: Drive | undefined;
       for (const drive of drives.values()) {
-        const q = physics.getPose(drive.body).position;
-        const d = Math.hypot(p.x - q.x, p.z - q.z);
-        if (d > closest || !physics.canReachBody(p, q, drive.body)) continue;
+        const pose = drivePose(drive);
+        const d = Math.hypot(p.x - pose.x, p.z - pose.z);
+        if (d >= closest) continue;
+        const nearBoardSpot = drive.definition.medium === 'water'
+          && cityVehicleExitCandidates(drive.definition, drive, pose)
+            .some(spot => Math.hypot(p.x - spot.x, p.z - spot.z) < 1.4);
+        if (!canEnterCityVehicle(drive.definition, {
+          distance: d, swimming, nearBoardSpot,
+          speed: driveSpeed(drive), grounded: drive.controller.grounded,
+          exploded: drive.controller.damage.exploded,
+          vehicleInWater: source.waterAt(pose) !== null,
+        })) continue;
+        // Reach ray at the player's own height: a wall, fence or dock
+        // structure between player and hull refuses boarding.
+        if (!physics.canReachBody(p, { x: pose.x, y: p.y, z: pose.z }, drive.body))
+          continue;
         closest = d; best = drive;
       }
       return best ? { drive: best, distance: closest } : undefined;
@@ -1251,6 +1891,118 @@ export async function playCity(options: Options) {
       return candidate && cityBenchLineOfSight(solidIndex, at, candidate.seat)
         ? candidate : null;
     };
+    // --- F149 traffic takeover (original F051 parity). ---
+    // Only stopped ordinary variants 0-2 (shared policy); service
+    // variants and the police cruiser are never takeover targets.
+    // The kinematic traffic body converts in place to the driving
+    // chassis, the traffic art and identity transfer without a
+    // duplicate, the seated driver art is replaced by the ejected
+    // pedestrian (shared core) and then the player seat art.
+    let takeoverDenied: string | null = null;
+    const takeoverCandidate = () => {
+      if (driving || bench.active() || !playerAlive || knockdown.active()
+        || !traffic || !pedestrians
+        || player.getSnapshot().locomotion === 'swimming') return undefined;
+      const position = player.getPose().position;
+      let best: { car: ReturnType<CityTraffic['snapshot']>[number];
+        distance: number } | undefined;
+      for (const car of traffic.snapshot()) {
+        const item = trafficArt.get(car.id);
+        if (!item) continue;
+        const distance = Math.hypot(car.x - position.x, car.z - position.z);
+        if (best && distance >= best.distance) continue;
+        const centreY = physics.getPose(item.body).position.y;
+        if (!takeoverEligible({
+          variant: car.variant, speed: car.speed, yawRate: 0, distance,
+          heightDelta: centreY - position.y,
+          reachable: physics.canReachBody(position,
+            { x: car.x, y: position.y, z: car.z }, item.body),
+        })) continue;
+        best = { car, distance };
+      }
+      return best;
+    };
+    function tryTakeover(): boolean {
+      const candidate = takeoverCandidate();
+      if (!candidate || !traffic || !pedestrians) return false;
+      const { car } = candidate;
+      const adoptedCount = [...drives.values()]
+        .filter(drive => drive.adopted).length;
+      if (adoptedCount >= TAKEOVER_MAX_ADOPTED
+        || !pedestrians.canEjectDriver()) {
+        takeoverDenied = car.id;
+        return true;
+      }
+      const fleet = TRAFFIC_VEHICLES[car.variant]!;
+      const definition = vehicleDefinitionFor(fleet.id)!;
+      const width = fleet.size[0] * .84, height = fleet.size[1] * .84;
+      const length = fleet.size[2] * .84;
+      const pose = { x: car.x, y: car.y, z: car.z, yaw: car.yaw };
+      const sideSpots = cityVehicleExitCandidates(
+        definition, { width, height, length }, pose).slice(0, 2);
+      const position = player.getPose().position;
+      // Driver door first; a blocked door may use the other side,
+      // never water/nose/tail (original rule).
+      for (const spot of sideSpots) {
+        const support = surfaceY(spot, car.y);
+        if (support === null || Math.abs(support - car.y) > 1.15
+          || source.waterAt(spot) !== null
+          || !source.readinessAt(spot, RESIDENT_RADIUS + .15).ready
+          || !physics.findCharacterStand(spot, residentHalf,
+            undefined, false, support)) continue;
+        const seat = TRAFFIC_DRIVER_SEATS[car.variant]
+          ?? TRAFFIC_DRIVER_SEATS[0]!;
+        const driver = pedestrians.prepareDriver(spot, pose, {
+          x: car.x + (spot.x - car.x) * .34,
+          z: car.z + (spot.z - car.z) * .34,
+          footY: car.y + seat.footY,
+        }, support);
+        if (!driver) continue;
+        const witnessed = theftWitness(position);
+        const transferred = traffic.takeOver(car.id);
+        const item = trafficArt.get(car.id);
+        if (!transferred || !item) {
+          driver.dispose();
+          takeoverDenied = car.id;
+          return true;
+        }
+        trafficArt.delete(car.id);
+        item.driver.dispose();
+        physics.convertToDrivingBody(item.body, definition.massKg);
+        physics.setDrivingVelocity(item.body, { vx: 0, vz: 0, yawRate: 0 });
+        const placement: Placement = {
+          id: 'adopted:' + car.id, assetId: definition.catalogId!,
+          point: { x: car.x, z: car.z }, yaw: car.yaw, scale: .84,
+          origin: 'manual', parcelId: null, role: 'traffic-adopted',
+        };
+        const drive: Drive = {
+          id: 'traffic:city-play:' + car.id, placement, definition,
+          body: item.body, art: item.art, artOffset: { dx: 0, dz: 0 },
+          halfX: item.halfWidth, halfY: item.halfY, halfZ: item.halfLength,
+          width, height, length, scale: [.84, .84, .84],
+          controller: createVehicleController(definition,
+            { x: car.x, y: car.y, z: car.z, yaw: car.yaw },
+            { wheelbase: fleet.size[2] * .84 * .58,
+              track: fleet.size[0] * .84 * .82 }),
+          kinematic: false, spin: 0, floatOffset: 0,
+          pendingImpact: 0, wreckExpired: false,
+          adopted: { unlockStep: physics.getStepCount()
+            + Math.ceil(DRIVER_PULL_SECONDS / dt) },
+        };
+        drives.set(placement.id, drive);
+        driver.start();
+        player.dispose(); playerAlive = false;
+        driving = drive; gait = 'idle'; input.reset(); controls?.reset();
+        drivingDriver = scene.addResident('city-driver:' + placement.id);
+        takeoverDenied = null;
+        if (witnessed) police?.wanted.report('witnessed-theft', position);
+        audio.play('carDoorClosing', .4);
+        if (definition.engineId) audio.startPlayerEngine(definition.engineId);
+        return true;
+      }
+      takeoverDenied = car.id;
+      return true;
+    }
     function tryStandFromBench(): boolean {
       for (const at of bench.exitCandidates()) {
         const stand = physics.findCharacterStand(at, PLAYER_HALF_EXTENTS, undefined, true,
@@ -1264,9 +2016,20 @@ export async function playCity(options: Options) {
     }
     function leaveVehicle(): void {
       if (!driving) return;
-      physics.setDrivingActive(driving.body, false);
+      const drive = driving;
+      captureVehicle(drive);
+      if (vehicleStateDirty) markDirty();
+      if (!drive.kinematic) physics.setDrivingActive(drive.body, false);
+      else {
+        drive.controller.vx = 0; drive.controller.vz = 0;
+        drive.controller.yawRate = 0; drive.controller.speed = 0;
+      }
       audio.stopPlayerEngine();
+      audio.updateCraft(null, dt);
+      drivingDriver?.dispose();
+      drivingDriver = undefined;
       driving = undefined;
+      if (drive.wreckExpired) despawnDrive(drive);
     }
     function completeRespawn(found: { stand: PhysicsPose['position'];
         supportY: number }): void {
@@ -1314,8 +2077,8 @@ export async function playCity(options: Options) {
       return true;
     }
     let healthCooldown = 0;
-    function applyDamage(cost: number): void {
-      if (cost <= 0 || healthCooldown > 0) return;
+    function applyDamage(cost: number, force = false): void {
+      if (cost <= 0 || healthCooldown > 0 && !force) return;
       const lost = health.damage(cost);
       if (lost <= 0) return;
       healthCooldown = .65;
@@ -1352,61 +2115,113 @@ export async function playCity(options: Options) {
         void saveProgress(true);
       } finally { arrestSettling = false; }
     }
-    const action = () => {
+    const action = (command: 'interact' | 'exit' = 'interact') => {
       if (knockdown.active()) return;
       if (bench.active()) {
         if (bench.phase() === 'seated') tryStandFromBench();
         return;
       }
       if (driving) {
-        const velocity = physics.getDrivingVelocity(driving.body);
-        if (Math.hypot(velocity.vx, velocity.vz) > .85) return;
-        const pose = physics.getPose(driving.body), yaw = yawOf(pose);
-        const offset = driving.width / 2 + .63;
-        for (const sign of [-1, 1]) {
-          const p = {
-            x: pose.position.x + Math.cos(yaw) * offset * sign,
-            z: pose.position.z - Math.sin(yaw) * offset * sign,
-          };
-          const y = surfaceY(p, pose.position.y - driving.halfY - .04);
-          if (y === null) continue;
-          // Use the actually installed Rapier support surface near this
-          // expected road/terrain height. Raised sidewalks may stand
-          // above the carriageway query; do not spawn inside their collider.
-          const stand = physics.findCharacterStand(p, PLAYER_HALF_EXTENTS, driving.body, true, y);
-          if (!stand || !physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS)) continue;
-          player = newPlayer(stand); playerAlive = true; heading = yaw; gait = 'idle';
+        const drive = driving;
+        if (drive.adopted
+          && physics.getStepCount() < drive.adopted.unlockStep) return;
+        // Stranded on reserve: interact buys the emergency minimum,
+        // Shift+E (or the touch exit button) still leaves the vehicle.
+        if (command === 'interact' && !input.getSnapshot().sprint
+            && strandedQuote() && buyEmergencyFuel()) return;
+        if (!canExitCityVehicle(drive.definition, {
+          speed: driveSpeed(drive), yawRate: drive.controller.yawRate,
+          grounded: drive.controller.grounded,
+        })) return;
+        const pose = drivePose(drive);
+        const candidates = cityVehicleExitCandidates(
+          drive.definition, drive, pose);
+        // Dry stand first (dock/shore/ground beside the vehicle),
+        // then a swim entry for water kinds and sunk land vehicles.
+        for (const spot of candidates) {
+          // Support layer first, then placed deck/dock tops (solids are
+          // not support layers, but a pier beside a boat is an exit).
+          const supports = [surfaceY(spot, pose.y),
+            ...source.solidsNear(spot, 0)
+              .filter(solid => spot.x >= solid.bounds.min.x
+                && spot.x <= solid.bounds.max.x
+                && spot.z >= solid.bounds.min.z
+                && spot.z <= solid.bounds.max.z)
+              .map(solid => solid.top)];
+          let stand: PhysicsPose['position'] | null = null;
+          for (const y of supports) {
+            if (y === null || Math.abs(y - pose.y) > 2.2) continue;
+            stand = physics.findCharacterStand(spot, PLAYER_HALF_EXTENTS,
+              drive.body, true, y);
+            if (stand && physics.isCharacterClear(stand, PLAYER_HALF_EXTENTS))
+              break;
+            stand = null;
+          }
+          if (!stand) continue;
+          player = newPlayer(stand); playerAlive = true;
+          heading = pose.yaw; gait = 'idle';
           leaveVehicle();
           input.reset(); controls?.reset();
           return;
         }
+        if (drive.definition.medium === 'water'
+            || source.waterAt(pose) !== null) {
+          for (const spot of candidates) {
+            const centre = { ...spot, y: swim.swimCenterY };
+            if (!isSwimmableAt(source, centre, centre.y, centre.y - .9)
+              || !physics.isCharacterClear(centre, PLAYER_HALF_EXTENTS))
+              continue;
+            player = newPlayer(centre, true); playerAlive = true;
+            heading = pose.yaw; gait = 'idle';
+            leaveVehicle();
+            input.reset(); controls?.reset();
+            return;
+          }
+        }
+        showNotice(drive.definition.kind === 'helicopter'
+          ? 'No safe place to exit — land on flat ground'
+          : 'No safe place to exit here');
       } else {
         const seat = benchCandidate();
         const near = candidateDrive();
-        // The nearer of bench and car wins the interact key.
+        // The nearer of bench and vehicle wins the interact key.
         if (seat && (!near || seat.distance <= near.distance)) {
           bench.sit(seat, player.getPose().position, heading);
           player.dispose(); playerAlive = false;
           gait = 'idle'; input.reset(); controls?.reset();
+        } else if (!near && tryTakeover()) {
+          // Traffic takeover consumed the interact (original order:
+          // a placed vehicle in reach wins over takeover).
         } else if (near) {
-          // F148 theft: first entry into a parked (static) placed car
-          // witnessed within 5 m is reported; vehicle-spawn placements
-          // are the author's own spawn cars and never theft.
+          const drive = near.drive;
+          // Theft, original parity: vehicle-spawn exempt, static
+          // witnessed within 5 m, helicopter outright aircraft theft.
           const position = player.getPose().position;
-          const firstEntry = !!police
-            && near.drive.placement.role !== 'vehicle-spawn'
-            && !stolen.has(near.drive.placement.id);
-          const witnessed = firstEntry && theftWitness(position);
+          const firstEntry = !!police && !stolen.has(drive.placement.id);
+          const report = cityVehicleTheftReport(drive.definition,
+            drive.placement.role, firstEntry,
+            firstEntry && theftWitness(position));
+          const pose = drivePose(drive);
+          syncVehicleController(drive.controller, {
+            ...pose, vx: 0, vz: 0, yawRate: 0,
+          });
+          if (drive.definition.kind === 'helicopter')
+            drive.controller.grounded = true;
           player.dispose(); playerAlive = false;
-          physics.setDrivingActive(near.drive.body, true);
-          driving = near.drive; gait = 'idle'; input.reset(); controls?.reset();
-          if (firstEntry) stolen.add(near.drive.placement.id);
-          if (witnessed) police?.wanted.report('witnessed-theft', position);
-          audio.play('carDoorClosing', .4);
-          const model = cityModelId(catalog, near.drive.placement);
-          audio.startPlayerEngine(/pickup|truck/.test(model) ? 'pickup'
-            : /van|ambulance/.test(model) ? 'delivery-van'
-            : /taxi/.test(model) ? 'taxi' : 'minivan');
+          if (!drive.kinematic) physics.setDrivingActive(drive.body, true);
+          driving = drive; gait = 'idle'; input.reset(); controls?.reset();
+          captureVehicle(drive);
+          markDirty();
+          drivingDriver = scene.addResident('city-driver:' + drive.placement.id);
+          if (firstEntry && drive.placement.role !== 'vehicle-spawn')
+            stolen.add(drive.placement.id);
+          if (report) police?.wanted.report(report, position);
+          if (drive.definition.medium === 'land') {
+            audio.play('carDoorClosing', .4);
+            if (drive.definition.engineId
+                && !drive.controller.damage.disabled)
+              audio.startPlayerEngine(drive.definition.engineId);
+          }
         }
       }
     };
@@ -1425,9 +2240,7 @@ export async function playCity(options: Options) {
         driving ? yawOf(physics.getPose(driving.body))
           : bench.active() ? bench.pose()?.yaw ?? null : null,
         dt, combineCameraOrbit(input.cameraOrbit(), controls?.cameraOrbit() ?? 0));
-      const carSpeed = driving
-        ? Math.hypot(physics.getDrivingVelocity(driving.body).vx,
-            physics.getDrivingVelocity(driving.body).vz) : null;
+      const carSpeed = driving ? driveSpeed(driving) : null;
       cameraLens.step(carSpeed, bench.active(),
         input.cameraCloseHeld() || controls?.zoomHeld() === true, dt);
       const walkingFrom = driving || bench.active() || pendingRespawn
@@ -1441,16 +2254,8 @@ export async function playCity(options: Options) {
           heading = at.yaw; gait = 'idle'; previousY = at.position.y; fallSpeed = 0;
         }
       } else if (driving) {
-        const p = physics.getPose(driving.body).position;
-        const velocity = physics.getDrivingVelocity(driving.body);
-        const ground = source.surfaceAt(p, p.y - driving.halfY - .04).kind;
-        const moving = stepDriving(
-          { ...driving.motor, ...velocity, yaw: yawOf(physics.getPose(driving.body)) },
-          { throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward), steer: -axes.horizontal },
-          dt, ground === 'sand' || ground === 'dirt'
-            ? { longitudinal: .70, lateral: .64 } : undefined);
-        driving.motor = moving;
-        physics.setDrivingVelocity(driving.body, moving);
+        stepDrivingVehicle(axes,
+          'sprint' in actions && actions.sprint === true);
       } else if (!pendingRespawn) {
         if (knockdown.active()) {
           const centre = player.getPose().position;
@@ -1476,16 +2281,18 @@ export async function playCity(options: Options) {
           } }, combatInput?.aim() ? AIM_PACE : 1);
         }
       }
+      stepParkedVehicles();
       const focus = focusPoint();
       const view = scene.getGroundViewBounds();
       const readyAt = (point: Point) => source.readinessAt(point).ready;
       const context = lifeContextAt(focus);
+      updateCityProps(focus, view);
       // Every play admission shares neighbourhood/visibility/
       // collider-readiness + footprint clearance vs parked/driven cars.
       const driveBlockers = [...drives.values()].map(drive => {
         const pose = physics.getPose(drive.body);
         return { x: pose.position.x, z: pose.position.z, radius: 2.4,
-          halfWidth: drive.width / 2, halfLength: drive.length / 2,
+          halfWidth: drive.halfX, halfLength: drive.halfZ,
           yaw: yawOf(pose), honk: true,
           y: pose.position.y, halfHeight: drive.halfY };
       });
@@ -1508,14 +2315,29 @@ export async function playCity(options: Options) {
         { x: focus.x, z: focus.z, radius: driving ? 2.4 : .5, honk: true,
           y: focus.y,
           halfHeight: driving ? driving.halfY : PLAYER_HALF_EXTENTS.y,
-          ...(driving ? { halfWidth: driving.width / 2,
-            halfLength: driving.length / 2,
+          ...(driving ? { halfWidth: driving.halfX,
+            halfLength: driving.halfZ,
             yaw: yawOf(physics.getPose(driving.body)) } : {}) },
         ...pedestrianBlockers, ...cruiserBlocker,
         ...driveBlockers.filter(blocker => !driving
           || Math.hypot(blocker.x - focus.x, blocker.z - focus.z) > .1),
       ]);
       syncTraffic();
+      // Adopted traffic cars release far away and unseen (original
+      // residency rule, cap TAKEOVER_MAX_ADOPTED at takeover time).
+      for (const [id, drive] of drives) {
+        if (!drive.adopted || drive === driving) continue;
+        const pose = drivePose(drive);
+        const inView = pose.x >= view.min.x - 12 && pose.x <= view.max.x + 12
+          && pose.z >= view.min.z - 12 && pose.z <= view.max.z + 12;
+        if (!adoptedReleaseDue({
+          distance: Math.hypot(pose.x - focus.x, pose.z - focus.z),
+          inView, occupied: false,
+        })) continue;
+        drive.art.dispose();
+        physics.removeBody(drive.body);
+        drives.delete(id);
+      }
       // Pedestrians/markers/police share the fixed step; hazards are
       // the player, traffic and the cruiser, threats carry velocities.
       const trafficSnapshot = traffic?.snapshot() ?? [];
@@ -1531,11 +2353,9 @@ export async function playCity(options: Options) {
               sprint: 'sprint' in actions && actions.sprint === true } }
           : {}),
         vehicles: [
-          ...(driving ? (() => {
-            const velocity = physics.getDrivingVelocity(driving.body);
-            return [{ x: focus.x, z: focus.z, vx: velocity.vx, vz: velocity.vz,
-              halfWidth: driving.width / 2, halfLength: driving.length / 2, player: true }];
-          })() : []),
+          ...(driving ? [{ x: focus.x, z: focus.z,
+            vx: driving.controller.vx, vz: driving.controller.vz,
+            halfWidth: driving.halfX, halfLength: driving.halfZ, player: true }] : []),
           ...trafficSnapshot.map(car => ({ x: car.x, z: car.z,
             vx: Math.sin(car.yaw) * car.speed, vz: Math.cos(car.yaw) * car.speed,
             halfWidth: (TRAFFIC_VEHICLES[car.variant]?.size[0] ?? 2) * .42,
@@ -1562,24 +2382,91 @@ export async function playCity(options: Options) {
       // Pending respawn retries only after traffic and physics moved,
       // so a car clearing the spawn frees the stand in the same step.
       if (pendingRespawn) retryPendingRespawn();
-      if (driving) {
-        const pose = physics.getPose(driving.body),
-          y = surfaceY(pose.position, pose.position.y - driving.halfY - .04);
-        if (y !== null) physics.setDrivingHeight(driving.body, y + driving.halfY + .04);
-        const velocity = physics.getDrivingVelocity(driving.body), yaw = yawOf(pose);
-        audio.updatePlayerEngine({
-          speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
-          throttle: Math.max(0, axes.forward), brake: Math.max(0, -axes.forward),
-        }, dt);
-        const impact = physics.getDrivingImpact(driving.body);
-        if (impact.speed >= 4) pedestrians?.reportCrash(pose.position, impact.bodies);
-        if (police && impact.speed > 1.15) {
-          const residentDown = pedestrians?.roadKnockdown(impact.bodies, pose.position);
-          const officerDown = police.roadKnockdown(impact.bodies, pose.position);
-          if (residentDown || officerDown)
-            police.wanted.report('run-over', pose.position);
+      // Knockable-prop impact audio on the activation edge (shared
+      // policy/material, original speeds).
+      {
+        // Water/air kinds are kinematic, not driving chassis: no
+        // impact record exists to query for them (see policy).
+        const driven = driving;
+        const collision = driven
+          ? propImpactCollision(driven.kinematic,
+            () => physics.getDrivingImpact(driven.body)) : null;
+        for (const prop of cityProps.values()) {
+          const active = physics.isPropActive(prop.body);
+          const speed = propImpactSoundSpeed({
+            wasActive: prop.wasActive, active,
+            ownHit: collision?.bodies.includes(prop.body) ?? false,
+            collisionSpeed: collision?.speed ?? 0,
+          });
+          if (speed !== null) audio.playImpact({
+            speed, material: propImpactMaterial(prop.definition.id),
+            ...spatialAudio(physics.getPose(prop.body).position),
+          });
+          prop.wasActive = active;
         }
-        applyDamage(impactHealthCost(impact.speed, true));
+      }
+      if (driving) {
+        const drive = driving;
+        const pose = physics.getPose(drive.body);
+        const yaw = yawOf(pose);
+        const forwardSpeed = drive.controller.vx * Math.sin(yaw)
+          + drive.controller.vz * Math.cos(yaw);
+        if (drive.definition.medium === 'land') {
+          const contactY = pose.position.y - drive.halfY - .04;
+          const y = surfaceY(pose.position, contactY);
+          if (y !== null) {
+            physics.setDrivingHeight(drive.body, y + drive.halfY + .04);
+          } else if (source.waterAt(pose.position)) {
+            // Driven into water: no hovering on the last support. The
+            // chassis sinks toward the bed/waterline, traction is gone
+            // (water sampler), exit into swimming stays available.
+            const bed = source.layersAt(pose.position)
+              .filter(layer => layer.role === 'bed')
+              .sort((a, b) => b.y - a.y)[0]?.y;
+            const floor = Math.max(bed ?? -Infinity,
+              source.waterLevelAt(pose.position) - drive.height * .8);
+            const datum = Math.max(floor, contactY - .55 * dt);
+            physics.setDrivingHeight(drive.body, datum + drive.halfY + .04);
+          }
+          if (drive.controller.damage.disabled) audio.stopPlayerEngine();
+          else if (drive.definition.engineId)
+            audio.updatePlayerEngine({
+              speed: forwardSpeed,
+              throttle: Math.max(0, axes.forward),
+              brake: Math.max(0, -axes.forward),
+            }, dt);
+          const impact = physics.getDrivingImpact(drive.body);
+          if (impact.speed > 0) {
+            applyVehicleControllerImpact(drive.controller, impact.speed);
+            // A struck parked vehicle takes the mass-scaled share.
+            for (const other of drives.values()) {
+              if (other === drive || !impact.bodies.includes(other.body))
+                continue;
+              applyVehicleControllerImpact(other.controller,
+                impact.speed * drive.definition.massKg
+                  / other.definition.massKg);
+            }
+          }
+          if (impact.speed >= 4) pedestrians?.reportCrash(pose.position, impact.bodies);
+          if (police && impact.speed > 1.15) {
+            const residentDown = pedestrians?.roadKnockdown(impact.bodies, pose.position);
+            const officerDown = police.roadKnockdown(impact.bodies, pose.position);
+            if (residentDown || officerDown)
+              police.wanted.report('run-over', pose.position);
+          }
+          applyDamage(impactHealthCost(impact.speed, true));
+        } else if (drive.controller.damage.disabled) {
+          audio.updateCraft(null, dt);
+        } else {
+          audio.updateCraft({
+            kind: drive.definition.kind === 'helicopter' ? 'helicopter'
+              : drive.definition.kind === 'jet-ski' ? 'jet-ski' : 'boat',
+            speed: forwardSpeed,
+            throttle: axes.forward,
+            verticalSpeed: drive.controller.verticalSpeed,
+            grounded: drive.controller.grounded,
+          }, dt);
+        }
       } else if (!bench.active() && !pendingRespawn) {
         const p = player.getPose().position;
         gait = 'idle';
@@ -1726,12 +2613,18 @@ export async function playCity(options: Options) {
       if (Math.hypot(lastSafePlace.x - lastSavedPlace.x,
         lastSafePlace.z - lastSavedPlace.z) > 2) markDirty();
       saveTimer += dt;
-      if (saveTimer >= 5) { saveTimer = 0; void saveProgress(); }
+      if (saveTimer >= 5) {
+        saveTimer = 0;
+        if ((driving && !driving.adopted) || vehicleStateDirty) markDirty();
+        void saveProgress();
+      }
       if (Math.hypot(focus.x - residencyCenter.x, focus.z - residencyCenter.z) > 32) {
         residencyCenter = { x: focus.x, z: focus.z };
         refreshResidency(residencyCenter);
       }
-      if (input.takeInteract() || controls?.takeCommand()) action();
+      const touchCommand = controls?.takeCommand();
+      if (input.takeInteract() || touchCommand)
+        action(touchCommand === 'exit' ? 'exit' : 'interact');
       return true;
     });
     let wasPaused = false;
@@ -1748,20 +2641,68 @@ export async function playCity(options: Options) {
       if (paused) { clock.reset(); input.reset(); controls?.reset(); }
       const physicsMs = simStart === undefined ? 0 : performance.now() - simStart;
       const { alpha } = timing;
+      const damagedVehicles: {
+        id: string; position: { x: number; y: number; z: number };
+        yaw: number; size: [number, number, number];
+        damage: Drive['controller']['damage'];
+      }[] = [];
       for (const drive of drives.values()) {
         const pose = physics.getPose(drive.body, alpha), { x, y, z } = pose.position;
         // Art origin offset was baked into the initial placement; moving
         // vehicles re-anchor at the body centre like the v1 sandbox.
-        const { position } = placementPose(drive.placement);
-        const dx = position[0] - drive.placement.point.x, dz = position[2] - drive.placement.point.z;
+        const { dx, dz } = drive.artOffset;
         const yaw = yawOf(pose), c = Math.cos(yaw - drive.placement.yaw), s = Math.sin(yaw - drive.placement.yaw);
-        scene.moveVehicle(drive.id,
-          [x + dx * c + dz * s, y - drive.halfY, z - dx * s + dz * c], yaw);
+        const wheels = drive.controller.wheels;
+        const lean = (drive.definition.twoWheel
+          ? motorcycleLean(drive.controller, yaw) : 0) + (wheels?.roll ?? 0);
+        const artPosition: [number, number, number] = [
+          x + dx * c + dz * s,
+          y - drive.halfY + (wheels?.heave ?? 0),
+          z - dx * s + dz * c,
+        ];
+        scene.moveVehicle(drive.id, artPosition, yaw,
+          drive.definition.kind === 'helicopter' ? drive.spin : undefined,
+          lean, wheels?.pitch ?? 0);
         scene.setVehicleNightState(drive.id, {
           on: driving === drive, player: driving === drive,
           braking: driving === drive && mergedAxes.forward < 0,
         });
+        if (drive.controller.damage.integrity < .98)
+          damagedVehicles.push({
+            id: drive.id,
+            position: { x: artPosition[0], y: artPosition[1], z: artPosition[2] },
+            yaw, size: [drive.width, drive.height, drive.length],
+            damage: drive.controller.damage,
+          });
+        if (driving === drive && drivingDriver) {
+          const seat = cityVehicleSeat(drive.definition,
+            { x, y: y - drive.halfY, z, yaw }, drive.scale);
+          drivingDriver.move({
+            x: seat.x, z: seat.z, yaw, motion: 'idle',
+            seconds: atmosphereClock.seconds, footY: seat.footY,
+            ...(seat.riding ? { riding: { lean } }
+              : { shopPose: 'sit' as const }),
+          });
+        }
       }
+      for (const prop of cityProps.values()) {
+        const pose = physics.getPose(prop.body, alpha);
+        prop.visual.update(pose);
+        if (prop.definition.id === 'street-light')
+          scene.updateStreetLight('city-play:' + prop.placement.id,
+            [pose.position.x, pose.position.y, pose.position.z],
+            propLampOn(pose.rotation));
+      }
+      scene.setVehicleDamage(damagedVehicles,
+        Math.max(0, physics.getStepCount() - 1 + alpha) * dt);
+      scene.setJetSpray(driving?.definition.kind === 'jet-ski' ? (() => {
+        const pose = drivePose(driving);
+        return { x: pose.x, z: pose.z, yaw: pose.yaw,
+          speed: driving.controller.vx * Math.sin(pose.yaw)
+            + driving.controller.vz * Math.cos(pose.yaw) };
+      })() : null, Math.max(timing.steps, 1) * dt);
+      fuelView.update(driving && driving.definition.fuelTankLitres > 0
+        ? driving.controller.fuel : undefined);
       const trafficSnapshot = traffic?.snapshot() ?? [];
       const night = phase === 'night' || phase === 'dusk';
       for (const car of trafficSnapshot)
@@ -1779,16 +2720,37 @@ export async function playCity(options: Options) {
         && player.getSnapshot().locomotion === 'swimming';
       const seat = benchCandidate();
       const nearby = !!candidateDrive();
+      const takeover = !nearby && !seat ? takeoverCandidate() : undefined;
+      if (takeoverDenied && takeover?.car.id !== takeoverDenied)
+        takeoverDenied = null;
+      const stranded = strandedQuote();
       const text = pendingRespawn ? 'Respawning…'
         : bench.active() ? 'E · Stand'
+        : driving && stranded
+          ? 'E · Emergency fuel ' + (stranded.price ? '$' + stranded.price : 'free')
+            + ' · Shift+E exit'
+        : driving?.controller.damage.exploded ? 'E · Exit wreck'
+        : driving?.definition.kind === 'helicopter'
+          ? controls
+            ? 'Hold Lift to climb or descend · Forward/Back + stick to fly · land to exit'
+            : driving.controller.grounded
+              ? 'WASD · Fly · Space up · E exit'
+              : 'WASD · Fly · Space up · Shift down · land to exit'
+        : driving?.definition.medium === 'water' ? 'WASD · Sail · E to exit'
+        : driving?.definition.kind === 'bicycle' ? 'WASD · Ride · E to exit'
         : driving ? 'WASD · Drive · E to exit'
         : seat && !nearby ? 'E · Sit'
         : nearby ? 'E · Enter vehicle'
+        : takeover ? takeoverDenied
+          ? 'No safe room for driver exit' : 'E · Take over vehicle'
         : swimming ? 'WASD · Swim · M map · Esc pause'
         : 'WASD · Walk · M map · Esc pause';
       if (hint.textContent !== text) hint.textContent = text;
-      controls?.update(driving ? 'drive' : 'walk',
-        driving ? 'Exit vehicle' : nearby ? 'Enter vehicle' : seat || bench.active() ? 'Sit / stand' : 'Interact',
+      controls?.update(touchModeForVehicleKind(driving?.definition.kind),
+        driving && stranded ? 'Emergency fuel'
+          : driving ? 'Exit vehicle' : nearby ? 'Enter vehicle'
+          : takeover ? 'Take over vehicle'
+          : seat || bench.active() ? 'Sit / stand' : 'Interact',
         !!driving);
       const combatUsable = !!combatInput && canUseCombat();
       controls?.showLoadout(combatUsable);
@@ -1833,9 +2795,9 @@ export async function playCity(options: Options) {
           ...(driving ? [{
             id: 'player:' + driving.id, x: pose.position.x, z: pose.position.z,
             y: pose.position.y - driving.halfY, yaw: yawOf(pose),
-            speed: (() => { const v = physics.getDrivingVelocity(driving.body);
-              return v.vx * Math.sin(yawOf(pose)) + v.vz * Math.cos(yawOf(pose)); })(),
-            halfWidth: driving.width / 2, halfLength: driving.length / 2,
+            speed: driving.controller.vx * Math.sin(yawOf(pose))
+              + driving.controller.vz * Math.cos(yawOf(pose)),
+            halfWidth: driving.halfX, halfLength: driving.halfZ,
             brake: Math.max(0, -mergedAxes.forward),
           }] : []),
           ...trafficSnapshot.flatMap(car => {
@@ -1888,8 +2850,32 @@ export async function playCity(options: Options) {
           frameSteps: timing.steps, backlogSeconds: timing.backlogSeconds },
         playerArt: snapshot.playerArt,
         drivingArt: driving ? scene.getVehicleArtPose(driving.id) : null,
-        drivingMotion: driving ? (() => { const v = physics.getDrivingVelocity(driving.body), yaw = yawOf(pose); return { yaw, speed: Math.hypot(v.vx, v.vz), forward: v.vx * Math.sin(yaw) + v.vz * Math.cos(yaw) }; })() : null,
+        drivingMotion: driving ? (() => { const yaw = yawOf(pose); return { yaw, speed: driveSpeed(driving), forward: driving.controller.vx * Math.sin(yaw) + driving.controller.vz * Math.cos(yaw) }; })() : null,
+        vehicle: driving ? {
+          kind: driving.definition.kind, medium: driving.definition.medium,
+          definitionId: driving.definition.id,
+          fuel: driving.controller.fuel,
+          damage: driving.controller.damage,
+          grounded: driving.controller.grounded,
+          art: scene.getVehicleArtPose(driving.id),
+          seat: cityVehicleSeat(driving.definition, drivePose(driving), driving.scale),
+          driverVisible: !!drivingDriver,
+        } : null,
+        vehicles: [...drives.values()].map(drive => ({
+          id: drive.placement.id, kind: drive.definition.kind,
+          ...drivePose(drive), fuel: drive.controller.fuel,
+          damage: drive.controller.damage,
+          art: scene.getVehicleArtPose(drive.id),
+        })),
         traffic: trafficSnapshot, trafficOn: !!traffic, trafficDrivers: trafficArt.size,
+        props: [...cityProps.values()].map(prop => ({
+          id: prop.placement.id, definition: prop.definition.id,
+          active: physics.isPropActive(prop.body),
+          pose: physics.getPose(prop.body),
+        })),
+        adopted: [...drives.values()].filter(drive => drive.adopted)
+          .map(drive => drive.placement.id),
+        takeover: takeoverCandidate()?.car.id ?? null,
         life: {
           pedestrians: pedestrians?.snapshot() ?? null,
           markers: markers || pedestrians ? {

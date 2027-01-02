@@ -26,3 +26,27 @@ test('F064 optional axes share walking and diagonal clamping without changing WA
   assert.ok(Math.abs(Math.hypot(velocity.x,velocity.z)-4)<1e-12);
   walker.dispose();
 });
+
+test('F149 touch mode per vehicle kind: flight only for the helicopter', async () => {
+  const { touchModeForVehicleKind, touchLiftValue, combinedLift } =
+    await import('../src/input/touch-mode.ts');
+  const { VEHICLE_KIND_DEFINITIONS } =
+    await import('../src/vehicles/definitions.ts');
+  assert.equal(touchModeForVehicleKind(null), 'walk');
+  assert.equal(touchModeForVehicleKind(undefined), 'walk');
+  for (const definition of VEHICLE_KIND_DEFINITIONS) {
+    if (!definition.available) continue;
+    // Bike, boat and jet ski keep the drive layout in both runtimes;
+    // only the helicopter needs the Lift row.
+    assert.equal(touchModeForVehicleKind(definition.kind),
+      definition.kind === 'helicopter' ? 'flight' : 'drive',
+      definition.id);
+  }
+  assert.equal(touchLiftValue(true, false), 1);
+  assert.equal(touchLiftValue(false, true), -1);
+  assert.equal(touchLiftValue(true, true), 0, 'both held cancels');
+  assert.equal(touchLiftValue(false, false), 0);
+  assert.equal(combinedLift(1, 1), 1, 'keyboard + touch clamp');
+  assert.equal(combinedLift(-1, 1), 0);
+  assert.equal(combinedLift(NaN, 1), 1);
+});

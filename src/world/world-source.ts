@@ -77,6 +77,10 @@ export interface WorldCapabilities {
   readonly completeVehicles: boolean;
   /** POI roles, missions, shops, interiors: F150, not F147. */
   readonly pois: boolean;
+  /** Vehicle purchase/rental/garage ownership: original sites, or
+   * F150 POIs on custom maps. Explicitly unavailable in city play
+   * until then — placed vehicles are free to drive, never owned. */
+  readonly vehicleOwnership: boolean;
 }
 
 export type WorldLayerRole = 'ground' | 'road' | 'bridge' | 'deck' | 'site' | 'bed' | 'water';
@@ -197,15 +201,16 @@ export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
   traffic: true, originalSites: true, life: true, completeVehicles: true,
-  pois: true,
+  pois: true, vehicleOwnership: true,
 });
 
-/** City capabilities: F147 basis + F148 life yes, F149/F150 explicitly no. */
+/** City capabilities: F147 basis + F148 life + F149 complete vehicles;
+ * F150 POIs and vehicle ownership explicitly unavailable. */
 export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
-  traffic: true, originalSites: false, life: true, completeVehicles: false,
-  pois: false,
+  traffic: true, originalSites: false, life: true, completeVehicles: true,
+  pois: false, vehicleOwnership: false,
 });
 
 /**

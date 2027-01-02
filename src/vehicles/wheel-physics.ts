@@ -71,6 +71,40 @@ export const WHEEL_PROFILES: Readonly<Record<string, WheelProfile>> = Object.fre
   'sport-bike': Object.freeze({ drivetrain: 'rear', frontWeight: .48, cgHeight: .55,
     driveForce: 2500, brakeDecel: 9.2, brakeBiasFront: .72, maxSteer: .48,
     gripScale: 1.04, topSpeed: 34, reverseTopSpeed: 3, wheelRadius: .31 }),
+  // F149: remaining catalog kinds, plausible from mass/role; the shared
+  // definition table (definitions.ts) references these values, so both
+  // runtimes tune identically. Provisional pending owner feel, as above.
+  'police-cruiser': Object.freeze({ drivetrain: 'rear', frontWeight: .53, cgHeight: .58,
+    driveForce: 12500, brakeDecel: 9, brakeBiasFront: .65, maxSteer: .55,
+    gripScale: 1.02, topSpeed: 38, reverseTopSpeed: 9, wheelRadius: .34 }),
+  'compact-sedan': Object.freeze({ drivetrain: 'front', frontWeight: .59, cgHeight: .55,
+    driveForce: 6800, brakeDecel: 8.8, brakeBiasFront: .66, maxSteer: .56,
+    gripScale: 1, topSpeed: 33, reverseTopSpeed: 8.5, wheelRadius: .32 }),
+  'sports-coupe': Object.freeze({ drivetrain: 'rear', frontWeight: .52, cgHeight: .5,
+    driveForce: 10500, brakeDecel: 9.4, brakeBiasFront: .64, maxSteer: .55,
+    gripScale: 1.06, topSpeed: 40, reverseTopSpeed: 8.5, wheelRadius: .34 }),
+  supercar: Object.freeze({ drivetrain: 'rear', frontWeight: .42, cgHeight: .45,
+    driveForce: 15000, brakeDecel: 10, brakeBiasFront: .62, maxSteer: .5,
+    gripScale: 1.12, topSpeed: 48, reverseTopSpeed: 8, wheelRadius: .35 }),
+  'food-truck': Object.freeze({ drivetrain: 'rear', frontWeight: .5, cgHeight: .95,
+    driveForce: 15000, brakeDecel: 7.4, brakeBiasFront: .58, maxSteer: .46,
+    gripScale: .92, topSpeed: 26, reverseTopSpeed: 6.5, wheelRadius: .4 }),
+  'garbage-truck': Object.freeze({ drivetrain: 'rear', frontWeight: .42, cgHeight: 1.1,
+    driveForce: 34000, brakeDecel: 6.8, brakeBiasFront: .55, maxSteer: .42,
+    gripScale: .9, topSpeed: 24, reverseTopSpeed: 6, wheelRadius: .48 }),
+  'city-bus': Object.freeze({ drivetrain: 'rear', frontWeight: .38, cgHeight: 1.05,
+    driveForce: 30000, brakeDecel: 6.6, brakeBiasFront: .54, maxSteer: .44,
+    gripScale: .9, topSpeed: 25, reverseTopSpeed: 6, wheelRadius: .48 }),
+  'cargo-forklift': Object.freeze({ drivetrain: 'front', frontWeight: .62, cgHeight: .7,
+    driveForce: 5500, brakeDecel: 6, brakeBiasFront: .7, maxSteer: .85,
+    gripScale: .95, topSpeed: 8, reverseTopSpeed: 6, wheelRadius: .3 }),
+  'motor-scooter': Object.freeze({ drivetrain: 'rear', frontWeight: .45, cgHeight: .5,
+    driveForce: 1100, brakeDecel: 7.5, brakeBiasFront: .65, maxSteer: .55,
+    gripScale: .98, topSpeed: 18, reverseTopSpeed: 2, wheelRadius: .25 }),
+  // Pedal power: driveForce is the rider, mass includes the rider.
+  bicycle: Object.freeze({ drivetrain: 'rear', frontWeight: .42, cgHeight: .95,
+    driveForce: 210, brakeDecel: 5.5, brakeBiasFront: .6, maxSteer: .6,
+    gripScale: .95, topSpeed: 9, reverseTopSpeed: .5, wheelRadius: .35 }),
 });
 const FALLBACK_PROFILE = WHEEL_PROFILES.minivan!;
 
@@ -145,11 +179,24 @@ export function ackermannAngle(wheelbase: number, b: number, steerAngle: number)
   return Math.atan(wheelbase / (wheelbase / Math.tan(steerAngle) - b));
 }
 
+/** F149: profile values may be passed directly (shared definition table);
+ * the id form keeps the original behaviour exactly, including the minivan
+ * fallback for unknown ids and the sport bike's two wheels. */
 export function createWheelVehicle(
   definitionId: string, tuning: DrivingTuning, track: number,
+): WheelVehicleState;
+export function createWheelVehicle(
+  profile: WheelProfile, tuning: DrivingTuning, track: number,
+  options?: { readonly twoWheel?: boolean },
+): WheelVehicleState;
+export function createWheelVehicle(
+  definitionIdOrProfile: string | WheelProfile, tuning: DrivingTuning, track: number,
+  options?: { readonly twoWheel?: boolean },
 ): WheelVehicleState {
-  const profile = WHEEL_PROFILES[definitionId] ?? FALLBACK_PROFILE;
-  const bike = definitionId === 'sport-bike';
+  const profile = typeof definitionIdOrProfile === 'string'
+    ? WHEEL_PROFILES[definitionIdOrProfile] ?? FALLBACK_PROFILE : definitionIdOrProfile;
+  const bike = typeof definitionIdOrProfile === 'string'
+    ? definitionIdOrProfile === 'sport-bike' : options?.twoWheel === true;
   const wheelbase = Math.max(.8, tuning.wheelbase);
   const front = wheelbase * (1 - profile.frontWeight);
   const rear = -wheelbase * profile.frontWeight;
@@ -161,7 +208,7 @@ export function createWheelVehicle(
   const frontDriven = profile.drivetrain === 'front';
   return {
     vx: 0, vz: 0, yaw: 0, yawRate: 0, steer: 0,
-    profile, massKg: Math.max(200, tuning.massKg), wheelbase,
+    profile, massKg: Math.max(40, tuning.massKg), wheelbase,
     track: halfTrack * 2,
     wheels: bike
       ? [wheel(front, 0, false, true), wheel(rear, 0, true, false)]

@@ -32,7 +32,7 @@ import { insidePalmRidge, PALM_RIDGE, palmRidgeDriveSupport, palmRidgeHeightAt, 
 import { insideReservoir, insideReservoirWater, onReservoirDam, RESERVOIR, RESERVOIR_SWIM_CENTER_Y, reservoirDriveSupport, reservoirHeightAt, reservoirUpperSupport } from './world/reservoir.ts';
 import { MOTEL_SUITE_POINTS } from './world/island-interiors.ts';
 import { AIRPORT, AIRPORT_MARKINGS, intersectsAirport } from './world/airport.ts';
-import { FULL_TANK, confirmFuel, consumeFuel, fuelPower, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
+import { FULL_TANK, confirmFuel, fuelStatus, quoteFuel } from './gameplay/fuel.ts';
 import type { FuelQuote } from './gameplay/fuel.ts';
 import { FUEL_BAY, FUEL_BAY_MARKS, isAtFuelBay } from './world/fuel-station.ts';
 import { createFuelView } from './ui/fuel.ts';
@@ -56,6 +56,7 @@ import { resolutionDriveControls, RESOLUTION_DRIVE_MODE, groundDriveCar, GROUND_
 import { DEFAULT_GROUND_VARIANT, parseGroundVariant } from './rendering/ground-maps.ts';
 import { createPerformancePanel } from './debug/performance.ts';
 import { movementAxes } from './input/movement.ts';
+import { combinedLift } from './input/touch-mode.ts';
 import { createTouchControls, createTouchFullscreen, createTouchPause } from './ui/touch-controls.ts';
 import { version as gameVersion } from '../package.json';
 import { AUDIO_SETTINGS_KEY, DEFAULT_AUDIO, SAVE_KEY, SAVE_VERSION, createLocalSave,
@@ -113,14 +114,16 @@ import type { AirframeConfig } from './vehicles/flight-session';
 import { stepPlane } from './vehicles/plane';
 import { PLANE, PLANE_ID, PLANE_SCALE, PLANE_APPROACH, PLANE_SPAWN, PLANE_RUNWAY,
   RUNWAY_MARKINGS, runwayAt, intersectsRunway } from './world/runway';
-import { AIRCRAFT_GROUND, stepHelicopter } from './vehicles/aircraft';
+import { AIRCRAFT_GROUND } from './vehicles/aircraft';
 import { HELICOPTER, HELICOPTER_ID, HELICOPTER_SCALE, HELICOPTER_SPAWN, HELICOPTER_APPROACH,
   HELIPADS, HELIPAD_MARKINGS, intersectsHelipad } from './world/helipad';
 import { createResidents, getResidentPaths, getResidentReactionInspection, DRIVER_PULL_SECONDS, RESIDENT_HALF_HEIGHT, RESIDENT_RADIUS } from './pedestrians/index';
 import type { ResidentMotion, ResidentVehicleHazard } from './pedestrians/index';
 import { initializeApplication, startFrameLoop, createSessionLifecycle, createFixedStepClock, PHYSICS_STEP_SECONDS, MAX_FIXED_STEPS_PER_FRAME } from './core/index';
 import type { PhysicsPose, StaticTriangleMesh } from './core/index';
-import { canEvictProp, createPropSites, isPropInView, wantsProp } from './world/props';
+import { createPropSites } from './world/props';
+import { canEvictProp, isPropInView, propHomeOccupied, propImpactSoundSpeed,
+  propLampOn, wantsProp } from './props/policy.ts';
 import { createStreetLightSites } from './world/street-lights';
 import { createLocalTraffic, getBusInspection, getJunctionInspection, getSignalInspection, getTakeoverInspection, getTaxiInspection, getTrafficReactionInspection, getTrafficNavigation } from './traffic/residency';
 import { createPropRegistry } from './props/index';
@@ -155,13 +158,15 @@ import { AMBULANCE, CRUISER, CRUISER_ID, createParkingPlan, LAND_CARS } from './
 import type { ParkingSite } from './world/parking';
 import { createVehicleInstance, explosionPlayerDamage } from './vehicles/index';
 import { VEHICLE_DRIVER, VEHICLE_ENTRY_RADIUS, vehicleExitCandidates } from './vehicles/interaction';
-import { initialDrivingState } from './vehicles/driving';
-import { createWheelVehicle, resetWheelVehicle, stepWheelVehicle } from './vehicles/wheel-physics';
-import type { WheelVehicleState } from './vehicles/wheel-physics';
 import { motorcycleLean } from './vehicles/motorcycle';
-import type { DrivingState, DrivingTuning } from './vehicles/driving';
+import {
+  chargeVehicleControllerFuel, createVehicleController,
+  resetVehicleControllerMotion, setVehicleControllerFuel,
+  stepVehicleController, syncVehicleController,
+} from './vehicles/controller.ts';
+import type { VehicleControllerState } from './vehicles/controller.ts';
+import { vehicleDefinitionFor } from './vehicles/definitions.ts';
 import { isSwimmingWater, isSwimmingShore } from './world/swimming';
-import { BOAT_TUNING, JET_SKI_TUNING, stepBoating } from './vehicles/boating';
 import { BOAT_BOARDING, BOAT_ID, CHARTER_BOAT, CHARTER_BOAT_ID, JET_SKI_ID, JET_SKI_SITE, PATROL_BOAT, PATROL_BOAT_ID, PUBLIC_BOAT, RESERVOIR_BOAT, RESERVOIR_BOAT_ID, WATER_LIMITS, canDockBoat, canLeaveBoat, type BoatSite } from './world/boating';
 import { CHARTER_BOXES, CHARTER_PIER } from './world/charter-pier.ts';
 import { applyJetSkiAction, applyMarinaAction, type MarinaAction, type MarinaCharter } from './gameplay/marina-charter.ts';
@@ -292,7 +297,6 @@ async function start(): Promise<void> {
   const airframes: readonly AirframeConfig[] = flightEnabled ? [{
     id: HELICOPTER_ID, name: 'helicopter', definition: HELICOPTER, origin: HELICOPTER_SPAWN, scale: HELICOPTER_SCALE,
     controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on clear ground to exit',
-    step: stepHelicopter,
   }, {
     id: 'air:coast-guard-helicopter', name: 'coast guard helicopter',
     definition: HELICOPTER,
@@ -300,7 +304,6 @@ async function start(): Promise<void> {
       verticalSpeed: 0, grounded: true },
     scale: HELICOPTER_SCALE,
     controls: 'Space rise · Shift descend · W/S move · A/D turn', landingHint: 'Land on clear ground to exit',
-    step: stepHelicopter,
   }, {
     id: PLANE_ID, name: 'plane', definition: PLANE, origin: PLANE_SPAWN, scale: PLANE_SCALE,
     controls: 'W throttle · S slow · Space climb · Shift descend · A/D steer',
@@ -993,19 +996,24 @@ async function start(): Promise<void> {
     const residentParking = new Map<string, DriveSite>();
     const parkedHullShapes = new Map<string, StaticTriangleMesh>();
     const parkedHulls = new Map<string, ReturnType<typeof physics.createStaticTriangleMesh>>();
+    // F149: the shared vehicle controller (same object the parked
+    // instance owns) drives every original vehicle; main.ts is only
+    // the adapter (sites, sampler, audio, jobs, respawn suppression).
     type Driven = { site: DriveSite; body: ReturnType<typeof physics.createDrivingBody>;
-      motor: DrivingState; fuel: number; tuning: DrivingTuning; halfHeight: number; halfExtents: PhysicsPose['position'];
-      // F093: per-wheel model, live only while the player drives this car.
-      wheels: WheelVehicleState | null; wheelsActive: boolean };
+      controller: VehicleControllerState; halfHeight: number; halfExtents: PhysicsPose['position'];
+      // F093: per-wheel model inside the controller, reset on entry.
+      wheelsActive: boolean };
     const driven = new Map<string, Driven>();
     const adopted = new Map<string, { readonly art: { dispose(): void }; readonly unlockStep: number }>();
     type Boat = { site: BoatSite; body: ReturnType<typeof physics.createDrivingBody>; vehicle: ReturnType<typeof createVehicleInstance>;
-      motor: DrivingState; art: { dispose(): void } };
+      controller: VehicleControllerState; art: { dispose(): void } };
     const boats = new Map<string, Boat>();
     let boat: Boat | null = null;
     let ambulanceArt: { dispose(): void } | null = null;
-    // Exploded wrecks burn briefly, then despawn (tile reload respawns fresh).
-    const wreckDespawnAt = new Map<string, number>();
+    // Exploded wrecks burn briefly, then despawn (tile reload respawns
+    // fresh). The controller emits 'wreck-expired' 6 s after the
+    // explosion; pending entries wait while the player sits in it.
+    const wreckExpiredPending = new Set<string>();
     // Exploded ambulance/cruiser stay gone until the player leaves the
     // area, instead of instantly respawning fresh at home.
     const wreckRespawnSuppressed = new Set<string>();
@@ -1125,17 +1133,20 @@ async function start(): Promise<void> {
       candidates.sort((a,b) => distance(a) - distance(b));
       for (const site of candidates) {
         if (deferredPropSites.has(site.id) && isPropInView(site.position, view)) continue;
-        const overlaps = (p: PhysicsPose['position'], radius: number) =>
-          Math.hypot(p.x - site.position.x, p.z - site.position.z) < 2.2 + radius;
         // A left-behind chassis or a neighboring displaced prop can still occupy
         // an otherwise clear authored home. Defer rather than intersect it.
-        if (overlaps(player, 0.5) || [...driven.values()].some(car => overlaps(drivenPose(car).position, 6))
-          || interactiveProps.some(prop => {
+        if (propHomeOccupied(site.position, [
+          { ...player, radius: 0.5 },
+          ...[...driven.values()].map(car =>
+            ({ ...drivenPose(car).position, radius: 6 })),
+          ...interactiveProps.map(prop => {
             const pose = physics.getPose(prop.body);
             const [x,y,z] = prop.definition.collider.halfExtents;
-            const radius = physics.isPropActive(prop.body) ? 2 * Math.hypot(x,y,z) : Math.hypot(x,z);
-            return overlaps(pose.position, radius);
-          })) {
+            return { ...pose.position,
+              radius: physics.isPropActive(prop.body)
+                ? 2 * Math.hypot(x,y,z) : Math.hypot(x,z) };
+          }),
+        ])) {
           deferredPropSites.add(site.id);
           continue;
         }
@@ -1153,7 +1164,20 @@ async function start(): Promise<void> {
     const drivingSurface = (p: PhysicsPose['position']) => surfaceWithParking(p, drivingParkingPads,
       point => worldSource.surfaceAt(point, p.y).kind as ReturnType<typeof surfaceAt>);
     const yawOf = (pose: PhysicsPose): number => 2 * Math.atan2(pose.rotation.y, pose.rotation.w);
-    const vehicleMass = (site: DriveSite) => ({ minivan: 1750, pickup: 1950, 'delivery-van': 2350, 'sport-bike': 260, ambulance: 2650, 'police-cruiser': 1750 })[site.definition.id];
+    const vehicleMass = (site: DriveSite) =>
+      vehicleDefinitionFor(site.definition.id)!.massKg;
+    // Site geometry exactly as the pre-controller wheel model used it:
+    // wheelbase = scaled length * .58, track = scaled width * .82.
+    const siteController = (site: DriveSite, integrity?: number) =>
+      createVehicleController(site.definition.id, {
+        x: site.pose.position[0], y: site.pose.position[1],
+        z: site.pose.position[2], yaw: site.pose.yaw,
+      }, { ...(integrity === undefined ? {} : { integrity }),
+        wheelbase: site.definition.size[2] * site.scale * .58,
+        track: site.definition.size[0] * site.scale * .82 });
+    const parkedInstance = (site: DriveSite, integrity?: number) =>
+      createVehicleInstance(site.id, site.definition, site.pose, integrity,
+        { controller: siteController(site, integrity) });
     function drivenPose(car: Driven, alpha?: number): PhysicsPose {
       const pose = physics.getPose(car.body, alpha);
       return { position: { ...pose.position, y: pose.position.y - car.halfHeight }, rotation: pose.rotation };
@@ -1221,8 +1245,10 @@ async function start(): Promise<void> {
           physics.setDrivingActive(body, false);
           art = scene.addVehicle(placement, site.definition.size);
           if (site.color) scene.paintVehicle(id, site.color);
-          boats.set(id, { site, body, art, motor: initialDrivingState(placement.yaw),
-            vehicle: createVehicleInstance(id, site.definition, { position:placement.position, yaw:placement.yaw }) });
+          const vehicle = createVehicleInstance(id, site.definition,
+            { position:placement.position, yaw:placement.yaw });
+          boats.set(id, { site, body, art, vehicle,
+            controller: vehicle.controller()! });
         } catch (error) {
           art?.dispose();
           physics.removeBody(body);
@@ -1264,10 +1290,10 @@ async function start(): Promise<void> {
         scale: [site.scale, site.scale, site.scale],
         bounds: around({ x: home[0], z: home[2] }, 4) }, size);
       try {
-        const owner = createVehicleInstance(site.id, site.definition, site.pose);
+        const owner = parkedInstance(site);
         residentParking.set(site.id, site);
         parked.set(site.id, owner);
-        const spawned = startDriving(site);
+        const spawned = startDriving(site, owner.controller()!);
         physics.setDrivingActive(spawned.body, false);
         ambulanceArt = art;
       } catch (error) {
@@ -1313,10 +1339,10 @@ async function start(): Promise<void> {
         scale: [site.scale, site.scale, site.scale],
         bounds: around(home, 4) }, size);
       try {
-        const owner = createVehicleInstance(site.id, site.definition, site.pose);
+        const owner = parkedInstance(site);
         residentParking.set(site.id, site);
         parked.set(site.id, owner);
-        const spawned = startDriving(site);
+        const spawned = startDriving(site, owner.controller()!);
         physics.setDrivingActive(spawned.body, false);
         cruiserArt = art;
       } catch (error) {
@@ -1328,25 +1354,25 @@ async function start(): Promise<void> {
         throw error;
       }
     }
-    function startDriving(site: DriveSite): Driven {
+    function startDriving(site: DriveSite,
+        controller = parked.get(site.id)?.controller() ?? siteController(site)): Driven {
       const existing = driven.get(site.id);
       if (existing) {
         physics.setDrivingActive(existing.body, true);
-        existing.motor = initialDrivingState(yawOf(drivenPose(existing)));
+        resetVehicleControllerMotion(existing.controller,
+          { vx: 0, vz: 0, yawRate: 0 }, yawOf(drivenPose(existing)));
         return existing;
       }
       const [x, y, z] = site.pose.position;
       const [width, height, length] = site.definition.size;
       const halfHeight = height * site.scale / 2;
       const halfExtents = { x: width * site.scale / 2, y: halfHeight, z: length * site.scale / 2 };
-      const mass = vehicleMass(site);
-      const tuning = { massKg: mass, wheelbase: length * site.scale * .58 };
       removeParkedHull(site.id);
       try {
         const body = physics.createDrivingBody({ position: { x, y: y + halfHeight, z }, yaw: site.pose.yaw,
-          halfExtents, mass });
-        const car: Driven = { site, body, halfHeight, halfExtents, tuning, fuel: FULL_TANK,
-          motor: initialDrivingState(site.pose.yaw), wheels: null, wheelsActive: false };
+          halfExtents, mass: vehicleMass(site) });
+        const car: Driven = { site, body, halfHeight, halfExtents,
+          controller, wheelsActive: false };
         driven.set(site.id, car);
         return car;
       } catch (error) {
@@ -1609,8 +1635,11 @@ async function start(): Promise<void> {
               }
               visual = scene.addIslandTile(tile.id, data, retailPlants, [
                 ...tileScenery,
+                // Parked cars are drivable loot: movable art, or moveVehicle
+                // silently drops every pose and the model stays at spawn.
                 ...activeSites.map(site => ({ id: site.id, model: site.definition.model, position: site.pose.position,
-                  yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds })),
+                  yaw: site.pose.yaw, scale: [site.scale, site.scale, site.scale] as const, bounds: site.bounds,
+                  movable: true as const })),
               ]);
               for (const site of carSites) {
                 if (garage?.suppresses(site.id)) {
@@ -1631,7 +1660,7 @@ async function start(): Promise<void> {
             }
             for (const site of activeSites) {
               residentParking.set(site.id, site);
-              parked.set(site.id, createVehicleInstance(site.id, site.definition, site.pose));
+              parked.set(site.id, parkedInstance(site));
             }
             if (marinaTile?.id === tile.id) marinaPresent = true;
             treeColliderCount += body ? trunks.length : 0;
@@ -2246,7 +2275,7 @@ async function start(): Promise<void> {
           [[0,0],[RESIDENT_RADIUS,0],[-RESIDENT_RADIUS,0],[0,RESIDENT_RADIUS],[0,-RESIDENT_RADIUS]].some(([x,z])=>
             surfaceAt({x:spot.x+x!,z:spot.z+z!})==='water') ||
           !physics.findCharacterStand(spot,residentHalf)) continue;
-        const carOwner=createVehicleInstance(site.id,site.definition,site.pose);
+        const carOwner=parkedInstance(site);
         if(!carOwner.occupy('driver',VEHICLE_DRIVER))continue;
         const startX=center.x+(spot.x-center.x)*.34, startZ=center.z+(spot.z-center.z)*.34;
         const driver=residents.prepareDriver(spot,center,{x:startX,z:startZ,footY:candidate.halfExtents.y*.68});
@@ -2254,14 +2283,13 @@ async function start(): Promise<void> {
         const witnessed=theftWitness(position);
         const transferred=traffic.takeOver(site.id,position,explicit);
         if(!transferred){driver.dispose();carOwner.dispose();continue;}
-        const motor=initialDrivingState(yaw);
-        const car:Driven={site,body:transferred.body,tuning:{massKg:vehicleMass(site),wheelbase:site.definition.size[2]!*site.scale*.58},
-          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,motor,fuel:FULL_TANK,wheels:null,wheelsActive:false};
+        const car:Driven={site,body:transferred.body,controller:carOwner.controller()!,
+          halfHeight:transferred.halfExtents.y,halfExtents:transferred.halfExtents,wheelsActive:false};
         driven.set(site.id,car);
         residentParking.set(site.id,site);
         parked.set(site.id,carOwner);
         adopted.set(site.id,{art:transferred.visual,unlockStep:physics.getStepCount()+Math.ceil(DRIVER_PULL_SECONDS/PHYSICS_STEP_SECONDS)});
-        physics.setDrivingVelocity(car.body,motor);
+        physics.setDrivingVelocity(car.body,{vx:0,vz:0,yawRate:0});
         driver.start();
         mounted={site,vehicle:carOwner,pose:mountedPose(car)};
         if(witnessed)police?.wanted.report('witnessed-theft',position);
@@ -2290,7 +2318,9 @@ async function start(): Promise<void> {
         return;
       }
       const boardingPoint=canBoardOnFoot()?player.getPose().position:null;
-      if (!touchOnly && boardingPoint && flight.board(boardingPoint)) {
+      // F149: touch boards and flies too (flight touch layout);
+      // touchOnly still excludes the Shift+E takeover gesture.
+      if (boardingPoint && flight.board(boardingPoint)) {
         const id=flight.id()!;
         if(police&&!stolen.has(id)){
           stolen.add(id);
@@ -2355,7 +2385,7 @@ async function start(): Promise<void> {
       if (craft && craft.vehicle.occupy('driver', VEHICLE_DRIVER)) {
         boat = craft;
         physics.setDrivingActive(craft.body, true);
-        craft.motor = initialDrivingState(yawOf(boatPose(craft)));
+        resetVehicleControllerMotion(craft.controller,{vx:0,vz:0,yawRate:0},yawOf(boatPose(craft)));
         player.dispose();
         aboard = true;
         noSafeExit = false;
@@ -2635,7 +2665,7 @@ async function start(): Promise<void> {
       const car = driven.get(GARAGE_VEHICLE_ID);
       if (owner && garage?.updateDealerCheckout({ integrity: owner.getDamage().integrity,
         paint: paints.get(GARAGE_VEHICLE_ID) ?? null,
-        ...(car && fuelEnabled ? { fuel: Math.round(car.fuel * 10_000) / 10_000 } : {}) })) progress.markSave();
+        ...(car && fuelEnabled ? { fuel: Math.round(car.controller.fuel * 10_000) / 10_000 } : {}) })) progress.markSave();
     }
     function purchaseAtDealer(model: DealerModel) {
       if (!dealerView?.isOpen() || !garage || !wallet || !dealerNearby(player.getPose().position)) return;
@@ -2697,9 +2727,9 @@ async function start(): Promise<void> {
         const art = scene.addVehicle({ id, model: definition.model, position: pose.position, yaw: pose.yaw,
           scale: [scale,scale,scale], bounds: around(position, 3.65) }, [width,height,length]);
         try {
-          const owner = createVehicleInstance(id, definition, pose, record.integrity);
-          const car = startDriving(site);
-          car.fuel = record.fuel ?? FULL_TANK;
+          const owner = parkedInstance(site, record.integrity);
+          const car = startDriving(site, owner.controller()!);
+          setVehicleControllerFuel(car.controller, record.fuel ?? FULL_TANK);
           physics.setDrivingActive(car.body, false);
           parked.set(id,owner);
           residentParking.set(id,site);
@@ -2739,7 +2769,7 @@ async function start(): Promise<void> {
         if (mounted) return 'No safe room to get out. Reposition the car first.';
         if (!garage.store(id, { source:id, definition:definition.id, scale,
           integrity:owner.getDamage().integrity, paint:paints.get(id) ?? null,
-          ...(car.fuel !== FULL_TANK ? { fuel:car.fuel } : {}) })) return 'Could not store this car.';
+          ...(car.controller.fuel !== FULL_TANK ? { fuel:car.controller.fuel } : {}) })) return 'Could not store this car.';
         if (adopted.has(id)) releaseAdopted(id);
         else {
           scene.hideVehicle(id);
@@ -2793,19 +2823,19 @@ async function start(): Promise<void> {
     function openFuel(car: Driven) {
       if (!wallet || !fuelView) return;
       const cash = wallet.snapshot().balance;
-      fuelView.open(car.fuel,cash,quoteFuel(car.fuel,cash));
+      fuelView.open(car.controller.fuel,cash,quoteFuel(car.controller.fuel,cash));
     }
     function purchaseFuel(quote: FuelQuote) {
       const car = fuelCar();
       if (!fuelView?.isOpen() || !wallet || !car) return;
       const before = wallet.snapshot().balance;
-      const filled = confirmFuel(car.fuel,before,quote,wallet.spend);
+      const filled = confirmFuel(car.controller.fuel,before,quote,wallet.spend);
       if (filled !== null) {
-        car.fuel = filled;
+        setVehicleControllerFuel(car.controller, filled);
         if (car.site.id === GARAGE_VEHICLE_ID) syncPurchasedCar();
       }
       const cash = wallet.snapshot().balance;
-      fuelView.offer(car.fuel,cash,quoteFuel(car.fuel,cash),
+      fuelView.offer(car.controller.fuel,cash,quoteFuel(car.controller.fuel,cash),
         filled === null ? 'Quote changed. Review the current offer.'
           : quote.kind === 'emergency' ? 'Emergency fuel added.' : 'Fuel added · $' + quote.price);
     }
@@ -2824,10 +2854,10 @@ async function start(): Promise<void> {
       const art = scene.addVehicle({id,model:definition.model,position,yaw:pose.yaw,
         scale:[scale,scale,scale],bounds:around({x:position[0],z:position[2]},4)},size);
       try {
-        const owner = createVehicleInstance(id,definition,pose);
-        const car = startDriving(site);
+        const owner = parkedInstance(site);
+        const car = startDriving(site, owner.controller()!);
         const preview = query.get('fuel-start');
-        car.fuel = eastDriveInspection || downtownDriveInspection || parkingDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18;
+        setVehicleControllerFuel(car.controller, eastDriveInspection || downtownDriveInspection || parkingDriveInspection ? FULL_TANK : preview === 'reserve' ? 0 : preview === 'full' ? FULL_TANK : .18);
         physics.setDrivingActive(car.body,resolutionDrive);
         if (resolutionDrive) {
           owner.occupy('driver', VEHICLE_DRIVER);
@@ -2924,13 +2954,13 @@ async function start(): Promise<void> {
         if (car) {
           physics.teleportDriving(car.body,
             { x: point.x, y: supportY(point) + car.halfHeight + .032, z: point.z }, yaw);
-          car.motor = initialDrivingState(yaw);
+          resetVehicleControllerMotion(car.controller,{vx:0,vz:0,yawRate:0},yaw);
           car.wheelsActive = false;
           if (mounted) mounted.pose = mountedPose(car);
         } else if (craft) {
           physics.teleportDriving(craft.body,
             { x: point.x, y: craft.site.berth.y + craft.site.half.y, z: point.z }, yaw);
-          craft.motor = initialDrivingState(yaw);
+          resetVehicleControllerMotion(craft.controller,{vx:0,vz:0,yawRate:0},yaw);
         } else {
           player.dispose();
           player = makePlayer({ x: point.x,
@@ -3117,7 +3147,9 @@ async function start(): Promise<void> {
       if (flight.active()) {
         const flightThrottle = Number(actions.moveUp) - Number(actions.moveDown);
         flight.step({ throttle: flightThrottle, turn: steer,
-          lift: Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint) }, PHYSICS_STEP_SECONDS, flightReady);
+          lift: combinedLift(
+            Number(input.isLiftPressed()) - Number('sprint' in actions && actions.sprint),
+            touch?.lift() ?? 0) }, PHYSICS_STEP_SECONDS, flightReady);
         const pilot = flight.pilotState();
         if (audio && pilot) audio.updateCraft({
           kind: pilot.id === PLANE_ID ? 'plane' : 'helicopter',
@@ -3128,7 +3160,7 @@ async function start(): Promise<void> {
         }, PHYSICS_STEP_SECONDS);
       } else if (car) {
         const pose = drivenPose(car);
-        if (fuelEnabled && car.fuel > 0) fuelOrigin = pose.position;
+        if (fuelEnabled && car.controller.fuel > 0) fuelOrigin = pose.position;
         const actual = physics.getDrivingVelocity(car.body);
         // The chassis remains an upright planar arcade body. Use the
         // highest supported end of its footprint on the incline, so the
@@ -3165,31 +3197,36 @@ async function start(): Promise<void> {
         if (pilot) routeEntry = { x: p.x, z: p.z, speed };
         const throttle = resolutionDrive ? pilot?.throttle ?? 0 : locked || fuelView?.isOpen() ? 0 : Number(actions.moveUp);
         const brake = resolutionDrive ? pilot?.brake ?? 0 : locked ? 1 : fuelView?.isOpen() ? 0 : Number(actions.moveDown);
-        // F093: entering switches this car to the per-wheel model, seeded
-        // from the body's actual motion so nothing jumps. NPC traffic,
-        // police and parked cars never enter this branch.
-        if (!car.wheels) {
-          car.wheels = createWheelVehicle(car.site.definition.id, car.tuning,
-            car.halfExtents.x * 2 * .82);
-        }
+        // F149: shared controller, original order preserved. Entering
+        // resets the per-wheel model from the body's actual motion so
+        // nothing jumps; collision-resolved velocity/heading stay
+        // authoritative via sync. Power is damage x fuel from the
+        // pre-step state; fuel is charged after physics for the exact
+        // resolved distance (fuelMetres 0 here), and the damage
+        // countdown runs after contacts resolve (deferred), exactly
+        // as the pre-controller sequence did.
         if (!car.wheelsActive) {
-          resetWheelVehicle(car.wheels, actual, yawOf(pose));
+          resetVehicleControllerMotion(car.controller, actual, yawOf(pose));
           car.wheelsActive = true;
         }
-        // Collision-resolved velocity and heading stay authoritative.
-        car.wheels.vx = actual.vx;
-        car.wheels.vz = actual.vz;
-        car.wheels.yawRate = actual.yawRate;
-        car.wheels.yaw = yawOf(pose);
-        const motion = stepWheelVehicle(car.wheels, {
+        syncVehicleController(car.controller, {
+          x: pose.position.x, y: pose.position.y, z: pose.position.z,
+          yaw: yawOf(pose), ...actual,
+        });
+        stepVehicleController(car.controller, {
           throttle, brake,
           steer: resolutionDrive ? pilot?.steer ?? 0 : locked ? 0 : steer,
-        }, PHYSICS_STEP_SECONDS, pose.position, (x, z) =>
-          sampleWheelGround({ x, z }, drivingParkingPads, surfaceAt, curbHeightAt, atmosphereClock.weather.asphaltWetness),
-        mounted!.vehicle.getDamage().accelerationScale
-          * (fuelEnabled ? fuelPower(car.fuel, Math.hypot(actual.vx, actual.vz)) : 1));
-        physics.setDrivingVelocity(car.body, motion);
-        car.motor = motion;
+        }, PHYSICS_STEP_SECONDS, {
+          integratePosition: false, fuelEnabled, fuelMetres: 0,
+          deferDamageCountdown: true,
+          sampleWheel: (x, z) => sampleWheelGround({ x, z },
+            drivingParkingPads, surfaceAt, curbHeightAt,
+            atmosphereClock.weather.asphaltWetness),
+        });
+        physics.setDrivingVelocity(car.body, {
+          vx: car.controller.vx, vz: car.controller.vz,
+          yawRate: car.controller.yawRate,
+        });
         if (audio) {
           if (mounted!.vehicle.getDamage().disabled) audio.stopPlayerEngine();
           else {
@@ -3209,16 +3246,31 @@ async function start(): Promise<void> {
           }
         }
       } else if (aboard && boat) {
-        boat.motor = stepBoating({ ...boat.motor, ...physics.getDrivingVelocity(boat.body), yaw: yawOf(boatPose(boat)) }, {
+        // Shared controller boating step. Original boats/jet skis have
+        // no fuel or damage system (city craft do; see F149 notes), so
+        // fuel is disabled and impacts are never fed: power stays 1
+        // and the step is the raw boating step as before.
+        const pose = boatPose(boat);
+        syncVehicleController(boat.controller, {
+          x: pose.position.x, y: pose.position.y, z: pose.position.z,
+          yaw: yawOf(pose), ...physics.getDrivingVelocity(boat.body),
+        });
+        stepVehicleController(boat.controller, {
           throttle: Number(actions.moveUp), brake: Number(actions.moveDown),
           steer,
-        }, PHYSICS_STEP_SECONDS, boat.site.kind === 'jet-ski' ? JET_SKI_TUNING : BOAT_TUNING);
-        physics.setDrivingVelocity(boat.body, boat.motor);
+        }, PHYSICS_STEP_SECONDS, {
+          integratePosition: false, fuelEnabled: false,
+          deferDamageCountdown: true,
+        });
+        physics.setDrivingVelocity(boat.body, {
+          vx: boat.controller.vx, vz: boat.controller.vz,
+          yawRate: boat.controller.yawRate,
+        });
         if (audio) {
           const yaw = yawOf(boatPose(boat));
           audio.updateCraft({
             kind: boat.site.kind,
-            speed: boat.motor.vx * Math.sin(yaw) + boat.motor.vz * Math.cos(yaw),
+            speed: boat.controller.vx * Math.sin(yaw) + boat.controller.vz * Math.cos(yaw),
             throttle: Number(actions.moveUp) - Number(actions.moveDown),
           }, PHYSICS_STEP_SECONDS);
         }
@@ -3260,9 +3312,10 @@ async function start(): Promise<void> {
         driveBenchmark?.routeStep({ x: p.x, z: p.z, speed: Math.hypot(v.vx, v.vz) },
           world.getTileAt(p).id, routeEntry);
       }
-      if (car && fuelOrigin && car.fuel > 0) {
+      if (car && fuelOrigin && car.controller.fuel > 0) {
         const end = drivenPose(car).position;
-        car.fuel = consumeFuel(car.fuel, Math.hypot(end.x - fuelOrigin.x, end.z - fuelOrigin.z));
+        chargeVehicleControllerFuel(car.controller,
+          Math.hypot(end.x - fuelOrigin.x, end.z - fuelOrigin.z), fuelEnabled);
       }
       if (audio && doorCloseAtStep > 0 && stepped >= doorCloseAtStep) {
         audio.play('carDoorClosing', .4);
@@ -3310,10 +3363,14 @@ async function start(): Promise<void> {
         let propSounded = false;
         for (const prop of interactiveProps) {
           const active = physics.isPropActive(prop.body);
-          if (active && !propWasActive.get(prop.id)) {
-            const ownHit = collision?.bodies.includes(prop.body) ?? false;
+          const speed = propImpactSoundSpeed({
+            wasActive: propWasActive.get(prop.id) ?? false, active,
+            ownHit: collision?.bodies.includes(prop.body) ?? false,
+            collisionSpeed: collision?.speed ?? 0,
+          });
+          if (speed !== null) {
             audio.playImpact({
-              speed: ownHit ? Math.max(3.2, collision!.speed) : 4.5,
+              speed,
               material: propImpactMaterial(prop.definition.id),
               ...spatialAudio(physics.getPose(prop.body).position),
             });
@@ -3425,13 +3482,18 @@ async function start(): Promise<void> {
         for (const [id, site] of residentParking) {
           const hull = parkedHulls.get(id) ?? (id !== mounted?.site.id ? driven.get(id)?.body : undefined);
           if (hull && impact.bodies.includes(hull)) impacts.set(id, Math.max(impacts.get(id) ?? 0,
-            impact.speed * actor.tuning.massKg / (vehicleMass(site) ?? actor.tuning.massKg)));
+            impact.speed * actor.controller.definition.massKg / vehicleMass(site)));
         }
       }
       for (const [id, impact] of impacts) parked.get(id)?.applyImpact(impact);
-      // F114: smoking resident vehicles explode after 20 s of smoking.
+      // F114/F149: smoking resident vehicles explode after 20 s of
+      // smoking; the shared controller countdown runs here, after
+      // this step's impacts, in parked-map order as before (a chain
+      // hit on a later neighbour starts counting this same step).
       for (const [id, vehicle] of parked) {
-        if (vehicle.stepDamage(PHYSICS_STEP_SECONDS) !== 'exploded') continue;
+        const events = vehicle.stepDamageEvents(PHYSICS_STEP_SECONDS);
+        if (events.includes('wreck-expired')) wreckExpiredPending.add(id);
+        if (!events.includes('exploded')) continue;
         const site = residentParking.get(id);
         const actor = driven.get(id);
         const pose = actor ? drivenPose(actor).position
@@ -3446,8 +3508,6 @@ async function start(): Promise<void> {
           if (lost > 0) { audio?.playPlayerHurt(lost); healthView?.update(health.snapshot()); }
         }
         residents?.reportCrash(pose);
-        wreckDespawnAt.set(id, physics.getStepCount()
-          + Math.round(6 / PHYSICS_STEP_SECONDS));
         // Chain reaction: neighbours take a heavy hit and may start
         // smoking, which starts their own 20 s countdown.
         for (const [otherId, other] of parked) {
@@ -3460,10 +3520,9 @@ async function start(): Promise<void> {
             other.applyImpact(14);
         }
       }
-      for (const [id, at] of wreckDespawnAt) {
-        if (physics.getStepCount() < at) continue;
+      for (const id of wreckExpiredPending) {
         if (mounted?.site.id === id) continue; // never despawn under the player
-        wreckDespawnAt.delete(id);
+        wreckExpiredPending.delete(id);
         if (parked.get(id)?.getDamage().exploded) {
           if (vehicleJobs?.active()?.job.siteId === id)
             vehicleJobs.fail('Vehicle lost. Pick another job.');
@@ -3877,7 +3936,7 @@ async function start(): Promise<void> {
           thunderPlayed: audio?.snapshot().thunder ?? 0 },
         ...(fuelView ? (() => {
           const current = mounted && driven.get(mounted.site.id);
-          return { fuel: current ? { fraction:current.fuel,status:fuelStatus(current.fuel),atStation:!!fuelCar() } : null };
+          return { fuel: current ? { fraction:current.controller.fuel,status:fuelStatus(current.controller.fuel),atStation:!!fuelCar() } : null };
         })() : {}),
         garage: garage ? { ...garage.snapshot(), paints: Object.fromEntries(paints) } : null,
         ...(dealerEnabled ? { dealer: { present: dealerLeaseCount > 0, display: dealerLeaseCount ? DEALER_DISPLAYS.map(d=>d.placement.id) : [] } } : {}),
@@ -3943,7 +4002,7 @@ async function start(): Promise<void> {
       const offer = nearbyVehicleOffer(pose.position);
       const readyHandover=readyVehicleHandover();
       const room = nearbyInterior(pose.position);
-      fuelView?.update(activeCar?.fuel);
+      fuelView?.update(activeCar?.controller.fuel);
       const fuelReady = !!fuelCar();
       const atDealer = dealerView && dealerNearby(pose.position);
       const marinaReady = marinaView && atMarina(pose.position);
@@ -4007,7 +4066,8 @@ async function start(): Promise<void> {
         : !mounted && !aboard && player.getSnapshot().locomotion === 'swimming' ? 'WASD · Swim · Approach the beach to walk ashore' : ''));
       let hint = message;
       if (touch) {
-        const advanced = seated() && !mounted && !aboard && !benchSitting.active();
+        const flying = flight.active();
+        const advanced = seated() && !mounted && !aboard && !benchSitting.active() && !flying;
         let label = 'Interact';
         if (cast?.stage==='bite') label='Reel in';
         else if (cast?.stage==='waiting' || cast?.stage==='cast') label='Reel early';
@@ -4036,10 +4096,12 @@ async function start(): Promise<void> {
           : boardingBoat.site.id === PATROL_BOAT_ID ? 'Board patrol boat'
           : boardingBoat.site.id === CHARTER_BOAT_ID ? 'Board charter boat'
           : boardingBoat.site.id === RESERVOIR_BOAT_ID ? 'Board reservoir boat' : 'Board boat';
-        else if (mounted || advanced) label = 'Exit vehicle';
+        else if (mounted || advanced || flying) label = 'Exit vehicle';
+        else if (message.includes('Enter helicopter')) label = 'Enter helicopter';
+        else if (message.includes('Enter plane')) label = 'Enter plane';
         else if (roadNearby) label = 'Enter vehicle';
         else if (takeover) label = 'Take over vehicle';
-        touch.update(advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
+        touch.update(flying ? 'flight' : advanced ? 'other' : mounted || aboard ? 'drive' : 'walk', label, (fuelReady || !!workshopReady) && !!mounted);
         const combatUsable=!!combatInput && canUseCombat();
         touch.showLoadout(combatUsable);
         const combatSnap=combat?.snapshot();
@@ -4054,6 +4116,7 @@ async function start(): Promise<void> {
         else if (taxiPose()) hint = taxiExitBlocked ? 'No safe place to exit. Try again.'
           : taxiDestination === 'arrived' ? 'Taxi arrived' : traffic?.taxiExitPending() ? 'Finding a safe stop' : '';
         else if (benchExitBlocked && benchSitting.active()) hint = 'No safe place to stand. Try again.';
+        else if (flying) hint = 'Hold Lift to climb or descend · Forward/Back + stick to fly · land to exit';
         else if (advanced) hint = 'This mode needs a keyboard for now';
         else if (mounted && moving) hint = 'Slow down to exit';
         else if (noSafeExit && mounted) hint = 'Move to a clear spot to exit';
@@ -4084,7 +4147,7 @@ async function start(): Promise<void> {
         // F093: the driven car's body heaves, pitches and rolls with its
         // wheels (curb mounting, braking dive, cornering lean); parked
         // cars stay flat. The bike keeps its cosmetic banking on top.
-        const wheels = mounted?.site.id === car.site.id ? car.wheels : null;
+        const wheels = mounted?.site.id === car.site.id ? car.controller.wheels : null;
         const lean = (car.site.definition.id === 'sport-bike'
           ? motorcycleLean(physics.getDrivingVelocity(car.body), yawOf(carPose)) : 0)
           + (wheels?.roll ?? 0);
@@ -4123,8 +4186,8 @@ async function start(): Promise<void> {
             x: carPose.position.x, z: carPose.position.z, y: carPose.position.y, yaw,
             speed: velocity.vx * Math.sin(yaw) + velocity.vz * Math.cos(yaw),
             halfWidth: car.halfExtents.x, halfLength: car.halfExtents.z,
-            slipAngle: car.wheels?.slip ?? 0, brake: engineInput.brake,
-            ...(car.wheels ? { wheels: car.wheels.wheels } : {}) });
+            slipAngle: car.controller.wheels?.slip ?? 0, brake: engineInput.brake,
+            ...(car.controller.wheels ? { wheels: car.controller.wheels.wheels } : {}) });
         }
         const cruiser = police?.snapshot().cruiser;
         if (cruiser && !cruiser.returning) {
@@ -4179,9 +4242,9 @@ async function start(): Promise<void> {
         const pose = physics.getPose(prop.body,timing.alpha);
         prop.visual.update(pose);
         if (prop.definition.id === 'street-light') {
-          const upright = Math.abs(pose.rotation.x) < .35 && Math.abs(pose.rotation.z) < .35;
           scene.updateStreetLight(prop.id,
-            [pose.position.x, pose.position.y, pose.position.z], upright);
+            [pose.position.x, pose.position.y, pose.position.z],
+            propLampOn(pose.rotation));
         }
       }
       damagedVehicles.length = 0;

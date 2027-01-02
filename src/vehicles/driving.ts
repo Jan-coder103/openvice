@@ -1,4 +1,8 @@
-/** Pure fixed-step arcade handling. Feed back collision-resolved world velocities. */
+/** Pure fixed-step arcade handling. Feed back collision-resolved world velocities.
+ * F149: stepDriving has no productive caller left (both runtimes drive
+ * through vehicles/controller.ts over wheel-physics); it remains as
+ * the reference model the driving/traction/fuel/damage tests pin, and
+ * initialDrivingState as the motor-reset shape for tests. */
 export interface DrivingState {
   readonly vx: number;
   readonly vz: number;

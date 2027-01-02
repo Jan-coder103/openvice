@@ -1,3 +1,21 @@
+import { createCityPoiIndex } from './city-pois.ts';
+import type { CityPoi, PoiPosition } from './city-pois.ts';
+import { createCityPoiLedger, freshCityPoiProgress } from './city-poi-progress.ts';
+import { createInteriorSession } from '../gameplay/interior-session.ts';
+import { createDeliveries } from '../gameplay/deliveries.ts';
+import { createVehicleJobs } from '../gameplay/vehicle-jobs.ts';
+import { createEmergencyCalls } from '../gameplay/emergency.ts';
+import { createFishing, fishingPrompts } from '../gameplay/fishing.ts';
+import { createMarket, MARKET_ITEMS } from '../gameplay/market.ts';
+import { applyTreatment, applyDeathSettlement } from '../gameplay/hospital.ts';
+import { MOTEL_PRICE, sleepAdvance } from '../gameplay/motel.ts';
+import { quoteFuel, confirmFuel } from '../gameplay/fuel.ts';
+import { SERVICE_PRICES, payRepair } from '../gameplay/workshop.ts';
+import { repairVehicleController } from '../vehicles/controller.ts';
+import { createPoiServiceView } from '../ui/poi-services.ts';
+import type { PoiChoice } from '../ui/poi-services.ts';
+import { createDeliveryView } from '../ui/delivery.ts';
+import type { MapLandmark } from '../ui/minimap.ts';
 import { facadeMesh, originalDetailMesh } from './city-authored-art.ts';
 import './editor.css';
 import type { AssetRegistry } from '../assets/index.ts';
@@ -133,7 +151,7 @@ type MapLayerKind = 'water' | 'shallows' | 'grass' | 'asphalt' | 'concrete' | 'd
  * bounded rects. No per-cell polygons.
  */
 function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog,
-    source: ReturnType<typeof cityWorldSource>): string {
+    source: ReturnType<typeof cityWorldSource>, landmarks: readonly MapLandmark[]): string {
   const half = doc.extent / 2;
   const bounds = { min: { x: -half, z: -half }, max: { x: half, z: half } };
   const buildings = doc.placements.flatMap(p => {
@@ -147,7 +165,7 @@ function cityMinimapImage(doc: CityDocument, catalog: EditorCatalog,
     .map(({ min, max }) => ({ min, max }));
   return buildMinimapImage(bounds,
     source.mapLayers() as { kind: MapLayerKind; polygon: Point[] }[], buildings,
-    source.landmarks() as { x: number; z: number; label: 'S' }[]);
+    landmarks);
 }
 
 export type CityPlaySettings = {
@@ -196,14 +214,17 @@ export async function playCity(options: Options) {
   // bury it under a house or re-terraform its support). Balance,
   // health and day survive a fallback to the validated authored spawn.
   const standing = createCityStandingValidator(doc, catalog, { support: supportIndex, solids: solidIndex });
+  const poiIndex = createCityPoiIndex(doc,catalog,source,standing);
+  const poiLandmarks:MapLandmark[] = [{...spawnPoint,label:'S'},...poiIndex.landmarks];
   const loadedProgress = normalizeLoadedCityProgress(
     progressStore ? await progressStore.load() : null);
   const progress: CityProgress | null = loadedProgress.progress;
   const restored = progress?.place
     ? standing.validate(progress.place, { preferredY: progress.place.y }) : null;
   let checkpointFellBack = !!progress?.place && !restored?.ok;
-  let startPoint = restored?.ok ? restored.point : spawnPoint;
-  let startSupportY = restored?.ok ? restored.y : spawnSupportY;
+  const deathSite=loadedProgress.respawned?poiIndex.sites.find(p=>p.role==='hospital'):undefined;
+  let startPoint = restored?.ok ? restored.point : deathSite?.entrance??spawnPoint;
+  let startSupportY = restored?.ok ? restored.y : deathSite?.entrance.y??spawnSupportY;
   let start = { ...startPoint, y: startSupportY + PLAYER_HALF_EXTENTS.y + .04 };
   let dayOffsetBase = progress?.dayOffset ?? CITY_PROGRESS_FRESH_DAY_OFFSET;
 
@@ -213,7 +234,7 @@ export async function playCity(options: Options) {
     vegetationAssets: assets, staticScenery: true, cityCatalogScenery: true,
     outdoorWeather: true, originalSites: false,
     residents: true, wildlife: true, trafficSignals: true,
-    police: true, combat: true,
+    police: true, combat: true, deliveries: true,
     // Same SSR gate as the original world: resources only exist for
     // WebGPU, activation needs High + wet + enabled; WebGL2 and lower
     // tiers keep the rain-sky fallback in the terrain shader.
@@ -232,6 +253,7 @@ export async function playCity(options: Options) {
   const physics = createPhysicsSimulation(dt);
   const cleanups: (() => void)[] = [];
   let disposed = false;
+  let disposeInterior:()=>Promise<void> = async()=>{};
   // Session state shared by the save/pause/settings closures below;
   // assigned inside the try block before any of them can fire.
   let saveProgress: (force?: boolean) => Promise<boolean> =
@@ -251,6 +273,7 @@ export async function playCity(options: Options) {
     try { await saveProgress(true); } catch { /* must not block teardown */ }
     progressWriter.dispose();
     try {
+      await disposeInterior();
       const errors: unknown[] = [];
       for (const remove of cleanups.splice(0).reverse())
         try { remove(); } catch (error) { errors.push(error); }
@@ -304,6 +327,8 @@ export async function playCity(options: Options) {
       adopted?: { unlockStep: number };
     };
     const drives = new Map<string, Drive>();
+    const ledger=createCityPoiLedger(poiIndex,progress?.poi,n=>wallet.spend(n),()=>markDirty());
+    const unavailablePlacement=(id:string)=>ledger.garageId()===id||ledger.delivered(id);
     let driving: Drive | undefined;
     // F149 knockable props: authored placements whose catalog model
     // maps to a shared prop definition become impact bodies near the
@@ -396,7 +421,7 @@ export async function playCity(options: Options) {
       };
       if (!placement || !definition?.available
           || playPlacementKind(catalog, placement) !== 'drivable'
-          || wreckedIds.has(placement.id)) return reject();
+          || wreckedIds.has(placement.id) || unavailablePlacement(placement.id)) return reject();
       const { entry, y: authoredY, scale } = placementPose(placement);
       const size = { width: entry.dimensions[0] * scale[0],
         height: entry.dimensions[1] * scale[1],
@@ -447,6 +472,7 @@ export async function playCity(options: Options) {
 
     function refreshResidency(center: Point, extra?: Point) {
       const centers = extra ? [center, extra] : [center];
+      scene.setPoiSigns(poiIndex.sites.filter(p=>Math.hypot(p.entrance.x-center.x,p.entrance.z-center.z)<95).sort((a,b)=>Math.hypot(a.entrance.x-center.x,a.entrance.z-center.z)-Math.hypot(b.entrance.x-center.x,b.entrance.z-center.z)).slice(0,24).map(p=>{const dx=p.entrance.x-p.placement.point.x,dz=p.entrance.z-p.placement.point.z;return {...p.entrance,id:p.id,role:p.role,yaw:Math.atan2(dx,dz)};}));
       const wanted = new Set<string>();
       for (const at of centers) {
         const ctx = Math.floor((at.x + half) / tileSpan), ctz = Math.floor((at.z + half) / tileSpan);
@@ -506,13 +532,13 @@ export async function playCity(options: Options) {
         && Math.abs(vehicleHome!.z - at.z) < tileSpan * 2.5 + 32);
       const drivableAll = requireCapability(source, 'completeVehicles')
         ? near.filter(({ p }) => playPlacementKind(catalog, p) === 'drivable'
-          && !wreckedIds.has(p.id)
+          && !wreckedIds.has(p.id) && !unavailablePlacement(p.id)
           && (p.id !== vehicleHome?.placementId || homeNear)) : [];
       if (homeNear && vehicleHome
           && !drivableAll.some(({ p }) => p.id === vehicleHome!.placementId)) {
         const placement = doc.placements.find(
           p => p.id === vehicleHome!.placementId);
-        if (placement && !wreckedIds.has(placement.id))
+        if (placement && !wreckedIds.has(placement.id) && !unavailablePlacement(placement.id))
           drivableAll.unshift({ p: placement, d: 0 });
       }
       const drivable = drivableAll
@@ -607,7 +633,7 @@ export async function playCity(options: Options) {
       }
       if (objectBody) { physics.removeBody(objectBody); objectBody = null; }
       const statics = near.filter(({ p }) => !drivableIds.has(p.id)
-        && !wreckedIds.has(p.id) && p.role !== 'actor-marker'
+        && !wreckedIds.has(p.id) && !unavailablePlacement(p.id) && p.role !== 'actor-marker'
         && p.id !== vehicleHome?.placementId
         && !cityProps.has(p.id));
       const facades = statics.filter(({ p }) => p.authored?.facade || p.authored?.detail);
@@ -723,12 +749,13 @@ export async function playCity(options: Options) {
     // car shifts to the nearest clear stand (rings to ~3.2 m) instead
     // of refusing the session or spawning inside the car. A restored
     // checkpoint is exact or falls back to the spawn search.
-    const spawnStand = () => findSpawnStand(spawnPoint, spawnSupportY,
+    let respawnTarget: PoiPosition={...spawnPoint,y:spawnSupportY};
+    const spawnStand = (target: PoiPosition=respawnTarget) => findSpawnStand(target, target.y,
       (at, preferredY) => standing.validate(at, { preferredY, radius: .2 }),
       capsuleStand);
     let startStand: PhysicsPose['position'] | null = restored?.ok
-      ? capsuleStand(startPoint, startSupportY) : spawnStand()?.stand ?? null;
-    if (!startStand && checkpointFellBack === false && restored?.ok) {
+      ? capsuleStand(startPoint, startSupportY) : spawnStand({...startPoint,y:startSupportY})?.stand ?? null;
+    if (!startStand && (restored?.ok || deathSite)) {
       checkpointFellBack = true;
       startPoint = spawnPoint;
       startSupportY = spawnSupportY;
@@ -1052,6 +1079,19 @@ export async function playCity(options: Options) {
     const health = createPlayerHealth();
     if (progress && progress.health < 100) health.damage(100 - progress.health);
     const wallet = createWallet(progress?.balance ?? 0, markDirty);
+    if(deathSite)applyDeathSettlement(wallet.snapshot().balance,wallet.spend);
+    const market=createMarket(wallet.spend,health.heal);
+    let deliveries=createDeliveries(poiIndex.deliveries,wallet.credit,ledger.state().deliveries);
+    let vehicleJobs=createVehicleJobs(poiIndex.vehicleJobs.filter(j=>!ledger.delivered(j.siteId)),wallet.credit,ledger.state().vehicleJobs.length);
+    let emergency=createEmergencyCalls([],wallet.credit,{completed:ledger.state().emergencyCompleted,bestChain:ledger.state().emergencyBestChain});
+    let emergencyVehicle:string|null=null;
+    const fishing=createFishing(()=>ledger.catchFish());
+    let fishingArt:ReturnType<MainScene['addLineFishing']>|null=null;
+    let patientArt:ReturnType<MainScene['addResident']>|null=null,patientId:string|null=null;
+    cleanups.push(()=>{fishingArt?.dispose();patientArt?.dispose();});
+    function syncPoiProgress(){const e=emergency.snapshot();ledger.syncJobs(deliveries.snapshot().completed,e.completed,e.bestChain);}
+    function cancelPoiJobs(){deliveries.cancel();vehicleJobs.cancel();emergency.cancel();emergencyVehicle=null;fishing.step(dt,focusPoint(),false);}
+
     const audio = createAudioSession();
     cleanups.push(audio.dispose);
     let audioSettings: SavedAudio = settings?.audio
@@ -1179,6 +1219,7 @@ export async function playCity(options: Options) {
       // visibility saves never lose its pose, fuel or damage.
       if (driving) captureVehicle(driving);
       vehicleStateDirty = false;
+      syncPoiProgress();
       return {
         version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
         place: { ...lastSafePlace }, balance: wallet.snapshot().balance,
@@ -1186,6 +1227,7 @@ export async function playCity(options: Options) {
         dayOffset: dayOffsetBase + atmosphereClock.seconds,
         updatedAt: Date.now(),
         vehicle: lastVehicle ? { ...lastVehicle } : null,
+        poi: ledger.state(),
       };
     };
     saveProgress = async (force = false) => {
@@ -1507,11 +1549,11 @@ export async function playCity(options: Options) {
           showNotice('No safe landing there — you stayed where you were');
       }
     }
-    const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog, source),
+    const minimap = createMinimap(host, source.bounds, cityMinimapImage(doc, catalog, source,poiLandmarks),
       startPoint, () => { input.reset(); controls?.reset(); },
-      [{ x: spawnPoint.x, z: spawnPoint.z, label: 'S' as const }],
+      poiLandmarks,
       () => !pauseGate.isActive('pause') && !pauseGate.isActive('teleport')
-        && !pauseGate.isActive('external'),
+        && !pauseGate.isActive('external') && !pauseGate.isActive('interior') && !pauseGate.isActive('poi-service'),
       { select: selectTeleport, hint: teleportHint });
     pauseGate.set('minimap', () => minimap.isOpen());
     cleanups.push(minimap.dispose);
@@ -1524,6 +1566,41 @@ export async function playCity(options: Options) {
     // Shared fuel gauge (original HUD); the station dialog stays a
     // POI (F150), stranded recovery is the emergency interaction.
     const fuelView = createFuelView(host, () => {}, () => {});
+    let activeInteriorSession:Awaited<ReturnType<typeof createInteriorSession>>|null=null;
+    const resetPoiInput=()=>{input.reset();controls?.reset();activeInteriorSession?.resetInput();};
+    const poiView=createPoiServiceView(host,resetPoiInput);
+    pauseGate.set('poi-service',()=>poiView.isOpen());
+    cleanups.push(poiView.dispose);
+    const missionView=createDeliveryView(host,()=>{cancelPoiJobs();markDirty();});
+    cleanups.push(missionView.dispose);
+    const poiSign=document.createElement('span');poiSign.className='city-poi-sign';poiSign.hidden=true;host.append(poiSign);cleanups.push(()=>poiSign.remove());
+    let interiorId:string|null=null,interiorHost:HTMLElement|null=null,interiorGeneration=0;
+    let interiorPending:Promise<Awaited<ReturnType<typeof createInteriorSession>>|null>|null=null;
+    async function closePoiInterior(){
+      interiorGeneration++;const pending=interiorPending;interiorPending=null;
+      if(poiView.isOpen())poiView.close();
+      try{const session=await pending;await session?.dispose();}catch{}finally{
+        interiorHost?.remove();interiorHost=null;interiorId=null;activeInteriorSession=null;pauseGate.set('interior',false);resetPoiInput();audio.setPaused(isPaused());
+        if(!disposed){healthView.update(health.snapshot());walletView.update(wallet.snapshot());markDirty();void saveProgress(true);}
+      }
+    }
+    disposeInterior=closePoiInterior;
+    function openPoiInterior(poi:CityPoi){
+      if(interiorId||!poi.room||disposed)return;
+      const token=++interiorGeneration;interiorId=poi.id;pauseGate.set('interior',true);resetPoiInput();audio.setPaused(true);
+      lastSafePlace={x:poi.entrance.x,z:poi.entrance.z,y:poi.entrance.y};
+      const overlay=document.createElement('div');overlay.className='city-poi-interior'+(touch?' touch-game':'');overlay.setAttribute('aria-label','POI interior');host.append(overlay);interiorHost=overlay;
+      const leave=document.createElement('button');leave.type='button';leave.className='city-poi-interior__exit';leave.textContent='Exit '+poi.name;leave.addEventListener('click',()=>void closePoiInterior());overlay.append(leave);
+      // Same real walking/room/collision session as original interiors;
+      // outdoor position is retained and outdoor simulation is paused.
+      interiorPending=createInteriorSession({host:overlay,room:poi.room,assets,health,wallet,forceWebGL,quality:currentQuality,touch,
+        suspended:()=>disposed||poiView.isOpen()||pauseGate.isActive('external'),paused:()=>disposed||poiView.isOpen()||pauseGate.isActive('external'),
+        interactables:[{point:{x:0,z:0},label:'Use '+poi.name,action(){openPoiServices(poi);return '';}}],
+        onExit:()=>void closePoiInterior(),onError:error=>{console.warn('City interior error',error);void closePoiInterior();},
+        ...(inspect?{inspect:data=>{if(token===interiorGeneration)diagnostics.textContent=JSON.stringify({...data,poiInterior:poi.id});}}:{})
+      }).then(async session=>{if(disposed||token!==interiorGeneration){await session.dispose();return null;}activeInteriorSession=session;return session;}).catch(error=>{console.warn('Could not open city interior',error);if(token===interiorGeneration){void closePoiInterior();showNotice('Could not enter — you stayed outside');}return null;});
+    }
+
     cleanups.push(fuelView.dispose);
     const touchPause = touch ? createTouchPause(host, () => setPauseOpen(true)) : null;
     touchPause?.show(true);
@@ -1787,7 +1864,7 @@ export async function playCity(options: Options) {
             version: CITY_PROGRESS_VERSION, cityId: doc.id, revision: doc.revision,
             place: { ...spawnPoint, y: spawnSupportY }, balance: 0, health: 100,
             dayOffset: CITY_PROGRESS_FRESH_DAY_OFFSET, updatedAt: Date.now(),
-            vehicle: null,
+            vehicle: null, poi:freshCityPoiProgress(),
           }, () => {
             wallet.spend(wallet.snapshot().balance);
             health.heal(100);
@@ -1797,7 +1874,9 @@ export async function playCity(options: Options) {
             respawnAtSpawn();
             // After respawn (leaveVehicle captures): reset forgets the
             // remembered vehicle; it returns authored on next load.
-            clearVehicleHome();
+            clearVehicleHome();ledger.reset();cancelPoiJobs();
+            deliveries=createDeliveries(poiIndex.deliveries,wallet.credit);vehicleJobs=createVehicleJobs(poiIndex.vehicleJobs,wallet.credit);emergency=createEmergencyCalls([],wallet.credit);
+            objectKey='';refreshResidency(residencyCenter);
             vehicleStateDirty = false;
             dirty = false;
           });
@@ -1821,10 +1900,8 @@ export async function playCity(options: Options) {
     // the pause menu instead of silently lacking the original sites.
     const ownershipNote = document.createElement('p');
     ownershipNote.className = 'custom-map-pause__note';
-    ownershipNote.hidden = requireCapability(source, 'vehicleOwnership');
-    ownershipNote.textContent = 'Vehicle purchase, rental and garages '
-      + 'arrive with POIs (F150). Placed vehicles are free to drive; '
-      + 'your last vehicle is remembered on this map.';
+    ownershipNote.hidden = poiIndex.sites.some(p=>['dealer','marina','workshop'].includes(p.role));
+    ownershipNote.textContent = 'This map has no validated vehicle service POI. Add a dealership, marina or workshop in the editor.';
     pausePanel.append(pauseTitle, resumeButton, settingsButton, settingsPanel,
       ownershipNote, exitButton);
     host.append(pausePanel);
@@ -1849,6 +1926,8 @@ export async function playCity(options: Options) {
       const target = event.target as HTMLElement | null;
       const inField = !!target?.closest?.('input, textarea, select, [contenteditable]');
       if (event.key === 'Escape') {
+        if(poiView.isOpen())return;
+        if(interiorId){event.preventDefault();event.stopImmediatePropagation();void closePoiInterior();return;}
         if (minimap.isOpen() || pauseGate.isActive('teleport')) return; // map closes itself; clouds own input
         event.preventDefault(); event.stopImmediatePropagation();
         setPauseOpen(!pauseGate.isActive('pause'));
@@ -1879,6 +1958,7 @@ export async function playCity(options: Options) {
       const swimming = player.getSnapshot().locomotion === 'swimming';
       let closest = Infinity, best: Drive | undefined;
       for (const drive of drives.values()) {
+        if(ledger.stockLocked(drive.placement.id,drive.placement.assetId))continue;
         const pose = drivePose(drive);
         const d = Math.hypot(p.x - pose.x, p.z - pose.z);
         if (d >= closest) continue;
@@ -2057,11 +2137,13 @@ export async function playCity(options: Options) {
       lastSafePlace = { x: found.stand.x, z: found.stand.z, y: found.supportY };
       input.reset(); controls?.reset();
     }
-    function respawnAtSpawn(): void {
+    function respawnAtSpawn(kind:'death'|'arrest'|'reset'='reset'): void {
       // Death, arrest and progress reset all land here: wanted, the
       // response unit, stolen set and knockdown never survive respawn.
-      resetLifeForRespawn();
-      lastSafePlace = { ...spawnPoint, y: spawnSupportY };
+      resetLifeForRespawn();cancelPoiJobs();
+      const facility=kind==='reset'?undefined:poiIndex.sites.find(p=>p.role===(kind==='death'?'hospital':'police'));
+      respawnTarget=facility?.entrance??{...spawnPoint,y:spawnSupportY};
+      lastSafePlace={...respawnTarget};
       leaveVehicle();
       // Standing, driving, seated or mid-transition: no stale bench
       // phase or walker body survives the respawn. The old body goes
@@ -2069,10 +2151,10 @@ export async function playCity(options: Options) {
       bench.reset();
       if (playerAlive) player.dispose();
       playerAlive = false;
-      residencyCenter = { ...spawnPoint };
-      refreshResidency(residencyCenter);
-      physics.refreshSceneQueries();
-      const found = spawnStand();
+      residencyCenter = {...respawnTarget};
+      refreshResidency(residencyCenter);physics.refreshSceneQueries();
+      let found=spawnStand();
+      if(!found&&facility){respawnTarget={...spawnPoint,y:spawnSupportY};residencyCenter={...spawnPoint};refreshResidency(residencyCenter);physics.refreshSceneQueries();found=spawnStand();}
       if (found) completeRespawn(found);
       else {
         // Every candidate blocked (car on the spawn): stay bodiless
@@ -2104,8 +2186,10 @@ export async function playCity(options: Options) {
       if (health.snapshot().current <= 0) {
         health.heal(100);
         healthView.update(health.snapshot());
-        respawnAtSpawn();
-        showNotice('You died — back at the start');
+        const hospital=poiIndex.sites.some(p=>p.role==='hospital');
+        if(hospital)applyDeathSettlement(wallet.snapshot().balance,wallet.spend);
+        respawnAtSpawn('death');
+        showNotice(hospital?'You died — released from hospital':'You died — back at the start');
         void saveProgress(true);
       }
     }
@@ -2124,15 +2208,116 @@ export async function playCity(options: Options) {
         scene.setDayNightOffset(dayOffsetBase + atmosphereClock.seconds);
         walletView.update(wallet.snapshot());
         markDirty();
-        respawnAtSpawn();
+        respawnAtSpawn('arrest');
         showNotice(fine > 0
           ? 'Released after arrest. Fine $' + fine + '.'
           : 'Released after arrest.');
         void saveProgress(true);
       } finally { arrestSettling = false; }
     }
+    const nearPoi=()=>{
+      if(driving||!playerAlive||pendingRespawn||bench.active()||knockdown.active()||player.getSnapshot().locomotion==='swimming')return undefined;
+      const p=player.getPose().position,poi=poiIndex.nearby(p);
+      return poi&&cityBenchLineOfSight(solidIndex,p,{id:'',x:poi.entrance.x,z:poi.entrance.z})?poi:undefined;
+    };
+    function activeService(){
+      if(!driving||driveSpeed(driving)>.85||Math.abs(driving.controller.yawRate)>.35||driving.controller.damage.exploded)return undefined;
+      const at=physics.getPose(driving.body).position;
+      const right=ledger.right(driving.placement.id,driving.placement.assetId),owner=poiIndex.inventoryOwner.get(driving.placement.id);
+      if(right?.kind==='rented'&&owner&&right.siteId===owner.id&&Math.abs(drivePose(driving).y-placementPose(driving.placement).y)<1.1&&Math.hypot(at.x-driving.placement.point.x,at.z-driving.placement.point.z)<4)return owner;
+      if(driving.definition.medium==='water')return poiIndex.sites.find(p=>p.role==='marina'&&p.fishing&&Math.hypot(p.fishing.water.x-at.x,p.fishing.water.z-at.z)<=9&&Math.abs((p.fishing.waterY??0)-source.waterLevelAt(at))<.2);
+      return (driving.definition.fuelTankLitres>0?poiIndex.services(at,'fuel'):undefined)??poiIndex.services(at,'workshop');
+    }
+    function storeHere(poi:CityPoi):string {
+      const car=driving;if(!car||car.definition.medium!=='land'||ledger.right(car.placement.id,car.placement.assetId)?.kind!=='owned'||activeService()?.id!==poi.id)return 'Bring your owned vehicle here and stop.';
+      if(ledger.garage())return 'Garage slot is occupied.';
+      const pose=drivePose(car);const saved={placementId:car.placement.id,x:pose.x,z:pose.z,y:pose.y,yaw:pose.yaw,fuel:car.controller.fuel,integrity:car.controller.damage.integrity};
+      action('exit');if(driving)return 'No safe room to exit here.';
+      if(!ledger.store(poi.id,car.placement.assetId,saved))return 'Only owned land vehicles can be stored.';
+      car.art.dispose();physics.removeBody(car.body);drives.delete(car.placement.id);clearVehicleHome(car.placement.id);objectKey='';refreshResidency(residencyCenter);physics.refreshSceneQueries();return 'Vehicle stored in garage.';
+    }
+    function retrieveHere(poi:CityPoi):string {
+      const stored=ledger.garage();if(!stored||stored.siteId!==poi.id||!poi.bay||driving)return 'No vehicle or safe garage bay here.';
+      const placement=doc.placements.find(p=>p.id===stored.vehicle.placementId&&p.assetId===stored.assetId);if(!placement)return 'The stored vehicle is no longer in this map.';
+      const def=vehicleDefinitionFor(placement.assetId);if(!def)return 'Vehicle unavailable.';
+      const {entry,scale}=placementPose(placement);const size={width:entry.dimensions[0]*scale[0],height:entry.dimensions[1]*scale[1],length:entry.dimensions[2]*scale[2]};
+      const h=cityVehicleHalfExtents(def,size),at={...poi.bay,y:poi.bay.y+h.y+.04};
+      if(!source.readinessAt(at,Math.hypot(h.x,h.z)).ready||!physics.isRoadSpawnClear(at,h,stored.vehicle.yaw))return 'Garage bay is occupied — wait until clear.';
+      if(!ledger.retrieve(poi.id))return 'Garage slot unavailable.';
+      lastVehicle={...stored.vehicle,x:poi.bay.x,z:poi.bay.z,y:poi.bay.y};vehicleHome={...lastVehicle,datumY:poi.bay.y};vehicleStateDirty=true;objectKey='';refreshResidency(residencyCenter);physics.refreshSceneQueries();return 'Vehicle retrieved.';
+    }
+    function returnRentalHere(poi:CityPoi):string{
+      const car=driving;if(!car||activeService()?.id!==poi.id||ledger.right(car.placement.id,car.placement.assetId)?.kind!=='rented')return 'Return the rented vehicle to its berth and stop.';
+      const home=placementPose(car.placement);const at={...car.placement.point,y:home.y+car.halfY+(car.kinematic?0:.04)};const half={x:car.halfX,y:car.halfY,z:car.halfZ};
+      if(car.kinematic?!physics.isAircraftClear(car.body,at,half,car.placement.yaw):!physics.isRoadSpawnClear(at,half,car.placement.yaw,car.body))return 'Berth is blocked.';
+      action('exit');if(driving)return 'No safe exit beside this berth.';
+      if(!ledger.returnRental(car.placement.id,car.placement.assetId,poi.id))return 'Rental unavailable.';
+      car.art.dispose();physics.removeBody(car.body);drives.delete(car.placement.id);clearVehicleHome(car.placement.id);objectKey='';refreshResidency(residencyCenter);physics.refreshSceneQueries();return 'Rental returned.';
+    }
+    function openPoiServices(poi:CityPoi){
+      const choices=():PoiChoice[]=>{
+        const out:PoiChoice[]=[];const car=driving;const cash=wallet.snapshot().balance;
+        if(poi.role==='shop'||poi.role==='market')for(const item of MARKET_ITEMS.slice(0,poi.role==='shop'?3:6))out.push({label:`Buy ${item.name} · $${item.price}`,disabled:cash<item.price||health.snapshot().current>=health.snapshot().max,action:()=>{const result=market.buy(item.id,health.snapshot());healthView.update(health.snapshot());return result.ok?`${item.name}: +${result.healed} HP`:'Unavailable: '+result.reason;}});
+        if(poi.role==='hospital')out.push({label:'Treatment · $'+Math.ceil((health.snapshot().max-health.snapshot().current)/2),disabled:health.snapshot().current===health.snapshot().max,action:()=>{const h=health.snapshot(),r=applyTreatment(h.current,h.max,wallet.spend);if(r.ok){health.heal(r.healed);healthView.update(health.snapshot());markDirty();return 'Treatment complete.';}return r.reason==='full'?'Already healthy.':'Not enough cash.';}});
+        if(poi.role==='motel'){
+          if(!ledger.motelOwned(poi.id))out.push({label:`Buy safehouse · $${MOTEL_PRICE}`,disabled:cash<MOTEL_PRICE,action:()=>ledger.buyMotel(poi.id)?'Safehouse purchased.':'Not enough cash.'});
+          else out.push({label:'Sleep / save checkpoint',action:()=>{const advance=sleepAdvance(dayOffsetBase+atmosphereClock.seconds);dayOffsetBase+=advance.seconds;scene.setDayNightOffset(dayOffsetBase+atmosphereClock.seconds);health.heal(100);lastSafePlace={...poi.entrance};markDirty();void saveProgress(true);return advance.kind==='night'?'Rested until dawn. Checkpoint saved.':'Rested. Checkpoint saved.';}});
+        }
+        if((poi.role==='fuel'||poi.role==='marina')&&car&&activeService()?.id===poi.id&&car.definition.fuelTankLitres>0){const quote=quoteFuel(car.controller.fuel,cash);out.push({label:quote?`Refuel to ${Math.round(quote.filledTo*100)}% · $${quote.price}`:'Tank full / no fuel offer',disabled:!quote,action:()=>{if(!quote||driving!==car||activeService()?.id!==poi.id)return 'Vehicle unavailable.';const next=confirmFuel(car.controller.fuel,wallet.snapshot().balance,quote,wallet.spend);if(next===null)return 'Offer changed.';setVehicleControllerFuel(car.controller,next);captureVehicle(car);markDirty();return 'Refuel complete.';}});}
+        if(poi.role==='workshop'){
+          if(car&&activeService()?.id===poi.id){out.push({label:`Repair · $${SERVICE_PRICES.repair}`,disabled:car.controller.damage.integrity>=1||cash<SERVICE_PRICES.repair||car.controller.damage.exploded,action:()=>{if(driving!==car||!payRepair(car.controller.damage,wallet.spend,()=>repairVehicleController(car.controller)))return 'Repair unavailable.';captureVehicle(car);markDirty();return 'Vehicle repaired.';}});
+            out.push({label:'Store owned vehicle',disabled:!!ledger.garage()||ledger.right(car.placement.id,car.placement.assetId)?.kind!=='owned'||car.definition.medium!=='land',action:()=>storeHere(poi)});}
+          const slot=ledger.garage();if(slot?.siteId===poi.id)out.push({label:'Retrieve stored vehicle',disabled:!!car||!poi.bay,action:()=>retrieveHere(poi)});
+        }
+        if(poi.role==='dealer'||poi.role==='marina'){
+          if(car&&activeService()?.id===poi.id)out.push({label:'Return rental',disabled:ledger.right(car.placement.id,car.placement.assetId)?.kind!=='rented',action:()=>returnRentalHere(poi)});
+          if(!car)for(const id of poi.inventory){if(poiIndex.inventoryOwner.get(id)?.id!==poi.id)continue;const stock=doc.placements.find(p=>p.id===id);if(!stock||!drives.has(id))continue;
+            const right=ledger.right(id,stock.assetId);if(right){out.push({label:`${objectEntry(catalog,stock.assetId)?.label??stock.assetId} · ${right.kind}`,disabled:true,action:()=>''});continue;}
+            for(const kind of ['owned','rented'] as const){const price=ledger.price(stock.assetId,kind);if(price===null)continue;out.push({label:`${kind==='owned'?'Buy':'Rent'} ${objectEntry(catalog,stock.assetId)?.label??stock.assetId} · $${price}`,disabled:cash<price,action:()=>ledger.acquire(id,stock.assetId,poi.id,kind)?'Vehicle ready at its berth.':'Offer unavailable.'});}
+          }
+        }
+        if(!out.length)out.push({label:poi.role==='bus-stop'?'Bus stop (routing not yet available)':poi.role==='police'?'Public police reception':'No eligible service here',disabled:true,action:()=>''});
+        return out;
+      };
+      poiView.open(poi.name,()=>`Cash $${wallet.snapshot().balance} · Health ${health.snapshot().current}%`,()=>choices().map(choice=>({...choice,action:()=>{const feedback=choice.action();walletView.update(wallet.snapshot());healthView.update(health.snapshot());activeInteriorSession?.refreshHud();return feedback;}}))); 
+    }
+    function nearDelivery(){
+      if(!playerAlive||driving||pendingRespawn)return null;const p=player.getPose().position,objective=deliveries.nearby(p);
+      if(!objective)return null;const y=(objective.stop as Partial<PoiPosition>).y??source.supportY(objective.stop,p.y-.9);return y!==null&&Math.abs(y-(p.y-.9))<=.9&&cityBenchLineOfSight(solidIndex,p,{id:'',x:objective.stop.x,z:objective.stop.z})?objective:null;
+    }
+    function nearVehicleOffer(){
+      if(!playerAlive||driving||vehicleJobs.active()||emergency.objective()||deliveries.objective()?.kind==='dropoff')return null;
+      const p=player.getPose().position,job=vehicleJobs.nearest(p,j=>!ledger.delivered(j.siteId)&&drives.has(j.siteId));return job&&Math.hypot(job.offer.x-p.x,job.offer.z-p.z)<=2.45?job:null;
+    }
+    function nearFishing(){if(!playerAlive||driving||bench.active()||pendingRespawn||player.getSnapshot().locomotion==='swimming')return undefined;const p=player.getPose().position;return poiIndex.fishing.find(f=>Math.hypot(p.x-f.stand.x,p.z-f.stand.z)<=1.15&&Math.abs((source.supportY(f.stand,p.y-.9)??999)-(p.y-.9))<.8);}
+    function currentPoiHint():string|null{
+      if(fishing.state())return fishingPrompts[fishing.state()!.stage];
+      if(driving){const p=drivePose(driving);if(emergencyVehicle===driving.placement.id&&emergency.atObjective(p,driveSpeed(driving)))return emergency.objective()?.kind==='emergency-pickup'?'Load patient':'Handover patient';
+        if(vehicleJobs.canHandover(driving.body.id,p,driveSpeed(driving),driving.controller.yawRate))return 'Deliver vehicle';
+        const service=activeService();return service?service.name+' · Shift+E exit':null;}
+      if(bench.active()||!playerAlive||pendingRespawn||knockdown.active()||player.getSnapshot().locomotion==='swimming')return null;
+      if(nearDelivery()&&!vehicleJobs.active()&&!emergency.objective())return deliveries.objective()?.kind==='pickup'?'Pick up delivery':'Deliver parcel';
+      if(nearVehicleOffer())return 'Accept vehicle delivery';
+      const f=nearFishing();if(f)return 'Cast fishing line';
+      const poi=nearPoi();return poi?(poi.room?'Enter ':'Use ')+poi.name:null;
+    }
+    function handlePoiAction():boolean{
+      if(driving){const car=driving,p=drivePose(car);
+        if(emergencyVehicle===car.placement.id&&emergency.atObjective(p,driveSpeed(car))){const stop=emergency.objective()?.stop;const y=stop&&((stop as Partial<PoiPosition>).y??source.supportY(stop,p.y));if(y===null||y===undefined||Math.abs(y-p.y)>1.1)return false;const result=emergency.interact(p,driveSpeed(car));if(result){markDirty();showNotice(result==='loaded'?'Patient loaded':'Patient delivered');return true;}}
+        if(vehicleJobs.canHandover(car.body.id,p,driveSpeed(car),car.controller.yawRate)){const drop=vehicleJobs.active()?.job.dropoff as Partial<PoiPosition>|undefined;if(drop?.y!==undefined&&Math.abs(drop.y-p.y)>1.1)return false;action('exit');if(driving){showNotice('No safe handover exit');return true;}if(vehicleJobs.handover(car.body.id,p)){ledger.deliver(car.placement.id);despawnDrive(car);objectKey='';refreshResidency(residencyCenter);showNotice('Vehicle delivered');}return true;}
+        const service=activeService();if(service){openPoiServices(service);return true;}return false;
+      }
+      if(!playerAlive||pendingRespawn||bench.active()||player.getSnapshot().locomotion==='swimming')return false;
+      const p=player.getPose().position;
+      if(fishing.state()||nearFishing()){fishing.interact(nearFishing(),p,p.y);return true;}
+      const delivery=nearDelivery();if(delivery&&!vehicleJobs.active()&&!emergency.objective()){deliveries.interact(p);markDirty();return true;}
+      const job=nearVehicleOffer();if(job&&vehicleJobs.accept(job,p)){showNotice(job.title+' accepted');return true;}
+      const poi=nearPoi();if(!poi)return false;
+      if(poi.room)openPoiInterior(poi);else openPoiServices(poi);return true;
+    }
     const action = (command: 'interact' | 'exit' = 'interact') => {
       if (knockdown.active()) return;
+      if(command==='interact'&&!input.getSnapshot().sprint&&handlePoiAction())return;
       if (bench.active()) {
         if (bench.phase() === 'seated') tryStandFromBench();
         return;
@@ -2213,7 +2398,15 @@ export async function playCity(options: Options) {
           // Theft, original parity: vehicle-spawn exempt, static
           // witnessed within 5 m, helicopter outright aircraft theft.
           const position = player.getPose().position;
-          const firstEntry = !!police && !stolen.has(drive.placement.id);
+          const jobBoarded=vehicleJobs.boarded(drive.placement.id,drive.body.id);
+          const owned=!!ledger.right(drive.placement.id,drive.placement.assetId);
+          const ambulanceSite=poiIndex.inventoryOwner.get(drive.placement.id);
+          if(ambulanceSite?.role==='hospital'&&!vehicleJobs.active()&&deliveries.objective()?.kind!=='dropoff'){
+            const previous=emergency.snapshot();
+            if(emergencyVehicle!==drive.placement.id){emergency=createEmergencyCalls(poiIndex.emergency.filter(call=>call.id.startsWith('city:'+ambulanceSite.id+':')),wallet.credit,{completed:previous.completed,bestChain:previous.bestChain});emergencyVehicle=drive.placement.id;}
+            emergency.start();
+          }
+          const firstEntry = !!police && !jobBoarded && !owned && !stolen.has(drive.placement.id);
           const report = cityVehicleTheftReport(drive.definition,
             drive.placement.role, firstEntry,
             firstEntry && theftWitness(position));
@@ -2245,9 +2438,14 @@ export async function playCity(options: Options) {
     residencyCenter = { ...startPoint };
     let previousY = start.y, fallSpeed = 0;
     let saveTimer = 0, ambienceTimer = 0, trafficAudioTimer = 0;
+    let inRestricted=false;
     const clock = createFixedStepClock(() => {
       if (isPaused()) return false;
       const thunder = atmosphereClock.advance(dt);
+      deliveries.step(dt);vehicleJobs.step(dt);emergency.step(dt);
+      if(emergencyVehicle&&emergency.objective()&&(wreckedIds.has(emergencyVehicle)||drives.get(emergencyVehicle)?.controller.damage.disabled)){emergency.fail('Ambulance lost or disabled');markDirty();}
+      const activeJob=vehicleJobs.active();if(activeJob?.vehicle!==null&&activeJob?.vehicle!==undefined){const activeDrive=[...drives.values()].find(d=>d.body.id===activeJob.vehicle);if(!activeDrive||activeDrive.controller.damage.disabled)vehicleJobs.fail(activeDrive?'Vehicle disabled. Pick another job.':'Vehicle lost. Pick another job.');}
+
       if (thunder) audio.playThunder(thunder);
       healthCooldown = Math.max(0, healthCooldown - dt);
       const snapshot = input.getSnapshot(), actions = controls?.movement(snapshot) ?? snapshot;
@@ -2391,6 +2589,9 @@ export async function playCity(options: Options) {
           raining: atmosphereClock.weather.precipitation > .015 });
       markers?.step(dt, (point, radius) => source.readinessAt(point, radius).ready
         && source.supportY(point, (point as { y?: number }).y) !== null);
+      const restricted=poiIndex.sites.some(p=>p.role==='restricted'&&Math.hypot(p.placement.point.x-focus.x,p.placement.point.z-focus.z)<5&&Math.abs(p.entrance.y-focus.y)<2.4);
+      if(restricted&&!inRestricted)police?.wanted.report('trespass',focus);
+      inRestricted=restricted;
       police?.update(focus, view, (point, radius) =>
         source.readinessAt(point, radius).ready);
       police?.beforeStep(dt, (point, radius) =>
@@ -2590,6 +2791,7 @@ export async function playCity(options: Options) {
         const response = police.snapshot();
         if (response.cruiser && !response.cruiser.returning && response.stars > 0)
           audio.updateSiren(spatialAudio(response.cruiser.position));
+        else if(emergency.objective()&&driving?.placement.id===emergencyVehicle)audio.updateSiren({distance:6,pan:0});
         else audio.updateSiren(null);
       }
       audio.updateBlockedHorns((traffic?.snapshot() ?? []).map(car => ({
@@ -2641,6 +2843,7 @@ export async function playCity(options: Options) {
         residencyCenter = { x: focus.x, z: focus.z };
         refreshResidency(residencyCenter);
       }
+      fishing.step(dt,focusPoint(),!driving&&!bench.active()&&!pendingRespawn&&playerAlive&&player.getSnapshot().locomotion!=='swimming'&&!knockdown.active());
       const touchCommand = controls?.takeCommand();
       if (input.takeInteract() || touchCommand)
         action(touchCommand === 'exit' ? 'exit' : 'interact');
@@ -2652,6 +2855,7 @@ export async function playCity(options: Options) {
       // requestAnimationFrame timestamp establishes this Play clock's epoch,
       // otherwise time spent in the title screen/editor becomes physics debt.
       const paused = isPaused();
+      if(interiorId){clock.reset();return;}
       if (paused !== wasPaused) { wasPaused = paused; audio.setPaused(paused); }
       const simStart = debug.active() ? performance.now() : undefined;
       const timing = time === undefined || paused
@@ -2743,8 +2947,25 @@ export async function playCity(options: Options) {
       if (takeoverDenied && takeover?.car.id !== takeoverDenied)
         takeoverDenied = null;
       const stranded = strandedQuote();
+      const poiHint=currentPoiHint();
+      const objective=emergency.objective(),delivery=deliveries.objective(),job=vehicleJobs.active();
+      const mission=objective?{kind:objective.kind,title:'Ambulance shift',message:objective.stop.name+' · $'+objective.reward,cancelLabel:'End shift'} as const:job?{kind:job.vehicle===null?'vehicle-pickup':'vehicle-dropoff',title:job.job.title,message:(job.vehicle===null?'Board assigned vehicle':'Deliver to '+job.job.dropoff.name)+' · $'+job.job.reward} as const:delivery;
+      missionView.update(mission);
+      const stop=objective?.stop??(job?job.vehicle===null?job.job.offer:job.job.dropoff:delivery?.stop);
+      scene.setDeliveryMarker(stop?{x:stop.x,z:stop.z,y:source.supportY(stop)??0}:null);
+      const call=emergency.objective();
+      const patientSite=call?.kind==='emergency-pickup'?poiIndex.sites.find(p=>p.road&&Math.hypot(p.road.x-call.stop.x,p.road.z-call.stop.z)<.01):undefined;
+      if(patientSite&&Math.hypot(pose.position.x-patientSite.entrance.x,pose.position.z-patientSite.entrance.z)<70&&source.readinessAt(patientSite.entrance,.5).ready){
+        if(patientId!==call!.call.id){patientArt?.dispose();patientArt=scene.addResident('city-emergency:patient');patientId=call!.call.id;}
+        patientArt?.move({x:patientSite.entrance.x,z:patientSite.entrance.z,footY:patientSite.entrance.y,yaw:0,motion:'idle',seconds:atmosphereClock.seconds,reaction:{stage:'fall',progress:1}});
+      }else if(patientArt){patientArt.dispose();patientArt=null;patientId=null;}
+      if(call&&driving&&driving.placement.id===emergencyVehicle){const at=physics.getPose(driving.body,alpha);scene.setEmergencyLights({position:{...at.position,y:at.position.y+driving.halfY+.06},yaw:yawOf(at)},atmosphereClock.seconds);}else scene.setEmergencyLights(null,atmosphereClock.seconds);
+      const activeFishing=fishing.state();if(activeFishing){fishingArt??=scene.addLineFishing();fishingArt.update(activeFishing);}else if(fishingArt){fishingArt.dispose();fishingArt=null;}
+      const closest=playerAlive&&!driving?poiIndex.nearby(player.getPose().position,3.8):undefined;
+      poiSign.hidden=!closest;poiSign.textContent=closest?.name??'';
       const text = pendingRespawn ? 'Respawning…'
         : bench.active() ? 'E · Stand'
+        : poiHint ? 'E · '+poiHint
         : driving && stranded
           ? 'E · Emergency fuel ' + (stranded.price ? '$' + stranded.price : 'free')
             + ' · Shift+E exit'
@@ -2766,10 +2987,10 @@ export async function playCity(options: Options) {
         : 'WASD · Walk · M map · Esc pause';
       if (hint.textContent !== text) hint.textContent = text;
       controls?.update(touchModeForVehicleKind(driving?.definition.kind),
-        driving && stranded ? 'Emergency fuel'
+        poiHint ?? (driving && stranded ? 'Emergency fuel'
           : driving ? 'Exit vehicle' : nearby ? 'Enter vehicle'
           : takeover ? 'Take over vehicle'
-          : seat || bench.active() ? 'Sit / stand' : 'Interact',
+          : seat || bench.active() ? 'Sit / stand' : 'Interact'),
         !!driving);
       const combatUsable = !!combatInput && canUseCombat();
       controls?.showLoadout(combatUsable);
@@ -2842,8 +3063,9 @@ export async function playCity(options: Options) {
       const down = knockdown.snapshot();
       scene.renderFrame(pose, !driving, {
         motion: bench.active() || down.active ? 'idle' : gait,
-        yaw: benchPose?.yaw ?? (down.active ? down.yaw : heading),
+        yaw: benchPose?.yaw ?? (down.active ? down.yaw : activeFishing ? Math.atan2(activeFishing.spot.water.x-activeFishing.origin.x,activeFishing.spot.water.z-activeFishing.origin.z) : heading),
         seconds: atmosphereClock.seconds, swimming,
+        ...(activeFishing?{fishingLift:activeFishing.stage==='caught'?Math.min(1,activeFishing.age*2.7):.2}:{}),
         benchPose: benchPose?.amount ?? 0,
         ...(down.reaction ? { reaction: down.reaction } : {}),
         ...(combat ? { weaponVisuals: combat.visuals(),
@@ -2917,6 +3139,7 @@ export async function playCity(options: Options) {
           signals: traffic?.signalVisuals(pose.position,
             scene.getGroundViewBounds()).length ?? 0,
         },
+        pois:{sites:poiIndex.sites.map(p=>({id:p.id,role:p.role,entrance:p.entrance,road:p.road,inventory:p.inventory})),issues:poiIndex.issues,progress:ledger.state(),delivery:deliveries.snapshot(),emergency:emergency.snapshot(),vehicleJobs:vehicleJobs.snapshot(),fishing:fishing.state()},
         tiles: detail.size, objects: residentPlacementCount, scenery: snapshot.scenery, vegetation: snapshot.vegetation,
         drivable: drives.size, revision: doc.revision, spawn: doc.spawn,
         bodies: physics.getSnapshot().bodies,

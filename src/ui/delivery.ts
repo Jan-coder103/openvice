@@ -25,7 +25,7 @@ export function createDeliveryView(host: HTMLElement, requestCancel: () => void)
       const title=objective ? 'title' in objective ? objective.title : objective.delivery.title : '';
       const clock=(seconds:number)=>{const total=Math.ceil(seconds);return `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;};
       const message=parcel ? parcel.kind === 'pickup'
-        ? `Pick up at the supermarket · to ${parcel.delivery.dropoff.name} · $${parcel.reward} + $${parcel.bonus} under ${clock(parcel.parSeconds)}`
+        ? `Pick up at ${parcel.stop.name} · to ${parcel.delivery.dropoff.name} · $${parcel.reward} + $${parcel.bonus} under ${clock(parcel.parSeconds)}`
         : parcel.bonusLeft>0
           ? `Deliver to ${parcel.stop.name} · $${parcel.reward} + $${parcel.bonus} bonus · ${clock(parcel.bonusLeft)} left`
           : `Deliver to ${parcel.stop.name} · $${parcel.reward} (bonus expired)`

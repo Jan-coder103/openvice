@@ -170,7 +170,7 @@ export async function createInteriorSession(options: {
       cancelFrame: id => cancelAnimationFrame(id), render: time => { if (options.paused()) clock.reset(); else draw(time, clock.advance(time).alpha); },
       onError: options.onError });
     cleanups.push(loop.stop);
-    return { backend: scene.backend, resetInput, setQuality: scene.setQualityTier, setWireframeView: scene.setWireframeView, async dispose() { await release(); publish(); } };
+    return { backend: scene.backend, resetInput, refreshHud(){if(health&&healthView)healthView.update(health.snapshot());if(wallet&&walletView)walletView.update(wallet.snapshot());}, setQuality: scene.setQualityTier, setWireframeView: scene.setWireframeView, async dispose() { await release(); publish(); } };
   } catch (error) {
     await release();
     throw error;

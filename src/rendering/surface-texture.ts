@@ -5,7 +5,7 @@ import {
 } from 'three/webgpu';
 import type { BufferGeometry, Material } from 'three/webgpu';
 import { attribute, diffuseColor, floor, fract, materialColor, max, min, mix, positionWorld, renderGroup, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { FINISH, SLAB_LENGTH } from '../world/surface-finish.ts';
+import { FINISH, SLAB_LENGTH, windowLitAt } from '../world/surface-finish.ts';
 import { FOUNDATION_DIRT, FOUNDATION_GRASS } from '../world/foundation-verges.ts';
 import type { TerrainLight } from './terrain-light.ts';
 import type { WaterLayer } from './water.ts';
@@ -89,6 +89,19 @@ export function modelFinish(model: string, y: number, nx: number, ny: number, nz
   const wall = model === ranch ? [.694, .584, .392] : model === shop ? [.597, .491, .402] : null;
   if (!wall || Math.abs(ny) > .10 || ![r,g,b].every((n, i) => Math.abs(n - wall[i]!) < .0015)) return FINISH.plain;
   return Math.abs(nx) > Math.abs(nz) ? FINISH.plasterZY : FINISH.plasterXY;
+}
+
+const zoningGlass=['#34666d','#437d8a','#82b5b8'].map(hex=>new Color(hex));
+const facadeGlass=['#408087','#326272'].map(hex=>new Color(hex));
+const facadeModels=new Set(['procedural-house','procedural-shop','procedural-fuel-station','procedural-supermarket','procedural-marina-office']);
+/** City-only approved glazing metadata/palettes; never turn arbitrary blue props into lights. */
+export function catalogWindowFinish(model:string,tag:number,x:number,y:number,z:number,ny:number,r:number,g:number,b:number):number {
+  if(tag===FINISH.windowLit||tag===FINISH.windowDark)return tag;
+  if(Math.abs(ny)>.12||y<.45)return FINISH.plain;
+  const palette=model.startsWith('zoning-')?zoningGlass:facadeModels.has(model)?facadeGlass:[];
+  const reviewedRanch=model===ranch&&Math.abs(r-.0908)<.0015&&Math.abs(g-.1248)<.0015&&Math.abs(b-.1529)<.0015;
+  return (reviewedRanch||palette.some(c=>Math.abs(c.r-r)<.0015&&Math.abs(c.g-g)<.0015&&Math.abs(c.b-b)<.0015))
+    ?windowLitAt(x,y,z)?FINISH.windowLit:FINISH.windowDark:FINISH.plain;
 }
 
 export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLight, weather = false, shadeOutput?: (output: Node<'vec4'>) => Node<'vec4'>, water?: WaterLayer, authoredIslands = false,
@@ -183,19 +196,20 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
     setGroundTier(tier: QualityTier) { ground.setTier(tier); },
     groundSnapshot: () => ground.snapshot(),
     setNightFactor(value: number) { night.value = value; },
-    upgrade(model: string, source: Material, geometries: readonly BufferGeometry[]): Material {
-      if (disposed || (model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;
+    upgrade(model: string, source: Material, geometries: readonly BufferGeometry[], cityBuilding=false): Material {
+      if (disposed || (!cityBuilding && model !== ranch && model !== shop && model !== boardwalk && model !== pier)) return source;
       if (!(source instanceof MeshStandardMaterial) || source.map || !source.vertexColors || source.transparent) return source;
       let painted = false;
       for (const geometry of geometries) {
         const color = geometry.getAttribute('color'), normal = geometry.getAttribute('normal');
-        const position = geometry.getAttribute('position');
+        const position = geometry.getAttribute('position'), tags=geometry.getAttribute('catalogWindowFinish');
         const ids = new Float32Array(position.count);
         if (color && normal) for (let i = 0; i < ids.length; i++) {
           const finish = modelFinish(model, position.getY(i), normal.getX(i), normal.getY(i), normal.getZ(i),
             color.getX(i), color.getY(i), color.getZ(i));
-          ids[i] = finish;
-          painted ||= finish !== FINISH.plain;
+          const window=cityBuilding?catalogWindowFinish(model,tags?.getX(i)??0,position.getX(i),position.getY(i),position.getZ(i),normal.getY(i),color.getX(i),color.getY(i),color.getZ(i)):FINISH.plain;
+          ids[i] = window || finish;
+          painted ||= ids[i] !== FINISH.plain;
         }
         geometry.setAttribute(FINISH_ATTRIBUTE, new BufferAttribute(ids, 1));
         geometry.setAttribute(FRAME_ATTRIBUTE, new BufferAttribute(new Float32Array(position.count * 2), 2));
@@ -206,6 +220,7 @@ export function createSurfaceFinishes(shadows?: SunShadow, lighting?: TerrainLig
         roughness: source.roughness, metalness: source.metalness,
       });
       material.colorNode = materialColor.mul(vec4(shade, shade, shade, 1));
+      if(cityBuilding) material.emissiveNode=vec3(1.15,.74,.36).mul(litWindow.mul(night));
       // Ranch/shop are buildings: they join the occlusion bubble mask.
       if (model === ranch || model === shop) applyOcclusionMask?.(material);
       upgraded.add(model);

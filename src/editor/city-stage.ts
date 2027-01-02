@@ -1,3 +1,4 @@
+import { POI_NAMES } from '../gameplay/poi-roles.ts';
 import { trimFaces } from '../rendering/scenery.ts';
 import { BoxHelper, Group, Mesh, EdgesGeometry, BufferAttribute, MeshBasicMaterial, Color, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, DoubleSide, LineSegments, ShapeUtils, Vector2, MeshStandardMaterial } from 'three/webgpu';
 import type { Object3D, Object3DEventMap } from 'three/webgpu';
@@ -129,7 +130,21 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
   spawnMarker.setAttribute('role','img');spawnMarker.setAttribute('aria-label','Player start point');
   spawnMarker.append(cityToolIcon('spawn'),document.createTextNode('START'));
   spawnMarker.hidden=true;host.append(spawnMarker);
+  const poiMarkers=new Map<string,HTMLElement>();
+  let poiMarkerPlacements=doc.placements.filter(p=>p.poi).slice(0,256);
+  function updatePoiMarkers(){
+    const active=new Set<string>(),shown:{x:number;y:number}[]=[];
+    for(const p of poiMarkerPlacements){
+      active.add(p.id);let marker=poiMarkers.get(p.id);
+      if(!marker){marker=document.createElement('span');marker.className='city-editor__poi-marker';marker.setAttribute('role','img');host.append(marker);poiMarkers.set(p.id,marker);}
+      marker.textContent=POI_NAMES[p.poi!];marker.setAttribute('aria-label','POI: '+POI_NAMES[p.poi!]);
+      const projected=viewport.project({x:p.point.x,y:cityGround(doc,p.point).y+1.3,z:p.point.z});const crowded=projected&&shown.some(q=>Math.abs(q.x-projected.x)*canvas.clientWidth<105&&Math.abs(q.y-projected.y)*canvas.clientHeight<25);marker.hidden=!projected||!!crowded;
+      if(projected&&!crowded){shown.push(projected);marker.style.left=(projected.x*100)+'%';marker.style.top=(projected.y*100)+'%';}
+    }
+    for(const [id,m] of poiMarkers)if(!active.has(id)){m.remove();poiMarkers.delete(id);}
+  }
   function updateSpawn(){
+    updatePoiMarkers();
     const spawn=doc.spawn;
     const projected=spawn?viewport.project({x:spawn.x,y:cityGround(doc,spawn).y+.13,z:spawn.z}):null;
     spawnMarker.hidden=!projected;
@@ -388,7 +403,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
     canvas.dataset.trafficCars=String(trafficSim?.size??0);
   }
   function updateDocument(next:CityDocument,geometryChanged=true,keys?:readonly string[],infrastructureChanged=true){
-    doc=next;if(infrastructureChanged)roadRevision++;
+    doc=next;poiMarkerPlacements=doc.placements.filter(p=>p.poi).slice(0,256);if(infrastructureChanged)roadRevision++;
     const spawnKey=JSON.stringify(doc.spawn);
     if(geometryChanged||dressingSpawn!==spawnKey){
       dressingSpawn=spawnKey;const prior=lotDressing;lotDressing=createCityLotDressing(doc,catalog,prior,keys);lotStats();
@@ -652,7 +667,7 @@ export async function createCityStage(host:HTMLElement,initial:CityDocument,opti
       brushRing.removeFromParent();brushRing.geometry.dispose();brushRing.material.dispose();
       guideLine.removeFromParent();guideLine.geometry.dispose();guideLine.material.dispose();
       strokeMesh.removeFromParent();strokeMesh.geometry.dispose();strokeMaterial.dispose();
-      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnMarker.remove();for(const m of handleMarkers.values())m.remove();handleMarkers.clear();
+      boundary.removeFromParent();boundary.geometry.dispose();boundary.material.dispose();spawnMarker.remove();for(const m of poiMarkers.values())m.remove();poiMarkers.clear();for(const m of handleMarkers.values())m.remove();handleMarkers.clear();
       await scene.dispose();
     },
   };

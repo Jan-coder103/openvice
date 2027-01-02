@@ -92,9 +92,9 @@ export function cityWorldSource(doc: CityDocument,
       },
     }] : []),
     ...doc.placements
-      .filter(placement => placement.role !== 'static')
+      .filter(placement => placement.poi || placement.role !== 'static')
       .map(placement => ({
-        id: placement.id, role: placement.role, point: { ...placement.point },
+        id: placement.id, role: placement.poi ?? placement.role, point: { ...placement.point },
         bounds: {
           min: { x: placement.point.x - 1, z: placement.point.z - 1 },
           max: { x: placement.point.x + 1, z: placement.point.z + 1 },

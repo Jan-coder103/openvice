@@ -1,3 +1,7 @@
+import { POI_NAMES, isPoiRole } from '../gameplay/poi-roles.ts';
+import { poiRolesFor, createCityPoiIndex, isPoiStockCompatible } from './city-pois.ts';
+import { cityWorldSource } from './city-world-source.ts';
+import { createCityStandingValidator } from './city-traffic.ts';
 import './city-editor.css';
 import { CITY_BYTE_LIMIT, CITY_PRESETS, cityJSON, createCity, createCityHistory, migrateIslandDraft, newCityId } from './city.ts';
 import type { CityDocument, CityOp, Placement } from './city.ts';
@@ -660,6 +664,40 @@ export function openCityEditor(host:HTMLElement,options:Options){
           applyObjectPlan(planScaleObject(doc,stage.catalog,current.id,next),'Object scaled to '+next+'×.');
         },undefined,'objects'));
       }else bar.append(el('small',current.authored?.detail?'Fixed site group':'Protected generated object; use Zones to convert to manual.'));
+      const roles=poiRolesFor(stage.catalog,current);
+      if(roles.length||current.poi){
+        const field=el('label','Functional POI');field.className='city-editor__poi-field';
+        const select=el('select');select.setAttribute('aria-label','Functional POI');
+        const none=el('option','Decorative only');none.value='';select.append(none);
+        for(const role of roles){const opt=el('option',POI_NAMES[role]);opt.value=role;select.append(opt);}
+        select.value=current.poi??'';
+        select.addEventListener('change',()=>{
+          if(!doc||!stage)return;
+          const live=doc.placements.find(p=>p.id===current.id);if(!live)return;
+          const {poi:old,...rest}=live;
+          const next:Placement={...rest,...(isPoiRole(select.value)?{poi:select.value}:{})};
+          const ops:CityOp[]=[{kind:'placement',id:live.id,value:next}];
+          const parcel=next.poi&&live.parcelId?doc.parcels.find(p=>p.id===live.parcelId):undefined;
+          if(parcel&&!parcel.pinned)ops.push({kind:'parcel',id:parcel.id,value:{...parcel,pinned:true}});
+          commit(ops,false);
+          if(next.poi){
+            const validator=createCityStandingValidator(doc,stage.catalog);
+            const index=createCityPoiIndex(doc,stage.catalog,cityWorldSource(doc,validator.support,validator.solids),validator);
+            const issue=index.issues.find(i=>i.id===next.id);
+            note(issue?'POI assigned but inactive: '+issue.reason:'Functional '+POI_NAMES[next.poi]+' assigned.',!!issue);
+          }else note('Object is decorative only.');
+          renderTools();
+        });
+        field.append(select);bar.append(field);
+      }
+      if(current.role==='vehicle-spawn'){
+        const sites=doc!.placements.filter(p=>p.poi&&isPoiStockCompatible(current,p.poi)&&Math.hypot(p.point.x-current.point.x,p.point.z-current.point.z)<=45);
+        if(sites.length||current.stockFor){
+          const field=el('label','Service inventory');field.className='city-editor__poi-field';const select=el('select');select.setAttribute('aria-label','Service inventory');const none=el('option','Public / free vehicle');none.value='';select.append(none);
+          for(const site of sites){const opt=el('option',POI_NAMES[site.poi!]+' · '+stage.label(site.assetId));opt.value=site.id;select.append(opt);}select.value=current.stockFor??'';
+          select.addEventListener('change',()=>{if(!doc)return;const live=doc.placements.find(p=>p.id===current.id);if(!live)return;const {stockFor:old,...rest}=live;commit([{kind:'placement',id:live.id,value:{...rest,...(select.value?{stockFor:select.value}:{})}}],false);if(select.value&&stage){const validator=createCityStandingValidator(doc,stage.catalog);const index=createCityPoiIndex(doc,stage.catalog,cityWorldSource(doc,validator.support,validator.solids),validator);const active=index.inventoryOwner.get(live.id)?.id===select.value;note(active?'Vehicle assigned to service inventory.':'Inventory link saved but inactive: use a clear berth within 30 m of the site.',!active);}else note('Vehicle is public / free.');renderTools();});field.append(select);bar.append(field);
+        }
+      }
       bar.append(b('Delete',()=>remove(),undefined,'demolish'));
       return bar;
     }

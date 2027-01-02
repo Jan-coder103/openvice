@@ -134,3 +134,7 @@
 .city-editor__top>button{padding:.37rem .48rem}
 .city-editor__top input[aria-label="City name"]{width:8.5rem}
 .city-editor__save-label{display:inline-block;width:12ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+
+.city-editor__poi-field{display:flex;gap:.45rem;align-items:center;font-size:.78rem;flex-wrap:wrap}.city-editor__poi-field select{min-width:9rem;max-width:16rem;color:inherit;background:#18333d;border:1px solid #456574;padding:.3rem;border-radius:.3rem}
+
+.city-editor__poi-marker{position:absolute;z-index:5;pointer-events:none;transform:translate(-50%,-100%);background:#173942e9;color:#b8f5e1;border:1px solid #6ed2b6;border-radius:.28rem;padding:.18rem .35rem;font:600 .68rem system-ui;white-space:nowrap;box-shadow:0 2px 6px #0006}.city-editor__poi-marker[hidden]{display:none}

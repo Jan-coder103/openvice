@@ -1,3 +1,4 @@
+import type { PoiRole } from '../gameplay/poi-roles.ts';
 import { encodeOriginalDetail } from './city-detail-codec.ts';
 import { createCity, mintId, readCityDocument, CITY_TILE_CELLS, cityTilesPerSide } from './city.ts';
 import type { CityDocument, AuthoredPlacement } from './city.ts';
@@ -146,6 +147,13 @@ export function copyOriginalWorld(assets:AssetRegistry,name:string,scope:'neighb
   }
   // Source transforms use the GLB origin. Convert to the editor's centred
   // catalog pivot so position, yaw and nonuniform scale are exactly retained.
+  function originalPoi(asset:string,source:string):PoiRole|undefined{
+    const explicit:Record<string,PoiRole>={'procedural-hospital-main':'hospital','procedural-police-hq':'police','procedural-workshop':'workshop','procedural-dealership-showroom':'dealer','procedural-charter-counter':'marina','procedural-motel-reception':'motel','procedural-fuel-station':'fuel','procedural-supermarket':'market','procedural-marina-office':'marina'};
+    if(explicit[asset])return explicit[asset];
+    if(source==='fuel-station')return 'fuel';if(source==='supermarket')return 'market';if(source==='marina')return 'marina';
+    if(asset==='procedural-shop'||asset==='shopfront-house-43d94d')return 'shop';
+    return undefined;
+  }
   function model(sourceId:string,assetId:string,position:readonly number[],yaw=0,axisScale:readonly number[]=[1,1,1],role='static',solid?:ReadonlyArray<{min:readonly number[];max:readonly number[]}>,trim?:'deck'){
     const entry=catalog.get(assetId);if(!entry||entry.source.kind!=='model')throw Error('Unresolved authored model: '+assetId);
     const [ox,oy,oz]=entry.origin.map((v,i)=>v*axisScale[i]!) as [number,number,number];
@@ -153,7 +161,8 @@ export function copyOriginalWorld(assets:AssetRegistry,name:string,scope:'neighb
     const point=local({x:position[0]!+ox*c+oz*s,z:position[2]!-ox*s+oz*c});
     if(!inMap(point))return;
     const boxes:AuthoredPlacement['collisionBoxes']=solid?solid.map(b=>({min:[b.min[0]!-ox,b.min[1]!-oy,b.min[2]!-oz],max:[b.max[0]!-ox,b.max[1]!-oy,b.max[2]!-oz]})):entry.collision.kind==='authored-boxes'?entry.collision.boxes.map(b=>({min:b.min.map((x,i)=>(x-entry.origin[i]!)*axisScale[i]!) as [number,number,number],max:b.max.map((x,i)=>(x-entry.origin[i]!)*axisScale[i]!) as [number,number,number]})):undefined;
-    doc.placements.push({id:mintId(doc,'original'),assetId,point,yaw:Math.atan2(s,c),scale:1,origin:'manual',parcelId:null,role,
+    const poi=originalPoi(assetId,sourceId);
+    doc.placements.push({id:mintId(doc,'original'),assetId,point,yaw:Math.atan2(s,c),scale:1,origin:'manual',parcelId:null,role,...(poi?{poi}:{}),
       authored:{sourceId,axisScale:[axisScale[0]!,axisScale[1]!,axisScale[2]!],baseY:position[1]!+oy,...(trim?{trim}:{}),...(boxes?{collisionBoxes:boxes}:{})}});
   }
   const scenery=createSceneryPlan(SEED);
@@ -181,7 +190,7 @@ export function copyOriginalWorld(assets:AssetRegistry,name:string,scope:'neighb
     if(scenery.changes.has(p.id))continue;
     const point=local(p.center);if(!inMap(point))continue;
     const facade={kind:p.kind,width:p.width,depth:p.depth,style:p.style,...(p.kind==='fuel-station'?{pumpsSeparate:true}:{})};
-    doc.placements.push({id:mintId(doc,'original'),assetId:FACADE_IDS[p.kind],point,yaw:p.side===1?0:Math.PI,scale:1,origin:'manual',parcelId:null,role:'static',
+    doc.placements.push({id:mintId(doc,'original'),assetId:FACADE_IDS[p.kind],point,yaw:p.side===1?0:Math.PI,scale:1,origin:'manual',parcelId:null,role:'static',...(originalPoi(FACADE_IDS[p.kind],p.id)?{poi:originalPoi(FACADE_IDS[p.kind],p.id)!}:{}),
       authored:{sourceId:p.id,axisScale:[1,1,1],baseY:0,facade}});
   }
   for(const [index,p] of authoredTiles.entries())model(p.family+':'+index,p.id,p.position);
@@ -193,7 +202,7 @@ export function copyOriginalWorld(assets:AssetRegistry,name:string,scope:'neighb
   }
   for(const p of createParkingPlan(SEED).sites)model(p.id,p.definition.model,p.pose.position,p.pose.yaw,[p.scale,p.scale,p.scale],'vehicle-spawn');
   for(const boat of [PUBLIC_BOAT,CHARTER_BOAT,JET_SKI_SITE,PATROL_BOAT]){
-    const p=boat.placement;model(p.id,p.model,p.position,p.yaw,p.scale);
+    const p=boat.placement;model(p.id,p.model,p.position,p.yaw,p.scale,boat===CHARTER_BOAT||boat===JET_SKI_SITE?'vehicle-spawn':'static');
   }
   const air=(id:string,assetId:string,p:{x:number;y:number;z:number;yaw:number},scale:number)=>model(id,assetId,[p.x,p.y,p.z],p.yaw,[scale,scale,scale]);
   air(HELICOPTER_ID,HELICOPTER.model,HELICOPTER_SPAWN,HELICOPTER_SCALE);
@@ -201,10 +210,14 @@ export function copyOriginalWorld(assets:AssetRegistry,name:string,scope:'neighb
   air(PLANE_ID,PLANE.model,PLANE_SPAWN,PLANE_SCALE);
   air('airport:parked-plane',PLANE.model,{...AIRPORT.parkedPlane,y:.08},PLANE_SCALE);
   model(AMBULANCE_HOME.id,AMBULANCE.model,AMBULANCE_HOME.pose.position,AMBULANCE_HOME.pose.yaw,[.84,.84,.84],'vehicle-spawn');
-  for(const {placement:p} of DEALER_DISPLAYS)model(p.id,p.model,p.position,p.yaw,p.scale);
+  for(const {placement:p} of DEALER_DISPLAYS)model(p.id,p.model,p.position,p.yaw,p.scale,'vehicle-spawn');
   model('dealer:showroom','procedural-dealership-showroom',catalogBoxOrigin({id:'procedural-dealership-showroom',boxes:DEALER_SHOWROOM_BOXES}));
   model('marina:charter-counter','procedural-charter-counter',catalogBoxOrigin({id:'procedural-charter-counter',boxes:CHARTER_BOXES.filter(b=>b.position.y>.18)}));
   model('workshop:building','procedural-workshop',catalogBoxOrigin({id:'procedural-workshop',boxes:WORKSHOP_BOXES.filter(b=>b.part!=='paint')}));
+  // Preserve only the original authored service stock, never lock nearby public cars.
+  const stockRole=new Map<string,PoiRole>([[AMBULANCE_HOME.id,'hospital'],[CHARTER_BOAT.placement.id,'marina'],[JET_SKI_SITE.placement.id,'marina'],...DEALER_DISPLAYS.map(({placement:p})=>[p.id,'dealer'] as [string,PoiRole])]);
+  for(const p of doc.placements){const role=p.authored?.sourceId?stockRole.get(p.authored.sourceId):undefined;if(!role)continue;const site=doc.placements.filter(s=>s.poi===role).sort((a,b)=>Math.hypot(a.point.x-p.point.x,a.point.z-p.point.z)-Math.hypot(b.point.x-p.point.x,b.point.z-p.point.z))[0];if(site)p.stockFor=site.id;}
+
   for(const h of signalHeads)model(h.id,'traffic-light-5e5ae6',[h.x,.027,h.z],h.yaw);
   const props=createPropRegistry(assets);
   for(const p of [...createPropSites(SEED,props.get),...createStreetLightSites(props.get)]){

@@ -205,12 +205,12 @@ export const ORIGINAL_CAPABILITIES: WorldCapabilities = Object.freeze({
 });
 
 /** City capabilities: F147 basis + F148 life + F149 complete vehicles;
- * F150 POIs and vehicle ownership explicitly unavailable. */
+ * F150 optional functional sites; a city without eligible sites offers no jobs/services. */
 export const CITY_CAPABILITIES: WorldCapabilities = Object.freeze({
   atmosphere: true, sound: true, swimming: true, health: true,
   progress: true, minimap: true, pause: true, benches: true, tracks: true,
   traffic: true, originalSites: false, life: true, completeVehicles: true,
-  pois: false, vehicleOwnership: false,
+  pois: true, vehicleOwnership: true,
 });
 
 /**

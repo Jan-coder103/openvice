@@ -13,6 +13,7 @@ import { createWallet } from '../src/gameplay/wallet.ts';
 import { createDeliveries } from '../src/gameplay/deliveries.ts';
 import { createEmergencyCalls } from '../src/gameplay/emergency.ts';
 import { createVehicleJobs } from '../src/gameplay/vehicle-jobs.ts';
+import { planRoads } from '../src/editor/city-road-network.ts';
 import { poiCity, point, coastalPoiCity } from './fixtures/f150-city.mjs';
 const manifest=JSON.parse(await readFile(new URL('../public/models/manifest.json',import.meta.url),'utf8'));
 const catalog=createEditorCatalog(createAssetRegistry(manifest));
@@ -65,4 +66,24 @@ test('F150 explicit rental has one contract, requires matching service to return
 test('F150 fishing finds a dry stand and actual local water; inland decoration is not a fishing site',()=>{
  const doc=coastalPoiCity(),index=compile(doc);assert.equal(index.fishing.length,1);const spot=index.fishing[0];assert.ok(spot.stand.x<40&&spot.water.x>=40);assert.equal(spot.waterY,.085);
  const dry=poiCity({roads:false});dry.placements.push({id:'inland-fish',assetId:'lifebuoy-on-a-post-57421b',point:point(0,40),yaw:0,scale:1,origin:'manual',parcelId:null,role:'static',poi:'fishing'});assert.equal(compile(dry).fishing.length,0);
+});
+
+test('F150 one-way POI stops respect travel direction and only allow upstream travel through a real loop',()=>{
+  const doc=poiCity();
+  for(const edge of doc.roadEdges)edge.profile='one-way';
+  const oneWay=compile(doc),route=(index,from,to)=>index.deliveries.some(d=>d.id===`city:${from}:${to}`);
+  assert.equal(oneWay.issues.length,0);
+  assert.equal(route(oneWay,'a-shop','b-market'),true);
+  assert.equal(route(oneWay,'b-market','a-shop'),false);
+  assert.equal(oneWay.vehicleJobs.length,0);
+  assert.equal(oneWay.emergency.length,0);
+  const history=createCityHistory();
+  for(const path of [[point(100,0),point(130,70)],[point(130,70),point(-130,70)],[point(-130,70),point(-100,0)]]){
+    const plan=planRoads(doc,[path],'one-way',p=>catalog.get(p.assetId)?.footprint??null);assert.equal(plan.error,null);
+    doc.nextId=Math.max(doc.nextId,plan.nextId);history.commit(doc,plan.ops);
+  }
+  const loop=compile(doc);
+  assert.equal(route(loop,'b-market','a-shop'),true);
+  assert.equal(loop.vehicleJobs.length,1);
+  assert.ok(loop.emergency.length>0);
 });

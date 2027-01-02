@@ -19,7 +19,7 @@ import type { MapLandmark } from '../ui/minimap.ts';
 
 export const MAX_CITY_POIS = 256;
 export type PoiPosition = Point & { y:number };
-export type PoiRoadAccess = PoiPosition & { lanes:readonly string[] };
+export type PoiRoadAccess = PoiPosition & { lanes:readonly string[]; laneProgress:Readonly<Record<string,number>> };
 export type CityPoi = Readonly<{
   id:string; role:PoiRole; name:string; placement:Placement; entrance:PoiPosition;
   road:PoiRoadAccess|null; width:number; depth:number; room:Interior|null;
@@ -53,14 +53,15 @@ function size(catalog:EditorCatalog,p:Placement){
   return {width:(p.authored?.facade?.width??e.dimensions[0]*axis[0])*p.scale,
     depth:(p.authored?.facade?.depth??e.dimensions[2]*axis[2])*p.scale};
 }
-function nearestOnLane(point:Point,lane:WorldLane):Point|null {
-  let best:Point|null=null,d=Infinity;
+function nearestOnLane(point:Point,lane:WorldLane):(Point & { progress:number })|null {
+  let best:(Point & { progress:number })|null=null,d=Infinity,walked=0;
   for(let i=1;i<lane.points.length;i++){
     const a=lane.points[i-1]!,b=lane.points[i]!,dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz;
     if(!den)continue;
     const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.z-a.z)*dz)/den));
-    const p={x:a.x+dx*t,z:a.z+dz*t},n=dist(point,p);
+    const length=Math.sqrt(den),p={x:a.x+dx*t,z:a.z+dz*t,progress:walked+length*t},n=dist(point,p);
     if(n<d){best=p;d=n;}
+    walked+=length;
   }
   return best;
 }
@@ -110,9 +111,9 @@ export function createCityPoiIndex(doc:CityDocument,catalog:EditorCatalog,source
       const y=dry(c.p,door.y);if(y===null||Math.abs(y-door.y)>1.1)continue;
       if(!clearWalk(door,c.p))continue;
       const edge=(id:string)=>id.split(':').slice(0,-2).join(':');
-      const linked=candidates.filter(other=>edge(other.lane.id)===edge(c.lane.id)&&dist(other.p,c.p)<7&&Math.abs((dry(other.p,y)??999)-y)<.7).map(other=>other.lane.id);
-      if(!linked.includes(c.lane.id))linked.push(c.lane.id);
-      return {...c.p,y,lanes:[...new Set(linked)].sort()};
+      const linked=candidates.filter(other=>edge(other.lane.id)===edge(c.lane.id)&&dist(other.p,c.p)<7&&Math.abs((dry(other.p,y)??999)-y)<.7);
+      if(!linked.some(other=>other.lane.id===c.lane.id))linked.push(c);
+      return {x:c.p.x,z:c.p.z,y,lanes:linked.map(other=>other.lane.id).sort(),laneProgress:Object.fromEntries(linked.map(other=>[other.lane.id,other.p.progress]))};
     }
     return null;
   }
@@ -189,8 +190,16 @@ export function createCityPoiIndex(doc:CityDocument,catalog:EditorCatalog,source
   for(const poi of all)for(const id of poi.inventory){const other=inventoryOwner.get(id);const p=placements.get(id)!;if(!other||dist(p.point,poi.entrance)<dist(p.point,other.entrance))inventoryOwner.set(id,poi);}
   const reachableCache=new Map<string,Set<string>>();
   function reachable(from:PoiRoadAccess,to:PoiRoadAccess){
-    const key=from.lanes.join('|');let seen=reachableCache.get(key);
-    if(!seen){seen=new Set(from.lanes);const queue=[...from.lanes];for(let i=0;i<queue.length;i++)for(const n of byLane.get(queue[i]!)?.next??[])if(!seen.has(n)){seen.add(n);queue.push(n);}reachableCache.set(key,seen);}
+    // A stop can continue downstream on its own directed lane. Upstream
+    // stops require a real successor path returning to that lane's start.
+    if(to.lanes.some(id=>from.lanes.includes(id)&&to.laneProgress[id]!>=from.laneProgress[id]!))return true;
+    const key=JSON.stringify(from.lanes);let seen=reachableCache.get(key);
+    if(!seen){
+      seen=new Set(from.lanes.flatMap(id=>byLane.get(id)?.next??[]));
+      const queue=[...seen];
+      for(let i=0;i<queue.length;i++)for(const n of byLane.get(queue[i]!)?.next??[])if(!seen.has(n)){seen.add(n);queue.push(n);}
+      reachableCache.set(key,seen);
+    }
     return to.lanes.some(id=>seen!.has(id));
   }
   const deliveries:Delivery[]=[],emergency:EmergencyCall[]=[];

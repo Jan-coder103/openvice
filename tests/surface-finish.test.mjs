@@ -139,3 +139,13 @@ test('sidewalk slabs follow local along/across frame through curves and downtown
     assert.ok(Math.max(...along) - Math.min(...along) > SLAB_LENGTH * 2, 'along spans slabs');
   }
 });
+
+test('F150 city glazing uses exported window tags and reviewed zoning palette only', async()=>{
+  const {catalogWindowFinish}=await import('../src/rendering/surface-texture.ts');
+  const {Color}=await import('three/webgpu');
+  assert.equal(catalogWindowFinish('procedural-hospital-main',6,0,2,0,0,0,0,0),FINISH.windowLit);
+  assert.equal(catalogWindowFinish('procedural-hospital-main',7,0,2,0,0,0,0,0),FINISH.windowDark);
+  const c=new Color('#34666d');const v=catalogWindowFinish('zoning-office-high-glass-harbour-offices',0,0,2,0,0,c.r,c.g,c.b);assert.ok(v===FINISH.windowLit||v===FINISH.windowDark);
+  assert.equal(catalogWindowFinish('other-model',0,0,2,0,0,c.r,c.g,c.b),FINISH.plain);
+  assert.equal(catalogWindowFinish('zoning-office-high-glass-harbour-offices',0,0,2,0,1,c.r,c.g,c.b),FINISH.plain);
+});

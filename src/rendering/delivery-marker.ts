@@ -13,9 +13,9 @@ export function createDeliveryMarker(parent: Object3D) {
   group.visible = false;
   parent.add(group);
   return {
-    update(point: { x:number; z:number } | null) {
+    update(point: { x:number; z:number; y?:number } | null) {
       group.visible = point !== null;
-      if (point) group.position.set(point.x,.065,point.z);
+      if (point) group.position.set(point.x,(point.y??0)+.065,point.z);
     },
     dispose() { group.removeFromParent(); circle.dispose(); tip.dispose(); material.dispose(); },
   };

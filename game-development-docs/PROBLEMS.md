@@ -13,6 +13,10 @@
 
 - F149 review residual acceptance: native Pixel/laptop routes, all authored watercraft including rescue ship, actual seat alignment, menu-Play vehicle persistence across restart and witnessed takeover remain owner gates. The review fixes shallow-hull boarding, blocked/invalid craft movement, paid fuel only for accepted travel, immediate kinematic teleport and bridge-layer saves; no claim of native performance or complete original/City visual parity.
 
+## F150 remaining native acceptance and scope
+- Verify native Pixel/laptop day/night/rain, matched original route, dense 2 km city, frame tails/load/memory (including one paused exterior plus one active interior), touch and real ownership/vehicle/fishing/ambulance routes. Software tests establish function, not FPS. Original fuel/damage for boats/heli remains the explicitly documented parity decision from F149; no silent change to Original handling/economy.
+- Generic portal interiors are deterministic cutaway rooms, not reconstruction of each arbitrary external GLB's floor plan; validated signs/entrances indicate interaction. Window glow derives from explicit exported finish tags and reviewed facade/zoning palettes; untagged catalogue glazing is not guessed. One garage slot per city; only authored explicitly linked service stock is purchasable/rentable; no arbitrary car factory. New original copies tag known roles/stock; older copies unchanged until assigned. Bus routes (#204), NPC routines (#203), fixed-wing (#205) remain separate. Native acceptance and remaining role/terrain fixture coverage open.
+
 ## F147 save safety residual limits (review points 2/3/5)
 
 - Cross-tab document/progress writes are transaction-CAS guarded (conflict/deleted banners, tombstones, recovery repair); no merge: the losing session's unsaved progress/edits are visibly lost unless saved as a copy (editor) — by design.

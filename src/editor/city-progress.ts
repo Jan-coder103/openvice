@@ -1,3 +1,5 @@
+import { readCityPoiProgress } from './city-poi-progress.ts';
+import type { CityPoiProgress } from './city-poi-progress.ts';
 import type { CityBackend, CityProgressRecord } from './city-store.ts';
 
 /**
@@ -45,6 +47,8 @@ export type CityProgress = Readonly<{
   /** Last driven placed vehicle (schema v2); null = authored state.
    * Absent in v1 checkpoints, which validate as null. */
   vehicle: CityProgressVehicle | null;
+  /** Optional F150 per-map POI ledger, added to the compatible v2 row. */
+  poi?: CityPoiProgress;
 }>;
 
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -86,11 +90,12 @@ export function validateCityProgress(value: unknown, cityId: string): CityProgre
     dayOffset: value.dayOffset, updatedAt: value.updatedAt,
     vehicle: value.version === CITY_PROGRESS_VERSION
       ? validateCityProgressVehicle(value.vehicle) : null,
+    ...(value.poi !== undefined ? { poi: readCityPoiProgress(value.poi,validateCityProgressVehicle) } : {}),
   };
 }
 
 export function decodeCityProgress(raw: string, cityId: string): CityProgress {
-  if (raw.length > 4096) throw Error('Oversized city progress.');
+  if (raw.length > 512 * 1024) throw Error('Oversized city progress.');
   return validateCityProgress(JSON.parse(raw) as unknown, cityId);
 }
 

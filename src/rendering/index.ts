@@ -1,3 +1,5 @@
+import { createPoiSigns } from './poi-signs.ts';
+import type { PoiSign } from './poi-signs.ts';
 import { loadCatalogMesh } from '../world/catalog-tile-art.ts';
 import { BEACH_LIFE_SITES } from '../world/beach-life.ts';
 import { mountCatalogBoxArt } from './catalog-box-art.ts';
@@ -277,7 +279,8 @@ export interface MainScene {
   setCameraTarget(target: PhysicsPose['position'], yaw: number): void;
   setCameraZoom(percent: number): void;
   getGroundDirections(): GroundDirections;
-  setDeliveryMarker(point:GroundPoint|null):void;
+  setDeliveryMarker(point:(GroundPoint & { y?:number })|null):void;
+  setPoiSigns(signs:readonly PoiSign[]):void;
   updateGoldenPalms(seconds:number, focus:{x:number;z:number}, collected:readonly string[]):void;
   addMarketArt(source: MarketCatalogArt): ReturnType<typeof createMarketArt>;
   pickGround(clientX:number,clientY:number):GroundPoint|null;
@@ -411,9 +414,10 @@ export async function createMainScene(
   const vehicleDamage = createVehicleDamageLayer(scene);
   const signalArt = options.trafficSignals && options.vegetationAssets ? createSignalArt(scene,options.vegetationAssets) : undefined;
   const deliveryMarker = options.deliveries ? createDeliveryMarker(scene) : undefined;
+  const poiSigns=options.cityCatalogScenery&&options.deliveries?createPoiSigns(scene):undefined;
   const goldenPalmArt = options.goldenPalms ? createGoldenPalmArt(scene) : undefined;
   const policeArt = options.police ? createPoliceArt(scene) : undefined;
-  const emergencyLights = options.overview || options.editorExtent || !originalSites ? undefined : createEmergencyLights(scene);
+  const emergencyLights = options.overview || options.editorExtent || (!originalSites && !options.deliveries) ? undefined : createEmergencyLights(scene);
   const combatArt = options.combat ? createCombatArt(scene) : undefined;
   const jetSpray = options.overview || options.editorExtent || !originalSites ? undefined : createJetSpray(scene);
   const tracks = options.overview || options.editorExtent ? undefined : createTracks(scene, options.trackSurface);
@@ -894,7 +898,7 @@ export async function createMainScene(
       coastGuard?.dispose();
       policeArt?.dispose();
       emergencyLights?.dispose();
-      deliveryMarker?.dispose();
+      deliveryMarker?.dispose();poiSigns?.dispose();
       goldenPalmArt?.dispose();
       signalArt?.dispose();
       airfield?.dispose();
@@ -1179,6 +1183,7 @@ export async function createMainScene(
     return {
       ...(editorViewport ? { editorViewport } : {}),
       setDeliveryMarker: point=>deliveryMarker?.update(point),
+      setPoiSigns: signs=>poiSigns?.update(signs),
       updateGoldenPalms: (seconds, focus, collected)=>goldenPalmArt?.update(seconds, focus, collected),
       addMarketArt: source => createMarketArt(scene,source),
       setPoliceVisuals: art=>policeArt?.update(art),

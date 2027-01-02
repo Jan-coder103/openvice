@@ -154,7 +154,7 @@ export function cityBenchLineOfSight(
       placement: { id: string };
     }[] },
     from: { x: number; y: number; z: number },
-    seat: CityBenchSeat): boolean {
+    seat: Pick<CityBenchSeat,'id'|'x'|'z'>): boolean {
   const steps = Math.max(1, Math.ceil(Math.hypot(seat.x - from.x, seat.z - from.z) / .25));
   for (let i = 1; i < steps; i++) {
     const t = i / steps;

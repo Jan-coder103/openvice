@@ -1,3 +1,5 @@
+import { isPoiRole } from '../gameplay/poi-roles.ts';
+import type { PoiRole } from '../gameplay/poi-roles.ts';
 import { readOriginalDetail, DETAIL_TRIANGLE_LIMIT } from './city-detail-codec.ts';
 import type { OriginalDetail } from './city-detail-codec.ts';
 import { CELL_SIZE, MAP_CELLS, SURFACES } from './map.ts';
@@ -55,6 +57,10 @@ export type OriginalSource = { version: 1; origin: Point; scope: 'neighborhood' 
 export type Placement = {
   id: string; assetId: string; point: Point; yaw: number; scale: number;
   origin: 'manual' | 'generated'; parcelId: string | null; role: string; authored?: AuthoredPlacement;
+  /** Optional functional role: never inferred from decorative art at runtime. */
+  poi?: PoiRole;
+  /** Optional explicit inventory link to a functional POI placement. */
+  stockFor?: string;
 };
 export type CityDocument = {
   version: 2; id: string; name: string; seed: number; revision: number;
@@ -279,7 +285,9 @@ export function readCityDocument(raw: unknown): CityDocument {
       if (!object(v) || !idOk(v.assetId) || !finite(v.yaw, -Math.PI * 2, Math.PI * 2) ||
         !finite(v.scale, .1, 8) || (v.origin !== 'manual' && v.origin !== 'generated') ||
         (v.parcelId !== null && (!idOk(v.parcelId) || !parcelIds.has(v.parcelId))) ||
-        typeof v.role !== 'string' || !/^[a-z0-9-]{1,32}$/.test(v.role))
+        typeof v.role !== 'string' || !/^[a-z0-9-]{1,32}$/.test(v.role)
+        || (v.poi !== undefined && !isPoiRole(v.poi))
+        || (v.stockFor !== undefined && !idOk(v.stockFor)))
         throw new Error('Invalid placement.');
       let authored: AuthoredPlacement | undefined;
       if (v.authored !== undefined) {
@@ -313,7 +321,7 @@ export function readCityDocument(raw: unknown): CityDocument {
       }
       if(v.assetId==='original-detail'&&!authored?.detail)throw Error('Missing original site geometry.');
       return {
-        ...(authored?{authored}:{}),
+        ...(authored?{authored}:{}),...(isPoiRole(v.poi)?{poi:v.poi}:{}),...(idOk(v.stockFor)?{stockFor:v.stockFor}:{}),
         id: claim(v.id), assetId: v.assetId, point: point(v.point), yaw: v.yaw,
         scale: v.scale, origin: v.origin, parcelId: v.parcelId as string | null, role: v.role,
       };

@@ -1,5 +1,5 @@
 import { isFuelFraction } from './fuel.ts';
-import { DEALER_OFFERS, isDealerSource } from './dealership.ts';
+import { DEALER_OFFERS, isDealerSource, payDealerPrice } from './dealership.ts';
 import type { DealerModel } from './dealership.ts';
 import type { VehicleDamage } from '../vehicles/index.ts';
 
@@ -30,7 +30,7 @@ export function createGarage(spend: (amount: number) => boolean) {
     persistentSlot: () => slot && (!checkedOut || isDealerSource(slot.source,slot.definition)) ? slot : null,
     purchase(model: DealerModel) {
       const offer = DEALER_OFFERS.find(option => option.id === model);
-      if (slot || !offer || !spend(offer.price)) return false;
+      if (slot || !offer || !payDealerPrice(model,'owned',spend)) return false;
       slot = Object.freeze({ source: 'dealer:' + offer.id, definition: offer.id, scale: .84, integrity: 1, paint: offer.paint });
       return true;
     },
@@ -44,9 +44,7 @@ export function createGarage(spend: (amount: number) => boolean) {
     },
     suppresses: (id: string) => slot?.source === id,
     repair(damage: VehicleDamage, apply: () => void) {
-      if (damage.integrity >= 1 || !spend(SERVICE_PRICES.repair)) return false;
-      apply();
-      return true;
+      return payRepair(damage,spend,apply);
     },
     repaint(current: Paint | null, next: Paint, apply: () => void) {
       if (!isPaint(next) || current === next || !spend(SERVICE_PRICES.paint)) return false;
@@ -80,3 +78,6 @@ export function createGarage(spend: (amount: number) => boolean) {
     },
   };
 }
+
+/** Same repair transaction for authored original and generated city workshops. */
+export function payRepair(damage:VehicleDamage,spend:(amount:number)=>boolean,apply:()=>void):boolean {if(damage.integrity>=1||damage.exploded||!spend(SERVICE_PRICES.repair))return false;apply();return true;}

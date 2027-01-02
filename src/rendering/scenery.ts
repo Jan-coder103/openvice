@@ -1,7 +1,7 @@
 import type { ModelTracer } from '../profiling/trace.ts';
 import { disposeMaterialTemplate, instancedMaterialTemplate, type PrepareMaterial } from './material-warmup.ts';
 import { paintVehicleGeometry } from './vehicle-paint.ts';
-import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color, DoubleSide } from 'three/webgpu';
+import { Group, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, Euler, Color, DoubleSide, BufferAttribute } from 'three/webgpu';
 import type { BufferGeometry, Material, Mesh } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetRegistry } from '../assets/index';
@@ -30,7 +30,7 @@ export function trimFaces(geometry: BufferGeometry, trim: SceneryPlacement['trim
   geometry.setIndex(keep);
 }
 
-function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (source: Material, chunks: readonly BufferGeometry[]) => Material, catalogArt=false): Part[] {
+function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (source: Material, chunks: readonly BufferGeometry[]) => Material, catalogArt=false,cityBuilding=false): Part[] {
   source.updateMatrixWorld(true);
   const groups = new Map<Material, BufferGeometry[]>();
   const originals = new Set<BufferGeometry>();
@@ -46,6 +46,7 @@ function prepare(source: Object3D, trim: SceneryPlacement['trim'], finish: (sour
       geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight');geometry.morphAttributes={};geometry.computeVertexNormals();
     }
     geometry.applyMatrix4(mesh.matrixWorld);
+    if(cityBuilding){const marker=new Float32Array(geometry.getAttribute('position').count);if(mesh.name==='finish-6')marker.fill(6);else if(mesh.name==='finish-7')marker.fill(7);geometry.setAttribute('catalogWindowFinish',new BufferAttribute(marker,1));}
     trimFaces(geometry, trim);
     const pivot = mesh.parent;
     if (pivot && Object.hasOwn(spinAxes, pivot.name)) {
@@ -271,11 +272,11 @@ export function createSceneryLayer(parent: Object3D, registry: AssetRegistry, fi
         });
         if(cityCatalogArt&&modelRecord.id==='procedural-airport-hangar')scene.traverse(o=>{const mesh=o as Mesh;if(mesh.isMesh)for(const m of [mesh.material].flat())m.side=DoubleSide;});
         const parts = prepare(scene, trim, (material, geometry) => {
-          const upgraded = finish?.(model, material, geometry) ?? material;
+          const upgraded = finish?.(model, material, geometry, cityCatalogArt&&modelRecord.category.startsWith('buildings')) ?? material;
           if (cityBuildings?.occlusionMask && modelRecord.category === 'buildings')
             cityBuildings.occlusionMask(upgraded);
           return upgraded;
-        }, cityCatalogArt);
+        }, cityCatalogArt,cityCatalogArt&&modelRecord.category.startsWith('buildings'));
         if (prepareSpan) report?.event('building-prepare', model, prepareSpan);
         if (abort.signal.aborted) { release(parts); return; }
         if (!parts.length) throw new Error('No usable scenery parts.');

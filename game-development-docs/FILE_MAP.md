@@ -112,6 +112,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/editor/city-motion.ts | Integrates continuous editor input |
 | src/editor/city-placement-art.ts | Shares placement collision geometry |
 | src/editor/city-progress.ts | Stores per-city gameplay progress |
+| src/editor/city-pois.ts | Compiles validated functional sites |
+| src/editor/city-poi-progress.ts | Stores city service ledger |
 | src/editor/city-play.ts | Runs integrated city play |
 | src/editor/city-road-edit.ts | Coordinates atomic frontage edits |
 | src/editor/city-road-mesh.ts | Builds solid road ribbons |
@@ -168,6 +170,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/gameplay/local-save.ts | Validates browser progress snapshots |
 | src/gameplay/marina-charter.ts | Owns private charter transactions |
 | src/gameplay/market.ts | Owns market schedule, food |
+| src/gameplay/poi-roles.ts | Defines functional site roles |
 | src/gameplay/motel.ts | Owns motel purchase, sleep |
 | src/gameplay/oranges.ts | Samples interactive orange spills |
 | src/gameplay/retail.ts | Samples bounded shop routines |
@@ -264,6 +267,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/rendering/combat-art.ts | Renders equipment and effects |
 | src/rendering/day-night.ts | Samples authored lighting phases |
 | src/rendering/delivery-marker.ts | Draws active delivery waypoint |
+| src/rendering/poi-signs.ts | Renders nearby functional signage |
 | src/rendering/drive-upscaling.ts | Composes benchmark FSR upscaling |
 | src/rendering/emergency-lights.ts | Flashes ambulance roof lights |
 | src/rendering/golden-palm-art.ts | Draws floating golden palms |
@@ -349,6 +353,8 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | src/ui/delivery.ts | Presents optional delivery objectives |
 | src/ui/fuel.css | Styles fuel display controls |
 | src/ui/fuel.ts | Renders fuel gauge dialog |
+| src/ui/poi-services.ts | Renders interactive service dialog |
+| src/ui/poi-services.css | Styles interactive service dialog |
 | src/ui/health.css | Styles compact health footer |
 | src/ui/health.ts | Presents player health meter |
 | src/ui/hospital.css | Styles hospital treatment controls |
@@ -694,6 +700,7 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | tests/browser/city-play.spec.mjs | Exercises traffic play roundtrip |
 | tests/browser/f149-review-water.spec.mjs | Exercises shore vehicle recovery |
 | tests/browser/f149-vehicles.spec.mjs | Exercises complete vehicle journeys |
+| tests/browser/f150-pois.spec.mjs | Exercises functional city services |
 | tests/browser/city-road-edit.spec.mjs | Exercises advanced road authoring |
 | tests/browser/city-roads.spec.mjs | Exercises actual road tooling |
 | tests/browser/city-terrain.spec.mjs | Exercises real terrain editing |
@@ -856,3 +863,5 @@ Repository-relative paths grouped by subsystem, one row per file, exactly four E
 | rally-engine-integration/integration/engine-audio.ts | Provides unintegrated sample engine |
 
 Supplied engine reference is retained unchanged; F095 ships only the reviewed files via the audio manifest under D-128.
+| tests/city-pois.test.mjs | Tests generated functional sites |
+| tests/fixtures/f150-city.mjs | Builds deterministic service fixtures |
